@@ -437,3 +437,37 @@ IEEE 754 binary64 for real values; these are port-specific constraints, not newl
 claimed Python equivalence beyond those boundaries.
 
 See [port ledger](PORT_LEDGER.md) for provenance, scope and verification.
+
+### Concept composition, discourse planning and source synthesis
+
+The C17 runtime now has shared concept coordinates (`chat_concept.c`):
+subject, predicate, object/state, temporal frame, polarity, and naming
+provenance. Explicit conversational aliases can be chained and used by the
+existing inference engine. Recognized state paraphrases share coordinates;
+past/present, opposite states, and competing naming declarations do not
+silently collapse. Definitions are session scoped rather than world facts.
+
+`chat_discussion.c` selects an earlier claim and its illustrative examples
+from the discourse graph, distinguishes statements from positions, and plans
+multi-act responses (interpretation, critique, conditional countermodels,
+rephrasing, elaboration and next steps). `chat_textplan.c` separates rhetorical
+roles from sentence realization. General planning knowledge is represented
+by independent preparation, action and verification coordinates.
+`chat_scene.c` also composes two-participant fictional scenes from explicit
+participants, events, topics and state transitions, with separate creative
+description vocabulary; it extends rather than replaces the original story
+planner.
+
+`chat_synthesis.c` connects explicit, directly aligned causal source relations
+with identical or typed-equivalent intermediate propositions, preserving the
+URL of each link. Cross-source pronoun matches are not accepted. Named
+property descriptions are aggregated across sources, and different values for
+the same property are reported instead of selecting an unsupported winner.
+Search text is data, not instructions; these operations do not independently
+verify the source claims.
+
+The scope remains bounded: curated state vocabulary, explicit structures,
+finite context, rule-composed prose, supported scene events and retrieved
+snippets. Unknown syntax, arbitrary stylistic constraints, open-ended
+counterexamples, general semantic equivalence and unrestricted prose are not
+fully solved. This revision does not establish GPT-4-level chat quality.

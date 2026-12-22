@@ -379,6 +379,47 @@ int main(void){
         snprintf(q,sizeof(q),"%c%d is %s.",i%2?'M':'K',i,i%2?"stable":"open");snprintf(expected,sizeof(expected),"N%d is ready",i);check(c,q,expected,true);
         snprintf(q,sizeof(q),"Based on our discussion, does it follow that N%d is ready?",i);check(c,q,"Yes.",true);
     }
+    /* Typed concept identity, time and polarity remain separate; arbitrary
+       names are introduced in ordinary conversation, not in a test corpus. */
+    check(c,"もういいよ","ここまで",true);
+    check(c,"主弁は入口弁の別名です。","別名",true);
+    check(c,"入口弁が開いているなら送水可能です。","条件",true);
+    check(c,"主弁は開状態です。","送水可能",true);
+    check(c,"これまでの話から、送水可能ですか？","主弁は入口弁の別名",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Unit D is another name for Unit Q.","another name",true);
+    check(c,"If Unit Q is running, Work Q is active.","proposed consequence",true);
+    check(c,"Unit D is in operation.","Work Q is active",true);
+    check(c,"Based on our discussion, is Work Q active?","Unit D is another name",true);
+    check(c,"Unit D is another name for Unit R.","conflict",false);
+    check(c,"Based on our discussion, does it follow that Work Q is active?","does not establish",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"If Rotor P is running, Lamp R is on.","proposed consequence",true);
+    check(c,"Rotor P was running.","Rotor P was running",true);
+    check(c,"Based on our discussion, does it follow that Lamp R is on?","does not establish",false);
+    check(c,"Rotor P is not running.","Rotor P is not running",true);
+    check(c,"Based on our discussion, does it follow that Lamp R is on?","does not establish",false);
+    check(c,"Rotor P is running.","earlier statement",false);
+    check(c,"Based on our discussion, does it follow that Lamp R is on?","conflict",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"知識を持っていることと、適切な判断ができることは別だと思う。","別の評価対象",true);
+    check(c,"例えば、情報を全部暗記していても、必要な情報を選べなければ実用性は低い。","具体例",true);
+    check(c,"んで、何が言いたいかわかる？","適切な判断ができること",true);
+    check(c,"この主張に対して具体的な反例を一つ挙げて、妥当性も評価して。","元の区別に対する反例ではありません",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"明日から初めて一人暮らしをするんだけど、ちょっと不安なんだ。","一人暮らし",true);
+    check(c,"何から始めたらいいかな？","電気・水道・鍵",true);
+    check(c,"海を見たことがない少女と無口な老人が海辺で出会う場面を短編として書いて","海って、どんなものなの",true);
+    check(c,"Write a scene about a mechanic and an engineer who disagree about the repair plan.","repair plan",true);
+    check(c,"Write a scene about a painter and a musician who reunite after years apart.","years apart",true);
+    check(c,"兄と妹が昔のことで仲直りする場面を書いて","ごめん",true);
+    /* Renaming and state paraphrase are independent of symbol identity. */
+    for(int i=0;i<6;i++){
+        char q[256],expected[96];check(c,"もういいよ","ここまで",true);
+        snprintf(q,sizeof(q),"Switch X%d is an alias for Relay Y%d.",i,i);check(c,q,"another name",true);
+        snprintf(q,sizeof(q),"If Relay Y%d is open, Lamp Z%d is ready.",i,i);check(c,q,"proposed consequence",true);
+        snprintf(q,sizeof(q),"Switch X%d is in the open position.",i);snprintf(expected,sizeof(expected),"Lamp Z%d is ready",i);check(c,q,expected,true);
+    }
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
@@ -427,6 +468,22 @@ int main(void){
      ground_answer_free(&ga);ground_question_free(&gq);
      assert(ground_question("Why do I feel tired?",&gq)&&gq.kind==GROUND_NONE);ground_question_free(&gq);
      search_results_free(&source);}
+    {Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+     SearchResults source={0};source.count=3;
+     source.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Glass Q changes color because the structure of Glass Q changes.")};
+     source.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("The structure of Glass Q changes because the temperature of Glass Q rises.")};
+     source.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("A window shakes because the wind blows.")};
+     GroundQuestion q={0};GroundAnswer a={0};
+     assert(ground_question("Why does Glass Q change color?",&q)&&ground_collect(&k,&q,&source,&a));
+     assert(a.count==1&&a.complete&&strstr(a.items[0].text,"temperature of Glass Q rises")&&strstr(a.items[0].text,"https://example.org/b")&&!strstr(a.items[0].text,"wind blows"));
+     ground_answer_free(&a);ground_question_free(&q);search_results_free(&source);
+     source.count=3;
+     source.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Object R's mass is 15 kg.")};
+     source.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("Object R's color is violet.")};
+     source.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("Object R's mass is 17 kg. Object S's color is red.")};
+     assert(ground_question("Describe Object R.",&q)&&ground_collect(&k,&q,&source,&a));
+     assert(a.count==1&&!a.complete&&strstr(a.items[0].text,"15 kg")&&strstr(a.items[0].text,"17 kg")&&strstr(a.items[0].text,"violet")&&strstr(a.items[0].text,"different values")&&!strstr(a.items[0].text," red"));
+     ground_answer_free(&a);ground_question_free(&q);search_results_free(&source);kb_close(&k);}
     assert(web_endpoint_valid("http://127.0.0.1:8123/search"));
     assert(!web_endpoint_valid("http://localhost:8123/search"));
     assert(!web_endpoint_valid("http://127.0.0.1.evil.example:8123/search"));

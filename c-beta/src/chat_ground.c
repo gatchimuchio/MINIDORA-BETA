@@ -19,7 +19,7 @@ static bool secure_scope(const char *s){
 bool ground_question(const char *input,GroundQuestion *q){
     *q=(GroundQuestion){0};if(!secure_scope(input))return true;
     q->english=chat_is_english(input);char *s=chat_trim(input);if(!s)return false;
-    const char *const endmarks[]={"?","？","。","!"};for(size_t i=0;i<sizeof(endmarks)/sizeof(*endmarks);i++)cut(s,endmarks[i]);
+    const char *const endmarks[]={"?","？","。","!","."};for(size_t i=0;i<sizeof(endmarks)/sizeof(*endmarks);i++)cut(s,endmarks[i]);
     trim(s);const char *a=s,*z=NULL;
     if(q->english){
         if(at(a,"why ")){q->kind=GROUND_REASON;a+=4;}
@@ -163,6 +163,7 @@ bool ground_collect(const Knowledge *k,const GroundQuestion *q,const SearchResul
     /* Source descriptions are presented as observations; completeness
        here is an answer relation being found, not independent truth. */
     a->complete=a->count>0&&q->kind!=GROUND_EXPLAIN;
+    if(!synthesis_expand(k,q,hits,a)){ground_answer_free(a);return false;}
     return true;
 }
 

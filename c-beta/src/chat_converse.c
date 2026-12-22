@@ -48,7 +48,7 @@ bool conv_context_set(ConvContext *c,const ConvPlan *p){
     next.valid=true;conv_context_free(c);*c=next;return true;
 }
 const char *conv_relation_name(ConvRelation r){
-    static const char *const names[]={"叙述","立場","理由関係","対比","条件","目的手段","優先順位","区別","嗜好","意図","話題","感情・経験","条件適用","条件連結","理由連結","範囲限定","再整理","規範・要求","事象経過","文脈指示"};
+    static const char *const names[]={"叙述","立場","理由関係","対比","条件","目的手段","優先順位","区別","嗜好","意図","話題","感情・経験","条件適用","条件連結","理由連結","範囲限定","再整理","規範・要求","事象経過","文脈指示","用語同義"};
     return (unsigned)r<sizeof(names)/sizeof(*names)?names[r]:"不明";
 }
 const char *conv_act_name(ConvAct a){
@@ -85,8 +85,13 @@ static bool distinction_ja(ConvFrame *f,const char *s){
     else if((op=loc(s,"であって"))&&(end(s,"ではない")||end(s,"ではありません"))){
         wa=loc(s,"は");if(wa&&wa<op&&wa>s){topic=span(s,wa);b=span(wa+3,op);}else b=span(s,op);
         a=span(op+strlen("であって"),NULL);if(a){cut(a,"ではない");cut(a,"ではありません");}
-    }else if((op=loc(s,"と"))&&(end(s,"は別")||end(s,"は別だ")||end(s,"は別です")||end(s,"は違う")||end(s,"は同じではない"))){
-        const char *p=loc(op+3,"は");if(p){a=span(s,op);b=span(op+3,p);f->negative=true;}
+    }else if(end(s,"は別")||end(s,"は別だ")||end(s,"は別です")||end(s,"は違う")||end(s,"は同じではない")){
+        const char *bound=NULL;
+        const char *const endings[]={"は別","は別だ","は別です","は違う","は同じではない"};
+        for(size_t i=0;i<sizeof(endings)/sizeof(*endings);i++)if(end(s,endings[i])){bound=s+strlen(s)-strlen(endings[i]);break;}
+        op=loc(s,"と、");
+        if(!op&&bound)for(const char *p=s;p<bound;p++)if(at(p,"と")&&p>s&&!(p>=s+3&&at(p-3,"こ"))&&!at(p,"という"))op=p;
+        if(op&&bound&&op<bound){a=span(s,op);b=span(op+3,bound);f->negative=true;}
     }
     if(a){while(at(a,"、"))memmove(a,a+3,strlen(a+3)+1);nominal(a);}
     if(b){while(at(b,"、"))memmove(b,b+3,strlen(b+3)+1);nominal(b);}
@@ -224,7 +229,10 @@ static bool normative(ConvFrame *f,const char *s,bool en){
 }
 static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en,ConvFrame *f){
     f->english=en;f->document=chat_dup(raw);if(!f->document)return false;
-    const char *p=s;bool pair=false;
+    const char *p=s;bool pair=false;char *name=NULL,*referent=NULL;
+    if(concept_definition(s,en,&name,&referent)){
+        return set_pair(f,CV_EQUIVALENCE,name,referent);
+    }
     if(en){
         if(distinction_en(f,s)||priority_en(f,s))pair=true;
         else if(pair_at(f,s," rather than ",CV_DISTINCTION,true))pair=true;
@@ -481,6 +489,9 @@ static bool render_relation(ChatBuf *b,const ConvFrame *f,ConvAct act,bool en){
             else if(evaluate)cb_fmt(b,"「%s」という点について、起きたことと、その理由・評価は分けて考えられます。どの部分を一番問題にしていますか？",a);
             else cb_fmt(b,"そうなんですね。「%s」という話、もう少し聞かせてください。",a);
         }
+        break;
+    case CV_EQUIVALENCE:
+        cb_fmt(b,en?"In this discussion, I will use %s as another name for %s, without treating that naming convention as an external fact.":"この会話では「%s」を「%s」の別名として扱います。外部世界の事実と混同しません。",a,z);
         break;
     case CV_REFERENCE:
         if(en)cb_fmt(b,"By that, you are referring to the earlier point \"%s\" and describing it as \"%s\".",a,z);

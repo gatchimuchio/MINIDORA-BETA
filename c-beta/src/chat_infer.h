@@ -6,6 +6,6 @@
  * for each request, so corrections withdraw dependent inferences.
  * No generated conclusion is persisted or promoted to a world fact. */
 bool infer_has_connective(const char *text,bool en);
-bool infer_continue(const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a);
-bool infer_query(const MeaningGraph *g,const char *input,MeaningAnswer *a);
+bool infer_continue(const Knowledge *k,const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a);
+bool infer_query(const Knowledge *k,const MeaningGraph *g,const char *input,MeaningAnswer *a);
 #endif

@@ -27,6 +27,7 @@ process = "Material" + token
 j_process = "試料" + token
 reason = "heating rearranges its crystal lattice"
 j_reason = "温度が上がって結晶構造が変わった"
+chain_subject = "Crystal" + token
 seen = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -44,7 +45,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         query = q.get("q", [""])[0]
-        if process in query:
+        extra = []
+        if chain_subject in query:
+            result = {"title": chain_subject, "url": "https://example.org/chain/a/" + token,
+                      "content": f"{chain_subject} changes color because the structure of {chain_subject} changes."}
+            extra = [{"title": chain_subject, "url": "https://example.org/chain/b/" + token,
+                      "content": f"The structure of {chain_subject} changes because the temperature of {chain_subject} rises."}]
+        elif process in query:
             result = {"title": process, "url": "https://example.org/reason/" + token,
                       "content": f"An unrelated window opens because the wind blows. {process} changes color because {reason}."}
         elif j_process in query:
@@ -59,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(400)
             return
-        data = json.dumps({"results": [result]}, ensure_ascii=False).encode("utf-8")
+        data = json.dumps({"results": [result] + extra}, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -102,6 +109,9 @@ try:
         assert expected in out and "https://example.org/" in out and "resolved=true" in out, out
         assert "An unrelated window opens" not in out, out
         assert seen[-1] == ("/search", {"format": ["json"], "q": [question]}), seen
+    out = run("--search-endpoint", endpoint, "--trace", "--once", f"Why does {chain_subject} change color?")
+    assert "temperature of " + chain_subject + " rises" in out and "/chain/a/" in out and "/chain/b/" in out and "resolved=true" in out, out
+    assert "web_searches=1 web_sources=2" in out, out
     out = run("--search-endpoint", endpoint, "--trace", "--once", f"Why does {process} shrink?")
     assert "resolved=false" in out and "do not establish" in out, out
     before = len(seen)

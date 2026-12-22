@@ -106,6 +106,7 @@ static bool classify(ConvRelation r,MeaningRelation *out){
     case CV_CONTRAST:*out=ME_CONTRAST;return true;
     case CV_RESTATE:*out=ME_RESTATE;return true;
     case CV_REFERENCE:*out=ME_REFERENCE;return true;
+    case CV_EQUIVALENCE:*out=ME_EQUIVALENT;return true;
     case CV_SEQUENCE:*out=ME_SEQUENCE;return true;
     case CV_SCOPE:*out=ME_SCOPE;return true;
     case CV_NORM:*out=ME_NORM;return true;
@@ -206,6 +207,7 @@ static bool render_link(ChatBuf *b,const MeaningRecord *r,bool en){
     case ME_DISTINCT:return cb_fmt(b,en?"You distinguished %s from %s.":"「%s」と「%s」を区別しています。",x,y);
     case ME_PURPOSE:return cb_fmt(b,en?"The stated goal was %s, and the means was %s.":"目的は「%s」、対応する手段は「%s」です。",x,y);
     case ME_CONTRAST:return cb_fmt(b,en?"You presented %s in contrast to %s.":"「%s」と対比して「%s」を示しています。",x,y);
+    case ME_EQUIVALENT:return cb_fmt(b,en?"In this discussion, %s is a name for %s.":"この会話では「%s」は「%s」の別名です。",x,y);
     case ME_RESTATE:return cb_fmt(b,en?"You restated \"%s\" as \"%s\".":"「%s」という話を「%s」と整理し直しました。",x,y);
     case ME_REFERENCE:return cb_fmt(b,en?"You referred to \"%s\" as \"%s\".":"「%s」を指して「%s」と位置付けました。",x,y);
     case ME_SEQUENCE:return cb_fmt(b,en?"You described \"%s\" followed by \"%s\".":"「%s」の後に「%s」という経過を述べました。",x,y);

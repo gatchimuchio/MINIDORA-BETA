@@ -298,3 +298,14 @@ and [native Linux/Windows WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/
 completed successfully, including actual general-index retrieval on both
 platforms and a Windows executable artifact. The external quality target
 remains unmet.
+
+The concept and discourse revision adds 56 ordinary dialogue turns (508
+total), including fresh participant/subject names, alias reuse across
+condition/observation wordings, conflicting aliases, temporal/polarity
+isolation, position/example selection, compound appraisal, advice and scene
+composition. Separate source fixtures check multi-source causal composition
+and unresolved conflicting properties; the native HTTP loopback test checks
+a randomized, two-result causal chain with both source URLs. These functional
+checks do not establish unrestricted generation or equivalence to GPT-4.
+External IFEval and Windows/leak-enabled/WebRun checks run independently
+on the exact pushed revision.

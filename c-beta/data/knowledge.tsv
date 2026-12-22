@@ -342,3 +342,94 @@ GPU	use_en	massively parallel computations	内蔵一般知識（編集版）
 インタプリタ	input_en	program representation	内蔵一般知識（編集版）
 インタプリタ	output	プログラム実行の結果	内蔵一般知識（編集版）
 インタプリタ	output_en	result of program execution	内蔵一般知識（編集版）
+# General planning knowledge (preparation, initial action, verification).
+一人暮らし	action_prepare	電気・水道・鍵・寝具など、初日に必要な環境を確認する	内蔵一般知識（行動計画・編集版）
+一人暮らし	action_first	食事と睡眠に必要な物をそろえ、買い足す物を実際の生活で見つける	内蔵一般知識（行動計画・編集版）
+一人暮らし	action_check	翌日まで不便なく過ごせるかを確認する	内蔵一般知識（行動計画・編集版）
+一人暮らし	action_prepare_en	check essentials for the first day, including utilities, keys and bedding	内蔵一般知識（行動計画・編集版）
+一人暮らし	action_first_en	prepare food and a place to sleep, then identify missing items from actual use	内蔵一般知識（行動計画・編集版）
+一人暮らし	action_check_en	check whether the first night and next morning are manageable	内蔵一般知識（行動計画・編集版）
+引っ越し	action_prepare	移動先と入居日の条件、持ち物、移動手段を整理する	内蔵一般知識（行動計画・編集版）
+引っ越し	action_first	初日に使う物だけは分けて運ぶ	内蔵一般知識（行動計画・編集版）
+引っ越し	action_check	荷物と鍵を照合し、必要な連絡が済んだかを確認する	内蔵一般知識（行動計画・編集版）
+引っ越し	action_prepare_en	confirm the destination, move date, belongings and transport	内蔵一般知識（行動計画・編集版）
+引っ越し	action_first_en	pack first-day essentials separately	内蔵一般知識（行動計画・編集版）
+引っ越し	action_check_en	check the inventory, keys and pending notifications	内蔵一般知識（行動計画・編集版）
+旅行	action_prepare	目的地、日程、予算、移動手段の条件を確認する	内蔵一般知識（行動計画・編集版）
+旅行	action_first	移動と宿泊の計画を組み、余裕を残す	内蔵一般知識（行動計画・編集版）
+旅行	action_check	必要な持ち物、予約内容、帰路を照合する	内蔵一般知識（行動計画・編集版）
+旅行	action_prepare_en	identify the destination, dates, budget and transport constraints	内蔵一般知識（行動計画・編集版）
+旅行	action_first_en	plan transport and lodging with spare time	内蔵一般知識（行動計画・編集版）
+旅行	action_check_en	check bookings, required items and the return route	内蔵一般知識（行動計画・編集版）
+学習	action_prepare	学ぶ目的と現在理解できている範囲を確認する	内蔵一般知識（行動計画・編集版）
+学習	action_first	小さな課題を一つ実行し、説明できない箇所を調べる	内蔵一般知識（行動計画・編集版）
+学習	action_check	自分の言葉で説明し、別の例題に適用できるかを確認する	内蔵一般知識（行動計画・編集版）
+学習	action_prepare_en	determine the learning goal and what is already understood	内蔵一般知識（行動計画・編集版）
+学習	action_first_en	try one small task and investigate the parts that remain unclear	内蔵一般知識（行動計画・編集版）
+学習	action_check_en	explain the idea in your own words and apply it to a new example	内蔵一般知識（行動計画・編集版）
+試験勉強	action_prepare	範囲と期限を確認して、未理解の項目を分ける	内蔵一般知識（行動計画・編集版）
+試験勉強	action_first	時間を区切って問題を解き、誤りの理由を調べる	内蔵一般知識（行動計画・編集版）
+試験勉強	action_check	未見の問題で再現できるかを確認する	内蔵一般知識（行動計画・編集版）
+試験勉強	action_prepare_en	identify the syllabus, deadline and unfamiliar topics	内蔵一般知識（行動計画・編集版）
+試験勉強	action_first_en	solve a small set of questions and analyze errors	内蔵一般知識（行動計画・編集版）
+試験勉強	action_check_en	check whether the method transfers to unseen questions	内蔵一般知識（行動計画・編集版）
+会議	action_prepare	会議の目的と決めるべき事項を明確にする	内蔵一般知識（行動計画・編集版）
+会議	action_first	資料と論点を準備して参加者の判断を得る	内蔵一般知識（行動計画・編集版）
+会議	action_check	決定事項、担当、期限を確認する	内蔵一般知識（行動計画・編集版）
+会議	action_prepare_en	define the meeting objective and required decisions	内蔵一般知識（行動計画・編集版）
+会議	action_first_en	prepare evidence and discussion points	内蔵一般知識（行動計画・編集版）
+会議	action_check_en	confirm decisions, owners and deadlines	内蔵一般知識（行動計画・編集版）
+発表	action_prepare	聞き手と伝えるべき結論を確認する	内蔵一般知識（行動計画・編集版）
+発表	action_first	根拠と順序を決め、短い説明を組み立てる	内蔵一般知識（行動計画・編集版）
+発表	action_check	時間内に伝わるか、想定質問に答えられるかを確認する	内蔵一般知識（行動計画・編集版）
+発表	action_prepare_en	identify the audience and the conclusion to convey	内蔵一般知識（行動計画・編集版）
+発表	action_first_en	organize evidence and assemble a short explanation	内蔵一般知識（行動計画・編集版）
+発表	action_check_en	check timing, clarity and likely questions	内蔵一般知識（行動計画・編集版）
+読書	action_prepare	読みたい理由と読む範囲を決める	内蔵一般知識（行動計画・編集版）
+読書	action_first	短い区間を読み、重要な内容を自分の言葉で整理する	内蔵一般知識（行動計画・編集版）
+読書	action_check	必要なら再読し、著者の主張と自分の解釈を区別する	内蔵一般知識（行動計画・編集版）
+読書	action_prepare_en	choose the purpose and section to read	内蔵一般知識（行動計画・編集版）
+読書	action_first_en	read a manageable section and restate its key content	内蔵一般知識（行動計画・編集版）
+読書	action_check_en	distinguish the author's argument from your interpretation	内蔵一般知識（行動計画・編集版）
+整理整頓	action_prepare	対象の場所と残す必要のある物を確認する	内蔵一般知識（行動計画・編集版）
+整理整頓	action_first	小さい区画から分類し、定位置を決める	内蔵一般知識（行動計画・編集版）
+整理整頓	action_check	必要な物が探せるか、使った後に戻せるかを確認する	内蔵一般知識（行動計画・編集版）
+整理整頓	action_prepare_en	identify the space and items that need to remain	内蔵一般知識（行動計画・編集版）
+整理整頓	action_first_en	sort one small area and assign locations	内蔵一般知識（行動計画・編集版）
+整理整頓	action_check_en	check whether items are easy to find and return	内蔵一般知識（行動計画・編集版）
+料理	action_prepare	作る料理と必要な材料・器具を確認する	内蔵一般知識（行動計画・編集版）
+料理	action_first	材料を準備し、工程の順に取りかかる	内蔵一般知識（行動計画・編集版）
+料理	action_check	加熱や仕上がりを確認し、使った器具を片付ける	内蔵一般知識（行動計画・編集版）
+料理	action_prepare_en	check the recipe, ingredients and equipment	内蔵一般知識（行動計画・編集版）
+料理	action_first_en	prepare ingredients and follow the steps in order	内蔵一般知識（行動計画・編集版）
+料理	action_check_en	check the result and clean up	内蔵一般知識（行動計画・編集版）
+買い物	action_prepare	必要な物と予算を分けて整理する	内蔵一般知識（行動計画・編集版）
+買い物	action_first	必要性と価格を比較し、優先度の高い物から選ぶ	内蔵一般知識（行動計画・編集版）
+買い物	action_check	購入品が用途と数量に合っているかを確認する	内蔵一般知識（行動計画・編集版）
+買い物	action_prepare_en	list the needed items and budget	内蔵一般知識（行動計画・編集版）
+買い物	action_first_en	compare suitability and price and prioritize essentials	内蔵一般知識（行動計画・編集版）
+買い物	action_check_en	check that purchases meet the intended use and quantities	内蔵一般知識（行動計画・編集版）
+就職活動	action_prepare	希望する仕事内容と避けたい条件を明確にする	内蔵一般知識（行動計画・編集版）
+就職活動	action_first	職務経歴と応募先の条件を照合する	内蔵一般知識（行動計画・編集版）
+就職活動	action_check	応募内容、連絡先、提出状況を確認する	内蔵一般知識（行動計画・編集版）
+就職活動	action_prepare_en	clarify desired work and unacceptable conditions	内蔵一般知識（行動計画・編集版）
+就職活動	action_first_en	match experience against actual job requirements	内蔵一般知識（行動計画・編集版）
+就職活動	action_check_en	review application content, contacts and submission status	内蔵一般知識（行動計画・編集版）
+計画	action_prepare	目的と制約、現在の状態を明らかにする	内蔵一般知識（行動計画・編集版）
+計画	action_first	必要な工程を依存関係と優先度で並べる	内蔵一般知識（行動計画・編集版）
+計画	action_check	進捗と成立条件を照合する	内蔵一般知識（行動計画・編集版）
+計画	action_prepare_en	define objective, constraints and starting state	内蔵一般知識（行動計画・編集版）
+計画	action_first_en	order the required steps by dependencies and priority	内蔵一般知識（行動計画・編集版）
+計画	action_check_en	compare progress against completion conditions	内蔵一般知識（行動計画・編集版）
+研究	action_prepare	検証する問い、対象、条件を明確にする	内蔵一般知識（行動計画・編集版）
+研究	action_first	利用できる根拠を集め、反例や代替説明を調べる	内蔵一般知識（行動計画・編集版）
+研究	action_check	観測結果と推論の適用範囲を区別して記録する	内蔵一般知識（行動計画・編集版）
+研究	action_prepare_en	specify the question, object and conditions	内蔵一般知識（行動計画・編集版）
+研究	action_first_en	collect evidence and examine alternatives or counterexamples	内蔵一般知識（行動計画・編集版）
+研究	action_check_en	record observations separately from inference and scope	内蔵一般知識（行動計画・編集版）
+開発	action_prepare	要求と完了条件、変更してはいけない境界を確定する	内蔵一般知識（行動計画・編集版）
+開発	action_first	現在の実装を確認し、必要な構成要素から組み上げる	内蔵一般知識（行動計画・編集版）
+開発	action_check	通常の利用経路で動作と退行の有無を検証する	内蔵一般知識（行動計画・編集版）
+開発	action_prepare_en	establish requirements, acceptance conditions and protected boundaries	内蔵一般知識（行動計画・編集版）
+開発	action_first_en	inspect the implementation and assemble needed components	内蔵一般知識（行動計画・編集版）
+開発	action_check_en	verify normal use and regression behavior	内蔵一般知識（行動計画・編集版）

@@ -610,3 +610,139 @@ rel-term-ja	依存先	dependency
 verb-ja-v5	守る	protect
 verb-en	protect	protect
 verb-en-past	protected	protect
+# Canonical stative predicates (time and negation are separate).
+state-ja	稼働中	operating-state
+state-ja	稼働している	operating-state
+state-ja	運転中	operating-state
+state-ja	運転している	operating-state
+state-en	running	operating-state
+state-en	in operation	operating-state
+state-en	operating	operating-state
+state-ja	停止中	stopped-state
+state-ja	停止している	stopped-state
+state-en	stopped	stopped-state
+state-en	at a standstill	stopped-state
+state-ja	開いている	open-state
+state-ja	開状態	open-state
+state-ja	開放状態	open-state
+state-en	open	open-state
+state-ja	閉じている	closed-state
+state-ja	閉まっている	closed-state
+state-ja	閉状態	closed-state
+state-en	closed	closed-state
+state-ja	準備完了	ready-state
+state-ja	準備ができている	ready-state
+state-ja	準備が整っている	ready-state
+state-en	ready	ready-state
+state-ja	接続中	connected-state
+state-ja	接続されている	connected-state
+state-en	connected	connected-state
+state-ja	作動中	active-state
+state-ja	作動している	active-state
+state-en	active	active-state
+state-ja	故障中	fault-state
+state-ja	故障している	fault-state
+state-en	malfunctioning	fault-state
+state-ja	使用可能	available-state
+state-ja	使用できる	available-state
+state-en	available	available-state
+state-ja	完了している	completed-state
+state-ja	完了済み	completed-state
+state-en	complete	completed-state
+state-en	completed	completed-state
+state-ja	空になっている	empty-state
+state-ja	空	empty-state
+state-en	empty	empty-state
+state-ja	満杯	full-state
+state-ja	満杯になっている	full-state
+state-en	full	full-state
+state-ja	点灯中	lit-state
+state-ja	点灯している	lit-state
+state-en	lit	lit-state
+state-ja	消灯中	unlit-state
+state-ja	消灯している	unlit-state
+state-en	unlit	unlit-state
+state-ja	固定されている	fixed-state
+state-ja	固定済み	fixed-state
+state-en	fixed in place	fixed-state
+state-ja	利用可能	usable-state
+state-ja	利用できる	usable-state
+state-en	usable	usable-state
+state-ja	安定している	stable-state
+state-ja	安定状態	stable-state
+state-en	stable	stable-state
+state-ja	冷却中	cooling-state
+state-ja	冷却している	cooling-state
+state-en	cooling	cooling-state
+state-ja	加熱中	heating-state
+state-ja	加熱している	heating-state
+state-en	heating	heating-state
+state-ja	充電中	charging-state
+state-ja	充電している	charging-state
+state-en	charging	charging-state
+state-ja	乾いている	dry-state
+state-ja	乾燥している	dry-state
+state-en	dry	dry-state
+state-ja	濡れている	wet-state
+state-en	wet	wet-state
+# Situation-concept names for action planning.
+entity-ja	一人暮らし	一人暮らし
+entity-en	living alone	一人暮らし
+entity-ja	引っ越し	引っ越し
+entity-en	moving house	引っ越し
+entity-ja	旅行	旅行
+entity-en	travel	旅行
+entity-ja	学習	学習
+entity-en	learning	学習
+entity-ja	試験勉強	試験勉強
+entity-en	exam preparation	試験勉強
+entity-ja	発表	発表
+entity-en	presentation	発表
+entity-ja	読書	読書
+entity-en	reading	読書
+entity-ja	整理整頓	整理整頓
+entity-en	organizing	整理整頓
+entity-ja	料理	料理
+entity-en	cooking	料理
+entity-ja	買い物	買い物
+entity-en	shopping	買い物
+entity-ja	就職活動	就職活動
+entity-en	job search	就職活動
+entity-ja	計画	計画
+entity-en	planning	計画
+entity-ja	研究	研究
+entity-en	research	研究
+entity-ja	開発	開発
+entity-en	development	開発
+state-en	in the open position	open-state
+state-en	in the closed position	closed-state
+entity-ja	雪	雪
+entity-en	snow	雪
+entity-ja	森	森
+entity-en	forest	森
+entity-ja	砂漠	砂漠
+entity-en	desert	砂漠
+entity-ja	山	山
+entity-en	mountain	山
+entity-ja	夜空	夜空
+entity-en	night sky	夜空
+entity-ja	川	川
+entity-en	river	川
+entity-ja	花火	花火
+entity-en	fireworks	花火
+scene-ja	海	潮の匂いが風に混じり、光を返す波が絶えず寄せては引いていた。
+scene-en	海	The air smelled of salt; the waves caught the light as they came and went.
+scene-ja	雪	白い粒が袖に落ち、触れたところから形を失っていった。
+scene-en	雪	White flakes settled on a sleeve and slowly dissolved.
+scene-ja	森	木々の間から細い光が落ち、足元では落ち葉がかすかに鳴った。
+scene-en	森	Thin patches of light fell between the trees; leaves rustled underfoot.
+scene-ja	砂漠	砂の稜線が遠くまで続き、風が足跡の輪郭を曖昧にした。
+scene-en	砂漠	Ridges of sand stretched away while the wind softened the edges of their footprints.
+scene-ja	山	少し先の尾根が雲の下に見え、遠くの岩肌は薄い影に包まれていた。
+scene-en	山	A ridge emerged beneath the clouds; shadows rested on the distant rock.
+scene-ja	夜空	目が暗さに慣れるにつれ、空に小さな光が一つずつ見えてきた。
+scene-en	夜空	As their eyes adjusted to the dark, small points of light became visible one by one.
+scene-ja	川	水面の細かな反射が流れ、岸の小石に水が触れる音が続いていた。
+scene-en	川	Reflections drifted along the surface, and water murmured against the stones.
+scene-ja	花火	暗い空に光が広がり、少し遅れて響く音が胸の奥まで届いた。
+scene-en	花火	Light spread across the dark sky; a moment later the sound echoed around them.

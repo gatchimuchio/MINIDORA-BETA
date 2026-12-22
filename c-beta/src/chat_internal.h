@@ -76,13 +76,18 @@ bool web_available(void);
 #include "chat_request.h"
 #include "chat_relation.h"
 #include "chat_narrative.h"
+#include "chat_scene.h"
 #include "chat_retrieve.h"
 #include "chat_contract.h"
 #include "chat_converse.h"
 #include "chat_meaning.h"
+#include "chat_concept.h"
+#include "chat_textplan.h"
+#include "chat_discussion.h"
 #include "chat_infer.h"
 #include "chat_categorical.h"
 #include "chat_ground.h"
+#include "chat_synthesis.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;

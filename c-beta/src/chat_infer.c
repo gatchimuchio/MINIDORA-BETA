@@ -15,7 +15,7 @@ typedef enum {IP_SINGLE,IP_AND,IP_OR} Connective;
 typedef struct {size_t atom;bool neg;} Lit;
 typedef struct {Lit v[IP_PARTS];size_t n;Connective op;} Expr;
 typedef struct {uint64_t source[IP_WORDS],deps[IP_DEPS],alt_deps[IP_WORDS];bool found,derived,complex;} Proof;
-typedef struct {char *key,*surface[2];Proof proof[2];} Atom;
+typedef struct {char *key,*surface[2],*legacy[2];Proof proof[2];uint64_t naming[IP_WORDS];bool reworded;} Atom;
 typedef struct {Expr a,b;size_t source;} Rule;
 typedef struct {Expr expression;Proof proof;} Alternative;
 typedef struct {
@@ -23,7 +23,7 @@ typedef struct {
     Rule rules[IP_RULES];size_t rule_count;
     Alternative either[IP_RULES];size_t either_count;
     const char *sources[IP_SOURCES];size_t source_count,initial_sources;
-    bool english,limited,complex;
+    bool english,limited,complex;const Knowledge *knowledge;const MeaningGraph *graph;
 } Space;
 
 static bool at(const char *s,const char *p){
@@ -40,8 +40,8 @@ static void combine(Proof *p,const Proof *q){
     p->found=p->found||q->found;p->derived=p->derived||q->derived;p->complex=p->complex||q->complex;
 }
 static Proof basis(size_t src){Proof p={0};p.found=true;set_bit(p.source,src);return p;}
-static void space_free(Space *s){for(size_t i=0;i<s->count;i++){free(s->atoms[i].key);free(s->atoms[i].surface[0]);free(s->atoms[i].surface[1]);}free(s);}
-static Space *space_new(bool en){Space *s=calloc(1,sizeof(*s));if(s)s->english=en;return s;}
+static void space_free(Space *s){for(size_t i=0;i<s->count;i++){free(s->atoms[i].key);free(s->atoms[i].surface[0]);free(s->atoms[i].surface[1]);free(s->atoms[i].legacy[0]);free(s->atoms[i].legacy[1]);}free(s);}
+static Space *space_new(const Knowledge *k,const MeaningGraph *g,bool en){Space *s=calloc(1,sizeof(*s));if(s){s->english=en;s->knowledge=k;s->graph=g;}return s;}
 static size_t source(Space *s,const char *raw){
     for(size_t i=0;i<s->source_count;i++)if(s->sources[i]==raw)return i;
     if(s->source_count>=IP_SOURCES){s->limited=true;return SIZE_MAX;}
@@ -99,14 +99,30 @@ static char *literal_key(const char *raw,bool en,bool *neg){
     return v;
 }
 static bool literal(Space *s,const char *raw,Lit *l){
-    bool neg=false;char *k=literal_key(raw,s->english,&neg);if(!k)return false;
-    if(!*k||strlen(k)>512){free(k);return false;}
+    bool neg=false;char *legacy=literal_key(raw,s->english,&neg);if(!legacy)return false;
+    if(!*legacy||strlen(legacy)>512){free(legacy);return false;}
+    Concept c={0};if(!concept_parse(s->knowledge,s->graph,raw,s->english,&c)){free(legacy);return false;}
+    char *k=c.structured?concept_key(&c):chat_dup(legacy);
+    if(!k){free(legacy);concept_free(&c);return false;}
+    if(c.structured)neg=c.negative;
     size_t i=0;for(;i<s->count;i++)if(chat_equal(s->atoms[i].key,k))break;
-    if(i==s->count){if(i==IP_ATOMS){s->limited=true;free(k);return false;}s->atoms[i].key=k;s->count++;}
-    else free(k);
-    if(!s->atoms[i].surface[neg]){
-        s->atoms[i].surface[neg]=meaning_key(raw);
-        if(!s->atoms[i].surface[neg])return false;
+    if(i==s->count){
+        if(i==IP_ATOMS){s->limited=true;free(k);free(legacy);concept_free(&c);return false;}
+        s->atoms[i].key=k;s->count++;
+    }else free(k);
+    Atom *atom=&s->atoms[i];
+    if(atom->legacy[neg]&&!chat_equal(atom->legacy[neg],legacy)){
+        atom->reworded=true;s->complex=true;
+    }
+    if(!atom->legacy[neg])atom->legacy[neg]=legacy;else free(legacy);
+    if(c.source_count&&c.structured){
+        atom->reworded=true;s->complex=true;
+        for(size_t j=0;j<c.source_count;j++){size_t src=source(s,c.sources[j]);if(src!=SIZE_MAX)set_bit(atom->naming,src);}
+    }
+    concept_free(&c);
+    if(!atom->surface[neg]){
+        atom->surface[neg]=meaning_key(raw);
+        if(!atom->surface[neg])return false;
     }
     *l=(Lit){i,neg};return true;
 }
@@ -143,7 +159,9 @@ static bool alternative_subset(const Expr *a,const Expr *b){
 static bool insert(Space *s,Lit l,const Proof *p){
     Proof *x=&s->atoms[l.atom].proof[l.neg];
     if(x->found)return false;
-    *x=*p;return true;
+    *x=*p;
+    for(size_t i=0;i<IP_WORDS;i++)x->source[i]|=s->atoms[l.atom].naming[i];
+    return true;
 }
 static bool assert_expr(Space *s,const Expr *e,const Proof *p){
     bool changed=false;
@@ -156,7 +174,13 @@ static bool assert_expr(Space *s,const Expr *e,const Proof *p){
     return changed;
 }
 static Proof support(const Space *s,Lit l,bool depend){
-    Proof p=s->atoms[l.atom].proof[l.neg];if(p.found&&depend)set_bit(p.deps,l.atom);return p;
+    Proof p=s->atoms[l.atom].proof[l.neg];
+    if(p.found){
+        if(depend)set_bit(p.deps,l.atom);
+        for(size_t i=0;i<IP_WORDS;i++)p.source[i]|=s->atoms[l.atom].naming[i];
+        p.complex|=s->atoms[l.atom].reworded;
+    }
+    return p;
 }
 static bool tainted(const Space *s,const Proof *p){
     for(size_t i=0;i<s->count;i++)if(bit(p->deps,i)&&s->atoms[i].proof[0].found&&s->atoms[i].proof[1].found)return true;
@@ -270,7 +294,7 @@ static bool consequent(Space *s,MeaningAnswer *a,Lit l,bool hypothetical){
     Atom *atom=&s->atoms[l.atom];Proof p=atom->proof[l.neg],q=atom->proof[!l.neg];
     ChatBuf b={0};bool conflict=q.found||tainted(s,&p);
     if(conflict){
-        if(q.found){combine(&p,&q);cb_fmt(&b,s->english?"The supplied premises conflict about \"%s\"; neither conclusion can be adopted.":"複数の前提を組み合わせると「%s」について肯定と否定が競合します。どちらかを確定することはできません。",atom->key);}
+        if(q.found){combine(&p,&q);cb_fmt(&b,s->english?"The supplied premises conflict about \"%s\"; neither conclusion can be adopted.":"複数の前提を組み合わせると「%s」について肯定と否定が競合します。どちらかを確定することはできません。",surface(s,l));}
         else cb_fmt(&b,s->english?"The inference to \"%s\" depends on a contradictory premise; resolve that premise first.":"「%s」という帰結は矛盾する前提に依存しています。先にその前提を確定する必要があります。",surface(s,l));
         a->conflict=true;opposing_sources(s,&p);
     }else cb_fmt(&b,hypothetical?(s->english?"Under that hypothetical premise, %s.":"その仮定を以前の条件と組み合わせると、「%s」となります。"):(s->english?"Combining the conditions and your statements, %s.":"提示された条件と発言を組み合わせると、「%s」と結論できます。"),surface(s,l));
@@ -350,11 +374,11 @@ static bool partial(Space *s,MeaningAnswer *a,bool *incomplete){
     }
     return true;
 }
-bool infer_continue(const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a){
+bool infer_continue(const Knowledge *k,const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a){
     *a=(MeaningAnswer){0};a->english=p->english;
     if(p->contextual||p->ambiguous||p->act!=CV_RESPOND||!p->count||(p->frames[0].relation!=CV_REPORT&&p->frames[0].relation!=CV_CONDITION))return true;
     for(size_t i=1;i<p->count;i++)if(p->frames[i].relation!=CV_REPORT&&p->frames[i].relation!=CV_CONDITION&&p->frames[i].relation!=CV_CONDITION_APPLIED)return true;
-    Space *s=space_new(p->english);if(!s)return false;load(s,g);
+    Space *s=space_new(k,g,p->english);if(!s)return false;load(s,g);
     for(size_t i=0;i<p->count;i++){
         const ConvFrame *f=&p->frames[i];
         if(f->relation==CV_REPORT)(void)observation(s,f->left,f->document);
@@ -377,6 +401,7 @@ static char *question(const char *input,bool en,bool *reason,bool *hypothetical)
         else if(at(p,"why ")){p+=4;*reason=true;}
         else if(at(p,"what follows if ")){p+=strlen("what follows if ");*hypothetical=true;}
         else if(at(p,"what would happen if ")){p+=strlen("what would happen if ");*hypothetical=true;}
+        else if(scoped&&(at(p,"is ")||at(p,"are ")||at(p,"was ")||at(p,"were ")||at(p,"has ")||at(p,"have ")||at(p,"can "))){}
         else {free(v);return NULL;}
     }else{
         const char *const scope[]={"これまでの話から","これまでの前提から","会話の前提から","今までの前提から","この会話から","これまでの会話から"};
@@ -396,20 +421,21 @@ static char *question(const char *input,bool en,bool *reason,bool *hypothetical)
             if(at(t,"もし"))memmove(t,t+6,strlen(t+6)+1);
             return t;
         }
-        const char *const suffix[]={"と結論づけられる","と結論できる","と判断できる","と言える","といえる","のはなぜ","のですか","んですか","なのか","なの","のか","の"};
+        const char *const suffix[]={"と結論づけられる","と結論できる","と判断できる","と言える","といえる","のはなぜ","のですか","んですか","なのか","なの","のか","ですか","の"};
         bool stripped=false;
         for(size_t i=0;i<sizeof(suffix)/sizeof(*suffix);i++)if(strip_end(t,suffix[i])){stripped=true;break;}
         if(!*reason&&!stripped){free(t);return NULL;}
     }
     if(!*t){free(t);return NULL;}return t;
 }
-bool infer_query(const MeaningGraph *g,const char *input,MeaningAnswer *a){
+bool infer_query(const Knowledge *k,const MeaningGraph *g,const char *input,MeaningAnswer *a){
     *a=(MeaningAnswer){0};a->english=chat_is_english(input);bool reason=false,hypothetical=false;
     char *target=question(input,a->english,&reason,&hypothetical);if(!target)return true;
-    Space *s=space_new(a->english);if(!s){free(target);return false;}load(s,g);
+    Space *s=space_new(k,g,a->english);if(!s){free(target);return false;}load(s,g);
     if(hypothetical){
         bool ok=true,incomplete=false;
-        if(s->complex){(void)observation(s,target,input);ok=collect_new(s,a,true);
+        (void)observation(s,target,input);
+        if(s->complex){ok=collect_new(s,a,true);
             if(ok){ok=partial(s,a,&incomplete);}
             if(ok&&a->count)ok=independent_simple(s,a,true);}
         a->handled=a->count>0;a->truncated|=s->limited;a->complete=a->handled&&!a->conflict&&!a->truncated&&!incomplete;
@@ -417,7 +443,7 @@ bool infer_query(const MeaningGraph *g,const char *input,MeaningAnswer *a){
     }
     Expr e={0};bool parsed=expression(s,target,&e);Proof yes={0},no={0};
     if(parsed){yes=expr_support(s,&e,false);no=expr_support(s,&e,true);}
-    if(reason&&a->english&&!yes.found){
+    if(a->english&&!yes.found&&!no.found){
         const char *const verbs[]={" is "," are "," was "," were "," has "," have "," can "," could "," will "," would "};
         size_t found=SIZE_MAX,sign=0;bool ambiguous=false;
         for(size_t i=0;i<s->count;i++)for(size_t n=0;n<2;n++){
