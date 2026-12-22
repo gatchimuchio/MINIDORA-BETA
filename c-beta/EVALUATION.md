@@ -259,3 +259,12 @@ completed [full IFEval run 50927142429](https://github.com/gatchimuchio/MINIDORA
 The new conversation behavior adds tested capabilities but causes a small
 external instruction-following regression; no GPT-4-level acceptance or
 general free-text quality claim follows.
+
+The session-meaning and evidence-grounding revision adds 60 ordinary dialogue
+turns (341 total). The Linux C17 WEB=1 run passed the prior port/value/state
+suites, dialogue suite, four search formats, endpoint and private-query
+controls, and HTTP loopback including explicit source-relation selection.
+The new checks cover nonadjacent conditional/reason/priority chains,
+correction, opposing consequences, and local factual comparison. These are
+functional tests, not evidence that input and output are unrestricted. Full
+independent CI and IFEval are required for measured external results.

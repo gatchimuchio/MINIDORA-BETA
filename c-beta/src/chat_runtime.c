@@ -44,7 +44,7 @@ static bool current_request(const char *s){
 }
 static bool public_question(const char *s){
     if(!s||strlen(s)>CHAT_QUERY_MAX||strpbrk(s,"\r\n@\"")||chat_contains(s,"「")||chat_contains(s,"『"))return false;
-    const char *private_words[]={"私の","自分の","僕の","俺の","あなたの","弊社","社内","秘密","住所","パスワード","個人情報","my","mine","our","your","password","private","confidential","secret","api key","access token"};
+    const char *private_words[]={"私の","私は","私が","自分の","自分は","僕の","僕は","僕が","俺の","俺は","あなたの","弊社","社内","秘密","住所","パスワード","個人情報","i","me","we","my","mine","our","your","password","private","confidential","secret","api key","access token"};
     for(size_t i=0;i<sizeof(private_words)/sizeof(*private_words);i++)if(chat_ascii_word_match(s,private_words[i]))return false;
     const char *ask[]={"?","？","とは","教えて","説明","解説","比較","違い","何","なぜ","どこ","いつ","誰","how","why","what","who","where","when","which","explain","describe","compare","define","tell me"};
     for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(chat_contains(s,ask[i]))return true;
@@ -176,7 +176,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -201,6 +201,53 @@ static void history_add(MdChat *c,const char *input,const char *answer){
     chat_text(&c->last_input,input);chat_text(&c->last_answer,answer);
     if(c->turn_count==32){free(c->history[0].input);free(c->history[0].answer);memmove(c->history,c->history+1,31*sizeof(Turn));c->turn_count--;}
     c->history[c->turn_count++]=(Turn){chat_dup(input),chat_dup(answer)};
+}
+/* Public explanatory requests with no typed local explanation obtain a
+   source-grounded response. The current question alone is sent to the
+   configured host transport. Conversation history never leaves this route. */
+static bool grounded_turn(MdChat *c,const GroundQuestion *q,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};SearchResults hits={0};GroundAnswer answer={0};
+    bool fetched=fetch_search(c,input,true,&hits),ok=true;
+    if(fetched)ok=ground_collect(&c->knowledge,q,&hits,&answer);
+    /* A successful search may be insufficient for the requested relation.
+       Inspect the alternate standard provider once, not an unbounded crawl. */
+    if(ok&&fetched&&!answer.count&&!c->search_endpoint&&c->web_provider==MD_WEB_AUTO&&c->web_wikipedia==0&&c->web_searches<4){
+        SearchResults more={0};if(fetch_one(c,q->target,MD_WEB_WIKIPEDIA,&more)&&more.count){
+            GroundAnswer alt={0};ok=ground_collect(&c->knowledge,q,&more,&alt);
+            if(ok&&alt.count){ground_answer_free(&answer);answer=alt;alt=(GroundAnswer){0};search_results_free(&hits);hits=more;more=(SearchResults){0};}
+            ground_answer_free(&alt);
+        }search_results_free(&more);
+    }
+    if(ok&&answer.count){
+        for(size_t i=0;i<answer.count&&ok;i++){
+            char name[48];snprintf(name,sizeof(name),"説明資料%zu",i+1);Evidence *e=coordinate(&w,name,"資料内の明示関係");
+            ok=e&&evidence_add(e,answer.items[i].text,answer.items[i].origin,answer.items[i].document,"grounded-response-v1");
+        }
+    }else if(ok&&fetched&&hits.count){
+        for(size_t i=0;i<hits.count&&ok;i++){
+            char name[48];snprintf(name,sizeof(name),"関連資料%zu",i+1);Evidence *e=coordinate(&w,name,"関連記述");
+            ok=e&&retrieval_excerpt(&c->knowledge,&hits.hits[i],input,e);
+        }
+    }else if(ok)ok=coordinate(&w,"説明要求","根拠の取得")!=NULL;
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->decision_actions=d.actions;reply->resolved=d.closed&&answer.complete;
+        if(!fetched)cb_fmt(&b,tr(q->english,"ネット検索に失敗しました: %s","Network search failed: %s"),hits.error);
+        else if(!answer.count)cb_add(&b,tr(q->english,"要求された理由・手段の明示関係は取得資料から確定できません。","The retrieved sources do not establish the requested reason or method."));
+        if(fetched&&hits.count){
+            for(size_t i=0;i<d.count;i++)if(d.items[i].kind==MD_DECISION_CONFIRMED&&d.items[i].value_count==1){
+                if(b.n)cb_add(&b,"\n\n");
+                cb_add(&b,d.items[i].values[0]);
+                if(d.items[i].origin_count){cb_add(&b,tr(q->english,"\n出典: ","\nSource: "));cb_add(&b,d.items[i].origins[0]);}
+            }
+        }
+        if(answer.count)cb_add(&b,tr(q->english,"\n\n以上は取得資料の明示記述に基づく説明です。外部の真偽を独立に確認したものではありません。","\n\nThis explanation is grounded in the retrieved statements; the underlying claims have not been independently verified."));
+        if(c->web_failures&&fetched)cb_add(&b,tr(q->english,"\n一部の検索先は利用できませんでした。","\nOne search provider was unavailable."));
+        reply->text=cb_take(&b);ok=reply->text!=NULL;
+        if(ok&&record)history_add(c,input,reply->text);
+    }else free(b.s);
+    if(!ok)md_chat_reply_free(reply);
+    ground_answer_free(&answer);search_results_free(&hits);work_free(&w);md_decision_result_free(&d);return ok;
 }
 /* Each semantic frame has its own coordinate. Repeated coordinates share
  * the same decision result, rather than creating contradictory requests. */
@@ -322,6 +369,73 @@ static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply 
     if(!ok)md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
 }
+/* All graph-derived response candidates are separately submitted to the
+   repackaged decision actor. The graph has no independent authority to
+   accept a result or register a claim as external truth. */
+static bool meaning_render(MdChat *c,const MeaningAnswer *a,const char *input,ChatBuf *b,size_t *actions,bool *resolved){
+    Work w={0};MdDecisionResult d={0};bool ok=true;
+    if(!a->count)ok=coordinate(&w,"会話参照","意味関係の特定")!=NULL;
+    for(size_t i=0;i<a->count&&ok;i++){
+        char id[48];snprintf(id,sizeof(id),"会話意味構成%zu",i+1);
+        Evidence *e=coordinate(&w,id,"会話内根拠からの応答");
+        ok=e&&evidence_add(e,a->items[i].text,"利用者が会話中に提示した関係",a->items[i].document,"meaning-graph-v1");
+    }
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        *actions+=d.actions;*resolved=d.closed&&a->complete;
+        if(!d.closed){
+            ok=cb_add(b,a->english?(a->missing_en?a->missing_en:"The conversation does not establish that inference."):(a->missing_ja?a->missing_ja:"会話の内容だけでは、その推論を確定できません。"));
+        }else for(size_t i=0;i<d.count&&ok;i++){
+            if(i)ok=cb_add(b,"\n\n");
+            if(ok&&d.items[i].kind==MD_DECISION_CONFIRMED&&d.items[i].value_count==1)ok=cb_add(b,d.items[i].values[0]);
+            else{*resolved=false;ok=cb_add(b,a->english?"That relation is unresolved.":"その関係は未確定です。");}
+        }
+    }
+    (void)input;work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool meaning_turn(MdChat *c,MeaningAnswer *a,const char *input,MdChatReply *reply,bool record){
+    ChatBuf b={0};bool ok=meaning_render(c,a,input,&b,&reply->decision_actions,&reply->resolved);
+    if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}
+    else free(b.s);
+    if(ok){c->conversation_used=true;if(record)history_add(c,input,reply->text);}
+    else md_chat_reply_free(reply);
+    return ok;
+}
+/* A checkable statement can receive a knowledge-grounded response rather
+   than simply being echoed. Evidence still goes through the decision actor;
+   user propositions are expected values, never admitted world facts. */
+static bool local_ground_render(MdChat *c,const SemPlan *p,ChatBuf *b,size_t *actions,bool *resolved){
+    Work w={0};MdDecisionResult d={0};bool ok=true;bool en=p->english;
+    for(size_t i=0;i<p->count&&ok;i++){
+        const SemFrame *f=&p->frames[i];ok=fact(&w,&c->knowledge,f->subject,f->relation,en);
+    }
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        *actions+=d.actions;*resolved=d.closed;
+        for(size_t i=0;i<p->count&&ok;i++){
+            const SemFrame *f=&p->frames[i];const MdDecisionItem *it=&d.items[i];
+            if(i||b->n)cb_add(b,"\n");
+            if(it->kind==MD_DECISION_CONFIRMED&&it->value_count==1){
+                bool same=chat_equal(kb_alias(&c->knowledge,"entity",f->expected),kb_alias(&c->knowledge,"entity",it->values[0]));
+                const char *subject=kb_label(&c->knowledge,"entity",f->subject,en),*relation=kb_label(&c->knowledge,"relation",f->relation,en);
+                if(en){
+                    if(!same)cb_fmt(b,"The recorded information differs from \"%s\". ",f->expected);
+                    else cb_add(b,"That matches the recorded information. ");
+                    cb_fmt(b,"The %s of %s is %s.",relation,subject,it->values[0]);
+                }else{
+                    if(!same)cb_fmt(b,"「%s」という記述は内蔵知識と一致しません。",f->expected);
+                    else cb_add(b,"はい。内蔵知識の記述と一致します。");
+                    cb_fmt(b,"%sの%sは%sです。",subject,relation,it->values[0]);
+                }
+                if(it->origin_count){cb_add(b,en?" Source: ":" 根拠: ");for(size_t j=0;j<it->origin_count;j++){if(j)cb_add(b,"; ");cb_add(b,it->origins[j]);}}
+            }else{
+                *resolved=false;cb_add(b,en?"The local evidence is missing or conflicting; I cannot verify that statement.":"内蔵根拠が不足または競合しているため、その発言は確定できません。");
+            }
+            ok=!b->failed;
+        }
+    }
+    work_free(&w);md_decision_result_free(&d);return ok;
+}
 /* Confirm interpretation of the user's speech, not the truth of its contents.
    No conversational claim is inserted into factual memory or sent to WebRun. */
 static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatReply *reply,bool record){
@@ -339,18 +453,28 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(p->contextual&&p->act==CV_CORRECT)complete=false;
     if(p->contextual&&p->act==CV_ASK_PRIORITY&&p->count&&p->frames[0].relation!=CV_PRIORITY&&p->frames[0].relation!=CV_SCOPE&&p->frames[0].relation!=CV_RESTATE)complete=false;
     if(p->contextual&&p->act==CV_ASK_REASON&&p->count&&p->frames[0].relation!=CV_REASON&&p->frames[0].relation!=CV_REASON_CHAIN&&p->frames[0].relation!=CV_CONDITION_APPLIED)complete=false;
-    if(ok)ok=decide(c,&w,&d)&&conv_render(&b,p,&d);
+    if(ok)ok=decide(c,&w,&d);
+    MeaningAnswer inferred={0};SemPlan local={0};size_t extra=0;bool inferred_resolved=false,local_resolved=true;
+    if(ok&&d.closed&&complete)ok=meaning_continue(&c->meaning,p,&inferred);
+    if(ok&&d.closed&&complete&&!inferred.handled)ok=ground_local(&c->knowledge,p,&local);
     if(ok){
-        reply->text=cb_take(&b);reply->resolved=d.closed&&complete;reply->decision_actions=d.actions;
+        if(inferred.handled)ok=meaning_render(c,&inferred,input,&b,&extra,&inferred_resolved);
+        else{
+            if(!local.handled||local.count!=p->count)ok=conv_render(&b,p,&d);
+            if(ok&&local.handled)ok=local_ground_render(c,&local,&b,&extra,&local_resolved);
+        }
+    }
+    if(ok){
+        reply->text=cb_take(&b);reply->resolved=d.closed&&complete&&(!inferred.handled||inferred_resolved)&&local_resolved;reply->decision_actions=d.actions+extra;
         ok=reply->text!=NULL;
-        if(ok&&d.closed&&!p->ambiguous)ok=conv_context_set(&c->conversation,p);
+        if(ok&&d.closed&&!p->ambiguous)ok=conv_context_set(&c->conversation,p)&&meaning_accept(&c->meaning,p,input);
         if(ok){c->conversation_used=true;
             if(!p->contextual||p->act==CV_STOP||p->act==CV_SWITCH){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
             if(record)history_add(c,input,reply->text);
         }
     }else free(b.s);
     if(!ok)md_chat_reply_free(reply);
-    work_free(&w);md_decision_result_free(&d);return ok;
+    meaning_answer_free(&inferred);sem_plan_free(&local);work_free(&w);md_decision_result_free(&d);return ok;
 }
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
@@ -400,6 +524,10 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&drafting);md_decision_result_free(&dd);
     if(!draft_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
+    MeaningAnswer discussion={0};
+    if(!meaning_query(&c->meaning,input,&discussion))return false;
+    if(discussion.handled){bool ok=meaning_turn(c,&discussion,input,reply,record);meaning_answer_free(&discussion);return ok;}
+    meaning_answer_free(&discussion);
     RequestPlan requested={0};
     if(!request_parse(&c->knowledge,input,&requested))return false;
     if(requested.handled){bool ok=request_turn(c,&requested,input,reply,record);request_free(&requested);return ok;}
@@ -452,6 +580,11 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         ExplainPlan ep={0};if(!explain_plan(&c->knowledge,&c->focus,input,&ep)){query_free(&q);return false;}
         if(ep.handled){bool ok=explain_turn(c,&ep,input,reply,record);explain_free(&ep);query_free(&q);return ok;}
         explain_free(&ep);
+    }
+    if(c->web_enabled&&(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY)&&public_question(input)){
+        GroundQuestion ground={0};if(!ground_question(input,&ground)){query_free(&q);return false;}
+        if(ground.kind!=GROUND_NONE){bool ok=grounded_turn(c,&ground,input,reply,record);ground_question_free(&ground);query_free(&q);return ok;}
+        ground_question_free(&ground);
     }
     if(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY){
         SemPlan plan={0};if(!sem_parse(&c->knowledge,input,&c->focus,&plan)){query_free(&q);return false;}

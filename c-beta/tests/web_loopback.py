@@ -23,6 +23,10 @@ token = uuid.uuid4().hex[:10]
 subject = "Object" + token
 j_subject = "試験物体" + token
 value = "17 kg"
+process = "Material" + token
+j_process = "試料" + token
+reason = "heating rearranges its crystal lattice"
+j_reason = "温度が上がって結晶構造が変わった"
 seen = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,7 +44,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         query = q.get("q", [""])[0]
-        if subject in query:
+        if process in query:
+            result = {"title": process, "url": "https://example.org/reason/" + token,
+                      "content": f"An unrelated window opens because the wind blows. {process} changes color because {reason}."}
+        elif j_process in query:
+            result = {"title": j_process, "url": "https://example.org/ja/reason/" + token,
+                      "content": f"{j_reason}ので、{j_process}の色が変わる。"}
+        elif subject in query:
             result = {"title": subject, "url": "https://example.org/" + token,
                       "content": f"{subject}'s mass is {value}."}
         elif j_subject in query:
@@ -82,11 +92,24 @@ try:
         assert value in out and "https://example.org/" in out, out
         assert re.search(r"resolved=true .*web_searches=1 web_sources=1 web_failures=0 .*web_configured=1 transport=(winhttp|libcurl)", out), out
         assert seen[-1] == ("/search", {"format": ["json"], "q": [expected_query]}), seen
+    # A causal explanation is selected from the actual source relation.
+    # An unrelated causal sentence in the same source must not be adopted.
+    for question, expected in (
+        (f"Why does {process} change color?", reason),
+        (f"なぜ{j_process}の色が変わるの？", j_reason),
+    ):
+        out = run("--search-endpoint", endpoint, "--trace", "--once", question)
+        assert expected in out and "https://example.org/" in out and "resolved=true" in out, out
+        assert "An unrelated window opens" not in out, out
+        assert seen[-1] == ("/search", {"format": ["json"], "q": [question]}), seen
+    out = run("--search-endpoint", endpoint, "--trace", "--once", f"Why does {process} shrink?")
+    assert "resolved=false" in out and "do not establish" in out, out
     before = len(seen)
     for command in (
         ("--offline", "--once", f"What is the mass of {subject}?"),
         ("--once", "What is my password?"),
         ("--once", "3kmは何m？"),
+        ("--once", "なぜ私はそんな失敗をするの？"),
     ):
         assert "web_searches=0 web_sources=0 web_failures=0" in run("--search-endpoint", endpoint, "--trace", *command)
     assert len(seen) == before, seen

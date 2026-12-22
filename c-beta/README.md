@@ -157,14 +157,33 @@ Another sequence is `もし風が強いなら、帆を畳む` followed by
 `風が強い`. The response derives the consequent within the supplied
 condition. The same operations accept arbitrary new subject and argument spans.
 
-This is a bounded operator/grammar-based first expansion, not unrestricted
-semantic understanding or unrestricted prose generation: paraphrase matching,
-extended multi-topic context, implicit relationships, novel concepts, ambiguous syntax,
-nuance, and independent reasoning across general topics are still limited.
-`resolved` in this route indicates closure of the interpreted conversational
-relation, not correctness of a world claim or human-level reply quality.
-Questions requiring factual evidence retain the existing retrieval and decision
-paths. No external model is used, and BETA_COMPLETE remains false.
+The ordinary dialogue runtime additionally integrates `chat_meaning.c`, a
+session-scoped graph of up to 96 observed speaker relations with source and turn
+provenance. Conditions, explanations, positions and priorities can be reused
+across nonadjacent turns, including a detour through a factual question.
+Explicit corrections withdraw affected records. A condition can be applied
+to a newly asserted matching premise; incompatible consequents and opposing
+claims are kept unresolved. The graph can reconstruct a reason or priority
+chain and query a scoped discourse relation without deriving new world facts.
+It is cleared on an explicit topic switch or stop and is not exported to
+WebRun or persistent factual memory.
+
+`chat_ground.c` links the same ordinary chat path to evidence. Checkable
+explicit propositions can be compared with local factual coordinates. For
+public explanatory questions not answered by local explanation modules, the
+runtime obtains network sources and selects their explicit reason, method or
+explanation statements by a bounded focus/role match. It reports the source
+and distinguishes the absence of a direct source relation; matching a
+sentence is not independent verification of its claim. Private/contextual
+questions do not use this explanatory retrieval path.
+
+These are bounded operator/grammar-based modules, not unrestricted semantic
+understanding or unrestricted prose generation. Paraphrase matching beyond
+limited normalization, extended multi-topic context, implicit relationships,
+novel concepts, ambiguous syntax, nuance, and reasoning across general topics
+remain incomplete. `resolved` in the conversational route indicates closure
+of the interpreted relation, not correctness of a world claim or human-level
+reply quality. No external model is used, and BETA_COMPLETE remains false.
 
 ### Run
 

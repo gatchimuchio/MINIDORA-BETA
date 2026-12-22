@@ -6,7 +6,7 @@ ifeq ($(WEB),1)
 CPPFLAGS += -DMD_WITH_CURL $(shell pkg-config --cflags libcurl)
 WEBLIBS = $(shell pkg-config --libs libcurl)
 endif
-CHAT = build/chat_text.o build/chat_knowledge.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_request.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_http.o build/chat_retrieve.o build/chat_contract.o build/chat_converse.o build/chat_runtime.o
+CHAT = build/chat_text.o build/chat_knowledge.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_request.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_http.o build/chat_retrieve.o build/chat_contract.o build/chat_converse.o build/chat_meaning.o build/chat_ground.o build/chat_runtime.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
@@ -22,7 +22,7 @@ build/state.o: src/状態.c src/観測施工.inc src/判断包装.inc src/Unicod
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-port.a build/libminidora-decision.a: build/port.o build/value.o build/state.o
 	$(AR) rcs $@ $^
-build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_semantic.h src/chat_event.h src/chat_discourse.h src/chat_request.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_retrieve.h src/chat_contract.h src/chat_converse.h include/対話.h include/判断.h build/.web-$(WEB) | build
+build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_semantic.h src/chat_event.h src/chat_discourse.h src/chat_request.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_retrieve.h src/chat_contract.h src/chat_converse.h src/chat_meaning.h src/chat_ground.h include/対話.h include/判断.h build/.web-$(WEB) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-chat.a: $(CHAT)
 	$(AR) rcs $@ $^

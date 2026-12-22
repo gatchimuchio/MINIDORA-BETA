@@ -79,6 +79,8 @@ bool web_available(void);
 #include "chat_retrieve.h"
 #include "chat_contract.h"
 #include "chat_converse.h"
+#include "chat_meaning.h"
+#include "chat_ground.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
@@ -88,6 +90,7 @@ struct MdChat {
     RelTask relation_context;
     EventGraph events;
     ConvContext conversation;
+    MeaningGraph meaning;
     bool conversation_used;
     char *last_topic,*last_relation,*last_input,*last_answer;
     bool web_enabled;
