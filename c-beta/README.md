@@ -554,3 +554,35 @@ measurements, bounds and units; they include infeasible, missing and
 contradictory cases. The supported grammar and finite unit table remain
 bounded. The independent pushed-revision CI and full IFEval measure the
 external result separately. BETA_COMPLETE=false.
+
+### Productive narrative goals and source-preserving document layouts
+
+- `chat_narrative.c` adds a bounded open-action goal planner alongside the
+  six specialized story domains. Explicit English infinitive complements
+  and Japanese action clauses are retained as supplied, including
+  previously unseen verbs. Up to four ordered goals, an optional fictional
+  obstacle, setting and brief format are composed from the shared finite
+  state planner. No new world facts or actual actions are registered.
+  An explicit permanent failure, goal reversal or unsupported output
+  constraint is not silently turned into a successful story. Narrative
+  grammar and fictional action realization remain limited; this does not
+  establish unrestricted creative writing.
+- `chat_request.c` supports table and bullet layouts for explicitly
+  delimited source notes. Tables expose subject/relation/value when an
+  explicit property can be parsed; each row retains the original statement.
+  Unparsed, negated and queried content is retained as unclassified instead
+  of inventing a value. Cell separators are escaped. Neither source parsing
+  nor table generation registers statements as factual session knowledge.
+  Bullet transformation retains entire source statements rather than
+  dropping temporal, modal or contextual qualifiers during event realization.
+- `chat_compose.c` recognizes additional explicit rhetorical role phrases,
+  routes structured source layouts to the shared request module, and routes
+  topic-only reports to the existing knowledge/retrieval composition path.
+
+The local WEB=1 regression suite passed **767 ordinary dialogue turns**
+(744 + 23), with all native port, value and state checks and HTTP loopback
+tests passing. Added tests cover unfamiliar action verbs, ordered goals,
+setting, obstacles, unsupported terminal outcomes, source preservation,
+table escaping, uncertainty and non-persistence. The official CI and IFEval
+results are independently measured on the pushed revision.
+BETA_COMPLETE=false.

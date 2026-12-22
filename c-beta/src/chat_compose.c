@@ -15,6 +15,10 @@ static const RolePrefix prefixes[]={
     {"結果は",D_RESULT},{"結果:",D_RESULT},{"結果：",D_RESULT},{"Result:",D_RESULT},
     {"次の対応は",D_NEXT},{"対応:",D_NEXT},{"対応：",D_NEXT},{"Next:",D_NEXT},
     {"締切は",D_DEADLINE},{"期限は",D_DEADLINE},{"期限:",D_DEADLINE},{"期限：",D_DEADLINE},{"Deadline:",D_DEADLINE},
+    {"The purpose is ",D_PURPOSE},{"The reason is ",D_REASON},
+    {"The result is ",D_RESULT},{"The deadline is ",D_DEADLINE},
+
+    {"背景は",D_CONTEXT},{"次に行うのは",D_NEXT},{"次の作業は",D_NEXT},
     {"経緯は",D_CONTEXT},{"経緯:",D_CONTEXT},{"経緯：",D_CONTEXT},{"Context:",D_CONTEXT}
 };
 static bool starts(const char *s,const char *p){return strlen(s)>=strlen(p)&&!strncmp(s,p,strlen(p));}
@@ -68,6 +72,10 @@ bool compose_text(const Knowledge *k,const char *input,const char *previous,bool
     char *command=chat_slice(input,head);if(!command)return false;
     const char *const *groups[]={mail,report,prose};size_t sizes[]={sizeof(mail)/sizeof(*mail),sizeof(report)/sizeof(*report),sizeof(prose)/sizeof(*prose)};
     for(size_t j=0;j<3&&!*handled;j++)for(size_t i=0;i<sizes[j];i++)if(chat_contains(command,groups[j][i])){d.kind=(DraftKind)j;*handled=true;break;}
+    if(*handled&&d.kind!=D_EMAIL&&(chat_contains(command,"表形式")||chat_contains(command,"表にして")||chat_contains(command,"表に整理して")||
+        chat_contains(command,"as a table")||chat_contains(command,"into a table")||chat_contains(command,"in a table")||chat_contains(command,"table format")||
+        chat_contains(command,"箇条書き")||chat_contains(command,"bullet points")||chat_contains(command,"bullet list")||chat_contains(command,"bulleted list"))) *handled=false;
+    if(*handled&&d.kind==D_REPORT&&!payload&&(chat_contains(command," about ")||chat_contains(command," on ")||chat_contains(command,"について")||chat_contains(command,"に関する"))) *handled=false;
     free(command);if(!*handled)return true;
     if(!payload&&(chat_contains(input,"先ほどの")||chat_contains(input,"直前の")||chat_contains(input,"previous answer")))payload=previous;
     /* English request complement is a rhetorical request, not a fact. */

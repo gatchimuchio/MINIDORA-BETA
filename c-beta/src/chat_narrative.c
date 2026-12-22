@@ -150,6 +150,169 @@ static bool realize_step(const Knowledge *k,ChatBuf *b,const Story *s,Act act,si
     else cb_add(b,s->en?"Then, ":"次に、");
     bool ok=event_realize(b,k,&f,s->en);free(scratch.s);return ok&&!b->failed;
 }
+/* Productive story construction for explicitly supplied action phrases. Unlike
+ * the specialized goal domains above, the action itself is not classified by
+ * a finite verb dictionary. The plan models an ordered fictional plot, not
+ * a real-world method for carrying out the action. */
+#define OPEN_GOALS 4
+typedef struct {
+    char *hero,*focus,*goal[OPEN_GOALS],*obstacle,*place;
+    size_t count;
+    bool en,structured,invalid,brief;
+} OpenStory;
+static void open_story_free(OpenStory *s){
+    free(s->hero);free(s->focus);free(s->obstacle);free(s->place);
+    for(size_t i=0;i<s->count;i++)free(s->goal[i]);
+    *s=(OpenStory){0};
+}
+static const char *first_marker(const char *s,const char *const *marks,size_t n,size_t *width){
+    const char *at_first=NULL;*width=0;
+    for(size_t i=0;i<n;i++){const char *x=find(s,marks[i]);if(x&&(!at_first||x<at_first||(x==at_first&&strlen(marks[i])>*width))){at_first=x;*width=strlen(marks[i]);}}
+    return at_first;
+}
+static bool goal_phrase_ok(const char *g,bool en){
+    if(!g||!*g||strlen(g)>240||strpbrk(g,"\r\n:;!?")||chat_contains(g,"？")||chat_contains(g,"。"))return false;
+    if(en){
+        const char *e=g;while(isalpha((unsigned char)*e)||*e=='-')e++;
+        if(e==g||(*e&&*e!=' '))return false;
+        /* The explicit infinitive marker supplies the grammatical relation.
+           Do not attempt to invent a lexical definition or inflection. */
+        const char *const blocked[]={"a ","an ","the ","not ","never ","be unable ","fail to "};
+        for(size_t i=0;i<sizeof(blocked)/sizeof(*blocked);i++)if(at(g,blocked[i]))return false;
+        return true;
+    }
+    const char *const tails[]={"する","く","ぐ","す","つ","ぬ","ぶ","む","う","る"};
+    for(size_t i=0;i<sizeof(tails)/sizeof(*tails);i++){size_t n=strlen(g),z=strlen(tails[i]);if(n>z&&at(g+n-z,tails[i]))return true;}
+    return false;
+}
+static bool open_story_parse(OpenStory *s,const char *input,bool en){
+    *s=(OpenStory){0};s->en=en;
+    /* Copy the bounded request so span pointers never refer to a mutated
+       source string. Quotes and nested instructions are not reinterpreted. */
+    if(strpbrk(input,"\"\r\n")||chat_contains(input,"「")||chat_contains(input,"『"))return true;
+    const char *a=NULL,*end=input+strlen(input),*sep=NULL;size_t width=0;
+    if(en){
+        const char *p=input;if(at(p,"please "))p+=7;if(at(p,"could you "))p+=10;if(at(p,"can you "))p+=8;
+        const char *const starts[]={"write ","create ","compose ","tell ","make ","generate ","give me "};bool request=false;
+        for(size_t i=0;i<sizeof(starts)/sizeof(*starts);i++)request|=at(p,starts[i]);
+        if(!request)return true;
+        const char *story=find(p,"story about ");if(!story)story=find(p,"story featuring ");
+        if(!story)return true;
+        const char *hero=story+(at(story,"story about ")?12:16);
+        const char *const goals[]={" who wants to "," who needs to "," who must "," who tries to "," trying to "," sets out to "," hoping to "};
+        sep=first_marker(hero,goals,sizeof(goals)/sizeof(*goals),&width);if(!sep)return true;
+        s->hero=span(hero,sep);a=sep+width;
+    }else{
+        const char *const endings[]={"物語を書いて","物語を作って","物語を生成して","物語を作成して","短編を書いて","ストーリーを書いて","お話を書いて"};
+        end=first_marker(input,endings,sizeof(endings)/sizeof(*endings),&width);if(!end||end==input)return true;
+        const char *ga=strstr(input,"が"),*wa=strstr(input,"は");
+        sep=ga&&ga<end?ga:wa&&wa<end?wa:NULL;if(!sep)return true;
+        s->hero=span(input,sep);a=sep+3;
+    }
+    if(!s->hero)return false;
+    if(!*s->hero||strlen(s->hero)>160){s->invalid=true;return true;}
+    /* Explicit setting and obstacle are separate roles, never folded into
+       the requested action. A semicolon/label is the supported setting
+       syntax, because ordinary 'in' may be part of the action itself. */
+    const char *const en_place[]={"; set in ","; setting: "};
+    const char *const ja_place[]={"。舞台は","；舞台は","、舞台は"};
+    const char *loc=first_marker(a,en?en_place:ja_place,en?2:3,&width);
+    if(loc&&loc<end){s->place=span(loc+width,end);end=loc;s->structured=true;if(!s->place)return false;if(!*s->place||strlen(s->place)>160)s->invalid=true;}
+    const char *const en_block[]={" but ","; however, "};
+    const char *const ja_block[]={"が、","、しかし、","、しかし","、けれども、","、ところが、"};
+    const char *block=first_marker(a,en?en_block:ja_block,en?2:5,&width);
+    if(block&&block<end){s->obstacle=span(block+width,end);end=block;s->structured=true;if(!s->obstacle)return false;if(!*s->obstacle||strlen(s->obstacle)>240)s->invalid=true;
+        /* This planner generates eventual success; explicitly terminal
+           failure and impossibility must not be silently inverted. */
+        const char *const terminal[]={"never ","fails to ","cannot ever","impossible","gives up","decides not to","instead ","決して","失敗する","できない","不可能","諦める","やめる"};
+        if(any(s->obstacle,terminal,sizeof(terminal)/sizeof(*terminal)))s->invalid=true;}
+    const char *const en_seq[]={" and then ",", then ","; then "};
+    const char *const ja_seq[]={"、次に","、それから","してから"};
+    while(a<end){
+        size_t w=0;const char *z=first_marker(a,en?en_seq:ja_seq,3,&w);
+        if(!z||z>=end){z=end;w=0;}else s->structured=true;
+        if(s->count==OPEN_GOALS){s->invalid=true;break;}
+        char *g=span(a,z);if(!g)return false;
+        if(!en&&w&&at(z,"してから")){
+            ChatBuf b={0};cb_add(&b,g);cb_add(&b,"する");free(g);g=cb_take(&b);if(!g)return false;
+        }
+        s->goal[s->count++]=g;if(!goal_phrase_ok(g,en))s->invalid=true;
+        if(z==end)break;
+        a=z+w;
+    }
+    if(!s->count)s->invalid=true;
+    const char *const brief[]={"short story","brief story","短編","短い物語"};
+    s->brief=any(input,brief,sizeof(brief)/sizeof(*brief));
+    const char *const style[]={" for children"," in simple language"," in a few sentences"," briefly"};
+    if(en&&any(input,style,sizeof(style)/sizeof(*style)))s->invalid=true;
+    Story alias={0};alias.en=en;alias.hero=chat_dup(s->hero);
+    if(!alias.hero)return false;
+    bool ok=article_focus(&alias);
+    if(ok){free(s->hero);s->hero=alias.hero;s->focus=alias.focus;alias.hero=alias.focus=NULL;}
+    story_free(&alias);return ok;
+}
+static bool open_story_render(const OpenStory *s,const MdPlanPath *p,ChatBuf *b){
+    const char *h=s->hero,*f=s->focus,*first=s->goal[0];
+    char capital[161];size_t len=strlen(f);if(len>=sizeof(capital))return false;
+    memcpy(capital,f,len+1);if(s->en&&(unsigned char)capital[0]<128)capital[0]=(char)toupper((unsigned char)capital[0]);
+    if(s->brief){
+        if(s->place&&!cb_fmt(b,s->en?"In %s, ":"%sで、",s->place))return false;
+        if(!cb_fmt(b,s->en?"%s set out to %s.":"%sは%sことを決意した。",s->place?f:h,first))return false;
+        for(size_t j=0;j<p->count;j++){
+            unsigned label=p->actions[j];
+            if(label==100){
+                if(!cb_fmt(b,s->en?" A problem arose: %s. %s reconsidered the plan.":"ところが、%s。%sは計画を考え直した。",s->obstacle,capital))return false;
+            }else if(label%3==2){
+                const char *g=s->goal[label/3];
+                if(!cb_fmt(b,s->en?" Eventually, %s managed to %s.":"そして、%sは%sことができた。",f,g))return false;
+            }
+        }
+        return true;
+    }
+    if(s->place){
+        if(!cb_fmt(b,s->en?"The story began in %s. %s had one thing in mind: to %s.":"%sでのことだった。%sは、%sことを心に決めていた。",s->place,h,first))return false;
+    }else if(!cb_fmt(b,s->en?"%s had been waiting for the chance to %s. When that moment finally arrived, everything else could wait.":"%sは、いつか%sことをずっと考えていた。そして、そのために動き出す日が来た。",h,first))return false;
+    for(size_t j=0;j<p->count;j++){
+        unsigned label=p->actions[j];size_t i=label/3;unsigned role=label%3;
+        if(label==100){
+            if(s->en){
+                if(!cb_fmt(b,"\n\nThere was a problem: %s. For a moment, %s considered turning back. Instead of giving up, %s paused to work out what could still be done.",s->obstacle,capital,f))return false;
+            }else if(!cb_fmt(b,"\n\nところが、%s。一度は諦めかけたが、%sは立ち止まり、まだ何ができるかを考え直した。",s->obstacle,f))return false;
+            continue;
+        }
+        if(i>=s->count)return false;
+        const char *g=s->goal[i];
+        if(role==0){
+            if(i==0){if(!cb_fmt(b,s->en?"\n\n%s began with what was already at hand, setting aside everything that would not help.":"\n\n%sは手元にあるものから準備を始めた。余計なことは後回しにした。",capital))return false;}
+            else if(!cb_fmt(b,s->en?"\n\nThere was still the next task: to %s. %s turned to it without losing what had already been accomplished.":"\n\n次に残っていたのは、%sことだった。それまでの成果を失わないように、%sは次の準備を始めた。",g,f))return false;
+        }else if(role==1){
+            if(!cb_fmt(b,s->en?" At last, %s put the plan into motion and tried to %s.":"%sは準備を終え、実際に%sことに取り掛かった。",f,g))return false;
+        }else{
+            if(!cb_fmt(b,s->en?" It took longer than expected, but eventually %s managed to %s.":"思っていたより時間はかかった。それでも、ついに%sは%sことができた。",f,g))return false;
+        }
+    }
+    return cb_add(b,s->en?"\n\nFor a moment, there was nothing left to do but take in what had changed. The day would not be remembered for the hesitation at the beginning, but for what came after it.":"\n\nすべてが終わってから、しばらくその場に立っていた。始める前の迷いよりも、そこから先へ進めたことのほうが心に残った。");
+}
+static bool open_story_evidence(const OpenStory *s,const char *input,Evidence *e){
+    MdPlanAction actions[OPEN_GOALS*3+1]={0};size_t n=0;uint64_t target=0;
+    const uint64_t cleared=UINT64_C(1)<<15;
+    for(size_t i=0;i<s->count;i++){
+        uint64_t ready=UINT64_C(1)<<(i*3),tried=ready<<1,done=ready<<2;
+        uint64_t prev=i?UINT64_C(1)<<(i*3-1):0;
+        actions[n++]=(MdPlanAction){prev,ready,ready,0,(unsigned)(i*3)};
+        actions[n++]=(MdPlanAction){ready|(s->obstacle&&i==0?cleared:0),tried,tried,0,(unsigned)(i*3+1)};
+        actions[n++]=(MdPlanAction){tried,done,done,0,(unsigned)(i*3+2)};
+        target|=done;
+    }
+    if(s->obstacle)actions[n++]=(MdPlanAction){1,cleared,cleared,0,100};
+    MdPlanPath p={0};if(!plan_solve(0,target,0,actions,n,&p))return false;
+    if(!p.found)return true;
+    ChatBuf b={0},doc={0};bool ok=open_story_render(s,&p,&b)&&cb_fmt(&doc,"%s\nFictional open-goal state plan:",input);
+    for(size_t i=0;i<p.count&&ok;i++)ok=cb_fmt(&doc," %llu --%u--> %llu;",(unsigned long long)p.states[i],p.actions[i],(unsigned long long)p.states[i+1]);
+    if(ok)ok=evidence_add(e,b.s,"創作・開放語彙の目的列と場面遷移",doc.s,"open-narrative-plan-v1");
+    free(b.s);free(doc.s);return ok;
+}
+
 bool narrative_text(const Knowledge *k,const char *input,bool *handled,bool *unsupported,Evidence *e){
     *handled=false;*unsupported=false;Story s={0};s.en=chat_is_english(input);
     if(!(s.en?parse_en(&s,input):parse_ja(&s,input))){story_free(&s);return true;}
@@ -157,7 +320,19 @@ bool narrative_text(const Knowledge *k,const char *input,bool *handled,bool *uns
     /* Unsupported output constraints must not be silently treated as
        fulfilled. The independent request module handles other artifacts. */
     const char *const constraints[]={"exactly ","at least ","less than ","more than ","without "," with ","must include","must contain"," in Japanese"," in English","以内","以上","以下","文字","語で","英語で","必ず","禁止","含めて"};
-    s.unsupported|=any(input,constraints,sizeof(constraints)/sizeof(*constraints));
+    bool output_unsupported=any(input,constraints,sizeof(constraints)/sizeof(*constraints));
+    if(!output_unsupported){
+        OpenStory open={0};
+        if(!open_story_parse(&open,input,s.en)){open_story_free(&open);story_free(&s);return false;}
+        if(open.hero&&(s.unsupported||open.structured||(!s.explicit_goal&&open.count))){
+            bool ok=true;
+            if(open.invalid||!open.count)*unsupported=true;
+            else ok=open_story_evidence(&open,input,e);
+            open_story_free(&open);story_free(&s);return ok;
+        }
+        open_story_free(&open);
+    }
+    s.unsupported|=output_unsupported;
     const char *const brief[]={"short story","brief","短編","短い物語","簡潔"};s.brief=any(input,brief,5);
     if(s.unsupported){*unsupported=true;story_free(&s);return true;}
     if(!article_focus(&s)||!defaults(&s)){story_free(&s);return true;}

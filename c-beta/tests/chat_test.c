@@ -11,6 +11,19 @@ static void check(MdChat *c,const char *input,const char *expected,bool resolved
     }
     md_chat_reply_free(&r);cases++;
 }
+/* Check the complete sequence in one ordinary dialogue turn: checking
+ * only the first keyword would allow dropping goals or source clauses. */
+static void check_sequence(MdChat *c,const char *input,const char *const *parts,size_t n){
+    MdChatReply r={0};
+    assert(md_chat_turn(c,input,&r)&&r.resolved&&r.decision_actions&&r.text);
+    const char *next=r.text;
+    for(size_t i=0;i<n;i++){
+        next=strstr(next,parts[i]);
+        if(!next){fprintf(stderr,"FAIL sequence: %s => %s; missing %s\n",input,r.text,parts[i]);abort();}
+        next+=strlen(parts[i]);
+    }
+    md_chat_reply_free(&r);cases++;
+}
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
@@ -150,6 +163,37 @@ int main(void){
     check(c,"Write a story about a fox who wants to explore a forest.","recorded",true);
     check(c,"Write a story about a keeper who wants to protect a vase.","protected",true);
     check(c,"ドラゴンが古い鍵を探す物語を書いて","古い鍵",true);
+    /* Open goals are not entries in the six specialized story domains. */
+    check(c,"Write a story about a potter who wants to glaze a vase.","managed to glaze a vase",true);
+    check(c,"Write a short story about a musician who wants to tune a harp.","managed to tune a harp",true);
+    check(c,"Write a story about Noor who wants to weave a basket.","managed to weave a basket",true);
+    check(c,"Write a story about Elin who must negotiate a truce.","managed to negotiate a truce",true);
+    check(c,"Write a story about an archivist trying to digitize a manuscript.","managed to digitize a manuscript",true);
+    check(c,"少女が踊る物語を書いて","踊ることができた",true);
+    check(c,"青年が橋を設計する物語を書いて","橋を設計することができた",true);
+    check(c,"画家が壁画を描く物語を書いて","壁画を描くことができた",true);
+    const char *plot[]={"in a workshop","calibrate a compass","the light fails","managed to calibrate a compass","managed to catalog the readings"};
+    check_sequence(c,"Write a story about Mira who wants to calibrate a compass and then catalog the readings but the light fails; set in a workshop.",plot,5);
+    const char *plotja[]={"器を成形することができた","色を塗ることができた"};
+    check_sequence(c,"陶芸家が器を成形してから色を塗る物語を書いて",plotja,2);
+    const char *sequence[]={"managed to sweep the room","managed to arrange the chairs","managed to hang the lamps","managed to greet the guests"};
+    check_sequence(c,"Write a short story about Aya who wants to sweep the room and then arrange the chairs and then hang the lamps and then greet the guests.",sequence,4);
+    check(c,"Write a story about Mira who wants to swim but never succeeds.","not yet fully supported",false);
+    check(c,"Write a story about Jo who wants to sing and then dance and then jump and then clap and then bow.","not yet fully supported",false);
+    const char *table[]={"| lantern | color | green |","| shelf | height | 2.5 meters |","Unclassified | — | They might move it tomorrow."};
+    check_sequence(c,"Turn the following notes into a table: The color of the lantern is green. The height of the shelf is 2.5 meters. They might move it tomorrow.",table,3);
+    const char *tableja[]={"| 装置 | 重量 | 5kg |","| 棚 | 色 | 青 |","未分類 | — | 明日移動するかもしれない。"};
+    check_sequence(c,"次の記述を表にして: 装置の重量は5kgです。棚の色は青です。明日移動するかもしれない。",tableja,3);
+    check(c,"Format the following as a table: The label of box is A|B.","A\\|B",true);
+    check(c,"Turn the following notes into a table: The color of the lantern is not blue.","Unclassified | — | The color of the lantern is not blue.",true);
+    check(c,"Turn the following notes into a table: The lantern's color is green?","Unclassified | — | The lantern's color is green?",true);
+    check(c,"Rewrite the following as a table: The width of the case is 17 cm.","| case | width | 17 cm |",true);
+    const char *bullets[]={"- The motor might stop tomorrow.","- Alice gave Bob a book during the meeting."};
+    check_sequence(c,"Turn the following into bullet points: The motor might stop tomorrow. Alice gave Bob a book during the meeting.",bullets,2);
+    const char *report[]={"Purpose: reducing waste.","Reason: storage constraints.","Result: a smaller inventory.","Deadline: Monday."};
+    check_sequence(c,"Write a report: The purpose is reducing waste. The reason is storage constraints. The result is a smaller inventory. The deadline is Monday.",report,4);
+    check(c,"Write a report about generator.","electromagnetic induction",true);
+    check(c,"What is the color of the lantern?","sufficient evidence",false);
     check(c,"Write a story about a dragon in exactly 500 words.","constraints not fully satisfied",false);
     /* Independent state planner with novel state masks, not narrative-specific. */
     MdPlanAction actions[]={{1,0,2,0,41},{2,0,4,1,42},{4,0,8,2,43}};MdPlanPath path={0};
