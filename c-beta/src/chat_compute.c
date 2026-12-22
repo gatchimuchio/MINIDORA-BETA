@@ -38,13 +38,30 @@ static const Unit units[]={
     {"in","length",.0254L,0},{"ft","length",.3048L,0},{"mile","length",1609.344L,0},
     {"g","mass",.001L,0},{"kg","mass",1,0},{"t","mass",1000,0},{"lb","mass",.45359237L,0},
     {"ml","volume",.001L,0},{"l","volume",1,0},{"L","volume",1,0},{"m3","volume",1000,0},
-    {"s","time",1,0},{"min","time",60,0},{"h","time",3600,0},{"day","time",86400,0},
+    {"ms","time",.001L,0},{"s","time",1,0},{"min","time",60,0},{"h","time",3600,0},{"day","time",86400,0},
     {"Pa","pressure",1,0},{"kPa","pressure",1000,0},{"MPa","pressure",1000000,0},{"bar","pressure",100000,0},
     {"W","power",1,0},{"kW","power",1000,0},{"MW","power",1000000,0},
     {"J","energy",1,0},{"kJ","energy",1000,0},{"Wh","energy",3600,0},{"kWh","energy",3600000,0},
     {"C","temperature",1,273.15L},{"K","temperature",1,0},{"F","temperature",5.0L/9.0L,255.372222222222222222L},
     {"m/s","speed",1,0},{"km/h","speed",1.0L/3.6L,0}};
 static const Unit *find_unit(const char *s){for(size_t i=0;i<sizeof(units)/sizeof(*units);i++)if(!strcmp(s,units[i].name))return &units[i];return NULL;}
+/* Shared dimensional normalization for both conversion and deliberation.
+ * Unknown units remain opaque; callers may compare only identical spellings.
+ * The original text is not rewritten or discarded. */
+bool quantity_base(const char *unit,long double value,const char **dimension,long double *base){
+    static const struct {const char *alias,*name;} aliases[]={
+        {"時間","h"},{"分","min"},{"秒","s"},{"ミリ秒","ms"},{"日","day"},
+        {"hours","h"},{"hour","h"},{"minutes","min"},{"minute","min"},{"seconds","s"},{"second","s"},{"days","day"},
+        {"キログラム","kg"},{"グラム","g"},{"メートル","m"},{"センチメートル","cm"},{"ミリメートル","mm"},
+        {"キロメートル","km"},{"リットル","L"},{"ミリリットル","ml"},{"℃","C"},{"℉","F"}
+    };
+    const Unit *u=find_unit(unit);
+    for(size_t i=0;!u&&i<sizeof(aliases)/sizeof(*aliases);i++)if(!strcmp(unit,aliases[i].alias))u=find_unit(aliases[i].name);
+    if(!u)return false;
+    *dimension=u->dimension;
+    *base=value*u->scale+u->offset;
+    return isfinite(*base);
+}
 static bool replace_owned(char **s,const char *a,const char *b){char *n=chat_replace(*s,a,b);if(!n)return false;free(*s);*s=n;return true;}
 static char *normalize(const char *text){
     char *s=chat_dup(text);if(!s)return NULL;

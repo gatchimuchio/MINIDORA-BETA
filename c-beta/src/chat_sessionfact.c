@@ -44,8 +44,9 @@ bool sessionfact_private(const Knowledge *k,const MeaningGraph *g,const char *te
 }
 bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *focus,const char *input,PassageTask *corpus,SemPlan *plan){
     *corpus=(PassageTask){0};*plan=(SemPlan){0};
-    if(!g->count||strpbrk(input,"\r\n:\"")||chat_contains(input,"「")||chat_contains(input,"『"))return true;
+    if(strpbrk(input,"\r\n:\"")||chat_contains(input,"「")||chat_contains(input,"『"))return true;
     bool en=chat_is_english(input),scoped=false;const char *q=scope(input,en,&scoped);
+    if(!g->count&&!scoped)return true;
     if(!scoped&&!chat_contains(input,"?")&&!chat_contains(input,"？")&&!chat_contains(input,"教えて"))return true;
     bool ok=true;Knowledge *f=&corpus->facts;
     for(size_t i=0;i<g->count&&ok;i++){
@@ -59,7 +60,7 @@ bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *f
         }
     }
     if(!ok){passage_free(corpus);return false;}
-    if(!f->count){passage_free(corpus);return true;}
+    if(!f->count&&!scoped){passage_free(corpus);return true;}
     /* Borrow only the lexical dictionary while parsing. It is never owned
        by this temporary corpus nor mixed with the resident fact store. */
     f->aliases=k->aliases;f->alias_count=k->alias_count;f->alias_capacity=k->alias_capacity;
@@ -67,10 +68,21 @@ bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *f
     f->aliases=NULL;f->alias_count=f->alias_capacity=0;
     if(!ok){sem_plan_free(plan);passage_free(corpus);return false;}
     bool match=plan->handled&&plan->count&&!plan->ambiguous;
+    size_t supported=0;
     for(size_t i=0;i<plan->count&&match;i++){
         SemFrame *x=&plan->frames[i];
-        if(x->op==SEM_REVERSE||!has(f,x->subject,x->relation)||(!scoped&&has(k,x->subject,x->relation)))match=false;
+        if(x->op==SEM_REVERSE||(!scoped&&has(k,x->subject,x->relation))){match=false;break;}
+        if(has(f,x->subject,x->relation))supported++;
+        else if(!scoped){
+            /* Retain established independent properties even when another
+               property of the same session subject lacks evidence. */
+            bool subject=false;
+            for(size_t j=0;j<f->count;j++)subject|=same(f->facts[j].subject,x->subject);
+            if(!subject)match=false;
+        }
     }
-    if(!match){sem_plan_free(plan);passage_free(corpus);return true;}
+    if(!scoped&&(!match||!supported)){sem_plan_free(plan);passage_free(corpus);return true;}
+    if(scoped&&!plan->count){sem_plan_free(plan);passage_free(corpus);return true;} /* discourse-level query, not a property request */
+    if(scoped&&!match){sem_plan_free(plan);plan->handled=true;plan->ambiguous=true;plan->english=en;}
     corpus->handled=true;corpus->session=true;corpus->parsed=f->count;return true;
 }

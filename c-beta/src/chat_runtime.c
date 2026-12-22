@@ -470,7 +470,7 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(p->contextual&&p->act==CV_ASK_PRIORITY&&p->count&&p->frames[0].relation!=CV_PRIORITY&&p->frames[0].relation!=CV_SCOPE&&p->frames[0].relation!=CV_RESTATE)complete=false;
     if(p->contextual&&p->act==CV_ASK_REASON&&p->count&&p->frames[0].relation!=CV_REASON&&p->frames[0].relation!=CV_REASON_CHAIN&&p->frames[0].relation!=CV_CONDITION_APPLIED)complete=false;
     if(ok)ok=decide(c,&w,&d);
-    MeaningAnswer inferred={0};SemPlan local={0};size_t extra=0;bool inferred_resolved=false,local_resolved=true;
+    MeaningAnswer inferred={0};SemPlan local={0};Knowledge observed={0};size_t extra=0;bool inferred_resolved=false,local_resolved=true,property=false;
     if(ok&&d.closed&&complete)ok=infer_continue(&c->knowledge,&c->meaning,p,&inferred);
     if(ok&&d.closed&&complete&&!inferred.handled)ok=categorical_continue(&c->knowledge,&c->meaning,p,&inferred);
     if(ok&&d.closed&&complete&&!inferred.handled)ok=meaning_continue(&c->meaning,p,&inferred);
@@ -479,7 +479,12 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(ok){
         if(inferred.handled)ok=meaning_render(c,&inferred,input,&b,&extra,&inferred_resolved);
         else{
-            if(!local.handled||local.count!=p->count)ok=conv_render(&b,p,&d);
+            if(d.closed&&complete&&!local.handled&&!p->contextual&&p->act==CV_RESPOND&&p->count==1&&p->frames[0].relation==CV_REPORT)
+                property=passage_fact(&c->knowledge,&observed,input)&&observed.count==1;
+            if(property){
+                const Fact *f=&observed.facts[0];
+                ok=cb_fmt(&b,p->english?"Understood. You have stated that %s / %s is %s. I will use it as a stated value in this conversation.":"%sの%sは%sということですね。この会話で提示された値として扱います。",kb_label(&c->knowledge,"entity",f->subject,p->english),kb_label(&c->knowledge,"relation",f->relation,p->english),f->value);
+            }else if(!local.handled||local.count!=p->count)ok=conv_render(&b,p,&d);
             if(ok&&local.handled)ok=local_ground_render(c,&local,&b,&extra,&local_resolved);
         }
     }
@@ -507,11 +512,12 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
         }
         if(ok){c->conversation_used=true;
             if(!p->contextual||p->act==CV_STOP||p->act==CV_SWITCH){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
+            if(property){const Fact *f=&observed.facts[0];const char *subjects[]={f->subject};sem_focus_set(&c->focus,subjects,1,f->relation);}
             if(record)history_add(c,input,reply->text);
         }
     }else free(b.s);
     if(!ok)md_chat_reply_free(reply);
-    meaning_answer_free(&inferred);sem_plan_free(&local);work_free(&w);md_decision_result_free(&d);return ok;
+    meaning_answer_free(&inferred);sem_plan_free(&local);kb_close(&observed);work_free(&w);md_decision_result_free(&d);return ok;
 }
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;

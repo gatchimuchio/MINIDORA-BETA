@@ -69,10 +69,23 @@ static bool literal(OutContract *c,char **slot,const char *s){
     else *slot=v;
     c->handled=true;return true;
 }
+/* Formatting intent is independent of the subject and content generator. */
+static bool parse_case(OutContract *c,const char *raw){
+    const char *a=strip_lead(raw);
+    const char *const leads[]={"in ","entirely in ","all in ","written in ","write your response in ","write your answer in ","write the entire response in ","make your response ","make your answer "};
+    for(size_t i=0;i<sizeof(leads)/sizeof(*leads);i++)if(at(a,leads[i])){a+=strlen(leads[i]);break;}
+    const char *const up[]={"uppercase","upper case","all caps","all capital letters","capital letters","uppercase letters","all uppercase","all uppercase letters","english capital letters","英字をすべて大文字","英字はすべて大文字","英字を大文字で"};
+    const char *const low[]={"lowercase","lower case","all lowercase","all lowercase letters","lowercase letters","small letters","english lowercase letters","英字をすべて小文字","英字はすべて小文字","英字を小文字で"};
+    bool matched=false;
+    for(size_t i=0;i<sizeof(up)/sizeof(*up);i++)if(chat_equal(a,up[i])){c->uppercase=true;matched=true;break;}
+    for(size_t i=0;i<sizeof(low)/sizeof(*low);i++)if(chat_equal(a,low[i])){c->lowercase=true;matched=true;break;}
+    if(matched){c->handled=true;c->contradictory|=c->uppercase&&c->lowercase;}
+    return matched;
+}
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
-    if(parse_count(c,a)){}
+    if(parse_count(c,a)||parse_case(c,a)){}
     else if(chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
     else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
@@ -109,7 +122,7 @@ bool contract_parse(const char *input,OutContract *c){
             const char *const controls[]={"use ","make ","respond ","answer ","include ","do not ","your response ","the response ","format ","wrap ","start with ","end with ","回答は","回答を","必ず"};
             for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j]))c->unparsed_constraint=true;
         }
-        char *s=parts[i];const char *const seps[]={" in exactly "," in at least "," in at most "," in no more than "," in fewer than "," in bullet points"," as JSON","、"};
+        char *s=parts[i];const char *const seps[]={" in exactly "," in at least "," in at most "," in no more than "," in fewer than "," in bullet points"," as JSON","、"," in uppercase"," in lowercase"," in all caps"," in upper case"," in lower case"," in capital letters"};
         const char *match=NULL;size_t width=0;
         for(size_t j=0;j<sizeof(seps)/sizeof(*seps);j++){
             const char *x=find(s,seps[j]);if(x&&x>s&&(!match||x>match)){match=x;width=j==7?3:1;}
@@ -166,6 +179,14 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
     char *s=chat_dup(content);if(!s)return false;
     const OutRange *p=&c->range[OUT_PARAGRAPHS],*bl=&c->range[OUT_BULLETS];
     if(!c->contradictory&&!c->json){
+        /* Never mutate a source URL or a fenced/inline code span to satisfy
+           formatting. Unsupported case conversion stays visibly unfulfilled. */
+        if((c->uppercase||c->lowercase)&&!chat_contains(s,"://")&&!strchr(s,'`')){
+            for(char *q=s;*q;q++){
+                if(c->uppercase&&*q>='a'&&*q<='z')*q=(char)(*q-'a'+'A');
+                if(c->lowercase&&*q>='A'&&*q<='Z')*q=(char)(*q-'A'+'a');
+            }
+        }
         size_t sc=sentence_count(s);
         if(c->bullets&&!bullets(s)&&sc){
             size_t n=bl->active?(bl->min?bl->min:1):sc;if(bl->active&&n>bl->max)n=bl->max;
@@ -198,6 +219,15 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
     if(c->suffix){bool pass=strlen(s)>=strlen(c->suffix)&&!strcmp(s+strlen(s)-strlen(c->suffix),c->suffix);ok&=pass;cb_fmt(&b,"%ssuffix=%s",b.n?"; ":"",pass?"yes":"no");}
     if(c->required){bool pass=chat_ascii_word_match(s,c->required);ok&=pass;cb_fmt(&b,"%srequired-word=%s",b.n?"; ":"",pass?"yes":"no");}
     if(c->forbidden){bool pass=!chat_ascii_word_match(s,c->forbidden);ok&=pass;cb_fmt(&b,"%sforbidden-word-absent=%s",b.n?"; ":"",pass?"yes":"no");}
+    if(c->uppercase||c->lowercase){
+        bool pass=true,seen=false;
+        for(const char *q=s;*q;q++){
+            bool lower=*q>='a'&&*q<='z',upper=*q>='A'&&*q<='Z';
+            seen|=lower||upper;
+            if((lower&&c->uppercase)||(upper&&c->lowercase))pass=false;
+        }
+        pass&=seen;ok&=pass;cb_fmt(&b,"%sascii-case=%s",b.n?"; ":"",pass?"yes":"no");
+    }
     if(c->contradictory)cb_add(&b,"; contradictory constraints");
     if(c->unparsed_constraint)cb_add(&b,"; additional instruction remains unparsed");
     *observation=cb_take(&b);if(!*observation){free(s);return false;}

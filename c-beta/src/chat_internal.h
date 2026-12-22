@@ -59,6 +59,7 @@ typedef struct {ChatIntent intent;char *subject,*other,*relation,*text,*value;bo
 void query_free(ChatQuery *q);
 bool language_parse(const Knowledge *k,const char *input,const char *last_topic,const char *last_relation,ChatQuery *out);
 bool calculation(const char *text,Evidence *ev);
+bool quantity_base(const char *unit,long double value,const char **dimension,long double *base);
 bool summarize(const char *text,Evidence *ev);
 typedef struct {char *title,*url,*snippet;} SearchHit;
 typedef struct {SearchHit hits[5];size_t count;char error[160];} SearchResults;

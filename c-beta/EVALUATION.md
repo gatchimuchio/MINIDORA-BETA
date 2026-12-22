@@ -323,3 +323,15 @@ These are functional tests of generalizable operations within their supported
 grammar, not measurements of unrestricted response generation. The external
 IFEval workflow measures the full 541 prompts independently; no increase is
 claimed until observed.
+
+## Constraint-aware and contextual composition revision
+
+The successor adds independently bound candidate identities, dimensional
+comparison, hard feasibility bounds followed by preference comparison,
+partial session-property recall, statement focus and explicit ASCII output
+case. Local WEB=1 C17: 744 dialogue turns (626 + 118) and the three native
+contract suites passed, plus HTTP loopback and privacy controls. The
+metamorphic tests vary names, criteria, thresholds and quantities rather
+than storing question answers. These tests measure functional operations;
+the full IFEval workflow remains unchanged and must report the exact
+external result for the new revision.

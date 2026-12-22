@@ -509,3 +509,48 @@ and actual native HTTP loopback with unknown subjects and multiple sources.
 The runtime remains model-free. These changes broaden composition on explicit
 grammatical/semantic coordinates; they do not establish unrestricted syntax,
 general lexical meaning, free long-form composition or GPT-4-level dialogue.
+
+### Constraint-aware deliberation, contextual partial answers and output form
+
+This revision extends existing C modules rather than adding fixed answers.
+
+- `chat_deliberate.c` separates mandatory lower/upper bounds from preference
+  directions. Explicitly named alternatives are retained even if no value
+  has been supplied. Mandatory constraints exclude candidates before
+  Pareto comparison; missing or conflicting evidence and incompatible
+  dimensions still withhold adoption. A unique feasible option can be
+  selected, and an empty feasible set can be reported without inventing a
+  winner. The ordinary dialogue API supports clauses such as
+  `Require latency <= 5 ms.` or `条件は作業時間が4時間以下。`.
+  For example, after two options' cost and work time have been stated,
+  `A案とB案のどちらを選ぶ？費用を最小化。条件は作業時間が4時間以下。`
+  composes a decision from those data. Explicit English lists
+  (`Which option should I choose, A or B or C?`) and Japanese
+  `AとBとCのどちら` bind even entirely unmeasured alternatives.
+- `chat_compute.c` exposes the same dimensional coefficients to comparison.
+  Compatible units can be compared without discarding their original
+  representations; unfamiliar units are comparable only when identical.
+  Affine units and finite scalars are supported within the existing unit
+  table; cross-unit floating-point equality uses a machine-rounding-scale
+  tolerance, not arbitrary-precision metrology.
+- `chat_sessionfact.c` and the ordinary conversation path retain the
+  interpreted property as focus and synthesize an acknowledgement grounded
+  in the actual subject, relation and value. A follow-up such as
+  `その素材は？` reuses the conversation's subject. For same-subject
+  multi-property queries, available session facts survive missing independent
+  properties. Explicit session-property scope does not substitute resident
+  knowledge for absent session evidence.
+- `chat_contract.c` recognizes explicit ASCII upper/lower-case output
+  instructions, applies them to supported text, and independently measures
+  the final form. Conflicting constraints, mismatching literals and
+  protected URL/code content remain unfulfilled rather than silently
+  rewritten. This is ASCII case formatting, not general Unicode casing,
+  translation or a claim of semantic quality.
+
+The local network-enabled C17 regression suite passed 744 dialogue turns
+(626 + 118) plus the existing native port, value and state suites and native
+HTTP loopback. New metamorphic tests vary option names, criteria,
+measurements, bounds and units; they include infeasible, missing and
+contradictory cases. The supported grammar and finite unit table remain
+bounded. The independent pushed-revision CI and full IFEval measure the
+external result separately. BETA_COMPLETE=false.

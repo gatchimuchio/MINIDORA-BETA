@@ -168,6 +168,15 @@ int main(void){
     check(c,"What is the capital of France? Use exactly 0 words.","constraints not fully satisfied",false);
     check(c,"What is the capital of France? Respond in JSON. Do not use any commas.","\"answer\"",true);
     check(c,"さっき何を聞いた？","Respond in JSON. Do not use any commas.",true);
+    check(c,"What is the capital of France? Respond in uppercase.","PARIS",true);
+    check(c,"What is the capital of France? Answer in lowercase.","paris",true);
+    check(c,"What is the capital of France? Respond in uppercase. Respond in lowercase.","contradictory",false);
+    check(c,"What is the capital of France? Respond in uppercase. End with \"Done.\".","constraints not fully satisfied",false);
+    check(c,"What is the capital of France in all caps","PARIS",true);
+    {OutContract oc={0};char *r=NULL,*obs=NULL;bool fulfilled=false;
+     assert(contract_parse("What is the capital of France? Respond in uppercase.",&oc)&&oc.uppercase);
+     assert(contract_realize(&oc,"Source: https://example.org/CasePath",&r,&fulfilled,&obs)&&!fulfilled&&strstr(r,"CasePath"));
+     free(r);free(obs);contract_free(&oc);}
     /* Open-vocabulary dialogue: the response derives from the speaker's
        relations and discourse acts, not a list of known conversation topics. */
     check(c,"効率より安全が大事だ。意味わかる？","効率よりも安全を優先",true);
@@ -477,10 +486,61 @@ int main(void){
     check(c,"Which option should I choose, Alpha or Beta? Minimize latency and maximize durability.","no uniquely better",false);
     check(c,"Gamma's durability is 10 years.","10 years",true);
     check(c,"Which option should I choose, Alpha or Beta or Gamma? Minimize latency.","Gamma: unknown",false);
+    check(c,"Which option should I choose, Alpha or Beta or Delta? Minimize latency.","Delta: unknown",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"未登録Aの費用は100円です。","100円",true);
+    check(c,"未登録Bの費用は120円です。","120円",true);
+    check(c,"未登録Aと未登録Bと未登録Cのどちらを選ぶ？費用を最小化。","未登録Cは未確認",false);
     check(c,"もういいよ","ここまで",true);
     check(c,"Aの重量は8kgです。","8kg",true);
     check(c,"Bの重量は4000gです。","4000g",true);
+    check(c,"AとBのどちらを選ぶ？重量を最小化。","Bを選ぶ",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Aの重量は8kgです。","8kg",true);
+    check(c,"Bの重量は4mです。","4m",true);
     check(c,"AとBのどちらを選ぶ？重量を最小化。","単位の不一致",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Alpha's latency is 1200 ms.","1200 ms",true);
+    check(c,"Alpha's latency is 1.2 s.","1.2 s",true);
+    check(c,"Beta's latency is 2 s.","2 s",true);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize latency.","choose Alpha",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Alpha's temperature is 32 F.","32 F",true);
+    check(c,"Beta's temperature is 10 C.","10 C",true);
+    check(c,"Which option should I choose, Alpha or Beta? Maximize temperature.","choose Beta",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Alpha's cost is 80 yen.","80 yen",true);
+    check(c,"Beta's cost is 110 yen.","110 yen",true);
+    check(c,"Alpha's latency is 8 ms.","8 ms",true);
+    check(c,"Beta's latency is 4 ms.","4 ms",true);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize cost. Require latency <= 5 ms.","choose Beta",true);
+    check(c,"Which option should I choose, Alpha or Beta? Require latency <= 4 ms.","choose Beta",true);
+    check(c,"Which option should I choose, Alpha or Beta? Require latency < 4 ms.","None of the stated alternatives",true);
+    check(c,"Which option should I choose, Alpha or Beta? Require latency >= 4 ms.","no uniquely better",false);
+    check(c,"Which option should I choose, Alpha or Beta? Require latency >= 8 ms. Require latency < 8 ms.","cannot choose reliably",false);
+    check(c,"Which option should I choose, Alpha or Beta or NeverMeasured? Minimize cost. Require latency <= 5 ms.","NeverMeasured: unknown",false);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize cost. Require latency <= 5 kg.","cannot choose reliably",false);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize cost. Require latency <= 0.005 s.","choose Beta",true);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize cost. Require latency <= 5 ms or 9 ms.","cannot choose reliably",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"A案の費用は100円です。","100円",true);
+    check(c,"B案の費用は120円です。","120円",true);
+    check(c,"A案の作業時間は5時間です。","5時間",true);
+    check(c,"B案の作業時間は3時間です。","3時間",true);
+    check(c,"A案とB案のどちらを選ぶ？費用を最小化。条件は作業時間が4時間以下。","B案を選ぶ",true);
+    check(c,"A案とB案のどちらを選ぶ？条件は作業時間が3時間未満。","必須条件をすべて満たしていません",true);
+    /* Metamorphic decision requests: novel subjects and criteria, mixed
+       units, changing thresholds and objective order. */
+    for(unsigned i=0;i<8;i++){
+        char q[500],expected[100];check(c,"もういいよ","ここまで",true);
+        snprintf(q,sizeof(q),"ModuleA%u's charge is %u yen.",i,i+10);snprintf(expected,sizeof(expected),"%u yen",i+10);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"ModuleB%u's charge is %u yen.",i,i+20);snprintf(expected,sizeof(expected),"%u yen",i+20);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"ModuleA%u's span is %u cm.",i,150+10*i);snprintf(expected,sizeof(expected),"%u cm",150+10*i);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"ModuleB%u's span is %u cm.",i,50+10*i);snprintf(expected,sizeof(expected),"%u cm",50+10*i);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"Which option should I choose, ModuleA%u or ModuleB%u? Minimize charge. Require span <= 1.3 m.",i,i);snprintf(expected,sizeof(expected),"choose ModuleB%u",i);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"Which option should I choose, ModuleA%u or ModuleB%u? Require span < 0.4 m.",i,i);check(c,q,"None of the stated alternatives",true);
+        snprintf(q,sizeof(q),"Which option should I choose, ModuleA%u or ModuleB%u? Minimize charge. Require span <= 3 m.",i,i);snprintf(expected,sizeof(expected),"choose ModuleA%u",i);check(c,q,expected,true);
+    }
     check(c,"もういいよ","ここまで",true);
     check(c,"明日までに報告書を完成させたい。","報告書",true);
     check(c,"しかし資料が足りない。","資料",true);
@@ -508,6 +568,16 @@ int main(void){
     check(c,"What is Testpiece's texture?","rough",true);
     check(c,"Testpiece's density is 17 kg/m3.","17 kg/m3",true);
     check(c,"What is Testpiece's density?","17 kg/m3",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"試作Qの素材は玄武岩です。","会話で提示された値",true);
+    check(c,"その素材は？","玄武岩",true);
+    check(c,"試作Qの素材と重量は？","玄武岩",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"会話では、日本の首都は何？","根拠がありません",false);
+    check(c,"日本の首都は？","東京",true);
+    check(c,"Testpiece's density is 17 kg/m3.","stated value",true);
+    check(c,"What is its density?","17 kg/m3",true);
+    check(c,"What is Testpiece's density and texture?","17 kg/m3",false);
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);

@@ -8,6 +8,7 @@ typedef struct {
     OutRange range[OUT_UNITS];
     char *request,*prefix,*suffix,*required,*forbidden;
     bool handled,english,json,quoted,no_comma,bullets,contradictory,unparsed_constraint;
+    bool uppercase,lowercase;
 } OutContract;
 /* Output constraints are explicit requirements distinct from the content
  * request. Only syntactically recognized clauses are removed. */
