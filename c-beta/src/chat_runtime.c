@@ -194,7 +194,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -845,6 +845,72 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     return ok;
 }
 
+/* Scoped document interaction: the source is immutable until another
+ * explicit reference registration or clear command. Do not consult the
+ * global knowledge base or WebRun for reference-only questions. */
+static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdChatReply *reply){
+    ReferenceDoc next={0};char *candidate=NULL;const char *source=c->reference.text;
+    const char *failure=NULL;bool ok=true,replace=false,clear=false,make_draft=false;
+    if(req.kind==REF_SET){
+        ok=reference_build(&c->knowledge,req.payload,&next);
+        if(ok&&next.text){candidate=chat_dup(next.text);ok=candidate!=NULL;source=next.text;replace=true;}
+        else failure=tr(req.english,"参照資料が空です。","The reference is empty.");
+    }else if(!source)failure=tr(req.english,"参照資料がまだありません。","No reference has been provided.");
+    else if(req.kind==REF_ASK){
+        SemPlan plan={0};char *question=chat_trim(req.payload);if(!question)return false;
+        bool within=strlen(question)<=CHAT_TEXT_MAX;
+        ok=!within||sem_parse(&c->knowledge,question,&c->reference.focus,&plan);free(question);
+        if(!ok){sem_plan_free(&plan);return false;}
+        if(within){
+            if(!plan.handled){plan.handled=true;plan.ambiguous=true;}
+            plan.english=req.english;
+            ok=semantic_turn(c,&plan,input,reply,&c->reference.passage,true);
+            if(ok&&!plan.ambiguous){
+                const char *subjects[SEM_MAX]={0},*relation=NULL;size_t n=0;bool homogeneous=true;
+                for(size_t i=0;i<plan.count;i++)if(plan.frames[i].op!=SEM_REVERSE){
+                    subjects[n++]=plan.frames[i].subject;
+                    if(!relation)relation=plan.frames[i].relation;
+                    else if(!chat_equal(relation,plan.frames[i].relation))homogeneous=false;
+                }
+                if(n)sem_focus_set(&c->reference.focus,subjects,n,homogeneous?relation:NULL);
+            }
+            sem_plan_free(&plan);return ok;
+        }
+        sem_plan_free(&plan);failure=tr(req.english,"参照資料への質問が処理範囲を超えています。","The reference question exceeds the supported scope.");ok=true;
+    }else if(req.kind==REF_SHOW){candidate=chat_dup(source);ok=candidate!=NULL;}
+    else if(req.kind==REF_CLEAR){candidate=chat_dup("clear reference");ok=candidate!=NULL;clear=true;}
+    else if(req.kind==REF_FIND){
+        char *phrase=chat_trim(req.payload);if(!phrase)return false;
+        if(*phrase)ok=reference_find(&c->reference,phrase,&candidate);
+        free(phrase);failure=tr(req.english,"参照資料から一致する記述を抽出できません。","No matching passage could be extracted from the reference.");
+    }else{
+        RequestPlan p={0};p.kind=req.kind==REF_SUMMARY?R_SOURCE_SUMMARY:R_SOURCE_REWRITE;
+        p.layout=req.kind==REF_TABLE?R_TABLE:req.kind==REF_BULLETS?R_BULLETS:R_PARAGRAPHS;
+        p.english=req.english;p.source=c->reference.text;
+        ok=request_document(&p,&candidate);make_draft=true;
+        failure=tr(req.english,"指定された形式へ変換できません。","The reference could not be transformed into the requested format.");
+    }
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    if(ok){Evidence *e=coordinate(&w,"利用者要求","参照資料操作");
+        ok=e&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);}
+    if(ok){
+        reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
+        if(reply->resolved){
+            if(replace){
+                ChatBuf b={0};cb_fmt(&b,tr(req.english,"参照資料を保持しました（%zuバイト、明示関係%zu件）。","Reference retained (%zu bytes, %zu explicit relations)."),strlen(next.text),next.passage.parsed);
+                reply->text=cb_take(&b);
+                if(reply->text){reference_free(&c->reference);c->reference=next;next=(ReferenceDoc){0};}
+            }else if(clear){
+                reply->text=chat_dup(tr(req.english,"参照資料を破棄しました。","The reference has been cleared."));
+                if(reply->text)reference_free(&c->reference);
+            }else{reply->text=candidate;candidate=NULL;if(make_draft)c->document_candidate=true;}
+        }else reply->text=chat_dup(failure?failure:tr(req.english,"参照資料の操作を確定できません。","The reference operation could not be committed."));
+        ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+    }
+    free(candidate);reference_free(&next);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 /* Route only explicitly delimited source operations as long documents.
  * Unsupported long requests remain unresolved and cannot change memory,
  * execute embedded instructions or trigger network searches. */
@@ -871,6 +937,8 @@ static bool long_document_turn(MdChat *c,const char *input,MdChatReply *reply){
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
+    ReferenceRequest reference=reference_parse(input);
+    if(reference.kind!=REF_NONE)return reference_turn(c,input,reference,reply);
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     if(revision_recognize(input))return turn_one(c,input,reply,true);
     OutContract contract={0};if(!contract_parse(input,&contract))return false;

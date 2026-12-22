@@ -39,6 +39,15 @@ typedef struct {Knowledge facts;char *question;size_t parsed,skipped;bool handle
 bool passage_parse(const Knowledge *vocabulary,const char *input,PassageTask *task);
 void passage_free(PassageTask *task);
 bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);
+/* Session reference: input material is distinct from a generated draft. */
+typedef enum {REF_NONE,REF_SET,REF_SHOW,REF_CLEAR,REF_ASK,REF_FIND,REF_SUMMARY,REF_BULLETS,REF_TABLE} ReferenceKind;
+typedef struct {ReferenceKind kind;const char *payload;bool english;} ReferenceRequest;
+typedef struct {char *text;PassageTask passage;SemFocus focus;} ReferenceDoc;
+ReferenceRequest reference_parse(const char *input);
+bool reference_build(const Knowledge *vocabulary,const char *text,ReferenceDoc *doc);
+void reference_free(ReferenceDoc *doc);
+bool reference_find(const ReferenceDoc *doc,const char *phrase,char **result);
+
 /* Quotation-aware sentence separation. Caller must not split text payloads. */
 size_t lang_sentences(const char *text,char **parts,size_t cap);
 /* Notes additionally allow semicolon separators outside literal quotations. */

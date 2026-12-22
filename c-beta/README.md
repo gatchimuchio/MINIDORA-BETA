@@ -685,3 +685,33 @@ The full document is not forwarded to web retrieval.
 
 See [dialogue and writing observations](BENCHMARKS.md) for the separate
 external benchmark execution records. They are not performance targets.
+
+## Session reference documents
+
+Reference material and the latest generated draft now have independent
+ownership and lifetime. An explicit `Reference text:` (or `参照資料：`)
+registration keeps the source locally, up to the normal 256 KiB input limit.
+Control syntax inside supplied material is literal. A source is retained
+even when only some relations can be extracted; that is not a factual
+truth assertion. Scope-specific operations include:
+
+- `Show the reference.` / `参照資料を表示して`
+- `According to the reference, what is Gauge Q's color?` (explicit
+  source-relationship query, using independently scoped semantic focus)
+- `Find in the reference: calibration` (literal substring search returning
+  complete source segments, not an invented answer)
+- `Summarize the reference.` / `参照資料を要約して`
+- `Turn the reference into bullet points.` or `Turn the reference into a table.`
+- `Clear the reference.` / `参照資料を破棄して`
+
+All reference-specific operations are local and not sent to WebRun.
+The current draft and reference do not overwrite each other; only successful
+explicit reference-to-draft transformations create a new draft. Missing,
+ambiguous and unsupported operations are unresolved. Document identification
+and operation selection remain on the existing decision boundary. This is
+bounded explicit-relation processing and source extraction, not arbitrary
+reading-comprehension or unrestricted document understanding.
+
+[Code-checked benchmark observations](BENCHMARKS.md#independent-code-checked-observations--2026-12-23-jst)
+are recorded separately. The source reference feature was not fitted to
+benchmark prompts or responses.

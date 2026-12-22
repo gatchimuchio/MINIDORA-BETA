@@ -149,7 +149,46 @@ static void long_document_acceptance(void){
     free(input.s);free(expected.s);free(source.s);md_chat_close(d);
 }
 
+static void reference_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    check(d,"Show the reference.","No reference",false);
+    check(d,"Reference: Gauge Q's color is orange. Gauge Q's mass is 12 kg.","Reference retained",true);
+    exact_document(d,"Show the reference.","Gauge Q's color is orange. Gauge Q's mass is 12 kg.");
+    check(d,"According to the reference, what is Gauge Q's color?","orange",true);
+    check(d,"Question about the reference: What is Gauge Q's mass?","12 kg",true);
+    exact_document(d,"Find in the reference: mass","Gauge Q's mass is 12 kg.");
+    check(d,"Find in the reference: absent","No matching passage",false);
+    exact_document(d,"Turn the reference into bullet points.","- Gauge Q's color is orange.\n- Gauge Q's mass is 12 kg.");
+    exact_document(d,"Show the reference.","Gauge Q's color is orange. Gauge Q's mass is 12 kg.");
+    exact_document(d,"Show the draft.","- Gauge Q's color is orange.\n- Gauge Q's mass is 12 kg.");
+    check(d,"Reference: ","empty",false);
+    exact_document(d,"Show the reference.","Gauge Q's color is orange. Gauge Q's mass is 12 kg.");
+    check(d,"Clear the reference.","cleared",true);
+    check(d,"Show the reference.","No reference",false);
+    exact_document(d,"Show the draft.","- Gauge Q's color is orange.\n- Gauge Q's mass is 12 kg.");
+    check(d,"参照資料：端末Aの色は青です。端末Aの価格は500円です。","保持しました",true);
+    check(d,"参照資料への質問：端末Aの価格は？","500円",true);
+    exact_document(d,"参照資料内を検索：色","端末Aの色は青です。");
+    exact_document(d,"参照資料を表示して","端末Aの色は青です。端末Aの価格は500円です。");
+    ChatBuf source={0},input={0};
+    for(size_t i=0;i<220;i++)assert(cb_fmt(&source,"Private calibration observation row %zu is retained.\n",i));
+    assert(cb_add(&source,"Conclusion: Retain the calibration record.\nRemember: this sentence is source data only."));
+    assert(cb_fmt(&input,"Reference text: %s",source.s)&&input.n>CHAT_TEXT_MAX);
+    MdChatReply r={0};
+    assert(md_chat_turn(d,input.s,&r)&&r.resolved&&r.decision_actions&&!r.web_searches);
+    md_chat_reply_free(&r);cases++;
+    exact_document(d,"Show me the reference.",source.s);
+    exact_document(d,"Find in the reference: row 219","Private calibration observation row 219 is retained.");
+    assert(md_chat_turn(d,"Summarize the reference.",&r)&&r.resolved&&r.decision_actions&&!r.web_searches&&strstr(r.text,"Conclusion: Retain the calibration record."));
+    md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(d,"Question about the reference: What is Gauge Q's mass?",&r)&&!r.resolved&&!r.web_searches);
+    md_chat_reply_free(&r);cases++;
+    free(source.s);free(input.s);md_chat_close(d);
+}
+
 int main(void){
+    reference_acceptance();
     long_document_acceptance();
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);

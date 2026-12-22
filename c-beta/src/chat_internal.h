@@ -108,6 +108,7 @@ struct MdChat {
     EventGraph events;
     ConvContext conversation;
     MeaningGraph meaning;
+    ReferenceDoc reference;
     bool conversation_used,document_candidate;
     char *last_topic,*last_relation,*last_input,*last_answer,*last_document;
     bool web_enabled;

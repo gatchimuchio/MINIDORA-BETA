@@ -149,3 +149,102 @@ Native verification of the source tree: 827 test turns (816 retained,
 live WebRun CI
 [51167747731](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747731),
 all jobs successful.
+
+## Independent code-checked observations — 2026-12-23 JST
+
+The owner replaced externally LLM-judged observations with public benchmark
+checkers and fixed reference data. The following are measured on the already
+published implementation `8e1ae4b71f682ebe9cde591db11d675f8f836d6d`,
+before subsequent reference-document feature additions. Runtime is native
+C17, offline, fresh session per task, retained session across turns. The
+unchanged prior driver SHA-256 is
+`42197aca64f04fc10aaf71a95953a45d9f5a802cd1475b82ae221e712b1ba0f1`.
+
+| Public evaluation | Scope | Measured score |
+|---|---|---|
+| CoQA | 500 development-set conversations, 7,983 questions | Official F1 0.6%, EM 0.0% (rounded by upstream) |
+| Multi-IF | 4,501 conversations, 13,447 present turns; 32,070 checks | Pooled prompt strict 7.63%, instruction strict 26.06%, prompt loose 7.98%, instruction loose 26.35%, pooled four-metric mean 17.00% |
+| COLLIE | 2,080 released data instances, 1,435 unique prompts | Single-response pass 102/2,080 = 4.90% |
+
+All 23,510 inputs returned a native reply, with zero transport/API rejections
+and zero external queries. Reply existence is not correctness. No reference
+answers, constraints or labels were passed to the product. No LLM judge was
+used. Scores are local observations according to the public checker, not
+certified leaderboard submissions or general measures of arbitrary writing
+quality. CoQA's EM/F1 compare reference strings; Multi-IF/COLLIE measure
+verifiable stated constraints, not whether every semantic goal is fulfilled.
+
+Multi-IF per-turn four-metric means (upstream checker and aggregation):
+23.13%, 17.21%, and 11.62%. English-only pooled mean is 13.96%
+(2,714 turns); Japanese is not included in this public dataset. Other
+languages are reported in the machine-readable result, not treated as
+currently supported product languages. The actual released CSV has 56
+missing third turns; the upstream evaluator skips absent prompts.
+Do not impute 13,503 executed turns. The upstream statistical language
+detector was seeded (0), and Python's random generator seeded (0);
+no semantic judge was substituted. All checkers executed with zero
+exceptions. The COLLIE sanity check accepted every provided example; the
+repeated prompt texts in the released instances produced identical native
+answers across instances. No retry, best-of-N or selective filtering was used.
+
+### Reproduction
+
+Input data, checker code and evaluated outputs are separate from the
+product. Do not incorporate the data, prompts or check metadata into the
+implementation or acceptance tests. Reproduction harness:
+`tests/oracle_benchmark_execute.py`, `tests/oracle_benchmark_score.py`,
+`tests/oracle_coqa_predictions.py`. Use the native framed driver described
+above, at the measured revision (do not use a newer product binary).
+
+- CoQA: [Stanford public development data](https://downloads.cs.stanford.edu/nlp/data/coqa/coqa-dev-v1.0.json)
+  and [official evaluator](https://downloads.cs.stanford.edu/nlp/data/coqa/evaluate-v1.0.py).
+  Dataset SHA-256 `dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a`;
+  evaluator SHA-256 `d42f70d686abc724a9169947a487f4509087ee69804277cc73950682cb700b4d`.
+  The first user turn is `Passage: <source>\nQuestion: <first question>`;
+  subsequent user questions are verbatim, with the real previous model
+  answers in session state, no reference-answer history. Pass the entire
+  emitted answer to the original scorer without answer extraction.
+- Multi-IF: [source](https://github.com/facebookresearch/Multi-IF)
+  checker commit `1cdb53ed18499ad729e0766e5d3099dd5344406f` and
+  [public CSV](https://huggingface.co/datasets/facebook/Multi-IF/blob/main/multiIF_20241018.csv)
+  SHA-256 `6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018`.
+  Pass each present original user message directly, with the prior generated
+  replies retained. Use its unmodified `gen_acc_strict`, `gen_acc_loose` and
+  `parse_result`; pooled figures combine turns and explicitly differ from
+  any vendor's generation settings or aggregation protocol.
+- COLLIE: [original released repository](https://github.com/princeton-nlp/Collie)
+  commit `efce1c882e995cca65e1244545167a95dba72df9`, `data/all_data.dill`
+  SHA-256 `d8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009`.
+  Use the dataset's original prompt and `constraint.check(response,targets)`
+  on the exact answer. The shipped file contains 2,080 instances (other paper
+  revisions may describe smaller configurations). This is a one-response
+  instance-weighted observation on that file, not the original sampled
+  20-trial experiment.
+
+Python checker dependencies only (not product dependencies): dill 0.3.8,
+rich 13.9.4, NLTK 3.9.1 (punkt and punkt_tab data), langdetect 1.0.9,
+pythainlp 5.1.2, emoji 2.14.1, NumPy, SciPy, pandas.
+Set PYTHONPATH to the external evaluator checkouts and dependencies and
+NLTK_DATA to the downloaded resources. These are CPU-only checkers.
+
+```sh
+python3 c-beta/tests/oracle_benchmark_execute.py \
+ --kind multi-if --data /external/multiIF_20241018.csv \
+ --driver /tmp/minidora-bench --knowledge c-beta/data/knowledge.tsv \
+ --vocabulary c-beta/data/vocabulary.tsv --out /tmp/multi-if \
+ --revision 8e1ae4b71f682ebe9cde591db11d675f8f836d6d
+python3 c-beta/tests/oracle_benchmark_score.py --kind multi-if \
+ --data /external/multiIF_20241018.csv --responses /tmp/multi-if/responses.jsonl \
+ --out /tmp/multi-if/score.json
+# For coqa: execute with --kind coqa and the original dev JSON, then:
+python3 c-beta/tests/oracle_coqa_predictions.py \
+ --responses /tmp/coqa/responses.jsonl --out /tmp/coqa/predictions.json
+python3 /external/evaluate-v1.0.py --data-file /external/coqa-dev-v1.0.json \
+ --pred-file /tmp/coqa/predictions.json
+# For COLLIE: use --kind collie with the original all_data.dill in both scripts.
+```
+
+[evidence/oracle-observation-20261223](evidence/oracle-observation-20261223)
+contains aggregate scores, full execution counts and source/output hashes.
+Raw requests, predictions and reference data are intentionally not committed.
+The observations do not determine further implementation priorities or gates.

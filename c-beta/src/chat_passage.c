@@ -63,3 +63,71 @@ bool passage_parse(const Knowledge *k,const char *input,PassageTask *t){
     }
     return true;
 }
+
+/* Reference control is recognised only at the outer request boundary.
+ * Everything after a registration header is literal user material. */
+ReferenceRequest reference_parse(const char *input){
+    static const struct {const char *head;ReferenceKind kind;bool en,payload;} rules[]={
+        {"Reference text:",REF_SET,true,true},{"Reference:",REF_SET,true,true},
+        {"参照資料：",REF_SET,false,true},{"参照資料:",REF_SET,false,true},
+        {"According to the reference,",REF_ASK,true,true},{"Question about the reference:",REF_ASK,true,true},
+        {"参照資料によると、",REF_ASK,false,true},{"参照資料への質問：",REF_ASK,false,true},
+        {"参照資料への質問:",REF_ASK,false,true},
+        {"Find in the reference:",REF_FIND,true,true},{"参照資料内を検索：",REF_FIND,false,true},{"参照資料内を検索:",REF_FIND,false,true},
+        {"Show the reference",REF_SHOW,true,false},{"Show me the reference",REF_SHOW,true,false},{"参照資料を表示して",REF_SHOW,false,false},
+        {"Clear the reference",REF_CLEAR,true,false},{"参照資料を破棄して",REF_CLEAR,false,false},
+        {"Summarize the reference",REF_SUMMARY,true,false},{"参照資料を要約して",REF_SUMMARY,false,false},
+        {"Turn the reference into bullet points",REF_BULLETS,true,false},{"参照資料を箇条書きにして",REF_BULLETS,false,false},
+        {"Turn the reference into a table",REF_TABLE,true,false},{"参照資料を表にして",REF_TABLE,false,false}
+    };
+    while(isspace((unsigned char)*input))input++;
+    if(at(input,"please "))input+=7;
+    for(size_t i=0;i<sizeof(rules)/sizeof(*rules);i++)if(at(input,rules[i].head)){
+        const char *payload=input+strlen(rules[i].head);
+        if(rules[i].payload)return (ReferenceRequest){rules[i].kind,payload,rules[i].en};
+        while(isspace((unsigned char)*payload))payload++;
+        if(*payload=='.'||*payload=='?'||*payload=='!')payload++;
+        else if(at(payload,"。")||at(payload,"？")||at(payload,"！"))payload+=3;
+        while(isspace((unsigned char)*payload))payload++;
+        if(!*payload)return (ReferenceRequest){rules[i].kind,NULL,rules[i].en};
+    }
+    return (ReferenceRequest){0};
+}
+void reference_free(ReferenceDoc *d){
+    if(!d)return;
+    free(d->text);passage_free(&d->passage);sem_focus_free(&d->focus);*d=(ReferenceDoc){0};
+}
+bool reference_build(const Knowledge *k,const char *text,ReferenceDoc *d){
+    *d=(ReferenceDoc){0};
+    d->text=chat_trim(text);if(!d->text)return false;
+    if(!*d->text){reference_free(d);return true;}
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));
+    if(!parts){reference_free(d);return false;}
+    size_t n=lang_sentences(d->text,parts,CHAT_DOCUMENT_SEGMENTS);
+    d->passage.handled=true;
+    if(!n)d->passage.skipped=1;
+    for(size_t i=0;i<n;i++){
+        if(strlen(parts[i])<=CHAT_TEXT_MAX&&passage_fact(k,&d->passage.facts,parts[i]))d->passage.parsed++;
+        else d->passage.skipped++;
+        free(parts[i]);
+    }
+    free(parts);return true;
+}
+bool reference_find(const ReferenceDoc *d,const char *phrase,char **result){
+    *result=NULL;
+    if(!d->text||!*phrase)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(d->text,parts,CHAT_DOCUMENT_SEGMENTS);
+    ChatBuf b={0};
+    for(size_t i=0;i<n;i++){
+        if(chat_contains(parts[i],phrase)){
+            if(b.n)cb_add(&b,"\n");
+            cb_add(&b,parts[i]);
+        }
+        free(parts[i]);
+    }
+    free(parts);
+    if(b.failed||b.n>CHAT_DOCUMENT_MAX){bool ok=!b.failed;free(b.s);return ok;}
+    if(b.n){*result=cb_take(&b);return *result!=NULL;}
+    free(b.s);return true;
+}
