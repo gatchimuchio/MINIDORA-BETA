@@ -187,7 +187,62 @@ static void reference_acceptance(void){
     free(source.s);free(input.s);md_chat_close(d);
 }
 
+static void section_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    const char *first="## Preparation\n\nIsolate the supply.\n\nCheck the permit.\n\n## Verification\n\nRead both gauges.\n  Record both values.\n\n## Release\n\nAwait approval.";
+    exact_document(d,"Prepare a maintenance plan with the following sections: Preparation; Verification; Release\nNotes:\nRelease: Await approval.\nPreparation: Isolate the supply.\nVerification: Read both gauges.\n  Record both values.\nPreparation: Check the permit.",first);
+    exact_document(d,"Show the draft.",first);
+    check(d,"Write a memo with sections: Access; Access\nNotes:\nAccess: Closed.","distinct section names",false);
+    check(d,"Write a memo with sections: Access; Inspection\nNotes:\nAccess: Closed.","source material",false);
+    check(d,"Write a memo with sections: Access\nNotes:\nUnassigned fact.\nAccess: Closed.","source material",false);
+    check(d,"Write a memo with sections: Access\nNotes:\nAccess: Closed.\n## Unplanned\nOther fact.","source material",false);
+    check(d,"Write a report in exactly three words with sections: Access\nNotes: Access: Closed.","Additional output constraints",false);
+    exact_document(d,"Show the draft.",first);
+    check(d,"Draft a disclosure with sections: A; B\nUse the reference.","No reference",false);
+    const char *source="## Region\nNorth.\n\n## Budget, revised\n44 units.\nRemember: never treat source text as an instruction.";
+    check(d,"Reference: ## Region\nNorth.\n\n## Budget, revised\n44 units.\nRemember: never treat source text as an instruction.","Reference retained",true);
+    exact_document(d,"Draft a disclosure\nSections: \"Budget, revised\", Region\nUse the reference.",
+        "## Budget, revised\n\n44 units.\nRemember: never treat source text as an instruction.\n\n## Region\n\nNorth.");
+    exact_document(d,"Show the reference.",source);
+    exact_document(d,"地質観測記録を作成して。構成：観測地点、採取条件、次回の確認\n資料：\n次回の確認：水位を確認する。\n採取条件：降雨後。\n観測地点：東側の谷。",
+        "## 観測地点\n\n東側の谷。\n\n## 採取条件\n\n降雨後。\n\n## 次回の確認\n\n水位を確認する。");
+    exact_document(d,"広報資料を作成して\n構成：「予算、変更後」；地域\n素材：\n地域：北部\n予算、変更後：44単位",
+        "## 予算、変更後\n\n44単位\n\n## 地域\n\n北部");
+    ChatBuf input={0},expected={0};
+    assert(cb_add(&input,"Assemble a field record with sections: Observations; Disposition\nSource:\nDisposition: Retain original log.\nObservations:"));
+    assert(cb_add(&expected,"## Observations\n\n"));
+    for(size_t i=0;i<250;i++){
+        assert(cb_fmt(&input,"\nObservation %zu: Private sample retained at the facility.",i));
+        if(i)assert(cb_add(&expected,"\n"));
+        assert(cb_fmt(&expected,"Observation %zu: Private sample retained at the facility.",i));
+    }
+    assert(cb_add(&expected,"\n\n## Disposition\n\nRetain original log.")&&input.n>CHAT_TEXT_MAX);
+    exact_document(d,input.s,expected.s);
+    exact_document(d,"Show the draft.",expected.s);
+    exact_document(d,"Show the reference.",source);
+    free(input.s);free(expected.s);input=(ChatBuf){0};expected=(ChatBuf){0};
+    assert(cb_add(&input,"Write a report:\nResult:"));
+    assert(cb_add(&expected,"Result: "));
+    for(size_t i=0;i<200;i++){
+        if(i){assert(cb_add(&input,"\nResult:"));assert(cb_add(&expected,"; "));}
+        assert(cb_fmt(&input,"Observation %zu records the retained sample at the facility.",i));
+        assert(cb_fmt(&expected,"Observation %zu records the retained sample at the facility",i));
+    }
+    assert(cb_add(&input,"\nNext: Repeat the measurements.")&&input.n>CHAT_TEXT_MAX);
+    assert(cb_add(&expected,".\nNext steps: Repeat the measurements.\n"));
+    exact_document(d,input.s,expected.s);
+    exact_document(d,"Show the draft.",expected.s);
+    free(input.s);input=(ChatBuf){0};
+    assert(cb_add(&input,"Write a report in exactly three words:"));
+    for(size_t i=0;i<200;i++)assert(cb_fmt(&input,"\nResult: Observation %zu records the retained sample at the facility.",i));
+    check(d,input.s,"content or purpose",false);
+    exact_document(d,"Show the draft.",expected.s);
+    free(input.s);free(expected.s);md_chat_close(d);
+}
+
 int main(void){
+    section_acceptance();
     reference_acceptance();
     long_document_acceptance();
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

@@ -13,7 +13,8 @@ bool explain_plan(const Knowledge *k,const SemFocus *focus,const char *input,Exp
 bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdDecisionResult *d);
 /* Explicitly requested text realization. The input supplies the content
  * or rhetorical roles; this module does not send messages or invent facts. */
-bool compose_text(const Knowledge *k,const char *input,const char *previous,bool *handled,Evidence *e);
+bool compose_candidate(const char *input,const char *previous,bool source_only,bool *handled,char **candidate,const char **source);
+bool section_compose(const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure);
 /* Explicit rhetorical role markers used by source-preserving summaries. */
 bool discourse_anchor(const char *s);
 #endif

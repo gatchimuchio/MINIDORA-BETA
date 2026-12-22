@@ -53,7 +53,8 @@ static bool set_role(Draft *d,DraftRole role,const char *s){
     d->slots[role]=clean;return true;
 }
 static bool parse_payload(Draft *d,const char *payload,bool *valid){
-    char *parts[64]={0};size_t n=lang_notes(payload,parts,64);*valid=n>0&&n<64;bool ok=true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_notes(payload,parts,CHAT_DOCUMENT_SEGMENTS);*valid=n>0;bool ok=true;
     for(size_t j=0;j<n;j++){
         char *s=parts[j];bool found=false;
         if(ok&&*valid){
@@ -72,14 +73,16 @@ static bool parse_payload(Draft *d,const char *payload,bool *valid){
         }
         free(s);
     }
-    return ok;
+    free(parts);return ok;
 }
 static const char *payload_start(const char *s){
-    const char *colon=strchr(s,':'),*ja=strstr(s,"：");
-    if(ja&&(!colon||ja<colon))return ja+3;
-    if(colon)return colon+1;
-    const char *period=strstr(s,"。");if(period)return period+3;
-    const char *line=strchr(s,'\n');return line?line+1:NULL;
+    const char *const separators[]={":","：","。","\n"};
+    const char *first=NULL;size_t width=0;
+    for(size_t i=0;i<sizeof(separators)/sizeof(*separators);i++){
+        const char *at=strstr(s,separators[i]);
+        if(at&&(!first||at<first)){first=at;width=strlen(separators[i]);}
+    }
+    return first?first+width:NULL;
 }
 static bool emit(ChatBuf *b,const Draft *d,DraftRole r,const char *ja,const char *en){
     if(!d->slots[r])return true;
@@ -155,15 +158,31 @@ static bool email_complement(Draft *d,const char *input){
     if(reason&&!set_role(d,D_REASON,reason+9))return false;
     return true;
 }
-bool compose_text(const Knowledge *k,const char *input,const char *previous,bool *handled,Evidence *e){
-    (void)k;*handled=false;
+static bool writing_command(const char *s);
+bool compose_candidate(const char *input,const char *previous,bool source_only,bool *handled,char **candidate,const char **source){
+    *handled=false;*candidate=NULL;*source=NULL;
     Draft d={0};d.en=chat_is_english(input);
     const char *const mail[]={"メールを書いて","メールを作って","メールにして","メール文を作","依頼文を書いて","write an email","draft an email","Write an email","Draft an email"};
     const char *const report[]={"報告文にして","報告書を書いて","報告書にして","報告文を書いて","write a report","Write a report","draft a report","Draft a report"};
     const char *const prose[]={"文章にして","文面にして","文章を書いて","文章を整えて","rewrite the following","Rewrite the following","turn this into prose","Turn this into prose"};
     const char *const argument[]={"論説文を書いて","論説文にして","論旨を文章にして","write an argument","Write an argument","write an opinion piece","Write an opinion piece"};
     const char *payload=payload_start(input);size_t head=payload?(size_t)(payload-input):strlen(input);
+    if(head>CHAT_TEXT_MAX||(source_only&&!payload))return true;
     char *command=chat_slice(input,head);if(!command)return false;
+    if(source_only){
+        /* Long source inputs require a bounded positive writing command.
+           The delimiter belongs to the source boundary, not the control. */
+        const char *end=command+strlen(command);
+        size_t width=0;
+        if(end>command&&(end[-1]==':'||end[-1]=='\n'))width=1;
+        else if(end-command>=3&&(!memcmp(end-3,"：",3)||!memcmp(end-3,"。",3)))width=3;
+        if(width)command[head-width]=0;
+        if(!writing_command(command)){free(command);return true;}
+        OutContract c={0};bool ok=contract_parse(command,&c);
+        bool constrained=c.handled||c.unparsed_constraint;contract_free(&c);
+        if(!ok){free(command);return false;}
+        if(constrained){free(command);*handled=true;return true;}
+    }
     const char *const *groups[]={mail,report,argument,prose};size_t sizes[]={sizeof(mail)/sizeof(*mail),sizeof(report)/sizeof(*report),sizeof(argument)/sizeof(*argument),sizeof(prose)/sizeof(*prose)};
     const DraftKind kinds[]={D_EMAIL,D_REPORT,D_ARGUMENT,D_PROSE};
     for(size_t j=0;j<4&&!*handled;j++)for(size_t i=0;i<sizes[j];i++)if(chat_contains(command,groups[j][i])){d.kind=kinds[j];*handled=true;break;}
@@ -177,6 +196,7 @@ bool compose_text(const Knowledge *k,const char *input,const char *previous,bool
     free(command);if(!*handled)return true;
     if(!payload&&(chat_contains(input,"先ほどの")||chat_contains(input,"直前の")||chat_contains(input,"previous answer")))payload=previous;
     if(!payload&&d.en&&d.kind==D_EMAIL&&!email_complement(&d,input)){draft_free(&d);return false;}
+    *source=payload?payload:input;
     bool valid=true;
     if(payload&&!parse_payload(&d,payload,&valid)){draft_free(&d);return false;}
     if(!valid){draft_free(&d);return true;}
@@ -187,6 +207,184 @@ bool compose_text(const Knowledge *k,const char *input,const char *previous,bool
         cb_add(&b,d.en?"## Email\n\n":"## メール\n\n");draft_render(&b,&d,D_EMAIL);
         cb_add(&b,d.en?"\n\n## Report\n\n":"\n\n## 報告書\n\n");draft_render(&b,&d,D_REPORT);
     }else draft_render(&b,&d,d.kind);
-    char *result=cb_take(&b);bool ok=result&&evidence_add(e,result,"利用者指定内容から構成した下書き",input,"discourse-v2");
-    free(result);draft_free(&d);return ok;
+    *candidate=cb_take(&b);draft_free(&d);return *candidate!=NULL;
+}
+
+/* An open document plan has user-defined section identities. A section is
+ * not a genre or a fixed rhetorical role. Only explicitly associated source
+ * spans may populate it. Commands in the source are inert text. */
+#define SECTION_MAX 64u
+#define SECTION_NAME_MAX 256u
+typedef struct {char *name;ChatBuf body;} OpenSection;
+static const char *line_end(const char *s){const char *end=strchr(s,'\n');return end?end:s+strlen(s);}
+static const char *line_next(const char *end){return *end?end+1:end;}
+static char *line_trim(const char *s,const char *end){
+    char *raw=chat_slice(s,(size_t)(end-s));if(!raw)return NULL;
+    char *out=chat_trim(raw);free(raw);return out;
+}
+static bool writing_command(const char *s){
+    const char *const polite[]={"please ","could you ","can you ","would you "};
+    for(size_t i=0;i<sizeof(polite)/sizeof(*polite);i++)if(starts(s,polite[i])){s+=strlen(polite[i]);break;}
+    const char *const verbs[]={"write ","draft ","create ","prepare ","compose ","generate ","assemble "};
+    for(size_t i=0;i<sizeof(verbs)/sizeof(*verbs);i++)if(starts(s,verbs[i]))return true;
+    const char *const ja[]={"作成して","作成してください","を書いて","を作って","にまとめて","を構成して","を起草して","にして","整えて"};
+    for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(strstr(s,ja[i]))return true;
+    return false;
+}
+static const char *section_marker(const char *s,const char **marker){
+    const char *const forms[]={"with the following sections:","with sections:","with these sections:","sections:","構成：","構成:","見出し：","見出し:"};
+    for(const char *p=s;*p;p++){
+        for(size_t i=0;i<sizeof(forms)/sizeof(*forms);i++){
+            bool boundary=p==s||(unsigned char)*p>=128||!isalnum((unsigned char)p[-1]);
+            /* Bare English "sections:" is a control label, not an
+               arbitrary topic phrase inside the writing command. */
+            if(i==3&&p!=s&&!(p-s>=2&&p[-1]==' '&&p[-2]=='.'))continue;
+            if(boundary&&starts(p,forms[i])){*marker=p;return p+strlen(forms[i]);}
+        }
+        /* Never scan inside an earlier ordinary source delimiter. */
+        if(*p==':'||starts(p,"："))break;
+    }
+    return NULL;
+}
+/* Delimiters outside quotes are structural. Unicode names are retained,
+ * with ASCII case-insensitive identity, never a topic vocabulary lookup. */
+static size_t section_delimiter(const char *p){
+    if(*p==';'||*p==',')return 1;
+    if(starts(p,"；")||starts(p,"、")||starts(p,"，"))return 3;
+    return 0;
+}
+static bool section_names(const char *s,OpenSection sections[SECTION_MAX],size_t *count,bool *valid){
+    *valid=false;
+    const char *start=s,*close=NULL;size_t close_n=0;
+    for(const char *p=s;;){
+        size_t sep=0;
+        if(*p&&close){if(starts(p,close)){p+=close_n;close=NULL;continue;}}
+        else if(*p=='"'){close="\"";close_n=1;p++;continue;}
+        else if(starts(p,"「")){close="」";close_n=3;p+=3;continue;}
+        else if(starts(p,"『")){close="』";close_n=3;p+=3;continue;}
+        else sep=section_delimiter(p);
+        if(!*p||sep){
+            if(close||*count==SECTION_MAX)return true;
+            char *name=line_trim(start,p);if(!name)return false;
+            size_t n=strlen(name),edge=0;
+            if(n>=2&&name[0]=='"'&&name[n-1]=='"')edge=1;
+            else if(n>=6&&((starts(name,"「")&&starts(name+n-3,"」"))||(starts(name,"『")&&starts(name+n-3,"』"))))edge=3;
+            if(edge){memmove(name,name+edge,n-2*edge);name[n-2*edge]=0;n-=2*edge;}
+            if(!n||n>SECTION_NAME_MAX||strpbrk(name,"\r\n:")||strstr(name,"：")){free(name);return true;}
+            for(size_t i=0;i<*count;i++)if(chat_equal(name,sections[i].name)){free(name);return true;}
+            sections[(*count)++].name=name;
+            if(!*p)break;
+            p+=sep;start=p;continue;
+        }
+        p++;
+    }
+    *valid=*count>0;return true;
+}
+/* Explicit source markers are checked only at the control boundary. */
+static const char *section_source(const char *s){
+    const char *const markers[]={"Notes:","Source:","Material:","資料：","資料:","素材：","素材:"};
+    for(size_t i=0;i<sizeof(markers)/sizeof(*markers);i++)if(starts(s,markers[i]))return s+strlen(markers[i]);
+    return NULL;
+}
+static bool section_reference(const char *s){
+    const char *const refs[]={"Use the reference","Use the reference.","From the reference","From the reference.","参照資料を使って","参照資料を使って。","参照資料から"};
+    for(size_t i=0;i<sizeof(refs)/sizeof(*refs);i++)if(chat_equal(s,refs[i]))return true;
+    return false;
+}
+static bool section_bind(OpenSection sections[SECTION_MAX],size_t count,const char *source,bool *valid){
+    *valid=false;size_t active=SIZE_MAX;
+    for(const char *p=source;*p;){
+        const char *end=line_end(p);char *line=line_trim(p,end);if(!line)return false;
+        const char *content=NULL;size_t match=SIZE_MAX;
+        bool markdown=starts(line,"## ");
+        for(size_t i=0;i<count;i++){
+            const char *name=sections[i].name;size_t n=strlen(name);
+            if(markdown&&chat_equal(line+3,name)){match=i;content="";break;}
+            if(starts(line,name)){
+                const char *tail=line+n;while(*tail==' '||*tail=='\t')tail++;
+                if(*tail==':'||starts(tail,"：")){match=i;content=tail+(*tail==':'?1:3);break;}
+            }
+        }
+        bool ok=true;
+        if(match!=SIZE_MAX){
+            active=match;char *value=chat_trim(content);if(!value){free(line);return false;}
+            if(*value){ChatBuf *b=&sections[active].body;if(b->n)ok=cb_add(b,"\n\n");if(ok)ok=cb_add(b,value);}
+            free(value);
+        }else if(markdown||(*line&&active==SIZE_MAX)){free(line);return true;}
+        else if(active!=SIZE_MAX){
+            /* Carry continuation lines, including indentation and blank
+             * lines, without interpreting their contents as commands. */
+            ChatBuf *b=&sections[active].body;size_t n=(size_t)(end-p);
+            if(n&&p[n-1]=='\r')n--;
+            if(b->n)ok=cb_add(b,"\n");
+            if(ok)ok=cb_addn(b,p,n);
+        }
+        free(line);if(!ok)return false;p=line_next(end);
+    }
+    for(size_t i=0;i<count;i++){
+        ChatBuf *b=&sections[i].body;
+        char *clean=chat_trim(b->s?b->s:"");if(!clean)return false;
+        if(!*clean){free(clean);return true;}
+        /* Remove only section-boundary whitespace, not internal spacing. */
+        free(b->s);b->s=clean;b->n=strlen(clean);b->cap=b->n+1;
+    }
+    *valid=true;return true;
+}
+bool section_compose(const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure){
+    *handled=false;*candidate=NULL;*used_source=NULL;*failure=NULL;
+    const char *end=line_end(input);
+    if((size_t)(end-input)>CHAT_TEXT_MAX)return true;
+    char *head=line_trim(input,end);if(!head)return false;
+    if(!writing_command(head)){free(head);return true;}
+    const char *marker=NULL,*names=section_marker(head,&marker),*body=line_next(end);
+    char *second=NULL;
+    if(!names&&*end){
+        const char *e2=line_end(body);
+        if((size_t)(e2-body)<=CHAT_TEXT_MAX){
+            second=line_trim(body,e2);if(!second){free(head);return false;}
+            names=section_marker(second,&marker);
+            if(names&&marker!=second)names=NULL;
+            if(names)body=line_next(e2);
+        }
+    }
+    if(!names){free(second);free(head);return true;}
+    *handled=true;bool en=chat_is_english(head),ok=true,valid=false;
+    *failure=en?"Specify distinct section names and source material for every section.":"重複しない構成項目と、それぞれに対応する資料を指定してください。";
+    OpenSection sections[SECTION_MAX]={0};size_t count=0;
+    /* The open structure is a document operation, not permission to drop
+     * other requested constraints. Unsupported compound headers stop here. */
+    char *command=second?chat_dup(head):line_trim(head,marker);
+    OutContract contract={0};
+    if(!command||!contract_parse(command,&contract)){ok=false;goto done;}
+    if(contract.handled||contract.unparsed_constraint){
+        *failure=en?"Additional output constraints on the section plan are not supported yet.":"構成指定と追加の出力条件の組み合わせにはまだ対応していません。";goto done;
+    }
+    if(!(ok=section_names(names,sections,&count,&valid))||!valid)goto done;
+    const char *source_end=line_end(body),*raw=body;
+    while(raw<source_end){
+        if(*raw==' '||*raw=='\t')raw++;
+        else if(starts(raw,"　"))raw+=3;
+        else break;
+    }
+    *used_source=section_source(raw);
+    if(!*used_source){
+        if((size_t)(source_end-raw)>CHAT_TEXT_MAX)goto done;
+        char *source_header=line_trim(raw,source_end);if(!source_header){ok=false;goto done;}
+        bool ref=section_reference(source_header);free(source_header);
+        if(!ref||*line_next(source_end))goto done;
+        *used_source=reference;
+        if(!reference){*failure=en?"No reference has been provided.":"参照資料がまだありません。";goto done;}
+    }
+    if(!(ok=section_bind(sections,count,*used_source,&valid))||!valid)goto done;
+    ChatBuf out={0};
+    for(size_t i=0;i<count;i++){
+        if(i)cb_add(&out,"\n\n");
+        cb_fmt(&out,"## %s\n\n%s",sections[i].name,sections[i].body.s);
+    }
+    if(out.n>CHAT_DOCUMENT_MAX){free(out.s);goto done;}
+    *candidate=cb_take(&out);ok=*candidate!=NULL;
+done:
+    contract_free(&contract);free(command);
+    for(size_t i=0;i<count;i++){free(sections[i].name);free(sections[i].body.s);}
+    free(second);free(head);return ok;
 }

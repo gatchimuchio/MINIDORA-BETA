@@ -556,6 +556,25 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
     }
     free(candidate);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
+/* Compose from supplied content and submit the whole candidate's identity
+ * instead of forcing a potentially long document into scalar evidence. */
+static bool draft_turn(MdChat *c,const char *input,MdChatReply *reply,bool record,bool source_only,bool *handled){
+    char *candidate=NULL;const char *source=NULL;
+    bool ok=compose_candidate(input,c->last_answer,source_only,handled,&candidate,&source);
+    if(ok&&*handled){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence *e=coordinate(&w,"利用者要求","文面構成");
+        ok=e&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
+        if(ok){
+            reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
+            if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;}
+            else reply->text=chat_dup(tr(chat_is_english(input),"文面に含める内容や目的を教えてください。","Please provide the content or purpose of the draft."));
+            ok=reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    free(candidate);if(!ok)md_chat_reply_free(reply);return ok;
+}
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
@@ -592,21 +611,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&story);md_decision_result_free(&sd);
     if(!story_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
-    Work drafting={0};MdDecisionResult dd={0};
-    Evidence *de=coordinate(&drafting,"利用者要求","文面構成");
-    bool draft_ok=de&&compose_text(&c->knowledge,input,c->last_answer,&handled,de);
-    if(handled&&draft_ok){
-        draft_ok=decide(c,&drafting,&dd);
-        if(draft_ok){ChatBuf db={0};
-            if(dd.closed&&dd.items[0].value_count)cb_add(&db,dd.items[0].values[0]);
-            else cb_add(&db,chat_is_english(input)?"Please provide the content or purpose of the draft.":"文面に含める内容や目的を教えてください。");
-            reply->text=cb_take(&db);reply->resolved=dd.closed;reply->decision_actions=dd.actions;draft_ok=reply->text!=NULL;
-            if(draft_ok&&reply->resolved)c->document_candidate=true;
-            if(draft_ok&&record)history_add(c,input,reply->text);
-        }
-    }
-    work_free(&drafting);md_decision_result_free(&dd);
-    if(!draft_ok){md_chat_reply_free(reply);return false;}
+    if(!draft_turn(c,input,reply,record,false,&handled))return false;
     if(handled)return true;
     EventPlan continuation={0};
     if(!event_followup(&c->events,input,&continuation))return false;
@@ -916,6 +921,7 @@ static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdCh
  * execute embedded instructions or trigger network searches. */
 static bool long_document_turn(MdChat *c,const char *input,MdChatReply *reply){
     if(revision_recognize(input))return revision_turn(c,input,reply,true);
+    bool drafted=false;if(!draft_turn(c,input,reply,true,true,&drafted))return false;if(drafted)return true;
     RequestPlan p={0};
     bool ok=request_parse(&c->knowledge,input,&p);
     if(!ok)return false;
@@ -934,11 +940,31 @@ static bool long_document_turn(MdChat *c,const char *input,MdChatReply *reply){
     }
     request_free(&p);return ok;
 }
+/* A sectioned document may use new source or the retained reference.
+ * Resolve once through the existing content-addressed HDS boundary. */
+static bool section_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+    char *candidate=NULL;const char *source=NULL,*failure=NULL;
+    bool ok=section_compose(input,c->reference.text,handled,&candidate,&source,&failure);
+    if(ok&&*handled){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence *e=coordinate(&w,"利用者要求","任意構成文書");
+        ok=e&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
+        if(ok){
+            reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
+            if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;}
+            else reply->text=chat_dup(failure?failure:tr(chat_is_english(input),"構成文書を確定できません。","The sectioned document could not be committed."));
+            ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    free(candidate);if(!ok)md_chat_reply_free(reply);return ok;
+}
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
     ReferenceRequest reference=reference_parse(input);
     if(reference.kind!=REF_NONE)return reference_turn(c,input,reference,reply);
+    bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     if(revision_recognize(input))return turn_one(c,input,reply,true);
     OutContract contract={0};if(!contract_parse(input,&contract))return false;

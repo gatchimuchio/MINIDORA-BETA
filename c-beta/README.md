@@ -686,6 +686,55 @@ The full document is not forwarded to web retrieval.
 See [dialogue and writing observations](BENCHMARKS.md) for the separate
 external benchmark execution records. They are not performance targets.
 
+## Open-structure document composition
+
+Document construction no longer requires a predefined genre or role for
+every section. The user can declare ordered, arbitrary section names
+and bind source material by matching those names. The section names
+are not looked up in a topic dictionary. Examples (multi-line input via
+the public chat API):
+
+```text
+Prepare a maintenance plan with sections: Preparation; Verification; Release
+Notes:
+Release: Await approval.
+Preparation: Isolate the supply.
+Verification: Read both gauges.
+Preparation: Check the permit.
+```
+
+```text
+調査報告を作成して。構成：調査範囲、観測、次の対応
+資料：
+観測：東側の谷で採取した。
+調査範囲：河川沿い。
+次の対応：水位を再確認する。
+```
+
+Sections are rendered in requested order, repeated matching headings
+contribute separate passages, and continuation lines retain their
+content. The source may also be an existing session reference: replace
+the Notes/Source block with `Use the reference.` (or
+`参照資料を使って`). Explicit Markdown `## Heading` source headings
+are accepted. Missing material or duplicate section identities leave
+the request unresolved and preserve the previous draft. Quoted section
+names may contain separators. The current grammar supports up to 64
+section names, each up to 256 UTF-8 bytes, and the existing long
+document limits. A source line not recognized as a new heading remains
+part of the active section; unassigned initial content or unmatched
+explicit Markdown headings are not silently reassigned.
+
+The document candidate and its source are bound to HDS through the same
+content-addressed decision boundary used by long transformations.
+Existing email/report/prose/argument composition can now accept
+explicitly delimited long source material (up to 4,096 segments).
+Additional recognized compound output constraints on long or
+open-section compositions remain unresolved, rather than being
+reported as satisfied. These are source-preserving composition
+capabilities, not unrestricted semantic rewriting, inference of
+unlabeled sections or creative generation. No source or draft is sent
+to WebRun by these operations.
+
 ## Session reference documents
 
 Reference material and the latest generated draft now have independent
