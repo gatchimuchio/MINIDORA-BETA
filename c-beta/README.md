@@ -657,3 +657,31 @@ role-preserving summaries and independent-question response/reference
 behavior. These are capability and regression checks, not a scalar
 intelligence score. Unrestricted response and document generation are
 not complete. BETA_COMPLETE=false.
+
+## Long document processing
+
+The public chat API accepts UTF-8 inputs up to 256 KiB. Ordinary semantic
+coordinates retain their 8 KiB limit; larger inputs are routed only to explicit
+source-document operations, not treated as general factual requests. Source
+summaries, bullet conversion, table reconstruction and scoped draft revision
+can process document artifacts up to 512 KiB, with at most 4,096 source
+segments. Long summaries use a bounded token document-frequency index and
+retain explicitly marked discourse roles. This is extractive, not arbitrary
+abstractive generation. Unsupported or ambiguous operations remain unresolved.
+
+The generation/revision module keeps source and result local; a SHA-256
+content-addressed candidate (bound to the request and source hashes) is
+submitted to the unchanged decision module. Selection returns the exact local
+artifact; a failed edit does not change the retained draft. This checks
+artifact identity, not the truth of source statements.
+
+For multiline file input (one request including its operation header):
+```sh
+./build/minidora-chat --offline --input-file request.txt --trace
+```
+For example, put `Summarize this text:` on the first line and then the
+document body. The interactive single-line input also accepts up to 256 KiB.
+The full document is not forwarded to web retrieval.
+
+See [dialogue and writing observations](BENCHMARKS.md) for the separate
+external benchmark execution records. They are not performance targets.

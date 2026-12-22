@@ -40,7 +40,7 @@ static bool explicit_request(const char *s){
     return false;
 }
 bool request_parse(const Knowledge *k,const char *input,RequestPlan *p){
-    *p=(RequestPlan){0};p->english=chat_is_english(input);p->kind=R_UNSUPPORTED;
+    *p=(RequestPlan){0};p->kind=R_UNSUPPORTED;
     char *trimmed=chat_trim(input);if(!trimmed)return false;
     char *s=trimmed;
     if(at(s,"please "))s+=7;
@@ -51,7 +51,9 @@ bool request_parse(const Knowledge *k,const char *input,RequestPlan *p){
     /* The delimiter separates control text from supplied content. Quoted
        source and the rest of a colon-delimited source remain literal. */
     size_t h=body?(size_t)(body-s):strlen(s);
+    if(h>CHAT_TEXT_MAX){p->english=chat_is_english(s);free(trimmed);return true;}
     char *head=chat_slice(s,h);if(!head){free(trimmed);return false;}
+    p->english=chat_is_english(head);
     if(!explicit_request(head)){free(head);free(trimmed);return true;}
     p->handled=true;
     const char *const bulletin[]={"箇条書き","bullet points","bullet list","bulleted list"};
@@ -105,12 +107,14 @@ static bool table_cell(ChatBuf *out,const char *s){
     return true;
 }
 static bool source_table(const RequestPlan *p,ChatBuf *out){
-    char *parts[64]={0};size_t n=lang_sentences(p->source,parts,64);bool ok=n>0&&n<64;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(p->source,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=n>0;
     if(ok)ok=cb_add(out,p->english?"| Subject | Relation | Value | Source statement |\n|---|---|---|---|\n":"| 対象 | 関係 | 値 | 原文 |\n|---|---|---|---|\n");
     for(size_t i=0;i<n;i++){
+        if(ok&&out->n>CHAT_DOCUMENT_MAX)ok=false;
         if(ok){
             Knowledge literal_vocab={0},parsed={0};
-            bool recognized=!ends(parts[i],"?")&&!ends(parts[i],"？")&&passage_fact(&literal_vocab,&parsed,parts[i])&&parsed.count==1;
+            bool recognized=strlen(parts[i])<=CHAT_TEXT_MAX&&!ends(parts[i],"?")&&!ends(parts[i],"？")&&passage_fact(&literal_vocab,&parsed,parts[i])&&parsed.count==1;
             const Fact *f=recognized?&parsed.facts[0]:NULL;
             ok=cb_add(out,"| ")&&table_cell(out,f?f->subject:"—")&&cb_add(out," | ")
                 &&table_cell(out,f?f->relation:p->english?"Unclassified":"未分類")&&cb_add(out," | ")
@@ -119,10 +123,11 @@ static bool source_table(const RequestPlan *p,ChatBuf *out){
         }
         free(parts[i]);
     }
-    return ok&&!out->failed;
+    free(parts);return ok&&!out->failed&&out->n<=CHAT_DOCUMENT_MAX;
 }
 static bool rewrite_source(const RequestPlan *p,ChatBuf *out){
-    char *parts[64]={0};size_t n=lang_sentences(p->source,parts,64);bool ok=n>0&&n<64;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(p->source,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=n>0;
     for(size_t i=0;i<n;i++){
         if(ok){
             if(i)cb_add(out,p->layout==R_BULLETS?"\n":p->english?" ":"");
@@ -134,13 +139,13 @@ static bool rewrite_source(const RequestPlan *p,ChatBuf *out){
         }
         free(parts[i]);
     }
-    return ok&&!out->failed;
+    free(parts);return ok&&!out->failed&&out->n<=CHAT_DOCUMENT_MAX;
 }
-bool request_evidence(const Knowledge *k,const RequestPlan *p,const char *input,Evidence *e){
+bool request_document(const RequestPlan *p,char **candidate){
+    *candidate=NULL;
     if(p->missing||p->kind==R_UNSUPPORTED||p->kind==R_EXPOSITION||p->unsupported_constraint)return true;
-    if(p->kind==R_SOURCE_SUMMARY){if(p->layout!=R_PARAGRAPHS)return true;return summarize(p->source,e);}
-    (void)k;
+    if(p->kind==R_SOURCE_SUMMARY){if(p->layout!=R_PARAGRAPHS)return true;return summary_document(p->source,candidate);}
     ChatBuf b={0};bool generated=p->layout==R_TABLE?source_table(p,&b):rewrite_source(p,&b);
-    if(!generated){free(b.s);return true;}
-    char *value=cb_take(&b);bool ok=value&&*value&&evidence_add(e,value,"提示原文からの再構成",input,"request-discourse-v1");free(value);return ok;
+    if(!generated){bool ok=!b.failed;free(b.s);return ok;}
+    *candidate=cb_take(&b);return *candidate!=NULL;
 }

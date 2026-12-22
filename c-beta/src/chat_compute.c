@@ -127,21 +127,64 @@ static int rank_sentence(const void *a,const void *b){
     return (x->index>y->index)-(x->index<y->index);
 }
 static int order_sentence(const void *a,const void *b){const Sentence *x=a,*y=b;return (x->index>y->index)-(x->index<y->index);}
-bool summarize(const char *text,Evidence *ev){
-    if(!text||!*text||!chat_utf8(text))return true;
-    char *parts[128]={0};size_t n=lang_sentences(text,parts,128);if(!n)return true;
-    Sentence s[128]={0};size_t anchors=0;bool ok=true;
-    /* Extract complete quoted/decimal-aware sentences. Explicit roles
-       outrank lexical repetition; the cap expands to preserve supplied
-       conditions, claims, limitations, results and conclusions. */
-    for(size_t i=0;i<n;i++){
+/* For long documents, build a bounded exact-token document-frequency index
+ * rather than repeatedly searching every sentence for every token. */
+typedef struct {const char *start;size_t len,hash,count,last;} WordFrequency;
+static unsigned char token_fold(unsigned char c){return c>='A'&&c<='Z'?(unsigned char)(c+32):c;}
+static size_t token_length(const char *p){
+    size_t n=0;
+    if((unsigned char)*p<128&&isalnum((unsigned char)*p)){
+        while(p[n]&&(unsigned char)p[n]<128&&isalnum((unsigned char)p[n]))n++;
+    }else if((unsigned char)*p>=128){
+        n=char_len(p);if(p[n]&&(unsigned char)p[n]>=128)n+=char_len(p+n);
+    }
+    return n;
+}
+static WordFrequency *frequency(WordFrequency *table,size_t cap,const char *p,size_t len){
+    size_t hash=(size_t)2166136261u;
+    for(size_t i=0;i<len;i++)hash=(hash^token_fold((unsigned char)p[i]))*(size_t)16777619u;
+    size_t slot=hash&(cap-1);
+    for(size_t probe=0;probe<cap;probe++,slot=(slot+1)&(cap-1)){
+        WordFrequency *w=&table[slot];
+        if(!w->start){*w=(WordFrequency){p,len,hash,0,SIZE_MAX};return w;}
+        if(w->hash!=hash||w->len!=len)continue;
+        size_t j=0;while(j<len&&token_fold((unsigned char)p[j])==token_fold((unsigned char)w->start[j]))j++;
+        if(j==len)return w;
+    }
+    return NULL;
+}
+static bool rank_long(Sentence *s,size_t n,size_t bytes){
+    size_t cap=16;while(cap<bytes)cap*=2;
+    WordFrequency *table=calloc(cap,sizeof(*table));if(!table)return false;
+    bool ok=true;
+    for(size_t pass=0;pass<2&&ok;pass++)for(size_t i=0;i<n&&ok;i++){
+        const char *p=s[i].text;
+        while(*p){
+            size_t len=token_length(p);
+            if(len>=3){
+                WordFrequency *w=frequency(table,cap,p,len);
+                if(!w){ok=false;break;}
+                if(pass==0&&w->last!=i){w->last=i;w->count++;}
+                else if(pass==1)s[i].score+=w->count-1;
+            }
+            p+=len?len:1;
+        }
+    }
+    free(table);if(ok)s[0].score+=2;return ok;
+}
+bool summary_document(const char *text,char **candidate){
+    *candidate=NULL;
+    if(!text||!*text||!chat_utf8(text)||strlen(text)>CHAT_DOCUMENT_MAX)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(text,parts,CHAT_DOCUMENT_SEGMENTS);if(!n){free(parts);return true;}
+    Sentence *s=calloc(n,sizeof(*s));size_t anchors=0;bool ok=s!=NULL;
+    bool long_input=strlen(text)>CHAT_TEXT_MAX||n>128;
+    for(size_t i=0;i<n&&ok;i++){
         s[i]=(Sentence){parts[i],i,0,discourse_anchor(parts[i])};if(s[i].anchor)anchors++;
+        if(long_input)continue;
         size_t score=0;const char *line=parts[i];
         for(size_t j=0;line[j]&&ok;){
-            size_t len=0;
-            if(isalnum((unsigned char)line[j])&&(unsigned char)line[j]<128){while(line[j+len]&&(unsigned char)line[j+len]<128&&isalnum((unsigned char)line[j+len]))len++;}
-            else if((unsigned char)line[j]>=128){len=char_len(line+j);if(line[j+len]&&(unsigned char)line[j+len]>=128)len+=char_len(line+j+len);}
-            else{j++;continue;}
+            size_t len=token_length(line+j);
             if(len>=3){
                 char *token=chat_slice(line+j,len);if(!token){ok=false;break;}
                 for(size_t k=0;k<n;k++)if(k!=i&&chat_contains(parts[k],token))score++;
@@ -151,14 +194,21 @@ bool summarize(const char *text,Evidence *ev){
         }
         s[i].score=score+(i==0?2:0);
     }
-    ChatBuf b={0};
+    if(ok&&long_input)ok=rank_long(s,n,strlen(text));
     if(ok){
         qsort(s,n,sizeof(*s),rank_sentence);
         size_t keep=n<3?n:3;if(anchors>keep)keep=anchors;
         qsort(s,keep,sizeof(*s),order_sentence);
+        ChatBuf b={0};
         for(size_t i=0;i<keep;i++){if(i)cb_add(&b,"\n");cb_add(&b,s[i].text);}
-        char *summary=cb_take(&b);ok=summary&&evidence_add(ev,summary,"提示原文からの役割保全型抽出",text,"extract-v2");free(summary);
+        *candidate=cb_take(&b);ok=*candidate!=NULL;
     }
     for(size_t i=0;i<n;i++)free(parts[i]);
-    return ok;
+    free(parts);free(s);return ok;
+}
+bool summarize(const char *text,Evidence *ev){
+    char *candidate=NULL;
+    bool ok=summary_document(text,&candidate);
+    if(ok&&candidate)ok=evidence_add(ev,candidate,"提示原文からの役割保全型抽出",text,"extract-v2");
+    free(candidate);return ok;
 }

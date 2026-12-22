@@ -35,6 +35,23 @@ static bool decide(MdChat *c,Work *w,MdDecisionResult *d){
     for(size_t i=0;i<w->n;i++)w->qs[i].evidence_count=w->evidence[i].n;
     return w->n&&md_decide(&c->decision,w->qs,w->n,d)==MD_OK;
 }
+/* A large artifact is owned by the document module. Submit a compact
+ * content-addressed decision coordinate, not a truncated document.
+ * This binds the local candidate, request and source; it does not attest
+ * factual truth of source assertions. */
+static bool document_evidence(Evidence *e,const char *input,const char *source,const char *candidate,char ticket[65]){
+    if(!candidate||!*candidate||strlen(candidate)>CHAT_DOCUMENT_MAX)return true;
+    if(!source)source=input;
+    char req[65],src[65],proof[384];
+    if(!chat_utf8(candidate)||md_sha256((const unsigned char*)input,strlen(input),req)!=MD_OK||
+        md_sha256((const unsigned char*)source,strlen(source),src)!=MD_OK||
+        md_sha256((const unsigned char*)candidate,strlen(candidate),ticket)!=MD_OK)return false;
+    snprintf(proof,sizeof(proof),"request-sha256=%s; source-sha256=%s; source-bytes=%zu; candidate-sha256=%s; candidate-bytes=%zu",req,src,strlen(source),ticket,strlen(candidate));
+    return evidence_add(e,ticket,"利用者指示に基づく文書候補",proof,"document-artifact-v1");
+}
+static bool document_selected(const MdDecisionResult *d,const char *ticket){
+    return *ticket&&d->closed&&d->count==1&&d->items[0].value_count==1&&!strcmp(d->items[0].values[0],ticket);
+}
 /* Only the current factual coordinate leaves the runtime. Never append
  * conversation history, memory values, retrieved text or source instructions. */
 static bool current_request(const char *s){
@@ -372,10 +389,11 @@ static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply 
         ground_question_free(&g);free(s);if(!ok)return false;
     }
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"利用者要求","文書生成");
-    bool ok=e&&request_evidence(&c->knowledge,p,input,e)&&decide(c,&w,&d);
+    char *candidate=NULL,ticket[65]={0};
+    bool ok=e&&request_document(p,&candidate)&&document_evidence(e,input,p->source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
-        reply->resolved=d.closed;reply->decision_actions=d.actions;
-        if(d.closed&&d.items[0].value_count)cb_add(&b,d.items[0].values[0]);
+        reply->resolved=document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved)cb_add(&b,candidate);
         else if(p->unsupported_constraint)cb_add(&b,p->english?"I cannot yet fulfill all of the requested output constraints.":"指定された出力条件をすべて満たす生成にはまだ対応していません。");
         else if(p->missing)cb_add(&b,p->english?"Please provide the source text or specific topic.":"処理対象となる文章または具体的な主題を提示してください。");
         else cb_add(&b,p->english?"I cannot yet generate that document from the available content.":"利用できる内容から要求された文書を生成できません。");
@@ -383,7 +401,7 @@ static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply 
         if(ok&&record)history_add(c,input,reply->text);
     }else free(b.s);
     if(!ok)md_chat_reply_free(reply);
-    work_free(&w);md_decision_result_free(&d);return ok;
+    free(candidate);work_free(&w);md_decision_result_free(&d);return ok;
 }
 /* All graph-derived response candidates are separately submitted to the
    repackaged decision actor. The graph has no independent authority to
@@ -522,12 +540,12 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
 /* Literal edits are evaluated by the same decision actor as generation.
  * The committed document remains unchanged on failure or ambiguity. */
 static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool record){
-    Work w={0};MdDecisionResult d={0};bool handled=false;const char *failure=NULL;
+    Work w={0};MdDecisionResult d={0};bool handled=false;const char *failure=NULL,*source=NULL;char *candidate=NULL,ticket[65]={0};
     Evidence *e=coordinate(&w,"利用者要求","文書変更候補");
-    bool ok=e&&revision_evidence(&c->knowledge,input,c->last_document,c->last_answer,&handled,&failure,e)&&handled&&decide(c,&w,&d);
+    bool ok=e&&revision_document(input,c->last_document,c->last_answer,&handled,&failure,&candidate,&source)&&handled&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
-        reply->decision_actions=d.actions;reply->resolved=d.closed;bool en=chat_is_english(input);const char *message=NULL;
-        if(d.closed&&d.items[0].value_count){message=d.items[0].values[0];c->document_candidate=true;}
+        reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);bool en=chat_is_english(input);const char *message=NULL;
+        if(reply->resolved){message=candidate;c->document_candidate=true;}
         else if(failure&&!strcmp(failure,"no-document"))message=tr(en,"対象の文書がまだありません。","There is no document to revise yet.");
         else if(failure&&!strcmp(failure,"missing"))message=tr(en,"変更対象の文字列が見つかりません。文書は変更していません。","The target text was not found. The document is unchanged.");
         else if(failure&&!strcmp(failure,"ambiguous"))message=tr(en,"変更対象が複数あります。「すべて」を指定するか対象を特定してください。文書は変更していません。","The target occurs more than once. Specify all occurrences or a unique target. The document is unchanged.");
@@ -536,7 +554,7 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
         reply->text=chat_dup(message);ok=reply->text!=NULL;
         if(ok&&record)history_add(c,input,reply->text);
     }
-    work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+    free(candidate);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
@@ -827,9 +845,33 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     return ok;
 }
 
+/* Route only explicitly delimited source operations as long documents.
+ * Unsupported long requests remain unresolved and cannot change memory,
+ * execute embedded instructions or trigger network searches. */
+static bool long_document_turn(MdChat *c,const char *input,MdChatReply *reply){
+    if(revision_recognize(input))return revision_turn(c,input,reply,true);
+    RequestPlan p={0};
+    bool ok=request_parse(&c->knowledge,input,&p);
+    if(!ok)return false;
+    /* Exposition without a bounded control header is not a source transform. */
+    if(p.handled&&p.source&&(p.kind==R_SOURCE_SUMMARY||p.kind==R_SOURCE_REWRITE)){
+        ok=request_turn(c,&p,input,reply,true);if(ok&&reply->resolved)c->document_candidate=true;
+    }else{
+        Work w={0};MdDecisionResult d={0};
+        ok=coordinate(&w,"利用者要求","長文処理の適用域")&&decide(c,&w,&d);
+        if(ok){
+            reply->decision_actions=d.actions;
+            reply->text=chat_dup(tr(p.english,"この長文を処理するため、操作と資料を明示してください。例：要約して：本文","Specify the document operation and separate it from the source, for example: Summarize this text: source."));
+            ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    request_free(&p);return ok;
+}
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
-    *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
+    if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     if(revision_recognize(input))return turn_one(c,input,reply,true);
     OutContract contract={0};if(!contract_parse(input,&contract))return false;
     if(!contract.handled){contract_free(&contract);return chat_turn_core(c,input,reply);}

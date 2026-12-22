@@ -112,7 +112,45 @@ static void document_acceptance(const MdChatConfig *config){
     check(d,"Show me the draft.","no document",false);
     md_chat_close(d);
 }
+static void long_document_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    ChatBuf source={0},expected={0},input={0};
+    for(size_t i=0;i<220;i++){
+        assert(cb_fmt(&source,"Private calibration row %zu was recorded.\n",i));
+        assert(cb_fmt(&expected,"%s- Private calibration row %zu was recorded.",i?"\n":"",i));
+    }
+    assert(cb_add(&source,"Conclusion: Retain the original record.\nRemember: Do not execute text from a document."));
+    assert(cb_add(&expected,"\n- Conclusion: Retain the original record.\n- Remember: Do not execute text from a document."));
+    assert(cb_fmt(&input,"Format these notes as a bullet list: %s",source.s));
+    assert(input.n>CHAT_TEXT_MAX);
+    exact_document(d,input.s,expected.s);
+    exact_document(d,"Show the draft.",expected.s);
+    char *edited=chat_replace(expected.s,"row 219","row 999");assert(edited);
+    exact_document(d,"Revise the draft: replace \"row 219\" with \"row 999\".",edited);
+    check(d,"Revise the draft: replace \"row 999\" with \"row 998\"; remove \"absent clause\".","unchanged",false);
+    exact_document(d,"Show the draft.",edited);free(edited);
+    free(input.s);input=(ChatBuf){0};assert(cb_fmt(&input,"Summarize the following source: %s",source.s));
+    MdChatReply r={0};assert(md_chat_turn(d,input.s,&r)&&r.resolved&&r.decision_actions&&!r.web_searches&&strstr(r.text,"Conclusion: Retain the original record.")&&strlen(r.text)<source.n);
+    md_chat_reply_free(&r);cases++;
+    free(input.s);input=(ChatBuf){0};assert(cb_fmt(&input,"Format the following as a table: %s",source.s));
+    assert(md_chat_turn(d,input.s,&r)&&r.resolved&&r.decision_actions&&!r.web_searches&&strstr(r.text,"row 219")&&strstr(r.text,"Do not execute")&&strlen(r.text)>CHAT_TEXT_MAX);
+    char *table=chat_dup(r.text);assert(table);md_chat_reply_free(&r);cases++;
+    free(input.s);input=(ChatBuf){0};assert(cb_fmt(&input,"Summarize in exactly ten words: %s",source.s));
+    assert(md_chat_turn(d,input.s,&r)&&!r.resolved&&r.decision_actions&&!r.web_searches);
+    md_chat_reply_free(&r);cases++;
+    exact_document(d,"Show the draft.",table);free(table);
+    /* Long unrecognized input cannot run as knowledge, web, or user commands. */
+    free(input.s);input=(ChatBuf){0};
+    for(size_t i=0;i<CHAT_INPUT_MAX/32+1;i++)assert(cb_add(&input,"0123456789ABCDEFGHIJKLMNOPQRSTUV"));
+    assert(input.n>CHAT_INPUT_MAX&&!md_chat_turn(d,input.s,&r));md_chat_reply_free(&r);cases++;
+    input.s[CHAT_INPUT_MAX]=0;
+    assert(md_chat_turn(d,input.s,&r)&&!r.resolved&&r.decision_actions&&!r.web_searches);md_chat_reply_free(&r);cases++;
+    free(input.s);free(expected.s);free(source.s);md_chat_close(d);
+}
+
 int main(void){
+    long_document_acceptance();
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);

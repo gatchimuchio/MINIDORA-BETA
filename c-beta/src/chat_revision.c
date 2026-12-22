@@ -2,7 +2,7 @@
 #include "chat_internal.h"
 
 #define REVISION_LIMIT 8
-#define DOCUMENT_LIMIT (CHAT_TEXT_MAX*4u)
+#define DOCUMENT_LIMIT CHAT_DOCUMENT_MAX
 
 typedef struct {const char *start;bool previous;} RevisionHead;
 static const RevisionHead heads[]={
@@ -124,20 +124,22 @@ static bool apply(const Edit *e,char **doc,const char **failure){
     if(empty||strlen(result)>DOCUMENT_LIMIT){free(result);*failure="size";return true;}
     free(*doc);*doc=result;return true;
 }
-bool revision_evidence(const Knowledge *k,const char *input,const char *draft,const char *previous,bool *handled,const char **failure,Evidence *e){
+bool revision_document(const char *input,const char *draft,const char *previous,bool *handled,const char **failure,char **result,const char **source){
+    *result=NULL;*source=NULL;
     bool use_previous=false;const char *p=head(input,&use_previous);const ViewRequest *view=p?NULL:view_request(input);
     *handled=p!=NULL||view!=NULL;*failure=NULL;
     if(!*handled)return true;
     if(view)use_previous=view->previous;
     const char *base=use_previous?previous:draft;
     if(!base||!*base){*failure="no-document";return true;}
+    *source=base;
     if(strlen(base)>DOCUMENT_LIMIT){*failure="size";return true;}
     if(view){
-        if(view->kind==V_VIEW)return evidence_add(e,base,"保持された下書き",base,"document-revision-v1");
+        if(view->kind==V_VIEW){*result=chat_dup(base);return *result!=NULL;}
         RequestPlan r={0};r.english=chat_is_english(base);r.source=(char*)base;
         r.kind=view->kind==V_SUMMARY?R_SOURCE_SUMMARY:R_SOURCE_REWRITE;
         r.layout=view->kind==V_TABLE?R_TABLE:view->kind==V_BULLETS?R_BULLETS:R_PARAGRAPHS;
-        return request_evidence(k,&r,input,e);
+        return request_document(&r,result);
     }
     char *candidate=chat_dup(base);if(!candidate)return false;
     bool ok=true;size_t n=0;
@@ -149,11 +151,6 @@ bool revision_evidence(const Knowledge *k,const char *input,const char *draft,co
         p=delimiter(p);if(!p){*failure="syntax";break;}
     }
     if(!n&&!*failure)*failure="syntax";
-    if(ok&&!*failure){
-        /* Authorization and source are distinct: the original draft is the
-           source, the present user command authorizes literal changes. */
-        ChatBuf proof={0};cb_fmt(&proof,"Revision request:\n%s\nOriginal document:\n%s",input,base);
-        ok=!proof.failed&&proof.s&&evidence_add(e,candidate,"利用者指定の文書修正",proof.s,"document-revision-v1");free(proof.s);
-    }
+    if(ok&&!*failure){*result=candidate;candidate=NULL;}
     free(candidate);return ok;
 }

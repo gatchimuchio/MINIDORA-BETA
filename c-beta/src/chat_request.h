@@ -14,5 +14,5 @@ typedef struct {
 } RequestPlan;
 bool request_parse(const Knowledge *k,const char *input,RequestPlan *p);
 void request_free(RequestPlan *p);
-bool request_evidence(const Knowledge *k,const RequestPlan *p,const char *input,Evidence *e);
+bool request_document(const RequestPlan *p,char **candidate);
 #endif

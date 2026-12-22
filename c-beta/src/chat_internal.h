@@ -11,6 +11,9 @@
 #include <ctype.h>
 #include <math.h>
 #define CHAT_TEXT_MAX 8192
+#define CHAT_INPUT_MAX (256u*1024u)
+#define CHAT_DOCUMENT_MAX (512u*1024u)
+#define CHAT_DOCUMENT_SEGMENTS 4096u
 #define CHAT_QUERY_MAX 1024
 #define CHAT_FACT_MAX 100000
 #define CHAT_EVIDENCE_MAX 16
@@ -61,6 +64,7 @@ bool language_parse(const Knowledge *k,const char *input,const char *last_topic,
 bool calculation(const char *text,Evidence *ev);
 bool quantity_base(const char *unit,long double value,const char **dimension,long double *base);
 bool summarize(const char *text,Evidence *ev);
+bool summary_document(const char *text,char **candidate);
 typedef struct {char *title,*url,*snippet;} SearchHit;
 typedef struct {SearchHit hits[5];size_t count;char error[160];} SearchResults;
 void search_results_free(SearchResults *r);
