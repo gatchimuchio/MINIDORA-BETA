@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [`8e1ae4b`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8e1ae4b71f682ebe9cde591db11d675f8f836d6d) extends source-document processing, bounded long-input admission (256 KiB), document artifacts (512 KiB), scalable role-preserving summaries, atomic revision and multiline file input without changing the decision core.
+Implementation commit [`43a4695`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/43a46950f534be9f9661869a2d11cff43addddbc) adds independent session reference documents: registration, scoped follow-up questions, literal excerpt search, summary, bullet/table transformations and active-reference release. Source material and generated drafts have separate ownership; clearing the active reference does not erase previous conversation turns.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747731/artifacts/17594321299) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747800): 827 dialogue turns (11 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747731): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
-- The development goal is useful free natural-language conversation and document creation, not LLM replication or an aggregate benchmark score. [IFEval](c-beta/EVALUATION.md) remains a historical/optional diagnostic on manual dispatch only. No new IFEval run was performed for this revision. [Dialogue and writing benchmark observations](c-beta/BENCHMARKS.md) record full execution counts, limitations and separate small quality samples; no official quality score is claimed.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51188334576/artifacts/17601964107) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51188335093): 851 dialogue turns (24 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51188334576): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
+- The development goal is useful free natural-language conversation and document creation, not LLM replication or an aggregate benchmark score. [IFEval](c-beta/EVALUATION.md) remains a historical/optional diagnostic on manual dispatch only. No new IFEval run was performed for this revision. [Code-checked CoQA, Multi-IF and COLLIE observations](c-beta/BENCHMARKS.md#independent-code-checked-observations--2026-12-23-jst) record 23,510 original input turns on the previous implementation, using public reference data and checkers without an LLM judge. Historical LLM-judged observations remain separate; scores are not development gates.
 
 ### Quick start (Linux, local PC with network access)
 
