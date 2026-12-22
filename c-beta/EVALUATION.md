@@ -288,3 +288,13 @@ Linux WEB=1 port/value/state/chat suites and HTTP loopback passed. Private
 compositional questions do not invoke WebRun. These are functional properties;
 they are not a general natural-language quality measurement. The separate full
 IFEval workflow measures the external instruction-following result.
+
+The independent run for `ed57de2d28a82b9c6e3bc9e85a2a72bb8663138b`
+([50943973052](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943973052))
+measured strict 62/541 prompts, 182/834 instructions and loose 64/541 prompts,
+189/834 instructions. All four counts remain unchanged. All jobs in
+[Linux/Windows/leak-enabled verification](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943972978)
+and [native Linux/Windows WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943972997)
+completed successfully, including actual general-index retrieval on both
+platforms and a Windows executable artifact. The external quality target
+remains unmet.

@@ -464,3 +464,12 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
   言い回し変換、順序入替え、独立帰結、未知語の置換も検証。
 - 構文は明示された完全文中心で、一般的な意味同一性、曖昧性解消、任意文章の
   自由生成は未確立。独立CIと外部評価を別途計測する。BETA_COMPLETE=false。
+
+- 複合命題・分類推論版 `ed57de2d28a82b9c6e3bc9e85a2a72bb8663138b` の独立CI:
+  [Linux/Windows・サニタイザ](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943972978)、
+  [Linux/Windows実WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943972997)、
+  [IFEval全541問](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943973052) 全成功。
+  リーク検出有効下で452対話、意図的リーク検出を確認。
+  一般検索はLinux libcurlとWindows WinHTTPの双方で実HTTPS通信成功。
+  [Windowsネイティブ配布物](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50943972997/artifacts/17498079422)。
+  IFEval厳密62/541、緩和64/541（前版同点）。自由な自然言語応答の品質目標は未達。
