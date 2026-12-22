@@ -455,7 +455,9 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(p->contextual&&p->act==CV_ASK_REASON&&p->count&&p->frames[0].relation!=CV_REASON&&p->frames[0].relation!=CV_REASON_CHAIN&&p->frames[0].relation!=CV_CONDITION_APPLIED)complete=false;
     if(ok)ok=decide(c,&w,&d);
     MeaningAnswer inferred={0};SemPlan local={0};size_t extra=0;bool inferred_resolved=false,local_resolved=true;
-    if(ok&&d.closed&&complete)ok=meaning_continue(&c->meaning,p,&inferred);
+    if(ok&&d.closed&&complete)ok=infer_continue(&c->meaning,p,&inferred);
+    if(ok&&d.closed&&complete&&!inferred.handled)ok=categorical_continue(&c->knowledge,&c->meaning,p,&inferred);
+    if(ok&&d.closed&&complete&&!inferred.handled)ok=meaning_continue(&c->meaning,p,&inferred);
     if(ok&&d.closed&&complete&&!inferred.handled)ok=ground_local(&c->knowledge,p,&local);
     if(ok){
         if(inferred.handled)ok=meaning_render(c,&inferred,input,&b,&extra,&inferred_resolved);
@@ -525,7 +527,9 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     if(!draft_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
     MeaningAnswer discussion={0};
-    if(!meaning_query(&c->meaning,input,&discussion))return false;
+    if(!categorical_query(&c->knowledge,&c->meaning,input,&discussion))return false;
+    if(!discussion.handled&&!infer_query(&c->meaning,input,&discussion))return false;
+    if(!discussion.handled&&!meaning_query(&c->meaning,input,&discussion))return false;
     if(discussion.handled){bool ok=meaning_turn(c,&discussion,input,reply,record);meaning_answer_free(&discussion);return ok;}
     meaning_answer_free(&discussion);
     RequestPlan requested={0};

@@ -80,6 +80,8 @@ bool web_available(void);
 #include "chat_contract.h"
 #include "chat_converse.h"
 #include "chat_meaning.h"
+#include "chat_infer.h"
+#include "chat_categorical.h"
 #include "chat_ground.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {

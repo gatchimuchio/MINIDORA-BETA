@@ -8,7 +8,7 @@ static bool end(const char *s,const char *p){size_t n=strlen(s),m=strlen(p);retu
 static bool cut(char *s,const char *p){if(!end(s,p))return false;s[strlen(s)-strlen(p)]=0;return true;}
 static const char *loc(const char *s,const char *p){for(;*s;s++)if(at(s,p))return s;return NULL;}
 static void trim(char *s){char *v=chat_trim(s);if(v){memmove(s,v,strlen(v)+1);free(v);}}
-static char *key(const char *s){
+char *meaning_key(const char *s){
     if(!s)return NULL;
     char *v=chat_trim(s);if(!v)return NULL;
     const char *const punctuation[]={"。","？","！","、",".","?","!",","};
@@ -35,7 +35,7 @@ static char *key(const char *s){
     }
     return v;
 }
-static void record_free(MeaningRecord *r){free(r->left);free(r->right);free(r->source);*r=(MeaningRecord){0};}
+static void record_free(MeaningRecord *r){free(r->left);free(r->right);free(r->source);free(r->literal);*r=(MeaningRecord){0};}
 void meaning_graph_free(MeaningGraph *g){
     if(!g)return;
     for(size_t i=0;i<g->count;i++)record_free(&g->records[i]);
@@ -47,8 +47,8 @@ void meaning_answer_free(MeaningAnswer *a){
 }
 static bool active(const MeaningRecord *r,bool en){return !r->withdrawn&&r->english==en;}
 static bool same(const char *a,const char *b){return a&&b&&chat_equal(a,b);}
-static bool store(MeaningGraph *g,MeaningRelation rel,const char *left,const char *right,const char *source,bool neg,bool en){
-    char *a=key(left),*b=right?key(right):NULL,*doc=chat_dup(source);
+static bool store(MeaningGraph *g,MeaningRelation rel,const char *left,const char *right,const char *source,const char *literal,bool neg,bool en){
+    char *a=meaning_key(left),*b=right?meaning_key(right):NULL,*doc=chat_dup(source);
     if(!a||!doc||(right&&!b)){free(a);free(b);free(doc);return false;}
     if(!*a||(b&&!*b)||(b&&same(a,b))){free(a);free(b);free(doc);return true;}
     for(size_t i=0;i<g->count;i++){
@@ -61,13 +61,15 @@ static bool store(MeaningGraph *g,MeaningRelation rel,const char *left,const cha
     if(g->count==MEAN_MAX){
         record_free(&g->records[0]);memmove(g->records,g->records+1,(MEAN_MAX-1)*sizeof(g->records[0]));g->count--;
     }
-    g->records[g->count++]=(MeaningRecord){a,b,doc,rel,g->turn,neg,en,false};return true;
+    char *raw=literal?chat_dup(literal):NULL;
+    if(literal&&!raw){free(a);free(b);free(doc);return false;}
+    g->records[g->count++]=(MeaningRecord){a,b,doc,raw,rel,g->turn,neg,en,false};return true;
 }
 /* Normalize explicit opposite copulas for discourse audit only. This is not
  * verb lemmatization, nor a licence to merge positive and negative condition
  * operands. Preserve all other syntax, including subject and time. */
-static char *assertion(const char *s,bool en,bool *neg){
-    char *v=key(s);if(!v)return NULL;
+char *meaning_assertion_key(const char *s,bool en,bool *neg){
+    char *v=meaning_key(s);if(!v)return NULL;
     *neg=false;
     if(en){
         const char *ops[]={" is not "," are not "," was not "," were not "," does not "," do not "," did not "};
@@ -91,8 +93,8 @@ static char *assertion(const char *s,bool en,bool *neg){
     return v;
 }
 static bool assertion_store(MeaningGraph *g,const ConvFrame *f){
-    bool negative=false;char *p=assertion(f->left,f->english,&negative);if(!p)return false;
-    bool ok=store(g,ME_ASSERT,p,NULL,f->document,negative,f->english);free(p);return ok;
+    bool negative=false;char *p=infer_has_connective(f->left,f->english)?meaning_key(f->left):meaning_assertion_key(f->left,f->english,&negative);if(!p)return false;
+    bool ok=store(g,ME_ASSERT,p,NULL,f->document,f->left,negative,f->english);free(p);return ok;
 }
 static bool classify(ConvRelation r,MeaningRelation *out){
     switch(r){
@@ -128,19 +130,30 @@ bool meaning_accept(MeaningGraph *g,const ConvPlan *p,const char *input){
         const ConvFrame *f=&p->frames[i];MeaningRelation r;
         if(f->relation==CV_REPORT){if(!assertion_store(g,f))return false;}
         else if(classify(f->relation,&r)){
-            if(!store(g,r,f->left,f->right,f->document,f->negative,f->english))return false;
+            if(!store(g,r,f->left,f->right,f->document,NULL,f->negative,f->english))return false;
         }else continue;
         const char *focus=f->right?f->right:f->left;
-        char *v=key(focus);if(!v)return false;
+        char *v=meaning_key(focus);if(!v)return false;
         free(g->focus);g->focus=v;g->focus_english=f->english;
     }
     return true;
 }
-static bool add(MeaningAnswer *a,ChatBuf *out,ChatBuf *doc){
+bool meaning_answer_add(MeaningAnswer *a,ChatBuf *out,ChatBuf *doc){
     char *s=cb_take(out),*d=cb_take(doc);
     if(!s||!d){free(s);free(d);return false;}
     if(!*s||!*d||strlen(s)>CHAT_TEXT_MAX||strlen(d)>CHAT_TEXT_MAX||a->count==MEAN_RESULTS){a->truncated=true;free(s);free(d);return true;}
-    for(size_t i=0;i<a->count;i++)if(same(a->items[i].text,s)){free(s);free(d);return true;}
+    for(size_t i=0;i<a->count;i++){
+        if(same(a->items[i].text,s)){free(s);free(d);return true;}
+        /* Two conclusions can depend on the identical provenance bundle.
+           Keep them in one evidence coordinate; the HDS document identity
+           must not assign different target vocabularies to the same ID. */
+        if(same(a->items[i].document,d)){
+            if(strlen(a->items[i].text)+strlen(s)+2>CHAT_TEXT_MAX){a->truncated=true;free(s);free(d);return true;}
+            ChatBuf b={0};cb_fmt(&b,"%s\n\n%s",a->items[i].text,s);char *joined=cb_take(&b);
+            free(s);free(d);if(!joined)return false;
+            free(a->items[i].text);a->items[i].text=joined;return true;
+        }
+    }
     a->items[a->count++]=(MeaningItem){s,d};return true;
 }
 /* Directed path search. A node is an exact normalized operand, and cycles
@@ -231,7 +244,7 @@ static bool path_result(const MeaningGraph *g,const Walk *w,size_t point,int rel
     if(relation==ME_CAUSE)cb_add(&b,en?"\nThis reconstructs the stated explanation, not an independently verified causal law.":"\nこれは発言に含まれる説明の再構成であり、実際の因果関係を独立に証明するものではありません。");
     else if(relation==ME_IF)cb_add(&b,en?"\nThe conclusion holds only within the stated premises.":"\nこの結論は提示された前提の範囲に限ります。");
     else if(relation<0)cb_add(&b,en?"\nThese links do not by themselves establish a direct causal or logical implication.":"\nこれらの接続から、直接の因果関係や含意まで確定したわけではありません。");
-    return add(a,&b,&doc);
+    return meaning_answer_add(a,&b,&doc);
 }
 static bool audit(const MeaningGraph *g,MeaningAnswer *a);
 static bool path_doc(const MeaningGraph *g,const Walk *w,size_t point,ChatBuf *doc){
@@ -247,13 +260,15 @@ static bool path_doc(const MeaningGraph *g,const Walk *w,size_t point,ChatBuf *d
    polarity conflicts without equating other merely different outcomes. */
 static bool condition_conflict(const MeaningGraph *g,const Walk *w,MeaningAnswer *a){
     for(size_t i=1;i<w->n;i++){
-        bool an=false;char *x=assertion(w->vertices[i].node,a->english,&an);if(!x)return false;
+        if(infer_has_connective(w->vertices[i].node,a->english))continue;
+        bool an=false;char *x=meaning_assertion_key(w->vertices[i].node,a->english,&an);if(!x)return false;
         for(size_t j=i+1;j<w->n;j++){
-            bool bn=false;char *y=assertion(w->vertices[j].node,a->english,&bn);if(!y){free(x);return false;}
+            if(infer_has_connective(w->vertices[j].node,a->english))continue;
+            bool bn=false;char *y=meaning_assertion_key(w->vertices[j].node,a->english,&bn);if(!y){free(x);return false;}
             bool conflict=an!=bn&&same(x,y);free(y);
             if(conflict){
                 ChatBuf b={0},d={0};cb_fmt(&b,a->english?"The stated premises produce incompatible consequences: \"%s\" and \"%s\". I cannot adopt either as an unqualified conclusion.":"同じ前提から競合する帰結「%s」と「%s」が導かれます。条件を整理するまでは、どちらかを無条件に採用できません。",w->vertices[i].node,w->vertices[j].node);
-                bool ok=path_doc(g,w,i,&d)&&path_doc(g,w,j,&d);free(x);a->conflict=true;if(!ok){free(b.s);free(d.s);return false;}return add(a,&b,&d);
+                bool ok=path_doc(g,w,i,&d)&&path_doc(g,w,j,&d);free(x);a->conflict=true;if(!ok){free(b.s);free(d.s);return false;}return meaning_answer_add(a,&b,&d);
             }
         }free(x);
     }return true;
@@ -274,7 +289,7 @@ static bool path_answers(const MeaningGraph *g,const char *start,int rel,bool re
     return true;
 }
 static bool single(const MeaningRecord *r,MeaningAnswer *a){
-    ChatBuf b={0},doc={0};render_link(&b,r,a->english);cb_add(&doc,r->source);return add(a,&b,&doc);
+    ChatBuf b={0},doc={0};render_link(&b,r,a->english);cb_add(&doc,r->source);return meaning_answer_add(a,&b,&doc);
 }
 static bool known(const MeaningGraph *g,const char *target,bool en){
     if(!target||!*target)return false;
@@ -309,19 +324,19 @@ static bool priority(const MeaningGraph *g,MeaningAnswer *a){
             return path_answers(g,r->left,ME_PRIORITY,false,a,1);
         }
         if(r->relation==ME_SCOPE){
-            ChatBuf b={0},d={0};cb_fmt(&b,a->english?"Your stated scope is %s; additional functions are not requirements by themselves.":"あなたが限定した要求は「%s」です。それ以外は独立した要求ではありません。",r->left);cb_add(&d,r->source);return add(a,&b,&d);
+            ChatBuf b={0},d={0};cb_fmt(&b,a->english?"Your stated scope is %s; additional functions are not requirements by themselves.":"あなたが限定した要求は「%s」です。それ以外は独立した要求ではありません。",r->left);cb_add(&d,r->source);return meaning_answer_add(a,&b,&d);
         }
     }return true;
 }
 static bool audit(const MeaningGraph *g,MeaningAnswer *a){
     size_t assertions=0;
     for(size_t i=0;i<g->count;i++){
-        const MeaningRecord *r=&g->records[i];if(!active(r,a->english)||r->relation!=ME_ASSERT)continue;assertions++;
+        const MeaningRecord *r=&g->records[i];if(!active(r,a->english)||r->relation!=ME_ASSERT||infer_has_connective(r->literal,a->english))continue;assertions++;
         for(size_t j=i+1;j<g->count&&a->count<MEAN_RESULTS;j++){
-            const MeaningRecord *q=&g->records[j];if(!active(q,a->english)||q->relation!=ME_ASSERT||r->negative==q->negative||!same(r->left,q->left))continue;
+            const MeaningRecord *q=&g->records[j];if(!active(q,a->english)||q->relation!=ME_ASSERT||infer_has_connective(q->literal,a->english)||r->negative==q->negative||!same(r->left,q->left))continue;
             ChatBuf b={0},d={0};
             cb_fmt(&b,a->english?"The discussion contains both an affirmation and a denial of \"%s\". Did the situation change, or should one statement be corrected?":"「%s」について肯定と否定の両方が記録されています。状態が変化したのか、発言を訂正するのかを区別する必要があります。",r->left);
-            cb_fmt(&d,"%s\n%s",r->source,q->source);if(!add(a,&b,&d))return false;
+            cb_fmt(&d,"%s\n%s",r->source,q->source);if(!meaning_answer_add(a,&b,&d))return false;
         }
     }
     for(size_t i=0;i<g->count&&a->count<MEAN_RESULTS;i++){
@@ -331,7 +346,7 @@ static bool audit(const MeaningGraph *g,MeaningAnswer *a){
             ChatBuf b={0},d={0};cb_fmt(&b,a->english?"The stated priority ordering contains a cycle: %s is below %s, but the other stated priorities lead back to %s. A single strict ordering cannot satisfy both.":"優先関係に循環があります。「%s」より「%s」を優先しながら、別の優先関係をたどると「%s」に戻ります。単一の厳密な優先順位としては両立しません。",r->left,r->right,r->left);
             cb_add(&d,r->source);
             int v=p;while(v>0){const MeaningRecord *q=&g->records[(size_t)w.vertices[(size_t)v].edge];cb_fmt(&d,"\n%s",q->source);v=w.vertices[(size_t)v].prev;}
-            if(!add(a,&b,&d))return false;
+            if(!meaning_answer_add(a,&b,&d))return false;
         }
     }
     if(!a->count&&assertions>=2){
@@ -339,7 +354,7 @@ static bool audit(const MeaningGraph *g,MeaningAnswer *a){
         for(size_t i=0;i<g->count;i++)if(active(&g->records[i],a->english)&&g->records[i].relation==ME_ASSERT){
             if(d.n+strlen(g->records[i].source)>CHAT_TEXT_MAX)break;
             cb_fmt(&d,"%s\n",g->records[i].source);
-        }return add(a,&b,&d);
+        }return meaning_answer_add(a,&b,&d);
     }return true;
 }
 typedef enum {MQ_NONE,MQ_SUMMARY,MQ_CAUSE,MQ_IF,MQ_PATH,MQ_PRIORITY,MQ_AUDIT,MQ_POSITION} QueryKind;
@@ -348,11 +363,11 @@ static void query_drop(MeaningQuery *q){free(q->a);free(q->b);*q=(MeaningQuery){
 static char *piece(const char *s,const char *endp){
     if(endp&&endp<s)return NULL;
     char *x=chat_slice(s,endp?(size_t)(endp-s):strlen(s));if(!x)return NULL;
-    char *v=key(x);free(x);return v;
+    char *v=meaning_key(x);free(x);return v;
 }
 static bool exact_any(const char *s,const char *const *words,size_t n){for(size_t i=0;i<n;i++)if(same(s,words[i]))return true;return false;}
 static bool parse_query(const char *input,bool en,MeaningQuery *q){
-    *q=(MeaningQuery){0};char *s=key(input);if(!s)return false;
+    *q=(MeaningQuery){0};char *s=meaning_key(input);if(!s)return false;
     /* Remove a conversational scope qualifier only when explicitly present.
        It does not authorize sending the user's previous turns to a network. */
     const char *const ja_scope[]={"これまでの話で","これまでの話から","これまでの会話で","前の話で","前の話から","さっきの話で","今までの話で","会話の中で","この話で","この話から"};
@@ -464,18 +479,18 @@ bool meaning_continue(const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a){
     bool adjacent=p->count==2&&p->frames[1].relation==CV_CONDITION_APPLIED;
     if(p->count!=1&&!adjacent)return true;
     const ConvFrame *f=&p->frames[0];
-    bool negative=false;char *claim=assertion(f->left,p->english,&negative);if(!claim)return false;
+    bool negative=false;char *claim=meaning_assertion_key(f->left,p->english,&negative);if(!claim)return false;
     for(size_t i=g->count;i>0;i--){
         const MeaningRecord *r=&g->records[i-1];
-        if(!active(r,a->english)||r->relation!=ME_ASSERT||r->negative==negative||!same(r->left,claim))continue;
+        if(!active(r,a->english)||r->relation!=ME_ASSERT||infer_has_connective(r->literal,a->english)||infer_has_connective(f->left,a->english)||r->negative==negative||!same(r->left,claim))continue;
         ChatBuf b={0},d={0};
         cb_fmt(&b,a->english?"This differs from the earlier statement \"%s\". Now you said \"%s\". Did the situation change, or is this a correction?":"以前の発言「%s」と、今の発言「%s」は同じ命題について肯否が異なります。状態が変わったのか、それとも訂正なのかを確認したいです。",r->source,f->document);
         cb_fmt(&d,"%s\n%s",r->source,f->document);
-        bool ok=add(a,&b,&d);free(claim);
+        bool ok=meaning_answer_add(a,&b,&d);free(claim);
         if(ok&&a->count){a->handled=true;a->complete=false;}else if(!ok)meaning_answer_free(a);
         return ok;
     }free(claim);
-    char *s=key(f->left);if(!s)return false;
+    char *s=meaning_key(f->left);if(!s)return false;
     a->application=true;bool ok=path_answers(g,s,ME_IF,false,a,1);free(s);
     /* Retain the established immediate-turn realization when it remains
        sufficient, but inspect the full graph for competing consequences. */

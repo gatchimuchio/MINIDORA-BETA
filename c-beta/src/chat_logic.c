@@ -5,8 +5,8 @@ static const char *find_ci(const char *s,const char *p){for(;*s;s++)if(at(s,p))r
 static bool suffix(char *s,const char *p){size_t n=strlen(s),m=strlen(p);if(n<m||!at(s+n-m,p))return false;s[n-m]=0;return true;}
 static void trim(char *s){char *x=chat_trim(s);if(x){memmove(s,x,strlen(x)+1);free(x);}}
 static void strip(char *s,const char *const *a,size_t n){for(size_t i=0;i<n;i++)if(suffix(s,a[i])){trim(s);return;}}
-static void term_free(LogicTerm *t){free(t->subject);free(t->predicate);free(t->source);*t=(LogicTerm){0};}
-void logic_free(LogicTask *t){for(size_t i=0;i<t->n;i++)term_free(&t->premises[i]);term_free(&t->question);*t=(LogicTask){0};}
+void logic_term_free(LogicTerm *t){free(t->subject);free(t->predicate);free(t->source);*t=(LogicTerm){0};}
+void logic_free(LogicTask *t){for(size_t i=0;i<t->n;i++)logic_term_free(&t->premises[i]);logic_term_free(&t->question);*t=(LogicTask){0};}
 static char *noun(const Knowledge *k,const char *raw,bool en,bool category){
     char *s=chat_trim(raw);if(!s)return NULL;
     if(en){const char *const a[]={"a ","an ","the "};for(size_t i=0;i<3;i++)if(at(s,a[i])){memmove(s,s+strlen(a[i]),strlen(s+strlen(a[i]))+1);break;}}
@@ -20,7 +20,7 @@ static char *noun(const Knowledge *k,const char *raw,bool en,bool category){
     }
     free(s);if(r&&(!*r||strlen(r)>256)){free(r);return NULL;}return r;
 }
-static bool parse_term(const Knowledge *k,const char *raw,bool en,bool question,LogicTerm *out){
+bool logic_term_parse(const Knowledge *k,const char *raw,bool en,bool question,LogicTerm *out){
     char *s=chat_trim(raw);if(!s)return false;
     const char *const punctuation[]={"。","？","?","."};strip(s,punctuation,4);
     bool universal=false,negative=false,no_quantifier=false,explicit_question=chat_contains(raw,"?")||chat_contains(raw,"？");
@@ -66,7 +66,7 @@ static bool parse_term(const Knowledge *k,const char *raw,bool en,bool question,
         if(universal&&negative&&!no_quantifier)ok=false;
     }
     free(subject);free(predicate);free(s);
-    if(!ok)term_free(out);
+    if(!ok)logic_term_free(out);
     return ok;
 }
 bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,LogicTask *t){
@@ -77,10 +77,10 @@ bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,Log
         for(size_t j=0;j<prior->n;j++){
             const LogicTerm *r=&prior->premises[j];
             LogicTerm x={chat_dup(r->subject),chat_dup(r->predicate),chat_dup(r->source),r->universal,r->negative};
-            if(!x.subject||!x.predicate||!x.source){term_free(&x);logic_free(t);return false;}
+            if(!x.subject||!x.predicate||!x.source){logic_term_free(&x);logic_free(t);return false;}
             t->premises[t->n++]=x;
         }
-        t->valid=parse_term(k,input+strlen(continuations[i]),t->english,true,&t->question);return true;
+        t->valid=logic_term_parse(k,input+strlen(continuations[i]),t->english,true,&t->question);return true;
     }
     const char *const prefixes[]={"前提:","前提：","仮定:","仮定：","Premises:","Assume:"};
     bool explicit_scope=false;
@@ -90,7 +90,7 @@ bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,Log
     if(n<2){free(parts[0]);t->handled=explicit_scope;return true;}
     bool universal=false,ok=true;
     for(size_t i=0;i+1<n;i++){
-        if(!parse_term(k,parts[i],t->english,false,&t->premises[t->n])){ok=false;break;}
+        if(!logic_term_parse(k,parts[i],t->english,false,&t->premises[t->n])){ok=false;break;}
         universal|=t->premises[t->n].universal;t->n++;
     }
     /* In unmarked text, activate only an explicit quantified premise followed
@@ -100,7 +100,7 @@ bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,Log
     const char *q=parts[n-1];if(at(q,"質問:")||at(q,"質問："))q+=strlen("質問")+((q[strlen("質問")]==':')?1:3);
     else if(at(q,"Question:"))q+=9;
     while(*q==' ')q++;
-    t->valid=t->handled&&ok&&parse_term(k,q,t->english,true,&t->question);
+    t->valid=t->handled&&ok&&logic_term_parse(k,q,t->english,true,&t->question);
     for(size_t i=0;i<n;i++)free(parts[i]);
     if(!t->handled)logic_free(t);
     return true;

@@ -177,6 +177,44 @@ and distinguishes the absence of a direct source relation; matching a
 sentence is not independent verification of its claim. Private/contextual
 questions do not use this explanatory retrieval path.
 
+The compositional inference module `chat_infer.c` constructs a temporary
+signed-proposition space from recorded speaker statements and the current
+turn. Explicit full-clause AND/OR expressions can combine previously separate
+assertions; disjunctive alternatives remain alternatives until there is
+explicit evidence eliminating all but one. The finite closure retains
+original source bundles and dependency sets. Contradictory premises and
+opposed conclusions suspend adoption rather than being interpreted as a
+single confirmed answer. An incomplete conjunction identifies missing
+premises while preserving independently established conclusions. Hypothetical
+queries apply temporary premises without saving them as statements. Corrections
+invalidate dependent conclusions because closure is recomputed from active
+sources, not cached as factual observations.
+
+`chat_categorical.c` reuses the existing unary categorical proof module
+(`chat_logic.c`) on the session's explicitly quantified and individual
+category statements. It reconstructs a classification chain through the
+ordinary dialogue route, supports new concept labels, and keeps the proof's
+scope separate from world knowledge. The combined response candidates use
+the existing decision interface.
+
+For example, enter:
+- `If Valve Q is open and Pump R is active, Line S is flowing.`
+- `Valve Q is open.`
+- `What follows if Pump R is active?`
+- `Pump R is active.`
+- `Why is Line S flowing?`
+
+The conditional response distinguishes the missing premise, temporary
+hypothesis, actual later statement, and explanatory provenance. The Japanese
+route additionally supports limited topic/subject particle and polite-state
+normalization. The space is bounded to 256 normalized literals, up to eight
+full clauses in a homogeneous connective expression and bounded rule/source
+sets; categorical proof uses the existing 32-premise bound. Mixed AND/OR
+without explicit structure, general ellipsis, implicit negation, arbitrary
+paraphrase and cross-language conceptual alignment are not resolved by this
+module. It is deliberately conservative about contradictory categorical
+premises and does not exhaustively search alternative independent proofs.
+
 These are bounded operator/grammar-based modules, not unrestricted semantic
 understanding or unrestricted prose generation. Paraphrase matching beyond
 limited normalization, extended multi-topic context, implicit relationships,

@@ -11,7 +11,7 @@ typedef enum {
     ME_PURPOSE,ME_CONTRAST,ME_RESTATE,ME_REFERENCE,ME_SEQUENCE,ME_SCOPE,ME_NORM
 } MeaningRelation;
 typedef struct {
-    char *left,*right,*source;
+    char *left,*right,*source,*literal;
     MeaningRelation relation;
     size_t turn;
     bool negative,english,withdrawn;
@@ -29,6 +29,11 @@ typedef struct {
     bool handled,english,complete,application,conflict,truncated;
     const char *missing_ja,*missing_en;
 } MeaningAnswer;
+/* Shared normalization and result construction for discourse modules.
+   The literal remains available separately from its polarity-stripped key. */
+char *meaning_key(const char *s);
+char *meaning_assertion_key(const char *s,bool en,bool *neg);
+bool meaning_answer_add(MeaningAnswer *a,ChatBuf *out,ChatBuf *doc);
 void meaning_graph_free(MeaningGraph *g);
 bool meaning_accept(MeaningGraph *g,const ConvPlan *p,const char *input);
 void meaning_answer_free(MeaningAnswer *a);

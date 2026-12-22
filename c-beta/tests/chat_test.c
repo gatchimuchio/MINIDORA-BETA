@@ -307,6 +307,78 @@ int main(void){
     check(c,"日本の首都は？","東京",true);
     check(c,"もし指令が出るなら、装置は稼働していない","条件",true);
     check(c,"指令が出る","競合する帰結",false);
+    /* Compositional discourse. Different turns and surface forms combine
+       without injecting hypothetical or withdrawn observations. */
+    check(c,"もういいよ","ここまで",true);
+    check(c,"もし甲弁が開いている、かつ、乙弁が閉じているなら、装置が動いている","条件",true);
+    check(c,"甲弁は開いています","未確認",false);
+    check(c,"日本の首都は？","東京",true);
+    check(c,"乙弁は閉じているならどうなる？","その仮定",true);
+    check(c,"これまでの話から、装置が動いていると言える？","結論を導けません",false);
+    check(c,"乙弁は閉じています","装置が動いている」と結論",true);
+    check(c,"なぜ装置が動いている？","前提の組み合わせ",true);
+    check(c,"乙弁は閉じていません","矛盾する前提",false);
+    check(c,"これまでの話から、装置が動いていると言える？","乙弁は閉じていません",false);
+    check(c,"違う","訂正内容",false);
+    check(c,"これまでの話から、装置が動いていると言える？","と結論できます",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"If Gate Q is open and Relay R is active, Lamp S is red or Lamp S is blue.","proposed consequence",true);
+    check(c,"Gate Q is open.","remains unconfirmed",false);
+    check(c,"What follows if Relay R is active?","alternatives",true);
+    check(c,"Based on our discussion, does it follow that Lamp S is red?","does not establish",false);
+    check(c,"Relay R is active.","without identifying a unique one",true);
+    check(c,"Based on our discussion, does it follow that Lamp S is red?","does not establish",false);
+    check(c,"Lamp S is not red.","Lamp S is blue",true);
+    check(c,"Why is Lamp S blue?","combined premises",true);
+    check(c,"Lamp S is not blue.","conflict",false);
+    check(c,"Based on our discussion, does it follow that Lamp S is blue?","conflict",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"If Sensor Q is ready or Sensor R is ready, Unit S is active.","proposed consequence",true);
+    check(c,"Sensor R is ready.","Unit S is active",true);
+    check(c,"Based on our discussion, does it follow that Unit S is active?","Yes.",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"すべてのナレルはミルである。","ナレル",true);
+    check(c,"すべてのミルはゼルである。","ミル",true);
+    check(c,"個体Qはナレルである。","個体Qはゼルに属する",true);
+    check(c,"これまでの話から、個体Qはゼルと言える？","提示された分類",true);
+    check(c,"これまでの話から、個体Zはゼルと言える？","結論を導けません",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"All zorks are flims.","zorks",true);
+    check(c,"All flims are gorns.","flims",true);
+    check(c,"Item Q is a zork.","Item Q is a member of gorn",true);
+    check(c,"Based on our discussion, is Item Q a gorn?","Under the stated category premises",true);
+    check(c,"No flims are gorns.","flims",true);
+    check(c,"Based on our discussion, is Item Q a gorn?","category premises conflict",false);
+    check(c,"違う","訂正内容",false);
+    check(c,"Based on our discussion, is Item Q a gorn?","Under the stated category premises",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"No glibs are thorms.","glibs",true);
+    check(c,"Unit Q is a glib.","negation",true);
+    check(c,"Based on our discussion, is Unit Q a thorm?","entail the negation",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Valve Q is open.","Valve Q",true);
+    check(c,"Pump R is active.","Pump R",true);
+    check(c,"If Valve Q is open and Pump R is active, Line S is flowing.","Combining the conditions",true);
+    check(c,"Based on our discussion, does it follow that Line S is flowing?","Yes.",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"If Box Q is open and Relay S is active, Lamp T is on.","proposed consequence",true);
+    check(c,"If Box Q is open, Door U is open.","proposed consequence",true);
+    check(c,"Box Q is open.","Door U is open",false);
+    check(c,"Relay S is active.","Lamp T is on",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"If A is open and B is active or C is ready, D is on.","proposed consequence",true);
+    check(c,"A is open.","A is open",true);
+    check(c,"B is active.","B is active",true);
+    check(c,"Based on our discussion, does it follow that D is on?","does not establish",false);
+    /* Rebinding arbitrary vocabulary and premise order, rather than
+       memorizing the particular examples above. */
+    for(int i=0;i<10;i++){
+        char q[512],expected[64];check(c,"もういいよ","ここまで",true);
+        snprintf(q,sizeof(q),"If K%d is open and M%d is stable, N%d is ready.",i,i,i);check(c,q,"proposed consequence",true);
+        snprintf(q,sizeof(q),"%c%d is %s.",i%2?'K':'M',i,i%2?"open":"stable");check(c,q,"remains unconfirmed",false);
+        snprintf(q,sizeof(q),"%c%d is %s.",i%2?'M':'K',i,i%2?"stable":"open");snprintf(expected,sizeof(expected),"N%d is ready",i);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"Based on our discussion, does it follow that N%d is ready?",i);check(c,q,"Yes.",true);
+    }
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
@@ -337,6 +409,12 @@ int main(void){
     assert(md_chat_turn(c,"社内の試験が遅れたので、計画を変更した",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"計画を変更したのはなぜ？",&private_reply)&&private_reply.web_searches==0&&private_reply.resolved&&strstr(private_reply.text,"社内の試験が遅れた"));md_chat_reply_free(&private_reply);
     assert(md_chat_turn(c,"これまでの話から何が言える？",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    md_chat_close(c);
+    c=md_chat_open(&config);assert(c);
+    assert(md_chat_turn(c,"もし社内資料がある、かつ、担当者が確認しているなら、社内計画が進んでいる",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"社内資料がある",&private_reply)&&private_reply.web_searches==0);md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"担当者が確認している",&private_reply)&&private_reply.web_searches==0&&private_reply.resolved&&strstr(private_reply.text,"社内計画が進んでいる"));md_chat_reply_free(&private_reply);
+    assert(md_chat_turn(c,"これまでの話から、社内計画が進んでいると言える？",&private_reply)&&private_reply.web_searches==0&&private_reply.resolved);md_chat_reply_free(&private_reply);
     md_chat_close(c);
     /* Grounding reads arbitrary source relations, not question/answer pairs.
        An unrelated cause and a negated focus must not enter the result. */

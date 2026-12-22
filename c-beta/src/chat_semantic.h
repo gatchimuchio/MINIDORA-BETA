@@ -29,6 +29,8 @@ bool sem_render(ChatBuf *b,const Knowledge *k,const SemPlan *p,const MdDecisionR
 typedef struct {char *subject,*predicate,*source;bool universal,negative;} LogicTerm;
 #define LOGIC_MAX 32
 typedef struct {LogicTerm premises[LOGIC_MAX],question;size_t n;bool handled,english,valid;} LogicTask;
+void logic_term_free(LogicTerm *t);
+bool logic_term_parse(const Knowledge *k,const char *raw,bool en,bool question,LogicTerm *out);
 void logic_free(LogicTask *t);
 bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,LogicTask *t);
 bool logic_evidence(const LogicTask *t,Evidence *e);

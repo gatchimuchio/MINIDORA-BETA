@@ -278,3 +278,13 @@ from the preceding context revision. The 341-turn suite also passed the
 the new [native WebRun and Windows distribution](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065213)
 completed including actual general-index requests on Linux and Windows.
 The external instruction-following gap is not closed.
+
+The compositional discourse revision adds 111 dialogue turns (452 total),
+including multi-premise conjunction, explicit disjunction, unsupported mixed
+connectives, hypothetical isolation, contradiction provenance, correction,
+independent consequences, reordered premises, limited Japanese grammatical
+normalization, and session reuse of categorical proofs with fresh labels.
+Linux WEB=1 port/value/state/chat suites and HTTP loopback passed. Private
+compositional questions do not invoke WebRun. These are functional properties;
+they are not a general natural-language quality measurement. The separate full
+IFEval workflow measures the external instruction-following result.
