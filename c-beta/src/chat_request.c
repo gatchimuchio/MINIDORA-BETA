@@ -35,7 +35,7 @@ static char *topic_before(const char *s,const char *const *markers,size_t n){
 static bool explicit_request(const char *s){
     const char *const head[]={"write ","draft ","compose ","create ","generate ","prepare ","rewrite ","summarize ","produce ","turn ","make ","organize ","format ","give me a ","give me an "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(s,head[i]))return true;
-    const char *const tail[]={"を書いて","を作って","を作成して","に書き直して","にまとめて","をまとめて","を生成して","を執筆して","表にして","表に整理して","箇条書きにして"};
+    const char *const tail[]={"を書いて","を作って","を作成して","に書き直して","にまとめて","をまとめて","を要約して","に要約して","を生成して","を執筆して","表にして","表に整理して","箇条書きにして"};
     for(size_t i=0;i<sizeof(tail)/sizeof(*tail);i++)if(chat_contains(s,tail[i]))return true;
     return false;
 }

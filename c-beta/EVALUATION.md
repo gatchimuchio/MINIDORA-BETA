@@ -1,7 +1,14 @@
 # External instruction-following observation — 2026-12-22 JST
 
-**BETA_COMPLETE=false.** This is a negative acceptance result, not a
-GPT-4-equivalence claim.
+**Historical diagnostic, not product acceptance.** The owner clarified on
+2026-12-23 JST that the required product is natural-language conversation
+and document creation, not an LLM reproduction. IFEval measures selected
+formal output conditions; its aggregate score does not establish or
+disprove fulfillment of that goal. All historical measurements below are
+retained with their original scope. The workflow remains available on
+manual dispatch only; current development is evaluated through ordinary
+dialogue and artifact behavior, semantic preservation and regression checks.
+BETA_COMPLETE=false.
 
 ## Conditions and method
 
@@ -111,7 +118,7 @@ Runtime errors 0/541; internal closure 27/541. The new integration
 tests demonstrate supported output predicates, conflicting conditions,
 JSON encoding, explicit boundary text, and unmet length/lexical
 constraints. They are not broad external quality evidence.
-**No IFEval improvement is observed; GPT-4-level acceptance remains unmet.**
+**No IFEval improvement was observed in this diagnostic.**
 The same dependency exclusions, prompt mismatch and evaluation scope
 limitations above apply.
 
@@ -181,8 +188,7 @@ PYTHONHASHSEED=0 PYTHONUTF8=1 python c-beta/tests/ifeval_compare.py \
 ```
 
 The full-checker workflow completed successfully as recorded below.
-Instruction compliance remains only one dimension of the unmodified
-GPT-4-level acceptance target.
+Instruction compliance is only one dimension of text response quality; this diagnostic is not product acceptance.
 
 ## Fifth observation: all 25 IFEval checker types
 
@@ -219,7 +225,7 @@ The old 344-prompt subset was reproduced with exactly the previous scores:
 published GPT-4. The full-denominator result is **not a performance
 improvement** relative to the subset. Language and case constraints remain
 major gaps. No product source or answer-selection behavior was changed
-for this evaluation; GPT-4-level acceptance remains unmet.
+for this evaluation; the diagnostic does not measure free dialogue quality.
 
 
 ## Ordinary conversation regression (2026-12-22)

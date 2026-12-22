@@ -41,4 +41,6 @@ void passage_free(PassageTask *task);
 bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);
 /* Quotation-aware sentence separation. Caller must not split text payloads. */
 size_t lang_sentences(const char *text,char **parts,size_t cap);
+/* Notes additionally allow semicolon separators outside literal quotations. */
+size_t lang_notes(const char *text,char **parts,size_t cap);
 #endif

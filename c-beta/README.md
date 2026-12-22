@@ -12,13 +12,20 @@ implementations remain unchanged.
 
 Build a general-purpose, natural-language-only conversational AI in C,
 without a neural model, pretrained model or external LLM. Target quality:
-GPT-4-level text dialogue. This is an acceptance target, not an observed score.
+GPT-4-level fluency and usefulness as a reference for text dialogue and document creation. The requirement is not to reproduce an LLM or all of its benchmark behaviors.
 
 1. Port the Python baseline and establish behavioral equivalence where applicable.
 2. Repackage the ported decision machinery as a module after equivalence.
 3. Implement and integrate necessary capabilities. Language processing, vocabulary,
    memory, knowledge and web retrieval are candidates, not a fixed exhaustive list.
-4. Evaluate the ordinary text-chat entry end to end against the requested quality.
+4. Evaluate the ordinary text-chat entry end to end against the actual request:
+   understanding and retaining meaning, relevant responses, useful documents,
+   multi-turn editing and preservation of user-specified conditions.
+   The product goal is free natural-language response and text creation.
+   A format-compliance benchmark is not a substitute for these requirements.
+   IFEval remains an optional, manually dispatched diagnostic; it is neither
+   an acceptance criterion nor a routine revision gate. Existing results
+   remain historical evidence.
 
 The number and boundaries of modules may change in response to measured gaps.
 No fixed prompt-answer mappings or benchmark answer embedding.
@@ -586,3 +593,67 @@ setting, obstacles, unsupported terminal outcomes, source preservation,
 table escaping, uncertainty and non-persistence. The official CI and IFEval
 results are independently measured on the pushed revision.
 BETA_COMPLETE=false.
+
+### Conversation-driven document creation and revision
+
+This revision implements the owner's clarified product scope: natural-language
+conversation and document creation, not reproduction of an LLM's benchmark
+behavior. The independent native and live WebRun suites remain the routine
+verification gates. IFEval can be run explicitly via workflow dispatch; no
+new IFEval measurement was requested or used to select implementations.
+
+- The active document is stored independently from the most recent reply,
+  within one chat session. A successful story, draft or explicit document
+  request can become the active document. A failed output contract or
+  failed revision does not replace it. An unrelated follow-up question
+  does not discard the draft.
+- `chat_revision.c` parses explicit document references and edits.
+  Quoted replacement, replacement of all occurrences, removal, prepend and
+  append can be composed in one request (up to eight operations).
+  A candidate passes through the existing decision actor; missing or
+  ambiguous targets, unsupported operations and size errors preserve the
+  earlier document. It is not a semantic rewrite or a multi-document editor.
+  The previous answer and active draft are separate references.
+- View, bullet, table and extractive-summary operations reuse the ordinary
+  source transformation modules rather than a separate decision system.
+  They do not send the private document or edit command to WebRun.
+- Document composition recognizes explicit claim, grounds, scope,
+  condition, counterargument, limitation, conclusion, subject and other
+  existing rhetorical roles across arbitrary supplied subject matter.
+  One source-role plan can produce an email and report together.
+  Natural English request complements preserve the addressee, requested
+  action and supplied reason. Notes retain quoted semicolons, decimal
+  notation and unclassified content.
+- The shared summary path now retains complete quotation-aware sentences
+  and preserves explicit rhetorical anchors ahead of repeated lexical
+  fragments. When necessary it retains more than three sentences rather
+  than discarding a stated constraint. This is extractive, not unrestricted
+  abstractive summarization.
+- Independent questions of the same intent use separate ordinary response
+  paths when their joint semantic plan is incomplete. Complete joint
+  plans are kept, explicit references are not treated as independent,
+  and resolved multi-subject focus supports former/latter follow-ups.
+
+Examples:
+
+```text
+Write a report: Result: Sensor Q reads 18 V. Next: Repeat the measurement.
+9+8
+Revise the draft: replace "18 V" with "19 V"; append "The measurement was repeated."
+Show me the draft.
+Turn the draft into bullet points.
+```
+
+```text
+Write both an email and a report: To: Mira; Result: 18 V; Request: measure the output again.
+論説文を書いて: 主張は再試験。根拠は観測値2.5V。条件は常温。結論は再確認。
+```
+
+The local C17 WEB=1 suite passed 816 dialogue turns (767 + 49), plus the
+port, value, state and HTTP tests. New tests validate entire document
+outputs, unchanged state on failed multi-edit, isolation of drafts between
+sessions, no private-revision retrieval, quote/decimal preservation,
+role-preserving summaries and independent-question response/reference
+behavior. These are capability and regression checks, not a scalar
+intelligence score. Unrestricted response and document generation are
+not complete. BETA_COMPLETE=false.

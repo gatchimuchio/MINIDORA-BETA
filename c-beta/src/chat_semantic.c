@@ -47,15 +47,15 @@ static const char *separator(const Knowledge *k,const char *s,const char *const 
         p++;
     }return NULL;
 }
-size_t lang_sentences(const char *text,char **parts,size_t cap){
+static size_t lang_segments(const char *text,char **parts,size_t cap,bool notes){
     const char *p=text,*begin=text,*stack[16];size_t depth=0,n=0;
     while(*p){
         if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
         const char *close=NULL;size_t w=close_quote(p,&close);
         if(w){if(depth==16)goto fail;stack[depth++]=close;p+=w;continue;}
         size_t end=0;
-        if(!depth){if(at(p,"。")||at(p,"！")||at(p,"？"))end=3;
-            else if(*p=='?'||*p=='!'||*p=='\n'||(*p=='.'&&(!p[1]||isspace((unsigned char)p[1]))))end=1;}
+        if(!depth){if(at(p,"。")||at(p,"！")||at(p,"？")||(notes&&at(p,"；")))end=3;
+            else if(*p=='?'||*p=='!'||*p=='\n'||(notes&&*p==';')||(*p=='.'&&(!p[1]||isspace((unsigned char)p[1]))))end=1;}
         if(!end){p++;continue;}
         p+=end;char *part=chat_slice(begin,(size_t)(p-begin));if(!part)goto fail;trim_inplace(part);
         if(*part){if(n==cap){free(part);goto fail;}parts[n++]=part;}else free(part);
@@ -68,6 +68,8 @@ fail:
     for(size_t i=0;i<n;i++){free(parts[i]);parts[i]=NULL;}
     return 0;
 }
+size_t lang_sentences(const char *text,char **parts,size_t cap){return lang_segments(text,parts,cap,false);}
+size_t lang_notes(const char *text,char **parts,size_t cap){return lang_segments(text,parts,cap,true);}
 void sem_focus_free(SemFocus *f){for(size_t i=0;i<f->count;i++)free(f->subjects[i]);free(f->relation);*f=(SemFocus){0};}
 void sem_focus_set(SemFocus *f,const char *const *s,size_t n,const char *r){
     SemFocus next={0};

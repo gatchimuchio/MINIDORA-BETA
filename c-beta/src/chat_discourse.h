@@ -14,4 +14,6 @@ bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdD
 /* Explicitly requested text realization. The input supplies the content
  * or rhetorical roles; this module does not send messages or invent facts. */
 bool compose_text(const Knowledge *k,const char *input,const char *previous,bool *handled,Evidence *e);
+/* Explicit rhetorical role markers used by source-preserving summaries. */
+bool discourse_anchor(const char *s);
 #endif

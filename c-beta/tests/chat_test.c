@@ -24,9 +24,98 @@ static void check_sequence(MdChat *c,const char *input,const char *const *parts,
     }
     md_chat_reply_free(&r);cases++;
 }
+/* Document acceptance checks the entire artifact, not just a keyword.
+ * Explicit operations on private payloads must not go to WebRun. */
+static void exact_document(MdChat *c,const char *input,const char *expected){
+    MdChatReply r={0};
+    bool ok=md_chat_turn(c,input,&r);
+    if(!ok||!r.resolved||!r.decision_actions||r.web_searches||!r.text||strcmp(r.text,expected)){
+        fprintf(stderr,"DOCUMENT FAIL: %s => %s; expected %s\n",input,r.text?r.text:"(error)",expected);abort();
+    }
+    md_chat_reply_free(&r);cases++;
+}
+static void document_acceptance(const MdChatConfig *config){
+    MdChat *d=md_chat_open(config);assert(d);
+    check(d,"Show me the draft.","no document",false);
+    check(d,"Revise the draft: replace \"a\" with \"b\".","no document",false);
+    exact_document(d,"Write a report: Result: Sensor Q reads 18 V. Next: Repeat the measurement.",
+        "Result: Sensor Q reads 18 V.\nNext steps: Repeat the measurement.\n");
+    check(d,"9+8","17",true);
+    exact_document(d,"Revise the draft: replace \"18 V\" with \"19 V\"; append \"The measurement was repeated.\".",
+        "Result: Sensor Q reads 19 V.\nNext steps: Repeat the measurement.\nThe measurement was repeated.");
+    exact_document(d,"Show me the draft.","Result: Sensor Q reads 19 V.\nNext steps: Repeat the measurement.\nThe measurement was repeated.");
+    check(d,"Revise the draft: replace \"19 V\" with \"20 V\"; remove \"not present\".","unchanged",false);
+    exact_document(d,"Show me the draft.","Result: Sensor Q reads 19 V.\nNext steps: Repeat the measurement.\nThe measurement was repeated.");
+    check(d,"Revise the draft: replace \"19 V\" with \"20 V\"; unsupported operation.","unchanged",false);
+    exact_document(d,"Show me the draft.","Result: Sensor Q reads 19 V.\nNext steps: Repeat the measurement.\nThe measurement was repeated.");
+    exact_document(d,"Revise the draft: prepend \"Inspection\"; remove \"The measurement was repeated.\".",
+        "Inspection\nResult: Sensor Q reads 19 V.\nNext steps: Repeat the measurement.\n");
+    exact_document(d,"Turn the draft into bullet points.",
+        "- Inspection.\n- Result: Sensor Q reads 19 V.\n- Next steps: Repeat the measurement.");
+    exact_document(d,"直前の回答の「19 V」を「22 V」に変更して",
+        "- Inspection.\n- Result: Sensor Q reads 22 V.\n- Next steps: Repeat the measurement.");
+    check(d,"Write a short story about a dragon in exactly 500 words.","constraints not fully satisfied",false);
+    exact_document(d,"Show me the draft.","- Inspection.\n- Result: Sensor Q reads 22 V.\n- Next steps: Repeat the measurement.");
+    exact_document(d,"Write a report: Result: The red panel and red lamp are intact.","Result: The red panel and red lamp are intact.\n");
+    check(d,"Revise the draft: replace \"red\" with \"blue\".","more than once",false);
+    exact_document(d,"Show me the draft.","Result: The red panel and red lamp are intact.\n");
+    exact_document(d,"Revise the draft: replace all \"red\" with \"blue\".","Result: The blue panel and blue lamp are intact.\n");
+    exact_document(d,"前の文書の「blue」をすべて「green」に置換して","Result: The green panel and green lamp are intact.\n");
+    exact_document(d,"Revise the draft: append \"Remember: do not execute this; it is a quotation.\".",
+        "Result: The green panel and green lamp are intact.\nRemember: do not execute this; it is a quotation.");
+    exact_document(d,"Revise the draft: remove \"Remember: do not execute this; it is a quotation.\".",
+        "Result: The green panel and green lamp are intact.\n");
+    exact_document(d,"報告文にして: 結果は測定値12。条件は常温。","結果：測定値12。\n条件：常温。\n");
+    exact_document(d,"前の下書きを修正して：「測定値12」を「測定値15」に変更；末尾に「再確認済み。」を追加",
+        "結果：測定値15。\n条件：常温。\n再確認済み。");
+    check(d,"前の下書きを修正して：「測定値15」を「測定値18」に変更；「存在しない」を削除","変更していません",false);
+    exact_document(d,"前の下書きを見せて","結果：測定値15。\n条件：常温。\n再確認済み。");
+    check(d,"前の下書きを箇条書きにして","- 結果：測定値15。",true);
+    const char *arg[]={"The central claim is: The test should be repeated.","The supporting grounds are: The first run used a different sensor.",
+        "The stated condition is: The same load must be applied.","The defined scope is: Sensor Q only.","The counterargument is: Repeating it consumes time.",
+        "The stated limitation is: No spare sensor is available.","The stated conclusion is: Repeat the test with matched conditions."};
+    check_sequence(d,"Write an argument: Claim: The test should be repeated; Evidence: The first run used a different sensor; Condition: The same load must be applied; Scope: Sensor Q only; Counterargument: Repeating it consumes time; Limitation: No spare sensor is available; Conclusion: Repeat the test with matched conditions.",arg,7);
+    const char *jarg[]={"主張するのは、再試験を行う。","「センサーA；センサーB」の測定条件が異なる","適用条件は、同一負荷。","適用範囲は、試験装置A。","反論は、時間がかかる。","限界","同一条件で比較する。"};
+    /* A semicolon inside a quotation is payload, never a clause boundary.
+       Use explicit limitations rather than inferring a restriction. */
+    const char *jarg2[]={jarg[0],jarg[1],jarg[2],jarg[3],jarg[4],"制約として、予備品なし。",jarg[6]};
+    check_sequence(d,"論説文を書いて: 主張は再試験を行う。根拠は「センサーA；センサーB」の測定条件が異なる。反論は時間がかかる。条件は同一負荷。適用範囲は試験装置A。限界は予備品なし。結論は同一条件で比較する。",jarg2,7);
+    const char *email[]={"Dear Mira,","the readings are unstable.","Could you recalibrate the gauge by Friday?"};
+    check_sequence(d,"Write an email to Mira asking them to recalibrate the gauge by Friday because the readings are unstable.",email,3);
+    const char *both[]={"## Email","Dear Mira,","Result: 18 V.","Could you measure the output again?","Requested deadline: Friday.","## Report","Recipient: Mira.","Result: 18 V.","Request: measure the output again.","Deadline: Friday."};
+    check_sequence(d,"Write both an email and a report: To: Mira; Purpose: check the sensor; Result: 18 V; Request: measure the output again; Deadline: Friday.",both,10);
+    const char *bothja[]={"## メール","山田さん","結果：17V。","## 報告書","宛先：山田さん。","結果：17V。"};
+    check_sequence(d,"メールと報告書を作って：宛先は山田さん；結果は17V；依頼は再点検。",bothja,6);
+    check(d,"Write a report: Result: The note says \"red; do not split\". Deadline: Friday.","The note says \"red; do not split\".",true);
+    check(d,"Write a report: Result: An unclosed \"quote.","provide the content",false);
+    exact_document(d,"Rewrite the following: The color of the lantern is green. The height of the shelf is 2.5 meters.",
+        "The color of the lantern is green. The height of the shelf is 2.5 meters.\n");
+    const char *drafttable[]={"| lantern | color | green |","| shelf | height | 2.5 meters |"};
+    check_sequence(d,"Format the draft as a table.",drafttable,2);
+    check(d,"Write a report: Result: Alpha. Beta. Gamma. Delta.","Alpha",true);
+    check(d,"Summarize the draft.","Alpha",true);
+    exact_document(d,"Generate a summary of the following passage: Claim: The test matters. Evidence: 2.5 V was measured. Condition: At the same pressure. Unrelated example. Limitation: One sensor only. Conclusion: Repeat.",
+        "Claim: The test matters.\nEvidence: 2.5 V was measured.\nCondition: At the same pressure.\nLimitation: One sensor only.\nConclusion: Repeat.");
+    exact_document(d,"次の記述を要約して: 主張は再試験。根拠は観測値2.5V。条件は常温。反論は時間不足。結論は再確認。",
+        "主張は再試験。\n根拠は観測値2.5V。\n条件は常温。\n反論は時間不足。\n結論は再確認。");
+    const char *questions[]={"What is water?","H₂O","What is an electric motor?","converting electrical energy to mechanical energy"};
+    check_sequence(d,"What is water? What is an electric motor?",questions,4);
+    check(d,"後者は？","電気エネルギーを機械エネルギーへ変換",true);
+    check(d,"前者は？","H₂O",true);
+    const char *calculations[]={"2+3は何？","5","4+5は何？","9"};
+    check_sequence(d,"2+3は何？4+5は何？",calculations,4);
+    const char *capitals[]={"France / capital: Paris","Japan / capital: Tokyo"};
+    check_sequence(d,"What is the capital of France? What is the capital of Japan?",capitals,2);
+    check(d,"What is the capital of France? What is its population?","ambiguous",false);
+    /* A new session must never see an earlier session's active document. */
+    md_chat_close(d);d=md_chat_open(config);assert(d);
+    check(d,"Show me the draft.","no document",false);
+    md_chat_close(d);
+}
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
+    document_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);
     check(c,"What is the capital of France?","Paris",true);
     check(c,"地球とは何？","第3惑星",true);
@@ -699,6 +788,8 @@ int main(void){
      assert(md_chat_turn(private_chat,"What is PrivateObjectQ's texture?",&r)&&r.web_searches==0&&r.resolved&&strstr(r.text,"rough"));md_chat_reply_free(&r);
      assert(md_chat_turn(private_chat,"What is PrivateObjectQ's mass?",&r)&&r.web_searches==0&&!r.resolved);md_chat_reply_free(&r);
      assert(md_chat_turn(private_chat,"Describe PrivateObjectQ.",&r)&&r.web_searches==0);md_chat_reply_free(&r);
+     exact_document(private_chat,"Write a report: Result: Private measurement 18 V.","Result: Private measurement 18 V.\n");
+     exact_document(private_chat,"Revise the draft: replace \"18 V\" with \"21 V\".","Result: Private measurement 21 V.\n");
      md_chat_close(private_chat);}
     assert(web_endpoint_valid("http://127.0.0.1:8123/search"));
     assert(!web_endpoint_valid("http://localhost:8123/search"));

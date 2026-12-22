@@ -1,9 +1,5 @@
 name: MiniDora new C beta full IFEval
 on:
-  push:
-    paths:
-      - 'c-beta/**'
-      - '.github/workflows/minidora-c-beta-ifeval.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -6,9 +6,9 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 - [Build, run and module boundaries](c-beta/README.md#run)
 - [Decision port and verification ledger](c-beta/PORT_LEDGER.md)
-- [External IFEval results and reproducible evaluation](c-beta/EVALUATION.md)
+- [Historical, optional IFEval diagnostics](c-beta/EVALUATION.md)
 - [Linux, Windows and sanitizer CI](.github/workflows/minidora-c-beta-ci.yml)
-- [Full IFEval workflow](.github/workflows/minidora-c-beta-ifeval.yml)
+- [Optional IFEval workflow (manual dispatch)](.github/workflows/minidora-c-beta-ifeval.yml)
 
 ### Latest verified C BETA build
 
@@ -17,7 +17,7 @@ Implementation commit [`5fbf466`](https://github.com/gatchimuchio/MINIDORA-BETA/
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629550/artifacts/17586756917) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629541): 767 dialogue turns (23 added); all jobs passed, including the intentional leak control.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629550): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
-- [Full IFEval](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629595): strict 62/541 prompts (182/834 instructions); loose 64/541 prompts (189/834 instructions); zero runtime errors. Scores are unchanged from the preceding revision. GPT-4-level response quality is not achieved.
+- [Full IFEval](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629595): strict 62/541 prompts (182/834 instructions); loose 64/541 prompts (189/834 instructions); zero runtime errors. Historical diagnostic only: not the goal or acceptance criterion for natural-language dialogue and document creation.
 
 ### Quick start (Linux, local PC with network access)
 

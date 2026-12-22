@@ -118,42 +118,47 @@ bool calculation(const char *text,Evidence *ev){
         ok=doc&&evidence_add(ev,val,"数式評価（C計算）",doc,"arithmetic-v1");free(doc);
     }free(s);return ok;
 }
-typedef struct {const char *begin;size_t bytes,index,score;} Sentence;
+typedef struct {char *text;size_t index,score;bool anchor;} Sentence;
 static size_t char_len(const char *p){unsigned char c=(unsigned char)*p;return c<128?1:c<224?2:c<240?3:4;}
-static bool stop_sentence(const char *p,size_t *n){
-    if(*p=='\n'||*p=='.'||*p=='!'||*p=='?'){*n=1;return true;}
-    for(size_t i=0;i<3;i++){const char *x=i==0?"。":i==1?"！":"？";if(!strncmp(p,x,3)){*n=3;return true;}}
-    return false;
+static int rank_sentence(const void *a,const void *b){
+    const Sentence *x=a,*y=b;
+    if(x->anchor!=y->anchor)return x->anchor?-1:1;
+    if(x->score!=y->score)return x->score>y->score?-1:1;
+    return (x->index>y->index)-(x->index<y->index);
 }
-static int rank_sentence(const void *a,const void *b){const Sentence *x=a,*y=b;if(x->score!=y->score)return x->score>y->score?-1:1;return (x->index>y->index)-(x->index<y->index);}
 static int order_sentence(const void *a,const void *b){const Sentence *x=a,*y=b;return (x->index>y->index)-(x->index<y->index);}
 bool summarize(const char *text,Evidence *ev){
-    if(!text||!*text||!chat_utf8(text))return false;
-    Sentence s[128];size_t n=0;
-    const char *p=text,*start=p;
-    while(*p&&n<128){
-        size_t step=0;if(stop_sentence(p,&step)){p+=step;if(p>start)s[n]=(Sentence){start,(size_t)(p-start),n,0},n++;start=p;}else p+=char_len(p);
-    }
-    if(*p)return false;
-    if(p>start&&n<128)s[n]=(Sentence){start,(size_t)(p-start),n,0},n++;
-    if(!n)return false;
-    /* Rank by repeated lexical chunks (ASCII words and UTF-8 bigrams),
-     * with a small preference for early sentence. Return only original spans. */
+    if(!text||!*text||!chat_utf8(text))return true;
+    char *parts[128]={0};size_t n=lang_sentences(text,parts,128);if(!n)return true;
+    Sentence s[128]={0};size_t anchors=0;bool ok=true;
+    /* Extract complete quoted/decimal-aware sentences. Explicit roles
+       outrank lexical repetition; the cap expands to preserve supplied
+       conditions, claims, limitations, results and conclusions. */
     for(size_t i=0;i<n;i++){
-        char *line=chat_slice(s[i].begin,s[i].bytes);if(!line)return false;
-        size_t score=0;
-        for(size_t j=0;line[j];){
+        s[i]=(Sentence){parts[i],i,0,discourse_anchor(parts[i])};if(s[i].anchor)anchors++;
+        size_t score=0;const char *line=parts[i];
+        for(size_t j=0;line[j]&&ok;){
             size_t len=0;
             if(isalnum((unsigned char)line[j])&&(unsigned char)line[j]<128){while(line[j+len]&&(unsigned char)line[j+len]<128&&isalnum((unsigned char)line[j+len]))len++;}
             else if((unsigned char)line[j]>=128){len=char_len(line+j);if(line[j+len]&&(unsigned char)line[j+len]>=128)len+=char_len(line+j+len);}
             else{j++;continue;}
-            if(len>=3){char *token=chat_slice(line+j,len);if(!token){free(line);return false;}
-                for(size_t k=0;k<n;k++)if(k!=i){char *other=chat_slice(s[k].begin,s[k].bytes);if(!other){free(token);free(line);return false;}if(chat_contains(other,token))score++;free(other);}
-                free(token);}
+            if(len>=3){
+                char *token=chat_slice(line+j,len);if(!token){ok=false;break;}
+                for(size_t k=0;k<n;k++)if(k!=i&&chat_contains(parts[k],token))score++;
+                free(token);
+            }
             j+=len?len:1;
-        }free(line);s[i].score=score+(i==0?2:0);
+        }
+        s[i].score=score+(i==0?2:0);
     }
-    qsort(s,n,sizeof(*s),rank_sentence);size_t keep=n<3?n:3;qsort(s,keep,sizeof(*s),order_sentence);
-    ChatBuf b={0};for(size_t i=0;i<keep;i++){if(i)cb_add(&b,"\n");cb_addn(&b,s[i].begin,s[i].bytes);}
-    char *summary=cb_take(&b);bool ok=summary&&evidence_add(ev,summary,"提示原文からの抽出",text,"extract-v1");free(summary);return ok;
+    ChatBuf b={0};
+    if(ok){
+        qsort(s,n,sizeof(*s),rank_sentence);
+        size_t keep=n<3?n:3;if(anchors>keep)keep=anchors;
+        qsort(s,keep,sizeof(*s),order_sentence);
+        for(size_t i=0;i<keep;i++){if(i)cb_add(&b,"\n");cb_add(&b,s[i].text);}
+        char *summary=cb_take(&b);ok=summary&&evidence_add(ev,summary,"提示原文からの役割保全型抽出",text,"extract-v2");free(summary);
+    }
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    return ok;
 }

@@ -76,6 +76,7 @@ bool web_available(void);
 #include "chat_openverb.h"
 #include "chat_discourse.h"
 #include "chat_request.h"
+#include "chat_revision.h"
 #include "chat_relation.h"
 #include "chat_narrative.h"
 #include "chat_scene.h"
@@ -103,8 +104,8 @@ struct MdChat {
     EventGraph events;
     ConvContext conversation;
     MeaningGraph meaning;
-    bool conversation_used;
-    char *last_topic,*last_relation,*last_input,*last_answer;
+    bool conversation_used,document_candidate;
+    char *last_topic,*last_relation,*last_input,*last_answer,*last_document;
     bool web_enabled;
     MdWebProvider web_provider;
     size_t web_searches,web_sources,web_failures,web_general,web_wikipedia,web_configured;

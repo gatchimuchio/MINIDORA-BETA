@@ -178,7 +178,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 void md_chat_close(MdChat *c){
     if(!c)return;
     kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);
-    free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);
+    free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
 void md_chat_reply_free(MdChatReply *r){if(r){free(r->text);*r=(MdChatReply){0};}}
@@ -519,9 +519,29 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(!ok)md_chat_reply_free(reply);
     meaning_answer_free(&inferred);sem_plan_free(&local);kb_close(&observed);work_free(&w);md_decision_result_free(&d);return ok;
 }
+/* Literal edits are evaluated by the same decision actor as generation.
+ * The committed document remains unchanged on failure or ambiguity. */
+static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};bool handled=false;const char *failure=NULL;
+    Evidence *e=coordinate(&w,"利用者要求","文書変更候補");
+    bool ok=e&&revision_evidence(&c->knowledge,input,c->last_document,c->last_answer,&handled,&failure,e)&&handled&&decide(c,&w,&d);
+    if(ok){
+        reply->decision_actions=d.actions;reply->resolved=d.closed;bool en=chat_is_english(input);const char *message=NULL;
+        if(d.closed&&d.items[0].value_count){message=d.items[0].values[0];c->document_candidate=true;}
+        else if(failure&&!strcmp(failure,"no-document"))message=tr(en,"対象の文書がまだありません。","There is no document to revise yet.");
+        else if(failure&&!strcmp(failure,"missing"))message=tr(en,"変更対象の文字列が見つかりません。文書は変更していません。","The target text was not found. The document is unchanged.");
+        else if(failure&&!strcmp(failure,"ambiguous"))message=tr(en,"変更対象が複数あります。「すべて」を指定するか対象を特定してください。文書は変更していません。","The target occurs more than once. Specify all occurrences or a unique target. The document is unchanged.");
+        else if(failure&&!strcmp(failure,"size"))message=tr(en,"変更後の文書が空になるか上限を超えます。文書は変更していません。","The edited document would be empty or exceed its limit. The document is unchanged.");
+        else message=tr(en,"修正操作を完全に解釈できません。文書は変更していません。","I could not interpret all edit operations. The document is unchanged.");
+        reply->text=chat_dup(message);ok=reply->text!=NULL;
+        if(ok&&record)history_add(c,input,reply->text);
+    }
+    work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+}
 static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    if(revision_recognize(input))return revision_turn(c,input,reply,record);
     Work translation={0};MdDecisionResult td={0};bool handled=false;
     Evidence *te=coordinate(&translation,"原文","意味座標の対訳");
     bool trans_ok=te&&sem_translate(&c->knowledge,&c->focus,input,&handled,te);
@@ -547,6 +567,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
             else if(unsupported_story)cb_add(&sb,chat_is_english(input)?"That story's goal or output constraints are not yet fully supported.":"指定の創作目的または出力条件にはまだ完全対応していません。");
             else cb_add(&sb,chat_is_english(input)?"Please specify a story protagonist or theme.":"物語の主人公または主題を指定してください。");
             reply->text=cb_take(&sb);reply->resolved=sd.closed;reply->decision_actions=sd.actions;story_ok=reply->text!=NULL;
+            if(story_ok&&reply->resolved)c->document_candidate=true;
             if(story_ok&&record)history_add(c,input,reply->text);
         }
     }
@@ -562,6 +583,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
             if(dd.closed&&dd.items[0].value_count)cb_add(&db,dd.items[0].values[0]);
             else cb_add(&db,chat_is_english(input)?"Please provide the content or purpose of the draft.":"文面に含める内容や目的を教えてください。");
             reply->text=cb_take(&db);reply->resolved=dd.closed;reply->decision_actions=dd.actions;draft_ok=reply->text!=NULL;
+            if(draft_ok&&reply->resolved)c->document_candidate=true;
             if(draft_ok&&record)history_add(c,input,reply->text);
         }
     }
@@ -602,7 +624,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     meaning_answer_free(&discussion);
     RequestPlan requested={0};
     if(!request_parse(&c->knowledge,input,&requested))return false;
-    if(requested.handled){bool ok=request_turn(c,&requested,input,reply,record);request_free(&requested);return ok;}
+    if(requested.handled){bool ok=request_turn(c,&requested,input,reply,record);if(ok&&reply->resolved)c->document_candidate=true;request_free(&requested);return ok;}
     request_free(&requested);
     PassageTask passage={0};
     if(!passage_parse(&c->knowledge,input,&passage))return false;
@@ -735,11 +757,18 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&w);md_decision_result_free(&d);query_free(&q);return ok;
 }
 
+static bool independent_question(const char *s){
+    const char *const references[]={"it","its","they","their","this","that","these","those","former","latter","both","same"};
+    const char *const japanese[]={"それ","その","これ","この","あれ","あの","前者","後者","両者","同じ","先ほど","直前"};
+    for(size_t i=0;i<sizeof(references)/sizeof(*references);i++)if(chat_ascii_word_match(s,references[i]))return false;
+    for(size_t i=0;i<sizeof(japanese)/sizeof(*japanese);i++)if(chat_contains(s,japanese[i]))return false;
+    return true;
+}
 static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
     char *clauses[SEM_MAX]={0};size_t n=lang_sentences(input,clauses,SEM_MAX);
-    bool split=n>1,mixed=false;ChatIntent first=CHAT_FACT;
+    bool split=n>1,mixed=false,independent=true;ChatIntent first=CHAT_FACT;
     /* Only independent interrogatives may split. A passage, translation,
        premise, quotation, or explicit command remains one input. */
     if(chat_contains(input,":")||chat_contains(input,"：")||chat_contains(input,"「")||chat_contains(input,"『")||chat_contains(input,"\""))split=false;
@@ -748,17 +777,50 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
         ChatQuery cq={0};
         if(!q||!language_parse(&c->knowledge,clauses[i],c->last_topic,c->last_relation,&cq)){split=false;query_free(&cq);break;}
         if(cq.intent!=CHAT_FACT&&cq.intent!=CHAT_COMPARE&&cq.intent!=CHAT_CALCULATE&&cq.intent!=CHAT_PROVE&&cq.intent!=CHAT_CLARIFY)split=false;
+        independent&=independent_question(clauses[i]);
         if(i==0)first=cq.intent;else if(cq.intent!=first)mixed=true;
         query_free(&cq);
     }
-    if(!split||!mixed){for(size_t i=0;i<n;i++)free(clauses[i]);return turn_one(c,input,reply,true);}
+    bool separate=split&&mixed&&independent;
+    if(split&&!mixed&&independent){
+        /* Keep the joint semantic path, including its multi-object
+           references, when it represents every question. Otherwise use
+           independent ordinary turns before any retrieval or state change. */
+        SemPlan joint={0};
+        bool ok=sem_parse(&c->knowledge,input,&c->focus,&joint);
+        if(!ok){for(size_t i=0;i<n;i++)free(clauses[i]);return false;}
+        separate=first==CHAT_CALCULATE||first==CHAT_COMPARE||!joint.handled||joint.ambiguous||joint.count<n;
+        sem_plan_free(&joint);
+    }
+    if(!separate){for(size_t i=0;i<n;i++)free(clauses[i]);return turn_one(c,input,reply,true);}
     ChatBuf b={0};bool ok=true,resolved=true;size_t actions=0;
+    char *subjects[SEM_MAX]={0},*relation=NULL;size_t subject_count=0;
+    bool collect=!mixed&&(first==CHAT_FACT||first==CHAT_CLARIFY),homogeneous=true;
     for(size_t i=0;i<n&&ok;i++){
         MdChatReply part={0};ok=turn_one(c,clauses[i],&part,false);
-        if(ok){if(i)cb_add(&b,"\n\n");cb_fmt(&b,"%s\n%s",clauses[i],part.text);resolved&=part.resolved;actions+=part.decision_actions;}
+        if(ok){
+            if(i)cb_add(&b,"\n\n");
+            cb_fmt(&b,"%s\n%s",clauses[i],part.text);resolved&=part.resolved;actions+=part.decision_actions;
+            if(collect&&part.resolved&&c->focus.count){
+                if(i==0&&c->focus.relation){relation=chat_dup(c->focus.relation);if(!relation)ok=false;}
+                else if(!relation||!c->focus.relation||!chat_equal(relation,c->focus.relation))homogeneous=false;
+                for(size_t j=0;j<c->focus.count&&ok;j++){
+                    bool seen=false;for(size_t k=0;k<subject_count;k++)if(chat_equal(subjects[k],c->focus.subjects[j]))seen=true;
+                    if(seen)continue;
+                    if(subject_count==SEM_MAX){collect=false;break;}
+                    subjects[subject_count]=chat_dup(c->focus.subjects[j]);if(!subjects[subject_count])ok=false;else subject_count++;
+                }
+            }else if(collect)collect=false;
+        }
         md_chat_reply_free(&part);
     }
     for(size_t i=0;i<n;i++)free(clauses[i]);
+    if(ok&&collect&&subject_count){const char *focus[SEM_MAX]={0};for(size_t i=0;i<subject_count;i++)focus[i]=subjects[i];
+        sem_focus_set(&c->focus,focus,subject_count,homogeneous?relation:NULL);
+        ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,homogeneous&&relation?relation:"definition");
+    }
+    for(size_t i=0;i<subject_count;i++)free(subjects[i]);
+    free(relation);
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;reply->resolved=resolved;reply->decision_actions=actions;}
     else free(b.s);
     if(ok)history_add(c,input,reply->text);else md_chat_reply_free(reply);
@@ -768,6 +830,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
+    if(revision_recognize(input))return turn_one(c,input,reply,true);
     OutContract contract={0};if(!contract_parse(input,&contract))return false;
     if(!contract.handled){contract_free(&contract);return chat_turn_core(c,input,reply);}
     bool ok=chat_turn_core(c,contract.request,reply);
@@ -791,8 +854,9 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
 }
 
 bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
-    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;c->events.used=false;}
+    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;c->events.used=false;c->document_candidate=false;}
     bool ok=chat_turn_with_contract(c,input,reply);
+    if(ok&&reply->resolved&&c->document_candidate){ok=chat_text(&c->last_document,reply->text);if(!ok)md_chat_reply_free(reply);}
     if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);if(!c->events.used)c->events.focus_valid=false;reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }
