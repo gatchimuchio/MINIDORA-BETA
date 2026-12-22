@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [`5dfa0c4`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/5dfa0c4c15ba6ff4589dfcbef8560d6cfc1ac0e2) extends dimension-aware comparison, mandatory feasibility constraints, explicit unmeasured candidates, contextual partial answers and ASCII output case formatting.
+Implementation commit [`5fbf466`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/5fbf46683497e308ba3cd3dd6840b895087ef614) generalizes fictional action goals and ordered goal plans, source-preserving table/bullet generation, explicit rhetorical roles and knowledge-grounded report routing.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51123861618/artifacts/17575631090) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51123861470): 744 dialogue turns; all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51123861618): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
-- [Full IFEval](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51123861417): strict 62/541 prompts (182/834 instructions); loose 64/541 prompts (189/834 instructions); zero runtime errors. Scores are unchanged from the preceding revision. GPT-4-level response quality is not achieved.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629550/artifacts/17586756917) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629541): 767 dialogue turns (23 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629550): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
+- [Full IFEval](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51151629595): strict 62/541 prompts (182/834 instructions); loose 64/541 prompts (189/834 instructions); zero runtime errors. Scores are unchanged from the preceding revision. GPT-4-level response quality is not achieved.
 
 **Independent implementations**
 
