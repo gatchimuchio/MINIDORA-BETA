@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [`d4c79cb`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/d4c79cbe6f507e7561da0833d5c50504ff06453e) adds session-scoped documents and atomic multi-edit revision, compound email/report generation, explicit argument roles, role-preserving extractive summaries and independent question composition with retained references.
+Implementation commit [`8e1ae4b`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8e1ae4b71f682ebe9cde591db11d675f8f836d6d) extends source-document processing, bounded long-input admission (256 KiB), document artifacts (512 KiB), scalable role-preserving summaries, atomic revision and multiline file input without changing the decision core.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51163281488/artifacts/17592601364) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51163281337): 816 dialogue turns (49 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51163281488): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
-- The development goal is useful free natural-language conversation and document creation, not LLM replication or an aggregate benchmark score. [IFEval](c-beta/EVALUATION.md) remains a historical/optional diagnostic on manual dispatch only. No new IFEval run was performed for this revision.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747731/artifacts/17594321299) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747800): 827 dialogue turns (11 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51167747731): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
+- The development goal is useful free natural-language conversation and document creation, not LLM replication or an aggregate benchmark score. [IFEval](c-beta/EVALUATION.md) remains a historical/optional diagnostic on manual dispatch only. No new IFEval run was performed for this revision. [Dialogue and writing benchmark observations](c-beta/BENCHMARKS.md) record full execution counts, limitations and separate small quality samples; no official quality score is claimed.
 
 ### Quick start (Linux, local PC with network access)
 
