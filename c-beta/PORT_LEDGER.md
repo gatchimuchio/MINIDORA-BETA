@@ -440,3 +440,12 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
   私的質問の非通信、エンドポイント境界、HTTPループバックに合格。
 - 語順・文法・命題照合は限定的。任意の意味理解・自由な文章生成は未達成。
   この改訂の独立CIと外部評価は別途実測する。BETA_COMPLETE=false。
+
+- 意味グラフ統合版 `e1dfc80aa25c1d4f017e298f896f911d31c6ae4f`:
+  [C17 Linux/Windows・ASan/UBSan/LeakSanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065224)、
+  [実WebRun Linux/Windows](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065213)、
+  [IFEval全541問](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065261) 全成功。
+  リーク検出有効下の341対話と意図的リーク検出の双方を確認。
+  Linux libcurl／Windows WinHTTPの実HTTPSおよび一般検索成功、Windows配布物
+  [minidora-c-beta-windows-local](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065213/artifacts/17498340066)
+  を生成。IFEval厳密62/541、緩和64/541で前版と同点。BETA_COMPLETE=false。

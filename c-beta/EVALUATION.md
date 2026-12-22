@@ -268,3 +268,13 @@ The new checks cover nonadjacent conditional/reason/priority chains,
 correction, opposing consequences, and local factual comparison. These are
 functional tests, not evidence that input and output are unrestricted. Full
 independent CI and IFEval are required for measured external results.
+
+The full independent run for `e1dfc80aa25c1d4f017e298f896f911d31c6ae4f`
+([50940065261](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065261))
+completed all 541 prompts: strict 62/541 prompts and 182/834 instructions,
+loose 64/541 prompts and 189/834 instructions. All four counts are unchanged
+from the preceding context revision. The 341-turn suite also passed the
+[Linux/Windows and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065224);
+the new [native WebRun and Windows distribution](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/50940065213)
+completed including actual general-index requests on Linux and Windows.
+The external instruction-following gap is not closed.
