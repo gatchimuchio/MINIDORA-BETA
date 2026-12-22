@@ -9,7 +9,7 @@ static void trim(char *s){char *v=chat_trim(s);if(v){memmove(s,v,strlen(v)+1);fr
 static const char *loc(const char *s,const char *p){for(;*s;s++)if(at(s,p))return s;return NULL;}
 static bool any(const char *s,const char *const *p,size_t n){for(size_t i=0;i<n;i++)if(chat_ascii_word_match(s,p[i]))return true;return false;}
 void ground_question_free(GroundQuestion *q){free(q->target);*q=(GroundQuestion){0};}
-static bool secure_scope(const char *s){
+bool ground_public_scope(const char *s){
     /* A conservative additional boundary for public explanatory search.
        No conversation reference, first-person problem, quotation, secret,
        supplied passage, or command payload can use this automatic path. */
@@ -17,7 +17,7 @@ static bool secure_scope(const char *s){
     return strlen(s)<=CHAT_QUERY_MAX&&!strpbrk(s,"\r\n@\"")&&!chat_contains(s,"「")&&!chat_contains(s,"『")&&!chat_contains(s,"資料:")&&!chat_contains(s,"前提:")&&!any(s,private_words,sizeof(private_words)/sizeof(*private_words));
 }
 bool ground_question(const char *input,GroundQuestion *q){
-    *q=(GroundQuestion){0};if(!secure_scope(input))return true;
+    *q=(GroundQuestion){0};if(!ground_public_scope(input))return true;
     q->english=chat_is_english(input);char *s=chat_trim(input);if(!s)return false;
     const char *const endmarks[]={"?","？","。","!","."};for(size_t i=0;i<sizeof(endmarks)/sizeof(*endmarks);i++)cut(s,endmarks[i]);
     trim(s);const char *a=s,*z=NULL;

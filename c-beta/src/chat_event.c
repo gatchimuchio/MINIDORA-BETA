@@ -25,7 +25,7 @@ bool event_store(EventGraph *g,const EventFrame *f){
     if(f->ask!=-2)return false;
     EventFrame x={0};if(!clone(&x,f))return false;
     if(g->count==EVENT_CAP){event_frame_free(&g->frames[0]);memmove(g->frames,g->frames+1,(EVENT_CAP-1)*sizeof(EventFrame));g->count--;}
-    g->frames[g->count++]=x;return true;
+    g->frames[g->count++]=x;g->focus=g->count-1;g->focus_valid=openverb_is(f->predicate)&&!f->modal;g->used=true;return true;
 }
 static bool wh(const char *s){
     static const char *const a[]={"誰","だれ","何","なに","どこ","いつ","なぜ","何故","どうして","どれ","who","whom","what","where","when","why","which"};
@@ -197,6 +197,25 @@ static bool parse_en(const Knowledge *k,char *s,EventFrame *f){
 bool event_parse(const Knowledge *k,const char *input,EventFrame *f){
     *f=(EventFrame){0};char *s=chat_trim(input);if(!s)return false;
     f->english=chat_is_english(s);bool ok=f->english?parse_en(k,s,f):parse_ja(k,s,f);
+    if(!ok){
+        bool en=f->english;event_frame_free(f);OpenVerb v={0};
+        if(openverb_candidate(input,en,&v)){
+            /* The inferred lexical form lives for this parse only. Reuse the
+               existing role parser, not a second event/reasoning engine. */
+            Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
+            if(temp.aliases){
+                memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
+                temp.aliases[k->alias_count]=v.alias;temp.alias_count++;
+                free(s);s=chat_trim(input);f->english=en;
+                if(s)ok=en?parse_en(&temp,s,f):parse_ja(&temp,s,f);
+                /* A candidate may expose an old lexical match that omitted
+                   the actual predicate. Accept only the constructed binding. */
+                if(ok&&!openverb_is(f->predicate))ok=false;
+                free(temp.aliases);
+            }
+            openverb_free(&v);
+        }
+    }
     if(ok){f->document=chat_dup(input);ok=f->document!=NULL;}
     free(s);if(!ok)event_frame_free(f);return ok;
 }
@@ -209,6 +228,12 @@ bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPla
     size_t recognized=0;bool statement=false,question=false;
     for(size_t i=0;i<n;i++){
         EventFrame f={0};if(event_parse(k,parts[i],&f)){
+            if(openverb_is(f.predicate)&&f.ask!=-2){
+                bool compatible=false;
+                for(size_t j=0;j<g->count;j++)if(openverb_identity(g->frames[j].predicate,f.predicate))compatible=true;
+                for(size_t j=0;j<p->count;j++)if(openverb_identity(p->frames[j].predicate,f.predicate))compatible=true;
+                if(!compatible){event_frame_free(&f);free(parts[i]);continue;}
+            }
             if(f.ask==-2)statement=true;else question=true;
             p->frames[p->count++]=f;recognized++;
         }
@@ -222,10 +247,35 @@ bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPla
     return true;
 }
 static bool matches(const EventFrame *f,const EventFrame *q){
-    if(!same(f->predicate,q->predicate)||f->modal||q->modal)return false;
+    if(!openverb_identity(f->predicate,q->predicate)||f->modal||q->modal)return false;
     if(q->tense!=EV_UNSPEC&&f->tense!=EV_UNSPEC&&q->tense!=f->tense)return false;
     for(size_t i=0;i<EV_ROLES;i++)if(q->role[i]&&!same(f->role[i],q->role[i]))return false;
     return true;
+}
+void event_focus_query(EventGraph *g,const EventFrame *q){
+    g->used=true;g->focus_valid=false;size_t count=0;
+    for(size_t i=0;i<g->count;i++)if(openverb_is(g->frames[i].predicate)&&matches(&g->frames[i],q)&&!g->frames[i].negative){g->focus=i;count++;}
+    g->focus_valid=count==1;
+}
+bool event_followup(const EventGraph *g,const char *input,EventPlan *p){
+    *p=(EventPlan){0};if(!g->focus_valid||g->focus>=g->count)return true;
+    const EventFrame *f=&g->frames[g->focus];
+    if(!openverb_is(f->predicate)||f->modal||f->negative||f->english!=chat_is_english(input)||strlen(input)>100)return true;
+    char *v=meaning_key(input);if(!v)return false;int role=-1;
+    if(f->english){
+        const char *const phrases[]={"who","who did that","who was involved","what was involved","what was the object","where","where was that","where did that happen","when","when was that","when did that happen","why","why did that happen","what was used","what was the destination","where did it come from"};
+        const int roles[]={EV_AGENT,EV_AGENT,EV_AGENT,EV_THEME,EV_THEME,EV_LOC,EV_LOC,EV_LOC,EV_TIME,EV_TIME,EV_TIME,EV_REASON,EV_REASON,EV_TOOL,EV_DEST,EV_SOURCE};
+        for(size_t i=0;i<sizeof(roles)/sizeof(*roles);i++)if(chat_equal(v,phrases[i]))role=roles[i];
+    }else{
+        const char *const phrases[]={"誰が","それは誰が","誰がやった","何を","何が対象","それは何を","どこで","それはどこで","場所は","いつ","それはいつ","時期は","なぜ","それはなぜ","理由は","何を使って","どこへ","どこから"};
+        const int roles[]={EV_AGENT,EV_AGENT,EV_AGENT,EV_THEME,EV_THEME,EV_THEME,EV_LOC,EV_LOC,EV_LOC,EV_TIME,EV_TIME,EV_TIME,EV_REASON,EV_REASON,EV_REASON,EV_TOOL,EV_DEST,EV_SOURCE};
+        for(size_t i=0;i<sizeof(roles)/sizeof(*roles);i++)if(chat_equal(v,phrases[i]))role=roles[i];
+    }
+    free(v);if(role<0)return true;
+    if(!clone(&p->frames[0],f))return false;
+    EventFrame *q=&p->frames[0];q->ask=role;free(q->role[role]);q->role[role]=NULL;
+    if(!chat_text(&q->document,input)){event_frame_free(q);return false;}
+    p->count=1;p->handled=true;return true;
 }
 bool event_query(const Knowledge *k,const EventGraph *g,const EventFrame *q,Evidence *ev){
     if(q->ask==-2){return evidence_add(ev,"発話内記述","利用者の叙述（会話内限定）",q->document,"event-v1");}
@@ -246,6 +296,7 @@ bool event_query(const Knowledge *k,const EventGraph *g,const EventFrame *q,Evid
     return ok;
 }
 bool event_realize(ChatBuf *b,const Knowledge *k,const EventFrame *f,bool en){
+    if(openverb_is(f->predicate))return en==f->english&&f->document&&cb_add(b,f->document);
     /* All content comes from role bindings; unspecified arguments are not
        supplied with invented people, times or places. */
     const char *v[EV_ROLES];for(size_t i=0;i<EV_ROLES;i++)v[i]=f->role[i]?kb_label(k,"entity",f->role[i],en):NULL;
@@ -274,9 +325,24 @@ bool event_realize(ChatBuf *b,const Knowledge *k,const EventFrame *f,bool en){
         cb_add(b,".");
     }return !b->failed;
 }
+static bool open_event_reply(ChatBuf *b,const Knowledge *k,const EventFrame *q){
+    bool en=q->english;
+    const char *agent=q->role[EV_AGENT],*theme=q->role[EV_THEME],*loc=q->role[EV_LOC],*time=q->role[EV_TIME];
+    if(q->negative||q->modal)return cb_fmt(b,en?"Understood as a %s statement, not a confirmed event: %s":"%sの記述として受け取りました。%s",q->modal?(en?"possible":"可能性"):(en?"negative":"否定"),q->document);
+    if(theme&&agent){
+        if(!cb_fmt(b,en?"So %s was the actor and %s was the object involved":"%sが%sを対象に作業したということですね",kb_label(k,"entity",agent,en),kb_label(k,"entity",theme,en)))return false;
+    }else if(!cb_add(b,q->document))return false;
+    if(loc&&time){
+        if(!cb_fmt(b,en?", at %s %s.":"。場所は%s、時点は%sですね。",kb_label(k,"entity",loc,en),kb_label(k,"entity",time,en)))return false;
+    }else if(loc){if(!cb_fmt(b,en?", at %s.":"。場所は%sですね。",kb_label(k,"entity",loc,en)))return false;}
+    else if(time){if(!cb_fmt(b,en?", %s.":"。時点は%sですね。",kb_label(k,"entity",time,en)))return false;}
+    else if(!cb_add(b,en?".":"。"))return false;
+    return cb_add(b,en?" What happened as a result?":" その結果、どうなったのですか？");
+}
 bool event_reply(ChatBuf *b,const Knowledge *k,const EventFrame *q,const MdDecisionItem *it,const Evidence *e){
     bool en=q->english;
     if(it->kind==MD_DECISION_UNKNOWN)return cb_add(b,en?"I cannot establish that from the conversational statements.":"会話中の記述からは確認できる根拠がありません。");
+    if(q->ask==-2&&openverb_is(q->predicate))return open_event_reply(b,k,q);
     if(q->ask==-2){cb_add(b,q->modal?(en?"Noted as a hypothetical/possible event only: ":"仮定・可能性の記述としてのみ保持しました: "):(en?"I have noted this as your statement for this conversation: ":"会話中の記述として受け取りました: "));return event_realize(b,k,q,en);}
     if(it->kind==MD_DECISION_CONFLICT)cb_add(b,en?"Conflicting statements; I cannot settle this.":"会話内の記述が競合しています。確定しません。");
     else if(q->ask==-1)cb_add(b,same(it->values[0],"一致")?(en?"Yes, that matches the stated event.":"はい、提示された記述と一致します。"):(en?"The stated event contradicts that proposition.":"提示された記述はその命題と一致しません。"));
@@ -287,7 +353,7 @@ bool event_reply(ChatBuf *b,const Knowledge *k,const EventFrame *q,const MdDecis
 bool event_translate(const Knowledge *k,const char *input,bool en,Evidence *e){
     EventFrame f={0};if(!event_parse(k,input,&f))return true;
     bool ok=true;
-    if(f.ask==-2&&!f.modal){
+    if(f.ask==-2&&!f.modal&&!openverb_is(f.predicate)){
         /* Untranslated proper names are retained; other unknown lexical
            content is not presented as complete translation. */
         bool complete=true;

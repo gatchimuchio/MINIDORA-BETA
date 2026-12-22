@@ -309,3 +309,17 @@ a randomized, two-result causal chain with both source URLs. These functional
 checks do not establish unrestricted generation or equivalence to GPT-4.
 External IFEval and Windows/leak-enabled/WebRun checks run independently
 on the exact pushed revision.
+
+The open-lexical and contextual composition revision adds 118 ordinary
+dialogue turns (626 total): previously unseen verbs and names, event roles,
+elliptical follow-ups, corrections, explicit numerical Pareto comparisons,
+incomparable units and incomplete criteria, goal/obstacle conditional plans,
+and temporary session-property recall with world-knowledge separation.
+The local Linux WEB=1 C17 suite, source-conflict and private-query checks,
+and native HTTP loopback passed. The randomized multi-source tests cover
+both description requests and expository article requests; unrelated results
+are excluded and explicit opposing descriptions remain unresolved.
+These are functional tests of generalizable operations within their supported
+grammar, not measurements of unrestricted response generation. The external
+IFEval workflow measures the full 541 prompts independently; no increase is
+claimed until observed.

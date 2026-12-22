@@ -35,7 +35,7 @@ void logic_free(LogicTask *t);
 bool logic_parse(const Knowledge *k,const char *input,const LogicTask *prior,LogicTask *t);
 bool logic_evidence(const LogicTask *t,Evidence *e);
 bool logic_render(ChatBuf *b,const LogicTask *t,const Evidence *e,const MdDecisionItem *it);
-typedef struct {Knowledge facts;char *question;size_t parsed,skipped;bool handled;} PassageTask;
+typedef struct {Knowledge facts;char *question;size_t parsed,skipped;bool handled,session;} PassageTask;
 bool passage_parse(const Knowledge *vocabulary,const char *input,PassageTask *task);
 void passage_free(PassageTask *task);
 bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);

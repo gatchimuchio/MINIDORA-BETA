@@ -471,3 +471,41 @@ finite context, rule-composed prose, supported scene events and retrieved
 snippets. Unknown syntax, arbitrary stylistic constraints, open-ended
 counterexamples, general semantic equivalence and unrestricted prose are not
 fully solved. This revision does not establish GPT-4-level chat quality.
+
+### Open lexical events, session facts, deliberation and grounded composition
+
+The ordinary C17 chat entry now integrates four additional modules:
+
+- `chat_openverb.c` binds previously unseen predicate surfaces to local grammar
+  coordinates. Explicit Japanese particles and supported verbal inflections,
+  and English regular inflections with explicit subject boundaries, let
+  `chat_event.c` retain participant, object, time and place across questions.
+  Short follow-up questions use the active event; explicit corrections retract
+  the affected open event. This does not assign dictionary definitions or
+  translations to unknown verbs.
+- `chat_sessionfact.c` projects explicitly stated properties from active
+  conversation records into an isolated temporary corpus. Subsequent questions
+  can recall unknown attributes without a remember command; scoped recall
+  distinguishes what the speaker said from resident knowledge. Conflicting
+  values remain unresolved. Ending a topic withdraws this scope; temporary
+  properties are neither persistent facts nor automatic WebRun queries.
+- `chat_deliberate.c` compares arbitrary named alternatives on explicitly
+  supplied numerical criteria and minimize/maximize directions. It computes
+  dominance and trade-offs, including ties, missing measurements and incompatible
+  units, without inventing weights or performing unrequested unit conversions.
+- `chat_goalplan.c` composes conditional plans from a stated objective and an
+  explicit obstacle, using the finite planning primitives. It distinguishes
+  obtaining a missing prerequisite from a possible substitute or narrowed
+  scope, subject to preservation of the objective.
+
+The extended `chat_synthesis.c` selects subject-bound definitions, behavior and
+attributes from multiple search results, preserves source URLs, and reports
+opposing descriptions and conflicting values. The same grounded composition can
+answer ordinary description requests and supported expository writing requests.
+
+The local WEB=1 C17 suite passed 626 ordinary dialogue turns (118 added), the
+existing port/value/state suites, source-conflict and private-query controls,
+and actual native HTTP loopback with unknown subjects and multiple sources.
+The runtime remains model-free. These changes broaden composition on explicit
+grammatical/semantic coordinates; they do not establish unrestricted syntax,
+general lexical meaning, free long-form composition or GPT-4-level dialogue.

@@ -420,6 +420,94 @@ int main(void){
         snprintf(q,sizeof(q),"If Relay Y%d is open, Lamp Z%d is ready.",i,i);check(c,q,"proposed consequence",true);
         snprintf(q,sizeof(q),"Switch X%d is in the open position.",i);snprintf(expected,sizeof(expected),"Lamp Z%d is ready",i);check(c,q,expected,true);
     }
+    /* Open grammatical predicates use the existing event graph, including
+       arbitrary proper nouns, temporal roles and short follow-up questions. */
+    check(c,"もういいよ","ここまで",true);
+    check(c,"昨日、青木は新型装置を工場で封緘した。","新型装置",true);
+    check(c,"それはどこで？","工場",true);
+    check(c,"それはいつ？","昨日",true);
+    check(c,"何を？","新型装置",true);
+    check(c,"青木はいつ封緘した？","昨日",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"青木は装置Xを封緘した。","装置X",true);
+    check(c,"違う、青木は装置Yを封緘した。","訂正",true);
+    check(c,"青木は何を封緘した？","装置Y",true);
+    check(c,"森田は木板を削った。","木板",true);
+    check(c,"森田は何を削った？","木板",true);
+    check(c,"Mira laminated the label in Studio Q yesterday.","label",true);
+    check(c,"Where was that?","Studio Q",true);
+    check(c,"When was that?","yesterday",true);
+    check(c,"What did Mira laminate?","label",true);
+    check(c,"Did Mira laminate the label tomorrow?","cannot establish",false);
+    check(c,"Mira laminates the label in Studio Q.","label",true);
+    check(c,"What does Mira laminate?","label",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"What did Mira laminate?","sufficient evidence",false);
+    /* Metamorphic verb/role combinations, not added dictionary entries. */
+    const char *const jverbs[]={"封緘","濾過","粉砕","積層","研磨","圧延","蒸留","焼成"};
+    const char *const ebase[]={"encapsulate","calibrate","laminate","classify","polish","filter","compress","blend"};
+    const char *const epast[]={"encapsulated","calibrated","laminated","classified","polished","filtered","compressed","blended"};
+    for(size_t i=0;i<8;i++){
+        char q[512],expected[100];check(c,"もういいよ","ここまで",true);
+        snprintf(expected,sizeof(expected),"製品Q%zu",i);
+        snprintf(q,sizeof(q),"技師P%zuは%sを%sした。",i,expected,jverbs[i]);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"技師P%zuは何を%sした？",i,jverbs[i]);check(c,q,expected,true);
+        snprintf(expected,sizeof(expected),"Sample%zu",i);
+        snprintf(q,sizeof(q),"Operator%zu %s %s in Lab%zu yesterday.",i,epast[i],expected,i);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"What did Operator%zu %s?",i,ebase[i]);check(c,q,expected,true);
+        snprintf(q,sizeof(q),"Where did Operator%zu %s %s?",i,ebase[i],expected);
+        snprintf(expected,sizeof(expected),"Lab%zu",i);check(c,q,expected,true);
+    }
+    /* Comparison with fresh criterion names and competing values. */
+    check(c,"もういいよ","ここまで",true);
+    check(c,"A案の費用は100円です。","100円",true);
+    check(c,"B案の費用は120円です。","120円",true);
+    check(c,"A案の作業時間は5時間です。","5時間",true);
+    check(c,"B案の作業時間は3時間です。","3時間",true);
+    check(c,"A案とB案のどちらを選ぶ？費用を最小化。","A案を選ぶ",true);
+    check(c,"A案とB案のどちらを選ぶ？費用を最小化。作業時間を最小化。","勝手に優先度を設定していません",false);
+    check(c,"B案の費用は90円です。","90円",true);
+    check(c,"A案とB案のどちらを選ぶ？費用を最小化。","値が競合",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Alpha's latency is 8 ms.","8 ms",true);
+    check(c,"Beta's latency is 4 ms.","4 ms",true);
+    check(c,"Alpha's durability is 9 years.","9 years",true);
+    check(c,"Beta's durability is 6 years.","6 years",true);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize latency.","choose Beta",true);
+    check(c,"Which option should I choose, Alpha or Beta? Minimize latency and maximize durability.","no uniquely better",false);
+    check(c,"Gamma's durability is 10 years.","10 years",true);
+    check(c,"Which option should I choose, Alpha or Beta or Gamma? Minimize latency.","Gamma: unknown",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Aの重量は8kgです。","8kg",true);
+    check(c,"Bの重量は4000gです。","4000g",true);
+    check(c,"AとBのどちらを選ぶ？重量を最小化。","単位の不一致",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"明日までに報告書を完成させたい。","報告書",true);
+    check(c,"しかし資料が足りない。","資料",true);
+    check(c,"どうすればいい？","不足している資料を確保",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"展示会の模型を作りたい。でも材料が足りない。どうしたらいい？","材料の代替手段",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"I want to finish the proposal.","proposal",true);
+    check(c,"But I do not have the measurements.","measurements",true);
+    check(c,"What should I do?","obtain the measurements",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"試作機Qの素材は玄武岩です。","玄武岩",true);
+    check(c,"試作機Qの素材は何？","玄武岩",true);
+    check(c,"試作機Qの色は白です。","白",true);
+    check(c,"試作機Qの色は？","白",true);
+    check(c,"試作機Qの素材は木です。","木",true);
+    check(c,"試作機Qの素材は？","競合",false);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"試作機Qの素材は？","根拠がありません",false);
+    check(c,"日本の首都は大阪です。","一致しません",true);
+    check(c,"日本の首都は？","東京",true);
+    check(c,"会話では、日本の首都は何？","大阪",true);
+    check(c,"もういいよ","ここまで",true);
+    check(c,"Testpiece's texture is rough.","rough",true);
+    check(c,"What is Testpiece's texture?","rough",true);
+    check(c,"Testpiece's density is 17 kg/m3.","17 kg/m3",true);
+    check(c,"What is Testpiece's density?","17 kg/m3",true);
     md_chat_close(c);
     const char *memory="minidora-test-memory.tsv";remove(memory);config.memory_path=memory;
     c=md_chat_open(&config);assert(c);check(c,"覚えて: 私の名前はテスト","記憶しました",true);md_chat_close(c);
@@ -483,7 +571,21 @@ int main(void){
      source.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("Object R's mass is 17 kg. Object S's color is red.")};
      assert(ground_question("Describe Object R.",&q)&&ground_collect(&k,&q,&source,&a));
      assert(a.count==1&&!a.complete&&strstr(a.items[0].text,"15 kg")&&strstr(a.items[0].text,"17 kg")&&strstr(a.items[0].text,"violet")&&strstr(a.items[0].text,"different values")&&!strstr(a.items[0].text," red"));
+     ground_answer_free(&a);ground_question_free(&q);search_results_free(&source);
+     source.count=3;
+     source.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Device W is a sensor.")};
+     source.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("Device W is not a sensor.")};
+     source.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("Device W contains a diaphragm.")};
+     assert(ground_question("Describe Device W.",&q)&&ground_collect(&k,&q,&source,&a));
+     assert(a.count==1&&!a.complete&&strstr(a.items[0].text,"opposing descriptions")&&strstr(a.items[0].text,"https://example.org/b"));
      ground_answer_free(&a);ground_question_free(&q);search_results_free(&source);kb_close(&k);}
+    {MdChatConfig connected={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+     MdChat *private_chat=md_chat_open(&connected);assert(private_chat);MdChatReply r={0};
+     assert(md_chat_turn(private_chat,"PrivateObjectQ's texture is rough.",&r)&&r.web_searches==0);md_chat_reply_free(&r);
+     assert(md_chat_turn(private_chat,"What is PrivateObjectQ's texture?",&r)&&r.web_searches==0&&r.resolved&&strstr(r.text,"rough"));md_chat_reply_free(&r);
+     assert(md_chat_turn(private_chat,"What is PrivateObjectQ's mass?",&r)&&r.web_searches==0&&!r.resolved);md_chat_reply_free(&r);
+     assert(md_chat_turn(private_chat,"Describe PrivateObjectQ.",&r)&&r.web_searches==0);md_chat_reply_free(&r);
+     md_chat_close(private_chat);}
     assert(web_endpoint_valid("http://127.0.0.1:8123/search"));
     assert(!web_endpoint_valid("http://localhost:8123/search"));
     assert(!web_endpoint_valid("http://127.0.0.1.evil.example:8123/search"));

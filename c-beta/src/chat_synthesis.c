@@ -63,6 +63,44 @@ static bool chain(const Knowledge *k,const GroundQuestion *q,Link *links,size_t 
     if(ok)ok=replace(a,&b,&d,links[path[0]].url,true);
     free(b.s);free(d.s);return ok;
 }
+/* Direct subject-bound descriptions complement possessive properties.
+   The grammatical subject must be the requested entity, not merely a
+   related term. Untrusted statements remain attributed observations. */
+static bool prefix(const char *s,const char *p){
+    while(*p){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*p++))return false;}
+    return true;
+}
+static int description_role(const Knowledge *k,const GroundQuestion *q,const char *sentence){
+    const char *s=sentence;const char *target=q->target;size_t n=strlen(target);
+    if(q->english&&prefix(s,"the "))s+=4;
+    if(!prefix(s,target))return 0;
+    const char *tail=s+n;
+    if(q->english){
+        const char *const define[]={" is "," are "," refers to "," means "};
+        const char *const describe[]={" consists of "," contains "," uses "," provides "," produces "," operates "," works "," functions "," allows "," includes "," supports "," requires "," helps "," enables "," converts "," measures "," stores "," connects "," reduces "," increases "};
+        for(size_t i=0;i<sizeof(define)/sizeof(*define);i++)if(prefix(tail,define[i])&&tail[strlen(define[i])])return 2;
+        for(size_t i=0;i<sizeof(describe)/sizeof(*describe);i++)if(prefix(tail,describe[i])&&tail[strlen(describe[i])])return 1;
+    }else{
+        if(prefix(tail,"とは")&&tail[strlen("とは")])return 2;
+        if(prefix(tail,"は")&&tail[3]&&!chat_contains(tail,"してください")&&!chat_contains(tail,"しなさい")){
+            if(chat_contains(tail,"である")||chat_contains(tail,"です"))return 2;
+            return 1;
+        }
+    }
+    EventFrame f={0};int role=0;
+    if(event_parse(k,sentence,&f)&&f.ask==-2&&!f.modal&&f.role[EV_AGENT]&&same(kb_alias(k,"entity",q->target),f.role[EV_AGENT]))role=1;
+    event_frame_free(&f);return role;
+}
+static bool add_description(const Knowledge *k,const GroundQuestion *q,const SearchHit *h,const char *sentence,Property *p,bool *added){
+    *added=false;int role=description_role(k,q,sentence);if(!role)return true;
+    p->f=(Fact){chat_dup(kb_alias(k,"entity",q->target)),chat_dup(role==2?"@description-definition":"@description-detail"),chat_dup(sentence),NULL,chat_dup(sentence),false};p->url=h->url;*added=true;
+    return p->f.subject&&p->f.relation&&p->f.value&&p->f.document;
+}
+static bool describes(const Fact *f){return prefix(f->relation,"@description-");}
+static bool opposite_description(const Fact *a,const Fact *b,bool en){
+    bool an=false,bn=false;char *x=meaning_assertion_key(a->value,en,&an),*y=meaning_assertion_key(b->value,en,&bn);
+    bool opposite=an!=bn&&same(x,y);free(x);free(y);return opposite;
+}
 static bool properties(const Knowledge *k,const GroundQuestion *q,Property *props,size_t n,GroundAnswer *a){
     size_t indices[12],count=0;bool conflict=false;
     const char *subject=kb_alias(k,"entity",q->target);
@@ -73,19 +111,29 @@ static bool properties(const Knowledge *k,const GroundQuestion *q,Property *prop
             Fact *v=&props[indices[j]].f;
             if(!same(v->relation,f->relation))continue;
             if(same(v->value,f->value)){duplicate=true;break;}
-            conflict=true;
+            if(!describes(f)||opposite_description(v,f,q->english))conflict=true;
         }
         if(!duplicate)indices[count++]=i;
     }
     if(!count)return true;
-    ChatBuf b={0},d={0};bool ok=cb_fmt(&b,q->english?"The retrieved sources describe %s as follows.":"取得資料では%sについて、次の属性が明示されています。",q->target);
-    for(size_t j=0;j<count&&ok;j++){
+    ChatBuf b={0},d={0};bool ok=cb_fmt(&b,q->english?"The retrieved sources describe %s as follows.":"取得資料から%sについて説明します。",q->target);
+    size_t description_count=0;bool definition=false;
+    /* Definition, behavior and measured attributes are independent
+       discourse roles. Group them irrespective of result order. */
+    for(int phase=0;phase<3&&ok;phase++)for(size_t j=0;j<count&&ok;j++){
         Property *p=&props[indices[j]];Fact *f=&p->f;
-        const char *relation=kb_label(k,"relation",f->relation,q->english);
-        ok=cb_fmt(&b,q->english?"\n%s: %s.":"\n%sは%s。",relation,f->value)&&cite(&b,&d,f->document,p->url,q->english);
+        int role=same(f->relation,"@description-definition")?0:same(f->relation,"@description-detail")?1:2;
+        if(role!=phase)continue;
+        if(role<2){
+            definition|=role==0;description_count++;
+            ok=cb_fmt(&b,"\n%s",f->value)&&cite(&b,&d,f->document,p->url,q->english);
+        }else{
+            const char *relation=kb_label(k,"relation",f->relation,q->english);
+            ok=cb_fmt(&b,q->english?"\n%s: %s.":"\n%sは%s。",relation,f->value)&&cite(&b,&d,f->document,p->url,q->english);
+        }
     }
-    if(ok&&conflict)ok=cb_add(&b,q->english?"\nThe sources give different values for the same property. Their scope and conditions need to be checked before selecting a value.":"\n同じ属性に異なる値が示されています。条件と適用範囲を確認するまでは一つに確定できません。");
-    if(ok)ok=replace(a,&b,&d,props[indices[0]].url,false); /* overview, not exhaustive knowledge */
+    if(ok&&conflict)ok=cb_add(&b,q->english?"\nThe sources give different values or opposing descriptions of the same property. Their scope and conditions need to be checked before selecting an answer.":"\n同じ属性に異なる値または相反する記述が示されています。条件と適用範囲を確認するまでは一つに確定できません。");
+    if(ok)ok=replace(a,&b,&d,props[indices[0]].url,!conflict&&definition&&count>=2&&description_count>0); /* supported overview, not exhaustive knowledge */
     free(b.s);free(d.s);return ok;
 }
 bool synthesis_expand(const Knowledge *k,const GroundQuestion *q,const SearchResults *hits,GroundAnswer *a){
@@ -111,7 +159,10 @@ bool synthesis_expand(const Knowledge *k,const GroundQuestion *q,const SearchRes
                     p->f=(Fact){chat_dup(f->subject),chat_dup(f->relation),chat_dup(f->value),NULL,chat_dup(f->document),false};p->url=h->url;
                     if(!p->f.subject||!p->f.relation||!p->f.value||!p->f.document){ok=false;break;}
                 }
-                kb_close(&supplied);
+                bool property=supplied.count>0;kb_close(&supplied);
+                if(ok&&!property&&np<SYN_MAX){
+                    bool added=false;ok=add_description(k,q,h,parts[j],&props[np],&added);if(added)np++;
+                }
             }
         }
         for(size_t j=0;j<n;j++)free(parts[j]);

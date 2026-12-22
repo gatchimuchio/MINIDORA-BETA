@@ -12,7 +12,7 @@ typedef struct {
     bool negative,english,inverse,modal;
 } EventFrame;
 #define EVENT_CAP 128
-typedef struct {EventFrame frames[EVENT_CAP];size_t count;} EventGraph;
+typedef struct {EventFrame frames[EVENT_CAP];size_t count,focus;bool focus_valid,used;} EventGraph;
 typedef struct {EventFrame frames[16];size_t count;bool handled,ambiguous;} EventPlan;
 void event_frame_free(EventFrame *f);
 void event_graph_free(EventGraph *g);
@@ -20,6 +20,8 @@ void event_plan_free(EventPlan *p);
 bool event_parse(const Knowledge *k,const char *input,EventFrame *f);
 bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPlan *p);
 bool event_store(EventGraph *g,const EventFrame *f);
+void event_focus_query(EventGraph *g,const EventFrame *q);
+bool event_followup(const EventGraph *g,const char *input,EventPlan *p);
 bool event_query(const Knowledge *k,const EventGraph *g,const EventFrame *q,Evidence *ev);
 bool event_reply(ChatBuf *b,const Knowledge *k,const EventFrame *q,const MdDecisionItem *it,const Evidence *ev);
 bool event_realize(ChatBuf *b,const Knowledge *k,const EventFrame *f,bool en);

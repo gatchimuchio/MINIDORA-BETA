@@ -44,13 +44,14 @@ static bool current_request(const char *s){
 }
 static bool public_question(const char *s){
     if(!s||strlen(s)>CHAT_QUERY_MAX||strpbrk(s,"\r\n@\"")||chat_contains(s,"「")||chat_contains(s,"『"))return false;
-    const char *private_words[]={"私の","私は","私が","自分の","自分は","僕の","僕は","僕が","俺の","俺は","あなたの","弊社","社内","秘密","住所","パスワード","個人情報","i","me","we","my","mine","our","your","password","private","confidential","secret","api key","access token"};
+    const char *private_words[]={"私の","私は","私が","自分の","自分は","僕の","僕は","僕が","俺の","俺は","あなたの","弊社","社内","秘密","住所","会話では","会話で","さっき","先ほど","パスワード","個人情報","i","me","we","my","mine","our","your","password","private","confidential","secret","api key","access token"};
     for(size_t i=0;i<sizeof(private_words)/sizeof(*private_words);i++)if(chat_ascii_word_match(s,private_words[i]))return false;
     const char *ask[]={"?","？","とは","教えて","説明","解説","比較","違い","何","なぜ","どこ","いつ","誰","how","why","what","who","where","when","which","explain","describe","compare","define","tell me"};
     for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(chat_contains(s,ask[i]))return true;
     return current_request(s);
 }
 static bool private_coordinate(const MdChat *c,const char *subject,const char *relation){
+    if(sessionfact_private(&c->knowledge,&c->meaning,subject,true))return true;
     if(!subject||!*subject||!relation||chat_equal(relation,"memory")||chat_equal(subject,"私")||chat_equal(subject,"自分")||chat_equal(subject,"利用者要求")||chat_contains(subject,"逆引き"))return true;
     for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&chat_equal(c->knowledge.facts[i].subject,subject))return true;
     return false;
@@ -75,7 +76,7 @@ static bool fetch_search(MdChat *c,const char *query,bool prefer_general,SearchR
  * is a separate decision coordinate, never an invented answer to the query.
  * Local evidence and retrieved claims are not silently conflated. */
 static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf *supp,size_t *actions,bool *fresh_unresolved){
-    if(!c->web_enabled||!public_question(input))return true;
+    if(!c->web_enabled||!public_question(input)||sessionfact_private(&c->knowledge,&c->meaning,input,false))return true;
     bool fresh=current_request(input);
     for(size_t i=0;i<w->n;i++){
         if(private_coordinate(c,w->subjects[i],w->relations[i])||(!fresh&&w->evidence[i].n))continue;
@@ -254,7 +255,8 @@ static bool grounded_turn(MdChat *c,const GroundQuestion *q,const char *input,Md
 static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply *reply,const PassageTask *passage,bool record){
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};size_t map[SEM_MAX]={0};bool ok=true,fresh_unresolved=false;size_t web_actions=0;ChatBuf supp={0};
     const Knowledge *source=passage?&passage->facts:&c->knowledge;
-    if(passage)cb_fmt(&b,plan->english?"Read from supplied text only (%zu explicit relations, %zu unparsed sentences):\n":"提示資料の明示関係に限定（抽出%zu件・未解析%zu文）:\n",passage->parsed,passage->skipped);
+    if(passage&&passage->session)cb_add(&b,plan->english?"According to your statements in this conversation:\n":"会話で提示された記述に基づくと、\n");
+    else if(passage)cb_fmt(&b,plan->english?"Read from supplied text only (%zu explicit relations, %zu unparsed sentences):\n":"提示資料の明示関係に限定（抽出%zu件・未解析%zu文）:\n",passage->parsed,passage->skipped);
     for(size_t i=0;i<plan->count&&ok;i++){
         const SemFrame *f=&plan->frames[i];size_t j;
         if(f->op==SEM_REVERSE){
@@ -283,7 +285,7 @@ static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply 
             const SemFrame *f=&plan->frames[i];focus[n++]=f->subject;
             if(!rel)rel=f->relation;else if(!chat_equal(rel,f->relation))homogeneous=false;
         }
-        if(n&&!plan->ambiguous&&!passage){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"definition");}
+        if(n&&!plan->ambiguous&&(!passage||passage->session)){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"definition");}
         if(record)history_add(c,input,reply->text);
     }else md_chat_reply_free(reply);
     free(supp.s);work_free(&w);md_decision_result_free(&d);return ok;
@@ -314,6 +316,7 @@ static bool event_turn(MdChat *c,EventPlan *plan,const char *input,MdChatReply *
         if(ok){
             resolved&=d.closed;actions+=d.actions;
             if(f->ask==-2&&d.closed&&d.items[0].kind==MD_DECISION_CONFIRMED)ok=event_store(&c->events,f);
+            if(f->ask!=-2&&d.closed)event_focus_query(&c->events,f);
             if(ok&&(!has_question||f->ask!=-2)){
                 if(b.n)cb_add(&b,"\n");
                 ok=event_reply(&b,&c->knowledge,f,&d.items[0],e);
@@ -354,6 +357,19 @@ static bool request_turn(MdChat *c,RequestPlan *p,const char *input,MdChatReply 
         if(!ok)return false;
         if(ep.handled){ok=explain_turn(c,&ep,input,reply,record);explain_free(&ep);return ok;}
         explain_free(&ep);
+    }
+    /* Unknown public topics can be composed from host-retrieved sources.
+       Only the literal requested topic is sent, never session records. */
+    if(c->web_enabled&&!sessionfact_private(&c->knowledge,&c->meaning,input,false)&&p->kind==R_EXPOSITION&&p->topic&&*p->topic&&p->missing&&!p->unsupported_constraint&&p->layout==R_PARAGRAPHS&&ground_public_scope(input)){
+        ChatBuf query={0};cb_fmt(&query,p->english?"Explain %s":"%sについて説明して",p->topic);
+        char *s=cb_take(&query);if(!s)return false;
+        GroundQuestion g={0};bool ok=ground_question(s,&g);
+        if(ok&&g.kind==GROUND_EXPLAIN){
+            ok=grounded_turn(c,&g,s,reply,false);
+            if(ok&&record)history_add(c,input,reply->text);
+            ground_question_free(&g);free(s);return ok;
+        }
+        ground_question_free(&g);free(s);if(!ok)return false;
     }
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};Evidence *e=coordinate(&w,"利用者要求","文書生成");
     bool ok=e&&request_evidence(&c->knowledge,p,input,e)&&decide(c,&w,&d);
@@ -470,7 +486,25 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
     if(ok){
         reply->text=cb_take(&b);reply->resolved=d.closed&&complete&&(!inferred.handled||inferred_resolved)&&local_resolved;reply->decision_actions=d.actions+extra;
         ok=reply->text!=NULL;
-        if(ok&&d.closed&&!p->ambiguous)ok=conv_context_set(&c->conversation,p)&&meaning_accept(&c->meaning,p,input);
+        if(ok&&d.closed&&!p->ambiguous){
+            if(p->act==CV_STOP||p->act==CV_SWITCH||p->act==CV_CORRECT){
+                c->events.focus_valid=false;
+                for(size_t i=c->events.count;i>0;i--){
+                    EventFrame *f=&c->events.frames[i-1];bool prior=p->act!=CV_CORRECT||(c->last_input&&chat_contains(c->last_input,f->document));
+                    if(openverb_is(f->predicate)&&prior){event_frame_free(f);memmove(f,f+1,(c->events.count-i)*sizeof(*f));c->events.count--;}
+                }
+            }
+            if(p->act==CV_CORRECT&&!p->contextual){
+                for(size_t i=0;i<p->count&&ok;i++)if(p->frames[i].relation==CV_REPORT){
+                    EventFrame f={0};
+                    if(event_parse(&c->knowledge,p->frames[i].left,&f)&&f.ask==-2&&openverb_is(f.predicate)){
+                        ok=chat_text(&f.document,input)&&event_store(&c->events,&f);
+                    }
+                    event_frame_free(&f);
+                }
+            }
+            if(ok)ok=conv_context_set(&c->conversation,p)&&meaning_accept(&c->meaning,p,input);
+        }
         if(ok){c->conversation_used=true;
             if(!p->contextual||p->act==CV_STOP||p->act==CV_SWITCH){sem_focus_free(&c->focus);free(c->last_topic);c->last_topic=NULL;free(c->last_relation);c->last_relation=NULL;}
             if(record)history_add(c,input,reply->text);
@@ -528,10 +562,35 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     work_free(&drafting);md_decision_result_free(&dd);
     if(!draft_ok){md_chat_reply_free(reply);return false;}
     if(handled)return true;
+    EventPlan continuation={0};
+    if(!event_followup(&c->events,input,&continuation))return false;
+    if(continuation.handled){bool ok=event_turn(c,&continuation,input,reply,record);event_plan_free(&continuation);return ok;}
+    PassageTask session={0};SemPlan session_plan={0};
+    if(!sessionfact_plan(&c->knowledge,&c->meaning,&c->focus,input,&session,&session_plan))return false;
+    if(session.handled){
+        bool ok=semantic_turn(c,&session_plan,input,reply,&session,record);
+        sem_plan_free(&session_plan);passage_free(&session);return ok;
+    }
+    sem_plan_free(&session_plan);passage_free(&session);
+    /* A single explicit possessive/categorical property assertion is a
+       statement, even if its value contains numeric units or slashes.
+       Reuse the conversation acceptance path, not factual-memory writes. */
+    if(!strpbrk(input,"?\r\n:\"")&&!chat_contains(input,"？")&&!chat_contains(input,"：")&&!chat_contains(input,"「")){
+        Knowledge observed={0};
+        if(passage_fact(&c->knowledge,&observed,input)&&observed.count==1){
+            ConvPlan stated={0};bool ok=conv_parse(&c->knowledge,input,&c->conversation,&stated);
+            bool direct=ok&&stated.handled&&!stated.ambiguous&&stated.count==1&&stated.act==CV_RESPOND&&stated.frames[0].relation==CV_REPORT;
+            kb_close(&observed);
+            if(direct){ok=conversation_turn(c,&stated,input,reply,record);conv_free(&stated);return ok;}
+            conv_free(&stated);if(!ok)return false;
+        }else kb_close(&observed);
+    }
     MeaningAnswer discussion={0};
     if(!categorical_query(&c->knowledge,&c->meaning,input,&discussion))return false;
     if(!discussion.handled&&!infer_query(&c->knowledge,&c->meaning,input,&discussion))return false;
     if(!discussion.handled&&!meaning_query(&c->meaning,input,&discussion))return false;
+    if(!discussion.handled&&!deliberate_query(&c->knowledge,&c->meaning,input,&discussion))return false;
+    if(!discussion.handled&&!goalplan_query(&c->knowledge,&c->meaning,input,&discussion))return false;
     if(!discussion.handled&&!discussion_query(&c->knowledge,&c->meaning,input,&discussion))return false;
     if(discussion.handled){bool ok=meaning_turn(c,&discussion,input,reply,record);meaning_answer_free(&discussion);return ok;}
     meaning_answer_free(&discussion);
@@ -574,8 +633,19 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         if(event.handled){
             bool ok=event_turn(c,&event,input,reply,record&&!conversation.handled);
             if(ok&&conversation.handled){
-                size_t actions=reply->decision_actions;md_chat_reply_free(reply);
-                ok=conversation_turn(c,&conversation,input,reply,record);if(ok)reply->decision_actions+=actions;
+                /* A newly bound open event has its own useful role-based
+                   response. Still register the discourse, but do not replace
+                   the event answer with an unrecognized-topic echo. */
+                bool open_only=event.count>0&&!event.ambiguous;
+                for(size_t i=0;i<event.count;i++)open_only&=event.frames[i].ask==-2&&openverb_is(event.frames[i].predicate);
+                if(open_only){
+                    MdChatReply context={0};ok=conversation_turn(c,&conversation,input,&context,false);
+                    if(ok){reply->decision_actions+=context.decision_actions;if(record)history_add(c,input,reply->text);}
+                    md_chat_reply_free(&context);
+                }else{
+                    size_t actions=reply->decision_actions;md_chat_reply_free(reply);
+                    ok=conversation_turn(c,&conversation,input,reply,record);if(ok)reply->decision_actions+=actions;
+                }
             }
             event_plan_free(&event);conv_free(&conversation);query_free(&q);return ok;
         }
@@ -588,7 +658,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         if(ep.handled){bool ok=explain_turn(c,&ep,input,reply,record);explain_free(&ep);query_free(&q);return ok;}
         explain_free(&ep);
     }
-    if(c->web_enabled&&(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY)&&public_question(input)){
+    if(c->web_enabled&&(q.intent==CHAT_FACT||q.intent==CHAT_CLARIFY)&&public_question(input)&&!sessionfact_private(&c->knowledge,&c->meaning,input,false)){
         GroundQuestion ground={0};if(!ground_question(input,&ground)){query_free(&q);return false;}
         if(ground.kind!=GROUND_NONE){bool ok=grounded_turn(c,&ground,input,reply,record);ground_question_free(&ground);query_free(&q);return ok;}
         ground_question_free(&ground);
@@ -715,8 +785,8 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
 }
 
 bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
-    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;}
+    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;c->events.used=false;}
     bool ok=chat_turn_with_contract(c,input,reply);
-    if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
+    if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);if(!c->events.used)c->events.focus_valid=false;reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }

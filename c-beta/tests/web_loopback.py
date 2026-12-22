@@ -28,6 +28,7 @@ j_process = "試料" + token
 reason = "heating rearranges its crystal lattice"
 j_reason = "温度が上がって結晶構造が変わった"
 chain_subject = "Crystal" + token
+new_topic = "Sensor" + token
 seen = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -46,7 +47,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         query = q.get("q", [""])[0]
         extra = []
-        if chain_subject in query:
+        if new_topic in query:
+            result = {"title": new_topic, "url": "https://example.org/definition/" + token,
+                      "content": f"{new_topic} is an acoustic monitoring instrument. Unrelated device is a bicycle."}
+            extra = [{"title": new_topic, "url": "https://example.org/function/" + token,
+                      "content": f"{new_topic} uses vibration signals to identify changes. {new_topic}'s mass is 17 kg."}]
+        elif chain_subject in query:
             result = {"title": chain_subject, "url": "https://example.org/chain/a/" + token,
                       "content": f"{chain_subject} changes color because the structure of {chain_subject} changes."}
             extra = [{"title": chain_subject, "url": "https://example.org/chain/b/" + token,
@@ -114,12 +120,18 @@ try:
     assert "web_searches=1 web_sources=2" in out, out
     out = run("--search-endpoint", endpoint, "--trace", "--once", f"Why does {process} shrink?")
     assert "resolved=false" in out and "do not establish" in out, out
+    for question in (f"Describe {new_topic}.", f"Write an article about {new_topic}."):
+        out = run("--search-endpoint", endpoint, "--trace", "--once", question)
+        assert "acoustic monitoring instrument" in out and "vibration signals" in out and "17 kg" in out, out
+        assert "/definition/" in out and "/function/" in out and "bicycle" not in out and "resolved=true" in out, out
+        assert "web_searches=1 web_sources=2" in out, out
     before = len(seen)
     for command in (
         ("--offline", "--once", f"What is the mass of {subject}?"),
         ("--once", "What is my password?"),
         ("--once", "3kmは何m？"),
         ("--once", "なぜ私はそんな失敗をするの？"),
+        ("--once", "Write an article about my private experiment."),
     ):
         assert "web_searches=0 web_sources=0 web_failures=0" in run("--search-endpoint", endpoint, "--trace", *command)
     assert len(seen) == before, seen

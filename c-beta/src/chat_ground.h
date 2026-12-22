@@ -8,6 +8,7 @@ typedef struct {GroundKind kind;char *target;bool english;} GroundQuestion;
 #define GROUND_MAX 5
 typedef struct {char *text,*origin,*document;size_t score;bool direct;} GroundItem;
 typedef struct {GroundItem items[GROUND_MAX];size_t count;bool complete;} GroundAnswer;
+bool ground_public_scope(const char *s);
 bool ground_question(const char *input,GroundQuestion *q);
 void ground_question_free(GroundQuestion *q);
 bool ground_collect(const Knowledge *k,const GroundQuestion *q,const SearchResults *hits,GroundAnswer *a);

@@ -32,6 +32,10 @@ bool morph_verb_ja(const Knowledge *k,const char *s,VerbMatch *m){
     *m=(VerbMatch){0};size_t n=strlen(s);
     for(size_t i=0;i<k->alias_count;i++){
         const Alias *a=&k->aliases[i];if(strncmp(a->kind,"verb-ja-",8))continue;
+        if(!strcmp(a->kind,"verb-ja-open")||!strcmp(a->kind,"verb-ja-open-past")){
+            size_t z=strlen(a->alias);if(z>m->bytes&&n>z&&endmatch(s,a->alias))*m=(VerbMatch){a->canonical,!strcmp(a->kind,"verb-ja-open-past")?EV_PAST:EV_NONPAST,false,n-z,z};
+            continue;
+        }
         for(int t=EV_NONPAST;t<=EV_PAST;t++)for(int neg=0;neg<2;neg++)for(int polite=0;polite<2;polite++){
             char *v=form(a,(EvTense)t,neg!=0,polite!=0);if(!v)continue;size_t z=strlen(v);
             if(z>m->bytes&&n>z&&endmatch(s,v))*m=(VerbMatch){a->canonical,(EvTense)t,neg!=0,n-z,z};
