@@ -827,7 +827,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * separately. Ambiguity blocks only matching coordinates, not unrelated
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
-typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
+typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS,IDREF_UNCERTAIN} RefMatch;
 typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
@@ -916,20 +916,20 @@ static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const cha
 }
 static RefMatch unresolved_match(const DocGraph *g,const Clause *c,unsigned role,const char *requested,IdentityProof *proof){
     if(!(c->unresolved_roles&(1u<<role)))return role_match(g,role,c->role[role],requested,c->tense,proof);
-    if(!requested||pron(requested)||c->antecedent_begin>=c->antecedent_end)return IDREF_AMBIGUOUS;
+    if(!requested||pron(requested)||c->antecedent_begin>=c->antecedent_end)return IDREF_UNCERTAIN;
     bool known=false;
     for(size_t i=c->antecedent_begin;i<c->antecedent_end&&i<g->n;i++){
-        const Clause *p=&g->v[i];if(p->japanese||p->scope!=S_ASSERT||p->negative||p->speech||p->role[COMP]||p->role[PURPOSE])return IDREF_AMBIGUOUS;
+        const Clause *p=&g->v[i];if(p->japanese||p->scope!=S_ASSERT||p->negative||p->speech||p->role[COMP]||p->role[PURPOSE])return IDREF_UNCERTAIN;
         for(unsigned r=0;r<ROLE_N;r++){
             if(!mention_role(r)||!p->role[r])continue;
-            if(p->unresolved_roles&(1u<<r))return IDREF_AMBIGUOUS;
-            MentionFit fit={0};if(!mention_fit(g,p,r,pron_kind(c->role[role]),&fit))return IDREF_AMBIGUOUS;
+            if(p->unresolved_roles&(1u<<r))return IDREF_UNCERTAIN;
+            MentionFit fit={0};if(!mention_fit(g,p,r,pron_kind(c->role[role]),&fit))return IDREF_UNCERTAIN;
             if(!fit.possible)continue;
             known=true;const char *v=mention_text(p,r);
-            if(identity_match(g,v,requested,c->tense,NULL)!=IDREF_NONE)return IDREF_AMBIGUOUS;
+            if(identity_match(g,v,requested,c->tense,NULL)!=IDREF_NONE)return IDREF_UNCERTAIN;
         }
     }
-    return known?IDREF_NONE:IDREF_AMBIGUOUS;
+    return known?IDREF_NONE:IDREF_UNCERTAIN;
 }
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
@@ -939,14 +939,15 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     if(q->passive&&!(c->aspect&A_PASSIVE))return IDREF_NONE;
     if(x->complement&&x->complement!=c->complement)return IDREF_NONE;
-    bool ambiguous=false;
+    bool ambiguous=false,uncertain=false;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
         RefMatch m=unresolved_match(g,c,(unsigned)i,x->role[i],proof);
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguous=true;
+        if(m==IDREF_UNCERTAIN)uncertain=true;
     }
-    return ambiguous?IDREF_AMBIGUOUS:IDREF_MATCH;
+    return ambiguous?IDREF_AMBIGUOUS:uncertain?IDREF_UNCERTAIN:IDREF_MATCH;
 }
 static bool class_matches(const DocGraph*g,const char *value,const char *name,IdentityProof*proof){
     if(!name||!*name)return true;
@@ -1049,7 +1050,7 @@ static bool set_evidence(Evidence *dest,const Evidence *members){
     free(values.s);free(proof.s);return ok;
 }
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false,plural=plural_request(q),limited=false;
+    bool possible=false,exact=false,plural=plural_request(q),limited=false,uncertain=false;
     Evidence members={0};
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
@@ -1058,6 +1059,11 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(c->japanese||c->projection||c->dative||c->resolved_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
+        /* An unbound pronoun does not constitute a competing source fact.
+           It blocks inference in the absence of an independently matched
+           assertion, not the independent assertion itself. For a set
+           request the uncertain member prevents a complete enumeration. */
+        if(m==IDREF_UNCERTAIN){uncertain=true;continue;}
         if(!q->polar&&((q->open&&c->unresolved_roles)||(q->ask>=0&&q->ask<ROLE_N&&(c->unresolved_roles&(1u<<(unsigned)q->ask))))){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val)))))continue;
@@ -1098,6 +1104,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         else if(!r->conflict&&!r->identity_blocked&&!set_evidence(e,&members)){evidence_free(&members);return false;}
     }
     evidence_free(&members);
+    if(uncertain){r->semantic_used=true;if(!exact||plural)r->identity_blocked=true;}
     if(r->identity_blocked){r->handled=r->blocked=true;if(e->n)r->conflict=true;}
     if(r->conflict||r->identity_blocked){evidence_free(e);free(r->focus);r->focus=NULL;}
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
@@ -1113,7 +1120,7 @@ static RefMatch edge_anchor_match(const DocGraph *g,const Clause *c,const Clause
     for(size_t i=0;i<ROLE_N;i++)if(q->role[i]){
         RefMatch m=unresolved_match(g,c,(unsigned)i,q->role[i],proof);
         if(m==IDREF_NONE)return IDREF_NONE;
-        if(m==IDREF_AMBIGUOUS)ambiguity=true;
+        if(m==IDREF_AMBIGUOUS||m==IDREF_UNCERTAIN)ambiguity=true;
     }
     return ambiguity?IDREF_AMBIGUOUS:IDREF_MATCH;
 }

@@ -520,6 +520,8 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: Neri greeted a doctor. She repaired a stand. Question: Who repaired a stand?","cannot be established",false);
     check(d,"Passage: Neri polished a lens, and Dario calibrated a compass. He inspected a stand. Question: Who inspected a stand?","cannot be established",false);
     check(d,"Passage: Neri waited. Unrecognized fragment. She repaired a stand. Question: Who repaired a stand?","cannot be established",false);
+    exact_document(d,"Passage: Neri polished a compass. Unrecognized fragment. She polished it. Question: Did Neri polish the compass?","Yes");
+    exact_document(d,"Passage: Neri polished a compass. Unrecognized fragment. She polished a lens. Question: What did Neri polish?","compass");
     check(d,"Passage: Neri may polish a compass. It cracked. Question: What cracked?","cannot be established",false);
     exact_document(d,"Passage: Neri polished a compass. She did not inspect it. Question: Did Neri inspect the compass?","No");
     check(d,"Passage: Neri repaired a compass. She polishes it. Question: Did Neri polish the compass?","cannot be established",false);
