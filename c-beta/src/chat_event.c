@@ -92,11 +92,75 @@ static size_t ja_noun_span(const Knowledge*k,const char*p){
     }
     return best;
 }
-static bool parse_ja(const Knowledge *k,char *s,EventFrame *f){
+/* Strict admission uses the same particle and conjugation parser as
+ * conversational events. A nominal span must remain a nominal span;
+ * unbound adverbs, quotations, modality and contextual references cannot
+ * be absorbed into a participant name in observed-source mode. */
+static bool ja_absolute_time(const char *s){
+    bool digit=false;
+    for(const unsigned char *p=(const unsigned char*)s;*p;p++)if(isdigit(*p)){digit=true;break;}
+    return digit&&(chat_contains(s,"年")||chat_contains(s,"月")||chat_contains(s,"日")||chat_contains(s,"時"));
+}
+static bool strict_ja_atom(const Knowledge *k,const char *s){
+    if(!s||!*s||strlen(s)>127)return false;
+    if(protected_noun(k,s)==strlen(s))return true;
+    LexSenses senses={0};
+    if(k->lexicon&&lexicon_senses(k->lexicon,s,LEX_JA,LEX_NOUN,&senses)&&senses.n&&!senses.limited)return true;
+    /* Unknown proper names and compounds may consist of ideographs,
+       katakana, letters and digits. Unknown hiragana clauses are not NPs. */
+    const unsigned char *p=(const unsigned char*)s;
+    while(*p){
+        if(*p<128){if(!isalnum(*p)&&*p!='-'&&*p!='_')return false;p++;continue;}
+        unsigned cp=0,w=0;
+        if(*p>=0xc2&&*p<0xe0){cp=*p&31u;w=2;}
+        else if(*p>=0xe0&&*p<0xf0){cp=*p&15u;w=3;}
+        else if(*p>=0xf0&&*p<0xf5){cp=*p&7u;w=4;}
+        else return false;
+        for(unsigned j=1;j<w;j++){if(!p[j]||(p[j]&0xc0u)!=0x80u)return false;cp=(cp<<6)|(p[j]&63u);}
+        if(!((cp>=0x3400&&cp<=0x9fffu)||(cp>=0x20000&&cp<=0x2fa1fu)||(cp>=0x30a1&&cp<=0x30fau)||cp==0x30fcu||cp==0x30fbu||cp==0x3005u||(cp>=0xff10u&&cp<=0xff19u)||(cp>=0xff21u&&cp<=0xff3au)||(cp>=0xff41u&&cp<=0xff5au)))return false;
+        p+=w;
+    }
+    return true;
+}
+static bool strict_ja_nominal(const Knowledge *k,const char *s,int role){
+    if(!s||!*s||strlen(s)>CHAT_QUERY_MAX)return false;
+    if(wh(s)){
+        if(same(s,"誰")||same(s,"だれ"))return role==EV_AGENT||role==EV_DEST||role==EV_SOURCE||role==EV_THEME;
+        if(same(s,"何")||same(s,"なに")||same(s,"どれ"))return role==EV_THEME||role==EV_TOOL;
+        if(same(s,"どこ"))return role==EV_LOC||role==EV_DEST||role==EV_SOURCE;
+        if(same(s,"いつ"))return role==EV_TIME;
+        return false;
+    }
+    const char *const disallowed[]={"私","僕","俺","自分","あなた","彼","彼女","我々","我が","弊社","当社","この","その","あの","ここ","そこ","あそこ","こちら","そちら","昨日","今日","明日","先週","来週","今朝","昨夜","現在","当時","先ほど","前者","後者","たぶん","おそらく","多分","恐らく","必ず","推定","未確認","予定","仮に","もし","なら","場合","かもしれ","らしい","と思","と考え","とされ","という","可能性","だけ","のみ","または","あるいは","約","以上","以下","未満","ほぼ"};
+    for(size_t i=0;i<sizeof(disallowed)/sizeof(*disallowed);i++)if(chat_contains(s,disallowed[i]))return false;
+    if(role==EV_TIME)return ja_absolute_time(s)&&strict_ja_atom(k,s);
+    if(role==EV_REASON)return false;
+    if(strict_ja_atom(k,s))return true;
+    /* Preserve possessive/modifying nominal chains as one opaque role.
+       Never add an unstated participant or infer an identity from a title. */
+    char *copy=chat_dup(s);if(!copy)return false;
+    size_t n=strlen(copy);
+    if(n>6&&ends(copy,"さん"))copy[n-6]=0;
+    const char *a=copy;bool ok=true;
+    for(;;){
+        const char *z=strstr(a,"の");
+        char *term=z?chat_slice(a,(size_t)(z-a)):chat_dup(a);
+        ok=term&&strict_ja_atom(k,term);free(term);
+        if(!ok||!z)break;
+        a=z+3;
+    }
+    free(copy);return ok;
+}
+static bool strict_ja_bind(const Knowledge *k,EventFrame *f,int role,const char *raw,bool strict){
+    if(strict&&(!strict_ja_nominal(k,raw,role)||f->role[role]||f->ask==role))return false;
+    return role_set(k,f,role,raw);
+}
+static bool parse_ja(const Knowledge *k,char *s,EventFrame *f,bool strict){
     bool interrogative=false;
     if(cut(s,"？")||cut(s,"?"))interrogative=true;
     else{cut(s,"。");cut(s,"！");cut(s,"!");}
-    trim(s);if(cut(s,"か"))interrogative=true;else if(cut(s,"よ")||cut(s,"ね")){}
+    trim(s);if(cut(s,"か"))interrogative=true;else if(!strict&&(cut(s,"よ")||cut(s,"ね"))){}
+    if(strict&&interrogative){if(!cut(s,"のです")&&!cut(s,"んです"))cut(s,"の");}
     trim(s);f->ask=interrogative?-1:-2;
     /* Hypotheticals are not admitted as actual events; they remain marked
        until a future modality-aware query can explicitly ask for them. */
@@ -109,14 +173,15 @@ static bool parse_ja(const Knowledge *k,char *s,EventFrame *f){
     const char *comma=strstr(p,"、");if(!comma)comma=strchr(p,',');
     if(comma){
         char *x=chat_slice(p,(size_t)(comma-p));if(!x)return false;trim(x);
-        if(time_word(x)){if(!role_set(k,f,EV_TIME,x)){free(x);return false;}p=comma+(at(comma,"、")?3:1);}
-        else if(cut(x,"のため")||cut(x,"ため")||cut(x,"ので")){if(!role_set(k,f,EV_REASON,x)){free(x);return false;}p=comma+(at(comma,"、")?3:1);}
+        if(time_word(x)){if(!strict_ja_bind(k,f,EV_TIME,x,strict)){free(x);return false;}p=comma+(at(comma,"、")?3:1);}
+        else if(!strict&&(cut(x,"のため")||cut(x,"ため")||cut(x,"ので"))){if(!role_set(k,f,EV_REASON,x)){free(x);return false;}p=comma+(at(comma,"、")?3:1);}
+        else if(strict){free(x);return false;}
         free(x);
     }
     const char *const times[]={"一昨日","明後日","昨日","今日","明日","今朝","昨夜","先週","来週","いつ","なぜ","何故","どうして"};
     for(size_t i=0;i<sizeof(times)/sizeof(*times);i++)if(at(p,times[i])){
         int role=i>=10?EV_REASON:EV_TIME;size_t n=strlen(times[i]);
-        if(!p[n]||(!at(p+n,"は")&&!at(p+n,"が")&&!at(p+n,"に")&&!at(p+n,"の"))){if(!role_set(k,f,role,times[i]))return false;p+=n;while(*p==' ')p++;}
+        if(!p[n]||(!at(p+n,"は")&&!at(p+n,"が")&&!at(p+n,"に")&&!at(p+n,"の"))){if(!strict_ja_bind(k,f,role,times[i],strict))return false;p+=n;while(*p==' ')p++;}
         break;
     }
     typedef struct {const char *text;int role;} Particle;
@@ -132,17 +197,18 @@ static bool parse_ja(const Knowledge *k,char *s,EventFrame *f){
             if(role==EV_AGENT&&f->role[EV_AGENT]&&same(f->predicate,"like"))role=EV_THEME;
             if(role==EV_DEST&&time_word(v))role=EV_TIME;
             if(role==EV_LOC&&same(f->predicate,"live"))role=EV_LOC;
-            bool ok=*v&&role_set(k,f,role,v);free(v);if(!ok)return false;
+            bool ok=*v&&strict_ja_bind(k,f,role,v,strict);free(v);if(!ok)return false;
             p+=strlen(ps[i].text);begin=p;matched=true;assigned++;break;
         }
         if(!matched)p++;
     }
     char *rest=chat_trim(begin);if(!rest)return false;bool ok=!*rest;
-    if(*rest&&time_word(rest))ok=role_set(k,f,EV_TIME,rest);
-    else if(same(rest,"なぜ")||same(rest,"何故")||same(rest,"どうして"))ok=role_set(k,f,EV_REASON,rest);
+    if(*rest&&time_word(rest))ok=strict_ja_bind(k,f,EV_TIME,rest,strict);
+    else if(!strict&&(same(rest,"なぜ")||same(rest,"何故")||same(rest,"どうして")))ok=role_set(k,f,EV_REASON,rest);
     free(rest);
     if(!ok||(!assigned&&!f->role[EV_TIME]&&f->ask<0))return false;
     if(f->ask==-2&&!f->role[EV_AGENT])return false; /* no invented actor */
+    if(strict&&(f->modal||!assigned))return false;
     return normalize(f);
 }
 static const char *first_prep(const char *s,const char **label,int *role){
@@ -215,12 +281,13 @@ static bool parse_en(const Knowledge *k,char *s,EventFrame *f){
 /* Try every explicit argument/predicate boundary. An ambiguous set of
  * complete analyses is not silently resolved by longest suffix. Only an
  * entire role parse with a forward-checked dictionary lemma qualifies. */
-static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*out){
+static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*out,bool strict){
     if(!k->lexicon||strlen(input)>CHAT_QUERY_MAX)return false;
     const char*bad[]={"もし","なら","場合","かもしれ","と思","と考え","予定","べき","ので","ために","後に","前に","「","『"};
     for(size_t i=0;i<sizeof bad/sizeof *bad;i++)if(chat_contains(input,bad[i]))return false;
     char*s=chat_trim(input);if(!s)return false;
-    cut(s,"？");cut(s,"?");cut(s,"。");cut(s,"！");cut(s,"!");cut(s,"か");trim(s);
+    bool interrogative=cut(s,"？")||cut(s,"?");cut(s,"。");cut(s,"！");cut(s,"!");if(cut(s,"か"))interrogative=true;trim(s);
+    if(strict&&interrogative){if(!cut(s,"のです")&&!cut(s,"んです"))cut(s,"の");}
     const char*particles[]={"を使って","によって","から","まで","は","が","を","に","へ","で","いつ","なぜ"};
     bool found=false,ambiguous=false;size_t predicate_width=0;
     for(const char*p=s;*p&&!ambiguous;){
@@ -243,7 +310,7 @@ static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*ou
                 memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
                 temp.aliases[k->alias_count]=(Alias){(char*)v->kind,v->lemma,key};temp.alias_count++;
                 char*raw=chat_trim(input);EventFrame f={0};f.english=false;
-                bool ok=raw&&parse_ja(&temp,raw,&f)&&chat_equal(f.predicate,key)&&(f.tense==v->tense||(f.tense==EV_FUTURE&&v->tense==EV_NONPAST))&&f.negative==v->negative;
+                bool ok=raw&&parse_ja(&temp,raw,&f,strict)&&chat_equal(f.predicate,key)&&(f.tense==v->tense||(f.tense==EV_FUTURE&&v->tense==EV_NONPAST))&&f.negative==v->negative;
                 free(raw);free(temp.aliases);free(key);
                 if(ok){
                     if(found&&width>predicate_width){event_frame_free(out);found=false;}
@@ -260,13 +327,13 @@ static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*ou
     }
     free(s);if(ambiguous){event_frame_free(out);return false;}return found;
 }
-bool event_parse(const Knowledge *k,const char *input,EventFrame *f){
+static bool event_parse_mode(const Knowledge *k,const char *input,EventFrame *f,bool strict){
     *f=(EventFrame){0};char *s=chat_trim(input);if(!s)return false;
-    f->english=chat_is_english(s);bool ok=f->english?parse_en(k,s,f):parse_ja(k,s,f);
+    f->english=chat_is_english(s);bool ok=f->english?parse_en(k,s,f):parse_ja(k,s,f,strict);
     if(!ok){
         bool en=f->english;event_frame_free(f);OpenVerb v={0};
-        if(!en)ok=dictionary_ja_event(k,input,f);
-        if(!ok&&openverb_candidate(input,en,&v)){
+        if(!en)ok=dictionary_ja_event(k,input,f,strict);
+        if(!ok&&!strict&&openverb_candidate(input,en,&v)){
             /* The inferred lexical form lives for this parse only. Reuse the
                existing role parser, not a second event/reasoning engine. */
             Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
@@ -274,7 +341,7 @@ bool event_parse(const Knowledge *k,const char *input,EventFrame *f){
                 memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
                 temp.aliases[k->alias_count]=v.alias;temp.alias_count++;
                 free(s);s=chat_trim(input);f->english=en;
-                if(s)ok=en?parse_en(&temp,s,f):parse_ja(&temp,s,f);
+                if(s)ok=en?parse_en(&temp,s,f):parse_ja(&temp,s,f,strict);
                 /* A candidate may expose an old lexical match that omitted
                    the actual predicate. Accept only the constructed binding. */
                 if(ok&&!openverb_is(f->predicate))ok=false;
@@ -285,6 +352,21 @@ bool event_parse(const Knowledge *k,const char *input,EventFrame *f){
     }
     if(ok){f->document=chat_dup(input);ok=f->document!=NULL;}
     free(s);if(!ok)event_frame_free(f);return ok;
+}
+bool event_parse(const Knowledge *k,const char *input,EventFrame *f){return event_parse_mode(k,input,f,false);}
+bool event_parse_strict_ja(const Knowledge *k,const char *input,EventFrame *f){
+    *f=(EventFrame){0};
+    if(!input||chat_is_english(input)||strlen(input)>CHAT_QUERY_MAX||!chat_utf8(input))return false;
+    const char *const invalid[]={"\n","\r","：",":",";", "；","「","」","『","』","\"","“","”","（","）","(",")","…","...","もし","なら","場合","かもしれ","としたら","と思","と考え","とされ","予定","べき","らしい","という","とのこと","と報じ","ので","ために"};
+    for(size_t i=0;i<sizeof(invalid)/sizeof(*invalid);i++)if(chat_contains(input,invalid[i]))return false;
+    if(!event_parse_mode(k,input,f,true))return false;
+    if(f->english||f->modal||f->ask==EV_REASON||
+       (f->ask==-2&&!f->role[EV_AGENT])||
+       (f->ask!=-2&&f->ask!=EV_AGENT&&!f->role[EV_AGENT])||
+       (!f->role[EV_AGENT]&&!f->role[EV_THEME]&&!f->role[EV_DEST]&&!f->role[EV_LOC]&&!f->role[EV_TIME]&&!f->role[EV_SOURCE]&&!f->role[EV_TOOL])){
+        event_frame_free(f);return false;
+    }
+    return true;
 }
 bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPlan *p){
     *p=(EventPlan){0};

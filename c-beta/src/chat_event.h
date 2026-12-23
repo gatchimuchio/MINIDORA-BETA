@@ -18,6 +18,9 @@ void event_frame_free(EventFrame *f);
 void event_graph_free(EventGraph *g);
 void event_plan_free(EventPlan *p);
 bool event_parse(const Knowledge *k,const char *input,EventFrame *f);
+/* Source admission: known/dictionary-licensed predicate, explicit roles,
+ * no contextual/qualified clauses or inferred open-verb predicates. */
+bool event_parse_strict_ja(const Knowledge *k,const char *input,EventFrame *f);
 bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPlan *p);
 bool event_store(EventGraph *g,const EventFrame *f);
 void event_focus_query(EventGraph *g,const EventFrame *q);

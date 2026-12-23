@@ -102,8 +102,26 @@ static bool public_event_scope(const MdChat *c,const char *input){
     if(!c->web_enabled||!public_question(input)||!independent_question(input)||sessionfact_private(&c->knowledge,&c->meaning,input,false))return false;
     const char *const references[]={"he","she","him","her","hers","his","them","you","us","yourself","ourselves","here","there","earlier","previous","session","conversation","statement","supplied","reference","draft"};
     for(size_t i=0;i<sizeof(references)/sizeof(*references);i++)if(chat_ascii_word_match(input,references[i]))return false;
+    const char *const ja_refs[]={"先ほど","さっき","前回","直前","会話内","提示資料","参照資料","この資料","下書き","先の記述","彼女","彼が","彼は"};
+    for(size_t i=0;i<sizeof(ja_refs)/sizeof(*ja_refs);i++)if(chat_contains(input,ja_refs[i]))return false;
     for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&scope_matches(&c->knowledge,input,c->knowledge.facts[i].subject))return false;
     for(size_t i=0;i<c->events.count;i++)for(size_t j=0;j<EV_ROLES;j++)if(scope_matches(&c->knowledge,input,c->events.frames[i].role[j]))return false;
+    /* Japanese names need not contain capitalized Latin words. Test
+       parsed nominal coordinates against local meaning records before
+       any public automatic search. The full history remains local. */
+    if(!chat_is_english(input)){
+        EventFrame local={0};
+        if(event_parse_strict_ja(&c->knowledge,input,&local)){
+            bool overlap=false;
+            for(size_t j=0;j<EV_ROLES&&!overlap;j++)if(local.role[j]){
+                for(size_t i=0;i<c->meaning.count&&!overlap;i++){
+                    const MeaningRecord *m=&c->meaning.records[i];
+                    if(m->source&&scope_matches(&c->knowledge,m->source,local.role[j]))overlap=true;
+                }
+            }
+            event_frame_free(&local);if(overlap)return false;
+        }
+    }
     /* A named participant in a locally asserted proposition remains
        local, even if the older event grammar did not capture it. */
     for(const char *a=input;*a;){
@@ -1407,7 +1425,7 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply){
-    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,en=chat_is_english(question);
+    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question);
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
     bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
@@ -1430,6 +1448,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
+                typed_read=!en&&identity.semantic_used;
                 evidence_free(&ie);free(identity.focus);goto reading_decide;
             }
             evidence_free(&ie);free(identity.focus);
@@ -1507,9 +1526,14 @@ reading_decide:
                 const char *focus[]={sp.frames[0].subject};sem_focus_set(&doc->focus,focus,1,sp.frames[0].relation);
             }
             if(reply->text){
-                ChatBuf proof={0};for(size_t i=0;i<e->n;i++){if(i)cb_add(&proof,"\n");cb_add(&proof,e->e[i].document);}
-                char *origin=cb_take(&proof);
-                ok=ok&&origin&&result_add(&c->pending_result,RESULT_ANALYSIS,"supplied passage","answer",reply->text,origin,true);free(origin);c->pending_result.complete=ok;
+                if(typed_read){
+                    for(size_t i=0;i<e->n&&ok;i++)if(chat_equal(e->e[i].value,v))ok=result_add_source_answer(&c->pending_result,q,reply->text,e->e[i].origin,e->e[i].document);
+                    c->pending_result.complete=ok;
+                }else{
+                    ChatBuf proof={0};for(size_t i=0;i<e->n;i++){if(i)cb_add(&proof,"\n");cb_add(&proof,e->e[i].document);}
+                    char *origin=cb_take(&proof);
+                    ok=ok&&origin&&result_add(&c->pending_result,RESULT_ANALYSIS,"supplied passage","answer",reply->text,origin,true);free(origin);c->pending_result.complete=ok;
+                }
             }
         }else reply->text=chat_dup((rd.conflict||d.items[0].kind==MD_DECISION_CONFLICT)?tr(en,"資料の記述が競合し、回答を確定できません。","The passage contains conflicting evidence; the answer cannot be established."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
         ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);

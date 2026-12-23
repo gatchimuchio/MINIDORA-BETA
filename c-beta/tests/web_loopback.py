@@ -33,6 +33,9 @@ event_subject = "Explorer" + token
 event_recipient = "Archivist" + token
 event_conflict = "Surveyor" + token
 event_other = "Keeper" + token
+j_event_subject = "計測員" + token
+j_event_recipient = "記録員" + token
+j_event_other = "保管員" + token
 seen = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -51,7 +54,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         query = q.get("q", [""])[0]
         extra = []
-        if event_subject in query:
+        if j_event_subject in query:
+            result = {"title": j_event_subject, "url": "https://example.org/ja/event/a/" + token,
+                      "content": f"{j_event_subject}は{j_event_recipient}に銅製羅針盤を渡した。"}
+            extra = [{"title": j_event_subject, "url": "https://example.org/ja/event/b/" + token,
+                      "content": f"{j_event_recipient}は{j_event_subject}から銅製羅針盤を受け取った。"},
+                     {"title": j_event_subject, "url": "https://example.org/ja/event/conditional/" + token,
+                      "content": f"もし{j_event_subject}が{j_event_other}に銅製羅針盤を渡したなら成功した。"}]
+        elif event_subject in query:
             result = {"title": event_subject, "url": "https://example.org/event/a/" + token,
                       "content": f"{event_subject} gave {event_recipient} a copper compass. A window opened."}
             extra = [{"title": event_subject, "url": "https://example.org/event/b/" + token,
@@ -166,6 +176,22 @@ try:
     assert "[S1.1] [S1.2]" in body and "/event/a/" in proof and "/event/b/" in proof, report
     assert "Retrieved answer to" not in body and "Answer:" not in body, report
     assert "resolved=true" in out and "web_searches=1 web_sources=3" in out and len(seen) == before + 1, out
+    # Japanese clauses, inverse transfer perspective, source isolation
+    # and authoring all traverse the same role/evidence graph.
+    j_event_question = f"{j_event_subject}は誰に銅製羅針盤を渡したの？"
+    before = len(seen)
+    out = run("--search-endpoint", endpoint, "--trace", "--once", j_event_question)
+    assert "resolved=true" in out and "web_searches=1 web_sources=3" in out, out
+    assert j_event_recipient in out and "/ja/event/a/" in out and "/ja/event/b/" in out, out
+    assert j_event_other not in out and "/ja/event/conditional/" not in out and len(seen) == before + 1, out
+    assert seen[-1][1]["q"] == [j_event_question], seen
+    before = len(seen)
+    out = run("--search-endpoint", endpoint, "--trace", "--once", j_event_question + "次に、その結果を報告書にして")
+    assert "## 工程 2" in out and "resolved=true" in out and "web_searches=1 web_sources=3" in out, out
+    report = out.split("## 工程 2", 1)[1]
+    body, proof = report.split("## 根拠となる資料記述", 1)
+    assert "銅製羅針盤" in body and body.count("銅製羅針盤") == 1 and "[S1.1] [S1.2]" in body, report
+    assert "/ja/event/a/" in proof and "/ja/event/b/" in proof and len(seen) == before + 1, report
     # Compose a new artifact from the accepted public answer, without a
     # second lookup or forwarding the answer/previous document to WebRun.
     before = len(seen)

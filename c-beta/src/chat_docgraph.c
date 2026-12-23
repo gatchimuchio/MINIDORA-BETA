@@ -15,7 +15,7 @@ enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
     unsigned tense,aspect,scope,complement;
-    bool negative,speech,projection,dative;
+    bool negative,speech,projection,dative,japanese;
     char modal_word[16];
 } Clause;
 /* Directed, explicitly stated discourse relation; orientation is always
@@ -336,7 +336,7 @@ static bool append(DocGraph *g,Clause *c){
 }
 static bool resolve(DocGraph *g,Clause *c){
     if(!g->n||(g->observed&&!g->bridge)||c->scope!=S_ASSERT||c->speech)return true;
-    Clause *p=&g->v[g->n-1];if(p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
+    Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
     char *a=c->role[ACTOR];const char *prior=NULL;
     if(a&&pron(a)){
         if(chat_equal(a,"it")){
@@ -466,7 +466,8 @@ void doc_discourse_observation_free(DocDiscourseObservation *o){
 }
 bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o){
     *o=(DocDiscourseObservation){0};
-    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
+    if(!source||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
+    if(!chat_is_english(source))return ja_observation(k,source,o);
     Tokens t;tokens(source,&t);if(t.limited)return true;
     size_t z=endpunct(&t,t.n);if(!z)return true;
     DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;
@@ -634,22 +635,59 @@ static bool identity_build(DocGraph *g){
     }
     return true;
 }
+/* A Japanese event projected from the common particle/conjugation
+ * parser occupies the same source graph and evidence selection path.
+ * The language tag prevents unsupported cross-language substitutions;
+ * its role mapping is explicit and shared by observation and query. */
+static unsigned ja_doc_role(unsigned r){
+    static const unsigned map[EV_ROLES]={ACTOR,THEME,DEST,ORIGIN,PLACE,TIME,TOOL,CAUSE};
+    return r<EV_ROLES?map[r]:ROLE_N;
+}
+static bool ja_clause(const EventFrame *f,Clause *c){
+    *c=(Clause){0};
+    if(!f->predicate||strlen(f->predicate)>=sizeof(c->lemma))return false;
+    memcpy(c->lemma,f->predicate,strlen(f->predicate)+1);c->japanese=true;
+    c->tense=f->tense==EV_PAST?T_PAST:f->tense==EV_FUTURE?T_FUTURE:f->tense==EV_NONPAST?T_PRESENT:T_ANY;
+    c->negative=f->negative;c->scope=S_ASSERT;c->source=chat_dup(f->document);
+    bool ok=c->source!=NULL;
+    for(unsigned r=0;r<EV_ROLES&&ok;r++)if(f->role[r]){c->role[ja_doc_role(r)]=chat_dup(f->role[r]);ok=c->role[ja_doc_role(r)]!=NULL;}
+    if(!ok)clause_free(c);
+    return ok;
+}
+static bool ja_sentence(const Knowledge *k,DocGraph *g,const char *s){
+    EventFrame f={0};Clause c={0};
+    if(!event_parse_strict_ja(k,s,&f)){g->bridge=false;return true;}
+    bool ok=true;
+    if(f.ask==-2&&f.predicate&&strlen(f.predicate)<sizeof(c.lemma)){
+        ok=ja_clause(&f,&c)&&append(g,&c);
+        /* No implicit actor or deictic link is licensed across clauses. */
+        g->bridge=false;
+    }else g->bridge=false;
+    clause_free(&c);event_frame_free(&f);return ok;
+}
 static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGraph **out){
     *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;g->observed=observed;
-    const char *a=body,*p=body;bool quote=false,ok=true;
+    const char *a=body,*p=body;bool quote=false,ok=true;unsigned ja_quotes=0;
     while(*p&&ok){
-        if(quote_at(p)){quote=!quote;p+=quote_width(p);continue;}
-        bool boundary=!quote&&(*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
+        if(!quote&&(!strncmp(p,"「",3)||!strncmp(p,"『",3))){ja_quotes++;p+=3;continue;}
+        if(!quote&&ja_quotes&&(!strncmp(p,"」",3)||!strncmp(p,"』",3))){ja_quotes--;p+=3;continue;}
+        if(!ja_quotes&&quote_at(p)){quote=!quote;p+=quote_width(p);continue;}
+        bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
+        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
         if(boundary){
             char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
-            if(*p!='?'&&(!observed||*p!='\n')&&chat_is_english(s))ok=sentence(k,g,s);
-            else if(observed){char *trim=chat_trim(s);if(!trim)ok=false;else if(*trim)g->bridge=false;free(trim);}
-            free(s);a=p+1;
+            bool interrogative=*p=='?'||!strncmp(p,"？",3);
+            if(!interrogative&&(!observed||*p!='\n')){
+                if(!jp_end&&chat_is_english(s))ok=sentence(k,g,s);
+                else if(!chat_is_english(s))ok=ja_sentence(k,g,s);
+                else g->bridge=false;
+            }else if(observed){char *trim=chat_trim(s);if(!trim)ok=false;else if(*trim)g->bridge=false;free(trim);}
+            free(s);p+=jp_end?3:1;a=p;continue;
         }
         p++;
     }
-    if(ok&&p>a&&!quote&&!observed){char *s=chat_slice(a,(size_t)(p-a));ok=s&&(!chat_is_english(s)||sentence(k,g,s));free(s);}
-    if(quote)g->limited=true;
+    if(ok&&p>a&&!quote&&!ja_quotes&&!observed){char *s=chat_slice(a,(size_t)(p-a));ok=s&&(chat_is_english(s)?sentence(k,g,s):ja_sentence(k,g,s));free(s);}
+    if(quote||ja_quotes)g->limited=true;
     if(ok)ok=identity_build(g);
     if(!ok){doc_graph_free(g);return false;}*out=g;return true;
 }
@@ -753,6 +791,7 @@ static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const cha
 }
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
+    if(c->japanese!=x->japanese)return IDREF_NONE;
     if(!q->open&&!predicate_match(g,c->lemma,x->lemma,proof))return IDREF_NONE;
     if(x->tense!=T_ANY&&c->tense!=x->tense)return IDREF_NONE;
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
@@ -782,6 +821,7 @@ static bool class_matches(const DocGraph*g,const char *value,const char *name,Id
 }
 static const char *answer_role(const Clause *c,const DQuery *q){
     if(q->open)return c->action;
+    if(c->japanese)return q->ask>=0&&q->ask<ROLE_N?c->role[q->ask]:NULL;
     if(q->ask==PLACE)return c->role[PLACE]?c->role[PLACE]:c->role[DEST]?c->role[DEST]:c->role[ORIGIN];
     if(q->ask==MANNER)return c->role[MANNER]?c->role[MANNER]:c->role[TOOL];
     if(q->ask==CAUSE)return c->role[CAUSE]?c->role[CAUSE]:c->role[PURPOSE];
@@ -795,7 +835,7 @@ static bool set_focus(DocAnswer *a,const char *s){
     if(!a->focus){a->focus=chat_dup(s);return a->focus!=NULL;}return true;
 }
 static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
-    if(!predicate_match(g,a->lemma,b->lemma,NULL)||a->tense!=b->tense||a->complement!=b->complement||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
+    if(a->japanese!=b->japanese||!predicate_match(g,a->lemma,b->lemma,NULL)||a->tense!=b->tense||a->complement!=b->complement||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
     for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&role_match(g,i,a->role[i],b->role[i],a->tense,NULL)!=IDREF_MATCH)return false;
     return true;
 }
@@ -873,7 +913,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
-        if(c->projection||c->dative||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
+        if(c->japanese||c->projection||c->dative||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
@@ -1142,9 +1182,27 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
     }
     dg_query_free(&pattern);return ok;
 }
-bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){return query_run(k,g,question,e,r,NULL);}
+static bool ja_query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe){
+    *r=(DocAnswer){0};EventFrame f={0};DQuery q={0};
+    if(!event_parse_strict_ja(k,question,&f))return true;
+    bool ok=true;
+    if(f.ask!=-2&&f.predicate&&strlen(f.predicate)<sizeof(q.c.lemma)){
+        q.polar=f.ask==-1;q.ask=q.polar?ACTOR:(int)ja_doc_role((unsigned)f.ask);
+        ok=ja_clause(&f,&q.c)&&query_adopt(g,&q,e,r,probe);
+    }
+    dg_query_free(&q);event_frame_free(&f);return ok;
+}
+bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
+    if(!g||!question){*r=(DocAnswer){0};return true;}
+    return chat_is_english(question)?query_run(k,g,question,e,r,NULL):ja_query_run(k,g,question,e,r,NULL);
+}
 bool doc_question_event(const Knowledge *k,const char *question,bool *recognized){
-    *recognized=false;if(!question||!chat_is_english(question)||strpbrk(question,"\r\n:\""))return true;
+    *recognized=false;if(!question||strpbrk(question,"\r\n:\""))return true;
+    if(!chat_is_english(question)){
+        DocGraph empty={0};empty.lexicon=k->lexicon;Evidence e={0};DocAnswer r={0};
+        bool ok=ja_query_run(k,&empty,question,&e,&r,recognized);
+        evidence_free(&e);free(r.focus);return ok;
+    }
     Tokens t;tokens(question,&t);if(t.limited||t.n<3||in(&t,0,"why|how"))return true;
     size_t z=endpunct(&t,t.n);for(size_t i=0;i<z;i++)if(in(&t,i,".|?|!|;"))return true;
     if(!in(&t,0,"who|whom|what|which|where|when|to|from|with|by")&&!aux(t.t[0].word))return true;
@@ -1154,7 +1212,7 @@ bool doc_question_event(const Knowledge *k,const char *question,bool *recognized
 }
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
-    if(!g||(!g->idn&&!g->lexicon))return true;
+    if(!g||(!g->idn&&!g->lexicon&&chat_is_english(question)))return true;
     return doc_graph_query(k,g,question,e,r);
 }
 
@@ -1325,6 +1383,26 @@ static bool relative_observation(const Knowledge *k,const char *source,DocObserv
     }
     if(ok)o->recognized=true;else doc_observation_free(o);
     relative_free(&rp);return ok;
+}
+static bool ja_observation(const Knowledge *k,const char *source,DocObservation *o){
+    EventFrame f={0};Clause c={0};
+    if(!event_parse_strict_ja(k,source,&f))return true;
+    if(f.ask!=-2||!f.predicate||strlen(f.predicate)>=sizeof(c.lemma)){event_frame_free(&f);return true;}
+    bool ok=ja_clause(&f,&c);ChatBuf key={0},surface={0};
+    if(ok)ok=cb_fmt(&key,"ja|%s|%u",c.lemma,c.tense);
+    for(unsigned i=0;i<ROLE_N&&ok;i++){
+        const char *v=c.role[i]?c.role[i]:"";
+        ok=cb_fmt(&key,"|%zu:%s",strlen(v),v);
+    }
+    if(ok){o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]);o->negative=c.negative;ok=o->key&&o->actor;}
+    if(ok){
+        size_t n=strlen(source);
+        ok=cb_add(&surface,source);
+        if(ok&&(n<3||strcmp(source+n-3,"。"))&&(n<3||strcmp(source+n-3,"！"))&&(n==0||source[n-1]!='!'))ok=cb_add(&surface,"。");
+        if(ok){o->alternate=cb_take(&surface);ok=o->alternate!=NULL;}
+    }
+    free(key.s);free(surface.s);clause_free(&c);event_frame_free(&f);
+    if(!ok){doc_observation_free(o);return false;}o->recognized=true;return true;
 }
 bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     *o=(DocObservation){0};

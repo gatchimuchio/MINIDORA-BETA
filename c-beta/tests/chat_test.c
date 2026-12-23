@@ -1130,7 +1130,53 @@ static void public_clause_acceptance(void){
     assert(md_chat_turn(c,"To whom did Neri give a lantern?",&reply)&&!reply.resolved&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
     md_chat_close(c);
 }
+/* Japanese public and supplied evidence use one strict role projection.
+ * These are independently authored operating cases, not checker items. */
+static void japanese_source_acceptance(void){
+    Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    bool recognized=false;
+    assert(doc_question_event(&k,"計測員甲は誰に銅製羅針盤を渡したの？",&recognized)&&recognized);cases++;
+    assert(doc_question_event(&k,"誰が銅製羅針盤を渡しましたか？",&recognized)&&recognized);cases++;
+    assert(doc_question_event(&k,"計測員甲の質量は？",&recognized)&&!recognized);cases++;
+    assert(doc_question_event(&k,"計測員甲はもし記録員乙に何を渡した？",&recognized)&&!recognized);cases++;
+    SearchResults hits={0};hits.count=6;
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/ja/a"),chat_dup("計測員甲は記録員乙に銅製羅針盤を渡した。窓が開いた。")};
+    hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/ja/b"),chat_dup("記録員乙は計測員甲から銅製羅針盤を受け取った。")};
+    hits.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/ja/c"),chat_dup("もし計測員甲が記録員丙に銅製羅針盤を渡したなら成功した。")};
+    hits.hits[3]=(SearchHit){chat_dup("D"),chat_dup("https://example.org/ja/d"),chat_dup("「計測員甲は記録員丙に銅製羅針盤を渡した。」と報じた。")};
+    hits.hits[4]=(SearchHit){chat_dup("E"),chat_dup("https://example.org/ja/e"),chat_dup("計測員甲は記録員丙に銅製羅針盤を渡した…")};
+    hits.hits[5]=(SearchHit){chat_dup("F"),chat_dup("https://example.org/ja/f"),chat_dup("計測員甲は多分記録員丙に銅製羅針盤を渡した。")};
+    Evidence e={0};RetrievedGraph graph={0};
+    assert(retrieval_graph_claims(&k,&hits,"計測員甲は誰に銅製羅針盤を渡した？",&e,&graph));
+    if(e.n!=2||graph.sources!=2||graph.conflict||graph.ambiguous){fprintf(stderr,"FAIL Japanese isolated source: evidence=%zu sources=%zu conflict=%d ambiguous=%d\n",e.n,graph.sources,(int)graph.conflict,(int)graph.ambiguous);abort();}
+    assert(!strcmp(e.e[0].value,"記録員乙")&&!strcmp(e.e[1].value,"記録員乙"));
+    ResultSet result={0};result.complete=true;
+    for(size_t j=0;j<e.n;j++)assert(result_add_source_answer(&result,"計測員甲は誰に銅製羅針盤を渡した？",e.e[j].value,e.e[j].origin,e.e[j].document));
+    ContentSource source={"出典付き回答",NULL,NULL,&result};ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.genre="報告書";request.layout=R_PARAGRAPHS;
+    ContentOutput content={0};assert(content_compose(&k,&request,&source,1,&content)&&content.complete&&strstr(content.text,"[S1.1] [S1.2]")&&strstr(content.provenance,"/ja/a")&&strstr(content.provenance,"/ja/b"));
+    content_output_free(&content);result_free(&result);evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[1].snippet,"計測員甲は記録員丙に銅製羅針盤を渡した。"));
+    assert(retrieval_graph_claims(&k,&hits,"計測員甲は誰に銅製羅針盤を渡した？",&e,&graph)&&e.n==2);
+    MdDecisionSession session={0};MdDecisionResult decision={0};MdDecisionQuery query={"計測員甲","受取人","資料","現在",e.e,e.n};
+    assert(md_decide(&session,&query,1,&decision)==MD_OK&&!decision.closed&&decision.items[0].kind==MD_DECISION_CONFLICT);
+    md_decision_result_free(&decision);md_decision_session_free(&session);evidence_free(&e);search_results_free(&hits);cases++;
+    hits.count=1;hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/ja/no"),chat_dup("計測員甲は記録員乙に銅製羅針盤を渡さなかった。")};
+    assert(retrieval_graph_claims(&k,&hits,"計測員甲は記録員乙に銅製羅針盤を渡した？",&e,&graph)&&e.n==1&&graph.polar&&!strcmp(e.e[0].value,"反証"));
+    evidence_free(&e);search_results_free(&hits);cases++;
+    DocObservation observation={0};
+    assert(doc_observation(&k,"計測員甲は記録員乙に銅製羅針盤を渡した。",&observation)&&observation.recognized);
+    doc_observation_free(&observation);cases++;
+    assert(doc_observation(&k,"計測員甲はおそらく記録員乙に銅製羅針盤を渡した。",&observation)&&!observation.recognized);
+    doc_observation_free(&observation);cases++;
+    kb_close(&k);
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *chat=md_chat_open(&cfg);assert(chat);MdChatReply reply={0};
+    assert(md_chat_turn(chat,"計測員甲は記録員乙に銅製羅針盤を渡した。",&reply)&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
+    assert(md_chat_turn(chat,"計測員甲は誰に銀製地図を渡した？",&reply)&&!reply.resolved&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
+    md_chat_close(chat);
+}
 int main(void){
+    japanese_source_acceptance();
     public_clause_acceptance();
     productive_rewrite_acceptance();
     clause_group_acceptance();
