@@ -712,6 +712,13 @@ char *reading_resolve_question(const ReadIndex *index,const char *question){
         if(z)a=z+strlen(aux[i]);
         else if(at(question,aux[i]+1))a=question+strlen(aux[i])-1;
         if(!a)continue;
+        /* A subject-gap containment question locates its explicit
+           possessive noun phrase after the locative preposition.
+           Retain the governing preposition and the owner selected in
+           the last accepted source answer. */
+        if(at(question,"what ")&&(at(a,"in ")||at(a,"inside ")||at(a,"within "))){
+            const char *np=strchr(a,' ');if(np&&(at(np+1,"its ")||at(np+1,"his ")||at(np+1,"her ")||at(np+1,"their ")))a=np+1;
+        }
         const char *const pron[]={"he","she","it","they","his","her","its","their"};
         for(size_t j=0;j<sizeof(pron)/sizeof(*pron);j++)if(at(a,pron[j])&&(!a[strlen(pron[j])]||!isalnum((unsigned char)a[strlen(pron[j])]))){
             ChatBuf b={0};cb_addn(&b,question,(size_t)(a-question));cb_add(&b,index->focus);

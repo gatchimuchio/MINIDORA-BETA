@@ -1088,6 +1088,46 @@ static void discourse_acceptance(void){
     check(c,"What happened before Dario repaired a stand?","cannot be established",false);
     md_chat_close(c);
 }
+/* Independently authored source assertions, relation paraphrases and
+ * ambiguity controls. Neither public benchmark items nor answers. */
+static void discourse_role_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check_sequence(c,"Passage: The observatory stands on a hill near the coast. It opened in 1964. Its director is Naomi Chen. Its collection includes telescopes and star charts.\nQuestion: Where is the observatory?",(const char*[]){"on a hill","near the coast"},2);
+    check(c,"When did it open?","1964",true);
+    check(c,"Who is its director?","Naomi Chen",true);
+    check_sequence(c,"What does the observatory's collection include?",(const char*[]){"telescopes","star charts"},2);
+    check(c,"Passage: The archive occupies a converted school on Oak Lane. It was founded in 1980 by a historical society. Its reading room contains maps, letters, and diaries.\nQuestion: Where is the archive?","Oak Lane",true);
+    check(c,"When was the archive founded?","1980",true);
+    check(c,"Who founded the archive?","historical society",true);
+    check_sequence(c,"What does the archive's reading room contain?",(const char*[]){"maps","letters","diaries"},3);
+    check_sequence(c,"Passage: The chest contains six brass keys and two silver coins. Its lid is painted blue.\nQuestion: What is in the chest?",(const char*[]){"six brass keys","two silver coins"},2);
+    check(c,"How many keys does the chest contain?","six",true);
+    check(c,"What color is the chest's lid?","blue",true);
+    check(c,"Passage: The ferries cost twelve dollars per passenger. The shuttle runs every morning.\nQuestion: How much does a ferry cost?","twelve dollars per passenger",true);
+    check(c,"When does the shuttle run?","every morning",true);
+    check(c,"Passage: The reading hall is situated beside the river.\nQuestion: Where is the reading hall?","beside the river",true);
+    check(c,"Passage: The reading hall could be situated beside the river.\nQuestion: Where is the reading hall?","cannot be established",false);
+    check_sequence(c,"Passage: A red folder is in the drawer. A metal clip is inside the drawer.\nQuestion: What is in the drawer?",(const char*[]){"red folder","metal clip"},2);
+    check(c,"Passage: A red folder is in the drawer. A red folder is not in the drawer.\nQuestion: What is in the drawer?","conflicting evidence",false);
+    check(c,"Passage: The drawer contains a red folder. A red folder is not in the drawer.\nQuestion: What is in the drawer?","conflicting evidence",false);
+    check_sequence(c,"Passage: The cabinet encloses a relay and two fuses.\nQuestion: What does the cabinet enclose?",(const char*[]){"relay","two fuses"},2);
+    check_sequence(c,"Passage: The workshop was founded by a group of mechanics who wanted to repair farm equipment.\nQuestion: Who founded the workshop?",(const char*[]){"group of mechanics","wanted to repair farm equipment"},2);
+    check(c,"Who repaired farm equipment?","cannot be established",false);
+    check(c,"Passage: Mira did not hire a worker who wanted to inspect a pipe.\nQuestion: Who wanted to inspect a pipe?","cannot be established",false);
+    check(c,"Passage: A technician found a chart and Mira checked the pump.\nQuestion: What did Mira check?","pump",true);
+    check(c,"Passage: The equipment stands on a platform. The equipment does not stand on a platform.\nQuestion: Where is the equipment?","conflicting evidence",false);
+    check(c,"Passage: The rail service charges ten dollars per trip.\nQuestion: How much does the rail service charge?","ten dollars per trip",true);
+    check(c,"Passage: The containers did cost twelve dollars per box in 1990.\nQuestion: How much does a container cost?","cannot be established",false);
+    check(c,"Passage: The lid was painted green in 1990.\nQuestion: What color is the lid?","cannot be established",false);
+    check(c,"Passage: The hatch is painted crimson.\nQuestion: What color is the hatch?","crimson",true);
+    check(c,"Passage: The gate is not painted blue.\nQuestion: What color is the gate?","cannot be established",false);
+    check(c,"Passage: The cabinets contain bolts and screws. The supervisor inspected them.\nQuestion: What did the supervisor inspect?","cannot be established",false);
+    check(c,"Passage: Mira bought a lantern. She repaired it.\nQuestion: What did Mira repair?","lantern",true);
+    check(c,"Passage: The gallery acquired a sculpture. It was damaged.\nQuestion: Was the gallery damaged?","cannot be established",false);
+    check(c,"Was the sculpture damaged?","cannot be established",false);
+    md_chat_close(c);
+}
 static void shared_discourse_acceptance(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
@@ -1685,6 +1725,7 @@ int main(void){
     shared_discourse_acceptance();
     discourse_acceptance();
     composed_source_acceptance();
+    discourse_role_acceptance();
     workflow_guard_acceptance();
     workflow_owner_acceptance();
     request_compilation_acceptance();

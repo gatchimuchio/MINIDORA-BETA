@@ -11,7 +11,7 @@ enum {ACTOR,THEME,PLACE,TIME,DEST,ORIGIN,RECIP,CAUSE,MANNER,TOOL,COMP,PURPOSE,TO
 enum {S_ASSERT,S_MODAL,S_CONDITION,S_REPORT};
 enum {T_ANY,T_PRESENT,T_PAST,T_FUTURE};
 enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
-enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
+enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION,C_RESULTATIVE};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full,*predicate_qualifier;
     unsigned tense,aspect,scope,complement,multiple_roles;
@@ -200,6 +200,9 @@ static bool infinitiveverb(const char*s){
 static bool nominal_word(const Knowledge*k,const char*s){
     LexSenses x={0};return lexicon_senses(k->lexicon,s,LEX_EN,LEX_NOUN,&x)&&x.n;
 }
+static bool nominal_inflected(const Knowledge *k,const char *s){
+    LexSenses x={0};return lexicon_nominal_senses(k->lexicon,s,LEX_EN,&x)&&x.n;
+}
 static size_t infinitive_start(const Knowledge*k,const Tokens*t,size_t i,size_t z,bool explicit_frame){
     size_t j=i;
     if(in(t,i,"in|so")&&i+3<z&&((eq(t,i,"in")&&eq(t,i+1,"order"))||(eq(t,i,"so")&&eq(t,i+1,"as")))&&eq(t,i+2,"to"))j+=2;
@@ -257,6 +260,7 @@ static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Cl
     if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
     if(i+1<z&&in(t,i,"shortly|immediately|just|early|late|directly")&&
        in(t,i+1,"before|after|during|since|until"))return TIME;
+    if(in(t,i,"every|each|last|next|this")&&i+1<z&&timeword(t->t[i+1].word))return TIME;
     if(i+1==z&&adverb(t->t[i].word)){
         LexSenses a={0};
         if(lexicon_senses(k->lexicon,t->t[i].word,LEX_EN,LEX_ADV,&a)&&a.n)return MANNER;
@@ -275,7 +279,7 @@ static size_t nominal_list(const Knowledge *k,const Tokens *t,size_t a,size_t z)
         for(size_t j=item;j<i;j++){
             LexVerb v={0};
             if(aux(t->t[j].word)||adjunct(t,j,i,false,false)>=0||
-               (verb(k,t,j,LX_PAST|LX_THIRD,&v)&&!nominal_word(k,t->t[j].word)))return a;
+               (verb(k,t,j,LX_PAST|LX_THIRD,&v)&&!nominal_inflected(k,t->t[j].word)))return a;
         }
         if(i==z)return commas?z:a;
         if(joined)return a;
@@ -289,6 +293,18 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
     if(embedded)*embedded=z;
     if(a>=z)return true;
     size_t b=a;int role=THEME;
+    /* A resultative adjective is a complement of an explicit passive
+       result verb. It is not an additional patient or a free-standing
+       proposition. Restrict to the licensed frame and a lexical
+       adjective, retaining any following time or place constraints. */
+    if((c->aspect&A_PASSIVE)&&c->role[THEME]&&one(c->lemma,"paint|dye|color|colour|leave|make|render|keep")){
+        LexSenses adj={0};
+        if(!punct(t,a)&&lexicon_senses(k->lexicon,t->t[a].word,LEX_EN,LEX_ADJ,&adj)&&adj.n&&
+           (a+1==z||tail_slot(k,t,a+1,z,c)>=0)){
+            if(!put(c,COMP,t,a,a+1))return false;
+            c->complement=C_RESULTATIVE;b=a+1;
+        }
+    }
     while(b<z){
         if(punct(t,b)&&!eq(t,b,"\"")){b++;continue;}
         int next=tail_slot(k,t,b,z,c);if(next>=0)role=next;
@@ -385,6 +401,14 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     if(subend<pi&&!subject&&!put(c,MANNER,t,subend,pi))goto bad;
     size_t embedded=z;
     if(!roles(k,t,p.end,z,c,&embedded))goto bad;
+    /* An unanchored per-unit tariff in a plural nominal statement is a
+       stated rate, not a uniquely inflected past event (cost/cost). */
+    if(c->tense==T_PAST&&!strcmp(c->lemma,"cost")&&!aux(t->t[pi].word)&&
+       c->role[ACTOR]&&c->role[THEME]&&!c->role[TIME]){
+        Tokens a1,v1;tokens(c->role[ACTOR],&a1);tokens(c->role[THEME],&v1);
+        if(a1.n&&lexical_nominal_plural(a1.t[a1.n-1].word))
+            for(size_t v=0;v<v1.n;v++)if(eq(&v1,v,"per")){c->tense=T_PRESENT;break;}
+    }
     /* Scope of the governing proposition ends before its selected
        complement. Modality and conditions within that complement remain
        literal parts of the content, rather than qualifying the report. */
@@ -430,9 +454,63 @@ static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *
     ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
     char *r=cb_take(&b);if(!r)return false;free(c->role[role]);c->role[role]=r;return true;
 }
+/* Stative spatial predicates make their matrix subject the located
+ * entity and their complement a location, not a second discourse topic.
+ * This deliberately excludes action verbs such as acquire or damage. */
+static bool locative_predicate(const char *lemma){
+    return one(lemma,"stand|sit|lie|reside|live|remain|stay|occupy|locate|situate|base");
+}
+static bool group_reference(const DocGraph *g,const char *s){
+    if(!s)return false;
+    Tokens t;tokens(s,&t);if(!t.n)return false;
+    LexClassResult r=LEX_UNOBSERVED;
+    if(lexicon_classify(g->lexicon,bare(s),"social group",&r,NULL)&&r==LEX_CONFIRMED)return true;
+    size_t head=t.n-1;for(size_t i=1;i<t.n;i++)if(eq(&t,i,"of")){head=i-1;break;}
+    return one(t.t[head].word,"team|group|society|association|committee|organization|organisation|company|foundation|staff|council|board");
+}
+static const char *nonperson_topic(const DocGraph *g,const Clause *p){
+    const char *a=p->role[(p->aspect&A_PASSIVE)?THEME:ACTOR];
+    if(!a||pron(a)||p->role[RECIP]||p->role[DEST]||p->role[TOOL])return NULL;
+    if(possible_person(g,a)){
+        if(named(a)||strcmp(p->lemma,"occupy")||!p->role[PLACE])return NULL;
+        /* The head of an institutional noun phrase may itself have
+           a person sense (e.g. a sports position). A partial head
+           sense is not proof that the complete noun phrase is human. */
+        LexClassResult r=LEX_UNOBSERVED;Tokens t;tokens(a,&t);
+        if(lexicon_classify(g->lexicon,bare(a),"person",&r,NULL)&&r==LEX_CONFIRMED)return NULL;
+        if(t.n&&lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r==LEX_CONFIRMED)return NULL;
+    }
+    if(p->aspect&A_PASSIVE){
+        const char *agent=p->role[ACTOR];
+        if(agent&&p->relative_head&&same(agent,p->relative_full))agent=p->relative_head;
+        return !agent||possible_person(g,agent)||group_reference(g,agent)?a:NULL;
+    }
+    if(!p->role[THEME])return a;
+    if(!strcmp(p->lemma,"occupy")&&p->role[PLACE])return a;
+    if(one(p->lemma,"contain|include")&&strstr(p->role[THEME]," and "))return a;
+    return NULL;
+}
+static bool plural_ref(const char *s){
+    if(!s)return false;
+    Tokens t;tokens(s,&t);return t.n&&(lexical_nominal_plural(t.t[t.n-1].word)||strstr(s," and "));
+}
+static const char *object_reference(const DocGraph *g,const Clause *p,const Clause *c,const char *pronoun){
+    const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,TOOL};
+    if(!c->role[ACTOR]||pron(c->role[ACTOR]))return NULL;
+    for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
+        const char *candidate=p->role[roles[j]];
+        if(!candidate||pron(candidate)||object_pronoun(candidate)||same(candidate,c->role[ACTOR]))continue;
+        bool plural=plural_ref(candidate),human=possible_person(g,candidate);
+        bool match=chat_equal(pronoun,"them")?plural:chat_equal(pronoun,"it")?!plural&&!human:!plural&&human;
+        if(!match)continue;
+        if(unique&&!same(unique,candidate))return NULL;
+        unique=candidate;
+    }
+    return unique;
+}
 static bool resolve(DocGraph *g,Clause *c){
     if(!g->n||!g->bridge||c->scope!=S_ASSERT||c->speech)return true;
-    Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
+    Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||(p->role[COMP]&&p->complement!=C_RESULTATIVE)||p->role[PURPOSE])return true;
     unsigned subject_role=(c->aspect&A_PASSIVE)?THEME:ACTOR;
     char *a=c->role[subject_role];const char *prior=NULL;
     bool changed=false;
@@ -443,6 +521,18 @@ static bool resolve(DocGraph *g,Clause *c){
             else if(p->role[THEME]&&named(p->role[ACTOR])&&!named(p->role[THEME])&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[PLACE])prior=p->role[THEME];
             else if(p->role[ACTOR]&&bare(p->role[ACTOR])!=p->role[ACTOR]&&!p->role[THEME]&&!p->role[RECIP]&&!p->role[DEST]&&
                 !possible_person(g,p->role[ACTOR]))prior=p->role[ACTOR];
+            if(!prior&&!g->observed){
+                prior=nonperson_topic(g,p);
+                const char *subject=p->role[ACTOR];
+                if(!prior&&named(subject)&&one(p->lemma,"be|stand|sit|lie|occupy|reside|live|remain|stay")&&p->role[PLACE]&&
+                   !p->role[THEME]&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[TOOL]){
+                    /* A named station/building is not a person merely
+                       because its name begins with a capital. Do not
+                       resolve it when a lexical person reading exists. */
+                    Tokens nt;tokens(subject,&nt);LexClassResult r=LEX_UNOBSERVED;
+                    if(nt.n&&lexicon_classify(g->lexicon,nt.t[nt.n-1].word,"artifact",&r,NULL)&&r==LEX_CONFIRMED)prior=subject;
+                }
+            }
         }else if(chat_equal(a,"they")){
             if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
         }else if(person_antecedent(g,p))prior=p->role[ACTOR];
@@ -468,12 +558,40 @@ static bool resolve(DocGraph *g,Clause *c){
             free(c->role[ACTOR]);c->role[ACTOR]=owned;changed=true;
         }
     }
+    /* Possessive determiners refer to a document-local owner, not to
+       the previous answer or an arbitrary nearest noun. A follow-up
+       attribute of an already named owner may retain that owner; do
+       not transfer ownership from an unrelated object. */
+    if(!g->observed&&!changed&&a){
+        Tokens t;tokens(a,&t);
+        if(t.n>1&&eq(&t,0,"its")){
+            const char *owner=nonperson_topic(g,p);char *owned_by=NULL;
+            const char *subject=p->role[(p->aspect&A_PASSIVE)?THEME:ACTOR];
+            const char *poss=subject?strstr(subject,"'s "):NULL;
+            if(poss&&possible_person(g,poss+3)){
+                owned_by=chat_slice(subject,(size_t)(poss-subject));
+                if(!owned_by)return false;
+                if(!possible_person(g,owned_by))owner=owned_by;
+            }
+            if(owner){
+                ChatBuf b={0};bool ok=cb_add(&b,owner)&&cb_add(&b,"'s ")&&cb_add(&b,t.t[1].a);
+                char *value=ok?cb_take(&b):NULL;free(b.s);
+                if(!value){free(owned_by);return false;}
+                free(c->role[subject_role]);c->role[subject_role]=value;changed=true;
+            }
+            free(owned_by);
+        }
+    }
     /* Recipients of a subsequent transfer may refer to the unique named
        previous actor, but never to the current actor (reflexive case). */
     if(c->role[RECIP]&&one(c->role[RECIP],"him|her")&&person_antecedent(g,p)&&
        c->role[ACTOR]&&!pron(c->role[ACTOR])&&!same(c->role[ACTOR],p->role[ACTOR])){
         if(!replace_role(c,RECIP,p->role[ACTOR],NULL))return false;
         changed=true;
+    }
+    if(!g->observed&&!(c->aspect&A_PASSIVE)&&c->role[THEME]&&one(c->role[THEME],"it|them|him|her")){
+        const char *object=object_reference(g,p,c,c->role[THEME]);
+        if(object){if(!replace_role(c,THEME,object,NULL))return false;changed=true;c->projection=true;}
     }
     if(changed){
         ChatBuf b={0};
@@ -492,6 +610,13 @@ static void chain_free(ClauseChain *c){
     for(size_t i=0;i<c->n;i++)clause_free(&c->clauses[i]);
     *c=(ClauseChain){0};
 }
+static bool nominal_coordinator_tail(const Knowledge *k,const Tokens *t,size_t a,size_t z){
+    if(a>=z||!np(t,a,z)||!lexical_nominal_plural(t->t[z-1].word)||
+       !nominal_inflected(k,t->t[z-1].word)||isupper((unsigned char)*t->t[a].a))return false;
+    for(size_t j=a;j<z;j++)if(aux(t->t[j].word)||in(t,j,"he|she|it|they|we|i|you")||
+        adjunct(t,j,z,false,false)>=0)return false;
+    return true;
+}
 static bool chain_parse(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *shared,const char *source,ClauseChain *out,unsigned depth,unsigned *budget){
     if(a>=z||depth==DG_CHAIN||!*budget)return false;
     --*budget;
@@ -501,6 +626,10 @@ static bool chain_parse(const Knowledge *k,const Tokens *t,size_t a,size_t z,con
         Clause left={0};ClauseChain right={0};
         if(!clause(k,t,a,i,shared,source,&left))continue;
         if(left.scope!=S_ASSERT||left.speech||left.role[COMP]||left.role[PURPOSE]){clause_free(&left);continue;}
+        /* A coordinated plural noun phrase can end in a third-person
+           verb homograph. When it parallels the matrix object and has
+           no independent subject marker, preserve the enumeration. */
+        if(eq(t,i,"and")&&left.role[THEME]&&nominal_coordinator_tail(k,t,i+1,z)){clause_free(&left);continue;}
         bool ok=chain_parse(k,t,i+1,z,NULL,source,&right,depth+1,budget);
         if(!ok&&!left.negative&&left.role[ACTOR]&&!eq(t,i,";"))
             ok=chain_parse(k,t,i+1,z,left.role[ACTOR],source,&right,depth+1,budget);
@@ -797,6 +926,61 @@ static bool relative_parse(const Knowledge *k,const char *s,RelativePlan *p);
 static bool relative_atomic(const Knowledge *k,const char *raw,Clause *c);
 static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source);
 static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used);
+/* Recover a terminal relative whose matrix and relative are both
+ * interpretable but whose relative has an opaque controlled complement.
+ * The strict rewrite grammar quite properly cannot rewrite such a
+ * complement; reading may still retain its exact literal scope. */
+static bool reading_terminal_relative(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
+    *used=false;
+    size_t m=z;
+    for(size_t i=0;i<z;i++){
+        if(t->t[i].quote||in(t,i,"if|unless|whether|although|or|;|:"))return true;
+        if(in(t,i,"who|which")){
+            if(m!=z)return true;
+            m=i;
+        }
+    }
+    if(m<2||m+2>=z)return true;
+    size_t end=eq(t,m-1,",")?m-1:m;
+    bool restrictive=end==m;
+    Clause main={0},rel={0};
+    if(!clause(k,t,0,end,NULL,source,&main))return true;
+    if(main.scope!=S_ASSERT||main.speech||main.role[COMP]||main.role[PURPOSE])goto miss;
+    unsigned attach=ROLE_N;size_t head_start=0;
+    unsigned candidates[]={THEME,RECIP,ACTOR};
+    for(size_t j=0;j<sizeof candidates/sizeof *candidates;j++){
+        unsigned r=candidates[j];
+        if((r==ACTOR&&!(main.aspect&A_PASSIVE))||(r==THEME&&(main.aspect&A_PASSIVE))||!main.role[r])continue;
+        Tokens h;tokens(main.role[r],&h);
+        if(!h.n||h.n>=end)continue;
+        char *endspan=slice(t,end-h.n,end);
+        if(!endspan){clause_free(&main);return false;}
+        bool matches=chat_equal(endspan,main.role[r]);free(endspan);
+        if(!matches)continue;
+        if(attach!=ROLE_N)goto miss;
+        attach=r;head_start=end-h.n;
+    }
+    if(attach==ROLE_N||pron(main.role[attach])||
+       !clause(k,t,m+1,z,main.role[attach],source,&rel)||rel.scope!=S_ASSERT||!rel.role[ACTOR]||
+       (!rel.role[COMP]&&!rel.role[PURPOSE]))goto miss;
+    if(restrictive){
+        char *full=slice(t,head_start,z);
+        if(!full){clause_free(&main);clause_free(&rel);return false;}
+        main.relative_head=chat_dup(main.role[attach]);main.relative_full=chat_dup(full);
+        rel.relative_head=chat_dup(main.role[attach]);rel.relative_full=chat_dup(full);
+        if(!main.relative_head||!main.relative_full||!rel.relative_head||!rel.relative_full||
+           !chat_text(&rel.role[ACTOR],full)){free(full);clause_free(&main);clause_free(&rel);return false;}
+        free(main.role[attach]);main.role[attach]=full;
+        if(main.negative||main.tense==T_FUTURE)rel.scope=S_REPORT;
+    }
+    main.projection=rel.projection=true;
+    *used=true;
+    if(g->n>DG_FRAMES-2){g->limited=true;g->bridge=false;clause_free(&main);clause_free(&rel);return true;}
+    if(!resolve(g,&main)||!append(g,&rel)||!append(g,&main)){clause_free(&main);clause_free(&rel);return false;}
+    return true;
+miss:
+    clause_free(&main);clause_free(&rel);return true;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
@@ -804,6 +988,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
     if(rp.recognized){bool ok=relative_publish(g,&rp,s);relative_free(&rp);return ok;}
     relative_free(&rp);
+    if(!g->observed){bool used=false;if(!reading_terminal_relative(k,g,&t,z,s,&used))return false;if(used)return true;}
     bool grouped=false;if(!group_publish(k,g,s,&grouped))return false;if(grouped)return true;
     if(g->observed){
         Clause c={0};Pred p={0};size_t front=0;char original[80]={0};
@@ -1059,7 +1244,7 @@ bool doc_graph_source_limited(const DocGraph *g){return !g||g->limited;}
 /* Query inversion uses the same predicate and adjunct parser. It binds
  * only explicit coordinates; it cannot create a missing participant. */
 typedef enum {MEASURE_NONE,MEASURE_AGE,MEASURE_EXTENT,MEASURE_AMOUNT,MEASURE_HEIGHT,MEASURE_WIDTH,MEASURE_WEIGHT,MEASURE_DISTANCE,MEASURE_SPEED} Measure;
-typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person;Measure measure;const char *time_prep;} DQuery;
+typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person,containment;Measure measure;const char *time_prep;} DQuery;
 static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(DQuery){0};}
 /* Preserve the literal participant, canonical candidate and proof
  * separately. Ambiguity blocks only matching coordinates, not unrelated
@@ -1178,6 +1363,15 @@ static RefMatch short_reference(const DocGraph *g,const Clause *c,size_t role,co
     }
     identity_proof(proof,c->source);return IDREF_MATCH;
 }
+static bool per_unit_subject(const Clause *c,const DQuery *q){
+    if(q->measure!=MEASURE_AMOUNT||strcmp(c->lemma,"cost")||!c->role[ACTOR]||!c->role[THEME]||!q->c.role[ACTOR])return false;
+    Tokens p,v,x;tokens(bare(c->role[ACTOR]),&p);tokens(c->role[THEME],&v);tokens(q->c.role[ACTOR],&x);
+    if(!p.n||x.n!=p.n+1||!in(&x,0,"a|an")||!lexical_nominal_plural(p.t[p.n-1].word)||
+       !lexical_noun_equal(p.t[p.n-1].word,x.t[x.n-1].word))return false;
+    for(size_t i=0;i+1<p.n;i++)if(!eq(&p,i,x.t[i+1].word))return false;
+    for(size_t i=0;i+1<v.n;i++)if(eq(&v,i,"per"))return true;
+    return false;
+}
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
     if(c->japanese!=x->japanese)return IDREF_NONE;
@@ -1210,6 +1404,7 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
         }
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
         if(m==IDREF_NONE)m=short_reference(g,c,i,x->role[i],proof);
+        if(m==IDREF_NONE&&i==ACTOR&&!g->observed&&per_unit_subject(c,q))m=IDREF_MATCH;
         if(m==IDREF_NONE&&g->cursor.valid&&!g->cursor.ambiguous&&g->cursor.frame<g->n&&participant_role(i)&&pron(x->role[i])){
             const Clause *prior=&g->v[g->cursor.frame];
             /* An omitted participant refers to that event's explicit
@@ -1322,7 +1517,14 @@ static char *measure_value(const Clause *c,Measure kind){
             else if(kind==MEASURE_WEIGHT)ok=mass;
             else if(kind==MEASURE_DISTANCE)ok=length;
             else if(kind==MEASURE_SPEED)ok=in(&t,j,"mph|kph|km/h");
-            if(ok)return slice(&t,a,currency?j:j+1);
+            if(ok){
+                size_t end=currency?j:j+1;
+                if(kind==MEASURE_AMOUNT&&eq(&t,end,"per")&&end+1<t.n){
+                    size_t r=end+2;while(r<t.n&&!punct(&t,r)&&!in(&t,r,"and|or|but|because|if"))r++;
+                    end=r;
+                }
+                return slice(&t,a,end);
+            }
         }
     }
     return NULL;
@@ -1394,11 +1596,41 @@ void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
     if(cursor&&cursor->ambiguous)g->cursor.ambiguous=true;
     else if(cursor&&cursor->valid&&cursor->frame<g->n)g->cursor=*cursor;
 }
+/* A source assertion can license another grammatical view of the
+ * same relation. These views do not create new facts or become source
+ * events in the retained cursor. Preserve polarity, time and scope. */
+static bool relation_view(const DocGraph *g,const Clause *src,const DQuery *q,Clause *view){
+    if(g->observed||q->polar||q->open||src->japanese||src->speech||(src->role[COMP]&&src->complement!=C_RESULTATIVE)||src->role[PURPOSE])return false;
+    if(q->ask==THEME&&!strcmp(q->c.lemma,"be")&&q->class_name&&src->complement==C_RESULTATIVE&&
+       src->tense==T_PRESENT&&(src->aspect&A_PASSIVE)&&!(src->aspect&(A_PROGRESS|A_PERFECT))){
+        *view=*src;strcpy(view->lemma,"be");view->aspect=0;
+        view->role[ACTOR]=src->role[THEME];view->role[THEME]=src->role[COMP];view->role[COMP]=NULL;
+        view->complement=C_NONE;view->projection=true;return true;
+    }
+    if(q->ask==PLACE&&!strcmp(q->c.lemma,"be")&&locative_predicate(src->lemma)&&
+       src->role[PLACE]&&!(src->aspect&(A_PROGRESS|A_PERFECT))&&
+       ((src->aspect&A_PASSIVE)||!src->role[THEME]||!strcmp(src->lemma,"occupy"))){
+        *view=*src;strcpy(view->lemma,"be");
+        if(src->aspect&A_PASSIVE)view->role[ACTOR]=src->role[THEME];
+        view->role[THEME]=NULL;view->aspect=0;view->projection=true;return true;
+    }
+    if(q->containment&&!strcmp(src->lemma,"be")&&!src->aspect&&src->role[ACTOR]&&src->role[PLACE]&&!src->role[THEME]&&
+       !(src->multiple_roles&(1u<<PLACE))){
+        Tokens t;tokens(src->role[PLACE],&t);
+        if(t.n>1&&in(&t,0,"in|inside|within")){
+            *view=*src;strcpy(view->lemma,"contain");
+            view->role[ACTOR]=(char*)t.t[1].a;view->role[THEME]=src->role[ACTOR];
+            view->role[PLACE]=NULL;view->projection=true;return true;
+        }
+    }
+    return false;
+}
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false,plural=q->open||plural_request(q),limited=false;
+    bool possible=false,exact=false,plural=q->open||q->containment||plural_request(q),limited=false;
     Evidence members={0};
     for(size_t i=0;i<g->n;i++){
-        const Clause *c=&g->v[i];IdentityProof proof={0};
+        const Clause *base=&g->v[i],*c=base;Clause view={0};IdentityProof proof={0};
+        bool projected=relation_view(g,base,q,&view);if(projected)c=&view;
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
         if(c->japanese||c->projection||c->dative||c->multiple_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
@@ -1409,7 +1641,15 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(q->measure&&!dimension)continue;
         if(dimension)r->semantic_used=true;
         const char *val=dimension?dimension:q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
-        if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val))))){free(dimension);continue;}
+        if(!g->observed&&!q->polar&&!q->open&&val&&q->ask>=0&&participant_role((size_t)q->ask)&&
+           (pron(val)||object_pronoun(val))&&!c->speech){possible=true;r->semantic_used=true;free(dimension);continue;}
+        bool frame_class=false;
+        if(projected&&val&&q->class_name&&base->complement==C_RESULTATIVE&&
+           one(base->lemma,"paint|dye|color|colour")&&one(q->class_name,"color|colour")){
+            LexSenses narrowed={0};
+            frame_class=lexicon_narrow(g->lexicon,val,q->class_name,&narrowed)&&!narrowed.limited&&narrowed.n;
+        }
+        if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!frame_class&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val))))){free(dimension);continue;}
         if(q->polar&&c->negative!=q->c.negative){
             bool extra=false;for(size_t role=THEME;role<ROLE_N;role++)if(c->role[role]&&!q->c.role[role])extra=true;
             if(extra)continue;
@@ -1422,8 +1662,13 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         char *qty=q->count?quantity(g,val,q->class_name,&proof):dimension;
         if(q->count&&!qty)continue;
         if(qty)val=qty;
-        if(!q->polar)for(size_t j=0;j<g->n;j++)if(g->v[j].scope==S_ASSERT&&g->v[j].negative!=c->negative&&same_fact(g,c,&g->v[j])){r->conflict=true;break;}
-        exact=true;r->handled=true;r->polar=q->polar;if(!q->measure&&!q->time_prep)cursor_note(r,c,q,i);
+        if(!q->polar)for(size_t j=0;j<g->n;j++){
+            const Clause *other=&g->v[j];Clause other_view={0};
+            if(other->scope!=S_ASSERT||other->negative==c->negative)continue;
+            bool rel=relation_view(g,other,q,&other_view);
+            if(same_fact(g,base,other)||((projected||rel)&&same_fact(g,c,rel?&other_view:other))){r->conflict=true;break;}
+        }
+        exact=true;r->handled=true;r->polar=q->polar;if(!projected&&!q->containment&&!q->measure&&!q->time_prep)cursor_note(r,c,q,i);
         const char *shown=q->polar||q->ask!=THEME||q->open||c->speech?val:bare(val);
         char *literal=NULL;
         if(!q->polar&&c->role[COMP]&&val==c->role[COMP]){
@@ -1438,7 +1683,10 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(proof.n)r->identity_used=true;
         if(proof.context)r->context_used=true;
         if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
-        const char *focus=c->role[q->passive?THEME:ACTOR];
+        /* The grammatical topic of a passive proposition is its
+           patient. Keep that entity as the next discourse subject
+           rather than switching to the agent returned by a who-query. */
+        const char *focus=c->role[(q->passive||(c->aspect&A_PASSIVE))?THEME:ACTOR];
         if(!focus)focus=c->role[THEME];
         RefTarget f=referent(g,focus,c->tense);
         if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus)){evidence_free(&members);return false;}
@@ -1722,6 +1970,16 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
     char *normalized=NULL;if(!doc_question_surface(question,&normalized))return false;
     if(normalized){bool ok=query_run(k,g,normalized,e,r,probe);free(normalized);return ok;}
+    /* Subject-gap locative: "what is in X?" asks for the occupant,
+       not the location. It shares the same containment relation with
+       explicit "X contains Y" and "Y is in X" source statements. */
+    if(!probe&&!g->observed&&z>=4&&eq(&t,0,"what")&&in(&t,1,"is|are|was|were")&&in(&t,2,"in|inside|within")&&np(&t,3,z)){
+        DQuery q={0};q.ask=THEME;q.containment=true;q.c.tense=tense(t.t[1].word);
+        strcpy(q.c.lemma,"contain");q.c.role[ACTOR]=slice(&t,3,z);
+        if(!q.c.role[ACTOR])return false;
+        bool ok=query_adopt(g,&q,e,r,NULL);dg_query_free(&q);
+        if(!ok||e->n||r->handled)return ok;
+    }
     DQuery pattern={0};size_t a=0;if(!interrogative(&t,&a,&pattern)){dg_query_free(&pattern);return false;}
     if(a>=z){dg_query_free(&pattern);return true;}
     bool ok=true;
@@ -2438,6 +2696,9 @@ static bool group_walk(const Knowledge *k,const Tokens *t,size_t a,size_t z,cons
         char *raw=slice(t,a,end);if(!raw)return false;
         GroupUnit atom={0};bool parsed=group_atomic(k,raw,shared,&atom);free(raw);
         if(!parsed)continue;
+        if(i<z&&sep==GC_AND&&atom.c.role[THEME]&&nominal_coordinator_tail(k,t,next,z)){
+            clause_free(&atom.c);free(atom.surface);continue;
+        }
         /* An opaque complement owns all following content. Do not
            promote an embedded coordinated clause to a matrix fact. */
         if(i<z&&(atom.c.role[COMP]||atom.c.role[PURPOSE]||atom.c.speech)){
