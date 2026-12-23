@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`6070a28`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/6070a28992915f497a0246c3bdf0a4a72f88b96a) adds [source-bound interrogative slot retrieval](c-beta/README.md#follow-up--source-bound-interrogative-slot-retrieval-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`d9f93fc`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/d9f93fcbb10297d8cc7fd28835dd03c8b4ee2d57) adds [source attributes, independent clauses and auxiliary-chain reading](c-beta/README.md#follow-up--source-attributes-independent-clauses-and-auxiliary-chain-reading-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51406982600/artifacts/17694646149) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51406982597): 1,873 requirement/regression dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51406982600): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-bound-interrogative-slot-retrieval-2026-12-24-jst): 23,510 inputs; CoQA EM 1.1%, F1 1.8% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.2116% (unchanged), COLLIE **99.9038%** (2,078/2,080; unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51407021477). Targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410039060/artifacts/17694268916) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410039037): 1,900 requirement/regression dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410039060): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-attributes-independent-clauses-and-auxiliary-chain-reading-2026-12-24-jst): 23,510 inputs; CoQA EM 1.3%, F1 2.1% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.2116% (unchanged), COLLIE **99.9038%** (2,078/2,080; unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410081094). Targets not yet met.
 
 ### Quick start (Linux, local PC with network access)
 
