@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`975fff2`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/975fff244e1dcbbec0025b051bbb02af13e3812a) preserves the grammatical subject through passive/active coordination and retains unfulfilled creative intent for explicit correction while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`f76491b`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/f76491ba96868de7ff2b654d6a72fc54bc34f6dd) parses compositional output quantity requirements across seven non-English locales while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577658/artifacts/17713724076) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577689): 2,116 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577658): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--grammatical-coordination-and-creative-retry-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.2815%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; CoQA children stories EM 4.2 → 4.3%, F1 5.7% retained. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456586652). CoQA and Multi-IF targets remain substantially unmet.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072869/artifacts/17713574617) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072855): 2,118 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072869): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-multilingual-quantity-grammar-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.4394%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; Multi-IF 18.2815 → 18.4394%. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458081276). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Quick start (Linux, local PC with network access)
 
