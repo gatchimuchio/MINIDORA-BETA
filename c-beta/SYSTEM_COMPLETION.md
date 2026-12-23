@@ -960,3 +960,18 @@ COLLIE +27 cases compared with previous main (+1.29807692307691 percentage point
 Capabilities: exact lexical position and mention rendering including decimal/grouped numeric tokens, abbreviations and Unicode; multi-sentence terminal literals; compound sentence generation with bounded clause composition; smart apostrophe ownership; independent serialized lexical checks; cumulative title, emphasis, ending and word-count control, with localization of confirmed system provenance labels where necessary. Reading adds complete polar proposition matching with strict coordinate conservation, then explicit actor/action and entity-description span matching and focused proper-noun continuation. Tests include novel synthetic numerical, lexical, source and multi-turn requests; public benchmark item answers are not embedded. Scores indicate that the reading and multi-turn work has not yet raised CoQA or Multi-IF; major deficiencies remain. Aggregate unresolved input structure diagnostics report no individual data or reference strings. Sources and checkers unchanged. R01–R13 OPEN, BETA_COMPLETE=false.
 
 [Aggregate group and execution evidence](evidence/oracle-observation-20261224-literal-positions-actions).
+
+## Follow-up — Structured contracts and narrative actors (2026-12-24 JST)
+
+Adopted implementation [`fbc55b872fbf5ce7dde29270dc41db07eabbe642`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/fbc55b872fbf5ce7dde29270dc41db07eabbe642). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394350535) Linux, Windows and sanitizers all passed; 1,820 native dialogue turns passed locally. [Actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394350579) all three jobs passed. [Official fixed oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394362670) all three jobs passed; all 23,510 ordinary API turns returned, zero rejects, transport errors and runtime WebRun.
+
+| Official evaluation | Previous main | Adopted | Target |
+|---|---:|---:|---:|
+| CoQA EM | 1.0% | 1.0% | 98.4373042715771% |
+| CoQA F1 | 1.7% | 1.7% | 99.57025394870787% |
+| Multi-IF pooled four-metric mean | 17.05255957694054% | 17.05255957694054% | 100% |
+| COLLIE | 2076/2080 (99.8076923076923%) | 2077/2080 (99.85576923076923%) | 100% |
+
+Every official group metric retained; c11 55/55 (+1), c12 228/229, c14 226/228. Internal closure: CoQA 226/7983, Multi-IF 1047/13447, COLLIE 2078/2080. Internal closure is not correctness. Capabilities: independently verified numbered sections with nonempty bodies, terminal postscript and indexed paragraph first-word control; bounded nested literal parsing and long word-count clause composition; explicit dominant narrative actor inference with ambiguity rejection and exact subject/action alignment. The fixed oracle results show progress in COLLIE only; CoQA and Multi-IF remain substantially below their targets. No benchmark item solutions or checker modifications. R01–R13 OPEN, BETA_COMPLETE=false.
+
+[Aggregate group and execution evidence](evidence/oracle-observation-20261224-structured-contracts).

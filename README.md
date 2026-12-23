@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`cd7e15a`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/cd7e15a29d536eb4ea683de48a3d65777e0adc7c) adds [compositional lexical and nested output constraints](c-beta/README.md#compositional-lexical-and-nested-output-constraints-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`fbc55b8`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/fbc55b872fbf5ce7dde29270dc41db07eabbe642) adds [structured output contracts and narrative actor reading](c-beta/README.md#follow-up--structured-contracts-and-narrative-actors-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016/artifacts/17682548158) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638035): 1,786 requirement/regression dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--literal-positions-and-source-actions-2026-12-24-jst): 23,510 inputs; CoQA EM 1.0%, F1 1.7% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.0526%, COLLIE **99.8077%** (2,076/2,080; previous 98.5096%). COLLIE improved by 27 cases. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51391727881). Targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394350579/artifacts/17689650788) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394350535): 1,820 requirement/regression dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394350579): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--structured-contracts-and-narrative-actors-2026-12-24-jst): 23,510 inputs; CoQA EM 1.0%, F1 1.7% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.0526%, COLLIE **99.8558%** (2,077/2,080; previous 99.8077%). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51394362670). Targets not yet met.
 
 ### Broader source capability inventory
 
