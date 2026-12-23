@@ -709,6 +709,16 @@ static bool reform_document(const Knowledge *k,const char *source,const OutContr
     }
     bool found=false;size_t budget=REWRITE_SEARCH_BUDGET;
     if(ok&&n)ok=consider_rewrite(contract,parts,plans,n,NULL,NULL,candidate,changed,&found);
+    /* A whole-source conjunction is a single verified semantic
+       transformation, rather than repeated pairwise concatenation. */
+    if(ok&&!found&&n>2&&n<=REWRITE_SEARCH_UNITS){
+        char *joined=NULL;ok=doc_rewrite_join_many(k,(const char *const *)parts,n,&joined);
+        if(ok&&joined){
+            bool fit=false;ok=rewrite_fit(contract,joined,&fit);
+            if(ok&&fit){free(*candidate);*candidate=joined;joined=NULL;*changed=n;found=true;}
+        }
+        free(joined);
+    }
     if(ok&&!found&&n<=REWRITE_SEARCH_UNITS&&n){
         for(size_t i=0;i+1<n&&ok;i++)ok=doc_rewrite_join(k,parts[i],parts[i+1],&plans[i].join);
         size_t choice[REWRITE_SEARCH_UNITS]={0};bool joined[REWRITE_SEARCH_UNITS]={false};

@@ -912,6 +912,36 @@ static void productive_rewrite_acceptance(void){
     check(d,"Paraphrase the following in exactly 100 words: Neri slept yesterday.","Incomplete",false);
     md_chat_close(d);
 }
+/* Normal-entry reading and authoring operate on the same fully
+ * accounted clause group and transfer coordinates. */
+static void clause_group_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check(c,"Passage: Neri cleaned a lens, repaired a stand, and polished a rail.\nQuestion: What did Neri polish?","rail",true);
+    check(c,"What did Neri repair?","stand",true);
+    check(c,"Passage: Neri cleaned a lens, Dario repaired a stand, and Iona polished a rail.\nQuestion: Who polished a rail?","Iona",true);
+    check(c,"Passage: Neri cleaned a lens, Dario did not repair a stand, and Iona polished a rail.\nQuestion: Did Dario repair a stand?","No",true);
+    check(c,"Passage: Neri cleaned a lens or Dario polished a rail.\nQuestion: Did Dario polish a rail?","cannot be established",false);
+    check(c,"Paraphrase the following in exactly 3 sentences: Neri cleaned a lens, repaired a stand, and polished a rail.","Neri cleaned a lens. Neri repaired a stand. Neri polished a rail.",true);
+    check(c,"Paraphrase the following in exactly 1 sentence: Neri cleaned a lens. Dario repaired a stand. Iona polished a rail.","and Iona polished a rail.",true);
+    check(c,"Paraphrase the following: Neri cleaned a lens but Dario polished a rail.","However, Dario polished a rail.",true);
+    check(c,"Passage: Neri gave Dario a compass. Iona gave Neri a lantern.\nQuestion: Who did Neri give a compass to?","Dario",true);
+    check(c,"What did Neri give Dario?","compass",true);
+    check(c,"To whom did Iona give a lantern?","Neri",true);
+    check(c,"Passage: Neri gave a compass to Dario.\nQuestion: What did Neri give Dario?","compass",true);
+    md_chat_close(c);
+    Knowledge k={0};assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+    DocObservation a={0},b={0};assert(doc_observation(&k,"Neri gave Dario a compass.",&a)&&a.recognized);
+    assert(doc_observation(&k,"Neri gave a compass to Dario.",&b)&&b.recognized&&!strcmp(a.key,b.key));
+    doc_observation_free(&a);doc_observation_free(&b);cases++;
+    DocRewriteVariants v={0};assert(doc_rewrite_variants(&k,"Neri gave Dario a compass.",&v));
+    bool found=false;for(size_t i=0;i<v.n;i++)if(!strcmp(v.text[i],"Neri gave a compass to Dario."))found=true;
+    assert(found);doc_rewrite_variants_free(&v);cases++;
+    assert(doc_observation(&k,"Neri waited.",&a)&&a.recognized&&a.key&&strstr(a.key,"wait"));
+    doc_observation_free(&a);cases++;
+    kb_close(&k);
+}
+
 static void lexical_resource_acceptance(const MdChatConfig *config){
     Knowledge k={0};assert(kb_open(&k,config->knowledge_path,config->vocabulary_path,NULL));assert(k.lexicon);
     LexSenses x={0},y={0};
@@ -1011,6 +1041,7 @@ static void embedded_semantics_acceptance(const MdChatConfig *config){
 }
 int main(void){
     productive_rewrite_acceptance();
+    clause_group_acceptance();
     source_identity_acceptance();
     shared_discourse_acceptance();
     discourse_acceptance();

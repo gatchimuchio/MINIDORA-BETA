@@ -15,7 +15,7 @@ enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
     unsigned tense,aspect,scope,complement;
-    bool negative,speech,projection;
+    bool negative,speech,projection,dative;
     char modal_word[16];
 } Clause;
 /* Directed, explicitly stated discourse relation; orientation is always
@@ -190,11 +190,47 @@ static size_t infinitive_start(const Knowledge*k,const Tokens*t,size_t i,size_t 
     if(!explicit_frame&&j==i&&nominal_word(k,t->t[v].word)&&(v+1==z||in(t,v+1,"in|at|on|from|near|with")))return 0;
     return j+1-i;
 }
+/* Transfer frames distinguish recipient, object and destination.
+ * Motion verbs retain destination; lexical frame membership alone
+ * never establishes that a particular entity participated. */
+static bool recipient_verb(const char *lemma){
+    return one(lemma,"give|lend|offer|show|tell|teach|pay|award|hand|pass|sell|promise|grant|feed|owe|supply");
+}
+static bool double_object_verb(const char *lemma){
+    return recipient_verb(lemma)||one(lemma,"send|write|bring|deliver|buy|make|fetch|cook|read");
+}
+static bool object_pronoun(const char *s){return one(s,"me|you|him|her|it|us|them");}
+static bool entity_chunk(const Knowledge *k,const Tokens *t,size_t a,size_t z){
+    if(!np(t,a,z))return false;
+    if(z==a+1&&object_pronoun(t->t[a].word))return true;
+    if(isupper((unsigned char)*t->t[a].a)){
+        for(size_t i=a;i<z;i++)if(!isupper((unsigned char)*t->t[i].a))return false;
+        return true;
+    }
+    return in(t,a,"the|a|an|this|that|my|your|his|her|our|their|its")&&z>a+1&&nominal_word(k,t->t[z-1].word);
+}
+static bool object_start(const Tokens *t,size_t j){
+    return in(t,j,"the|a|an|this|that|these|those|my|your|his|her|our|their|its|some|one|two|three|four|five|six|seven|eight|nine|ten")||isdigit((unsigned char)t->t[j].word[0]);
+}
+/* A determiner/quantity at the second NP boundary is evidence of two
+ * objects. Do not split an unconstrained noun sequence or conjunction. */
+static size_t double_object_boundary(const Knowledge*k,const Tokens*t,size_t a,size_t z,const Clause*c){
+    if(!double_object_verb(c->lemma)||(c->aspect&A_PASSIVE)||c->role[RECIP]||c->role[THEME]||z-a<3)return z;
+    for(size_t i=a;i<z;i++)if(in(t,i,"and|or|but|of|that|whether|which|who")||punct(t,i)||t->t[i].quote)return z;
+    size_t found=z;
+    for(size_t i=a+1;i+1<z;i++)if(object_start(t,i)&&entity_chunk(k,t,a,i)&&np(t,i,z)&&
+        (nominal_word(k,t->t[z-1].word)||lexical_nominal_plural(t->t[z-1].word))){
+        if(found!=z)return z;
+        found=i;
+    }
+    return found;
+}
 static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Clause*c){
     if(i>=z)return -1;
     if(contentverb(c->lemma)&&(eq(t,i,"that")||eq(t,i,"whether")||(eq(t,i,"if")&&one(c->lemma,"ask|wonder|know|check|see"))||eq(t,i,"\"")))return COMP;
     if(infinitive_start(k,t,i,z,infinitiveverb(c->lemma)))return infinitiveverb(c->lemma)&&eq(t,i,"to")?COMP:PURPOSE;
     if(eq(t,i,"about")&&contentverb(c->lemma))return TOPIC;
+    if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
     return adjunct(t,i,z,c->speech,(c->aspect&A_PASSIVE));
 }
 static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,size_t*embedded){
@@ -226,7 +262,11 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
         if(role==ACTOR&&eq(t,start,"by"))start++;
         if(role==CAUSE&&eq(t,start,"because"))start++;
         if(role==RECIP&&eq(t,start,"to"))start++;
-        if(!put(c,(unsigned)role,t,start,j))return false;
+        size_t split=role==THEME?double_object_boundary(k,t,start,j,c):j;
+        if(split<j){
+            if(!put(c,RECIP,t,start,split)||!put(c,THEME,t,split,j))return false;
+            c->dative=true;
+        }else if(!put(c,(unsigned)role,t,start,j))return false;
         b=j;role=THEME;
     }
     return true;
@@ -434,6 +474,7 @@ static void relative_free(RelativePlan *p);
 static bool relative_parse(const Knowledge *k,const char *s,RelativePlan *p);
 static bool relative_atomic(const Knowledge *k,const char *raw,Clause *c);
 static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source);
+static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used);
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
@@ -441,6 +482,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
     if(rp.recognized){bool ok=relative_publish(g,&rp,s);relative_free(&rp);return ok;}
     relative_free(&rp);
+    bool grouped=false;if(!group_publish(k,g,s,&grouped))return false;if(grouped)return true;
     unsigned budget=512;
     /* A paired, nonrestrictive subject relative binds the same NP in
      * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
@@ -779,7 +821,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
-        if(c->projection)r->semantic_used=true;
+        if(c->projection||c->dative||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
@@ -895,17 +937,24 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
 }
 static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
     size_t i=0;q->ask=-1;q->polar=true;
+    int front=-1;
+    if(t->n>2&&in(t,0,"to|from|by|with")&&in(t,1,"who|whom|what|which|where")){
+        front=eq(t,0,"to")?RECIP:eq(t,0,"from")?ORIGIN:eq(t,0,"by")?ACTOR:TOOL;i++;
+    }
+    size_t wh=i;
     if(in(t,i,"who|what|which|where|when|why|how|whom")){
         q->polar=false;
         if(eq(t,i,"where"))q->ask=PLACE;else if(eq(t,i,"when"))q->ask=TIME;else if(eq(t,i,"why"))q->ask=CAUSE;else if(eq(t,i,"how"))q->ask=MANNER;else if(eq(t,i,"whom"))q->ask=RECIP;else q->ask=THEME;
+        if(front>=0)q->ask=front;
+        q->person=in(t,wh,"who|whom");
         i++;
-        if(eq(t,0,"how")&&eq(t,1,"many")){
+        if(eq(t,wh,"how")&&eq(t,wh+1,"many")){
             q->count=true;q->ask=THEME;i++;
             size_t j=i;while(j<t->n&&!aux(t->t[j].word)&&!punct(t,j))j++;
             if(j<=i||j==t->n)return true;
             q->class_name=slice(t,i,j);if(!q->class_name)return false;i=j;
         }
-        if(eq(t,0,"which")||eq(t,0,"what")){
+        if(eq(t,wh,"which")||eq(t,wh,"what")){
             size_t j=i;while(j<t->n&&!aux(t->t[j].word)&&!punct(t,j))j++;
             if(j>i&&j<t->n&&aux(t->t[j].word)){q->class_name=slice(t,i,j);if(!q->class_name)return false;i=j;}
         }
@@ -975,12 +1024,12 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
                     if(eq(&st,tail-1,"from"))ask=ORIGIN;
                     else if(eq(&st,tail-1,"by"))ask=ACTOR;
                     else if(eq(&st,tail-1,"with"))ask=TOOL;
-                    else ask=c.speech?RECIP:DEST;
+                    else ask=c.speech||recipient_verb(c.lemma)?RECIP:DEST;
                     tail--;
                 }
                 if((c.role[ACTOR]||c.role[THEME])&&roles(k,&st,p.end,tail,&c,NULL)){
                     DQuery q={0};q.c=c;c=(Clause){0};q.ask=ask;q.polar=pattern.polar;q.open=!q.polar&&eq(&t,0,"what")&&chat_equal(q.c.lemma,"do")&&!q.c.role[THEME];
-                    q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;q.person=eq(&t,0,"who")||eq(&t,0,"whom");
+                    q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;q.person=pattern.person;
                     /* A pro-verb is a missing embedded action, not an
                        assertion that the source action was 'do'. */
                     if(!q.polar&&eq(&t,0,"what")&&!q.class_name){
@@ -992,6 +1041,18 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
                         }
                     }
                     if(q.c.speech&&q.ask==THEME&&q.c.role[THEME]&&!q.c.role[RECIP]){q.c.role[RECIP]=q.c.role[THEME];q.c.role[THEME]=NULL;}
+                    /* A question may leave either of the two objects
+                       unspoken. Resolve only a grammatically licensed
+                       missing role, and let source matching decide it. */
+                    if(!q.polar&&!(p.aspect&A_PASSIVE)&&recipient_verb(q.c.lemma)&&q.ask==THEME&&q.c.role[THEME]&&!q.c.role[RECIP]){
+                        if(q.person)q.ask=RECIP;
+                        else if(eq(&t,0,"what")&&!q.class_name){
+                            Tokens rt;tokens(q.c.role[THEME],&rt);LexClassResult cr=LEX_UNOBSERVED;
+                            bool human=rt.n&&((rt.n==1&&object_pronoun(rt.t[0].word))||named(q.c.role[THEME])||
+                                (lexicon_classify(k->lexicon,bare(q.c.role[THEME]),"person",&cr,NULL)&&cr==LEX_CONFIRMED));
+                            if(human){q.c.role[RECIP]=q.c.role[THEME];q.c.role[THEME]=NULL;}
+                        }
+                    }
                     if((p.aspect&A_PASSIVE)&&q.ask==THEME&&eq(&t,0,"who"))q.ask=ACTOR;
                     ok=collect(g,&q,e,r);
                     dg_query_free(&q);
@@ -1092,7 +1153,7 @@ static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,cha
         for(unsigned r=0;r<ROLE_N;r++)if(!used[r]&&c->role[r]){
             size_t start=a,end=0;
             if(r==ACTOR&&(c->aspect&A_PASSIVE)){if(!eq(&t,start,"by"))continue;start++;}
-            if(r==RECIP){if(eq(&t,start,"to"))start++;else if(!c->speech||!c->role[COMP])continue;}
+            if(r==RECIP){if(eq(&t,start,"to"))start++;else if(!c->dative&&(!c->speech||!c->role[COMP]))continue;}
             if(strict_role_match(&t,start,z,c->role[r],&end)){used[r]=true;a=end;found=true;break;}
         }
         if(!found)goto bad;
@@ -1145,6 +1206,7 @@ static bool strict_equal(const Clause *a,const Clause *b,bool polarity){
     return true;
 }
 static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,size_t *front);
+static bool group_observation(const Knowledge *k,const char *source,DocObservation *o);
 void doc_observation_free(DocObservation *o){free(o->key);free(o->alternate);free(o->actor);*o=(DocObservation){0};}
 static bool relative_observation(const Knowledge *k,const char *source,DocObservation *o){
     RelativePlan rp={0};if(!relative_parse(k,source,&rp))return false;
@@ -1181,8 +1243,13 @@ bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     Clause c={0},d={0};Pred p={0},q={0};char surface[80]={0},next[80]={0};
     bool reversible_voice=strict_clause(k,source,&c,&p,surface);size_t front=0;
     if(!reversible_voice){
-        if(!full_surface_clause(k,source,&c,&p,&front))return relative_observation(k,source,o);
-        if(!c.role[ACTOR]||(!c.role[COMP]&&!c.role[PURPOSE]&&!c.role[TOPIC])){clause_free(&c);return true;}
+        if(!full_surface_clause(k,source,&c,&p,&front)){
+            bool ok=group_observation(k,source,o);if(!ok||o->recognized)return ok;
+            return relative_observation(k,source,o);
+        }
+        /* Intransitives, states, possession and implicit-agent passives
+           also carry a fully accounted source proposition. */
+        if(!c.role[ACTOR]&&!c.role[THEME]){clause_free(&c);return true;}
     }
     ChatBuf key={0},alt={0};
     cb_fmt(&key,"%s|%u|%u|%u|%s|%u",c.lemma,c.tense,c.aspect&(A_PROGRESS|A_PERFECT),c.scope,c.modal_word,c.complement);
@@ -1191,7 +1258,7 @@ bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
         if(contextual_role(v))o->contextual=true;
         cb_fmt(&key,"|%zu:%s",strlen(v),v);
     }
-    o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]);o->negative=c.negative;o->qualified=c.scope!=S_ASSERT||c.role[COMP]||c.role[PURPOSE];
+    o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]?c.role[ACTOR]:c.role[THEME]);o->negative=c.negative;o->qualified=c.scope!=S_ASSERT||c.role[COMP]||c.role[PURPOSE];
     bool ok=o->key&&o->actor;
     if(ok&&reversible_voice&&realize_voice(k,&c,surface,&alt)&&strict_clause(k,alt.s,&d,&q,next)&&strict_equal(&c,&d,true)&&((c.aspect^d.aspect)&A_PASSIVE)){
         o->alternate=cb_take(&alt);ok=o->alternate!=NULL;
@@ -1245,7 +1312,7 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
         for(unsigned r=0;r<ROLE_N;r++)if(!used[r]&&c->role[r]){
             size_t start=a,end=0;
             if(r==ACTOR&&(c->aspect&A_PASSIVE)){if(!eq(&t,start,"by"))continue;start++;}
-            if(r==RECIP){if(!eq(&t,start,"to"))continue;start++;}
+            if(r==RECIP){if(eq(&t,start,"to"))start++;else if(!c->dative)continue;}
             if(strict_role_match(&t,start,z,c->role[r],&end)){used[r]=true;a=end;found=true;break;}
         }
         if(!found)goto bad;
@@ -1486,43 +1553,177 @@ static bool actual_atomic(const Clause *c){
     for(size_t i=0;i<ROLE_N;i++)if(c->role[i]&&contextual_role(c->role[i]))return false;
     return true;
 }
-/* A plain conjunction is a list of asserted propositions, not necessarily
- * an ordered or causal relationship. Preserve exact participant identity
- * even when the surface shares an actor. */
-static bool split_pair(const Knowledge *k,const char *s,char **first,char **second,Clause *a,Clause *b){
-    *first=*second=NULL;*a=(Clause){0};*b=(Clause){0};
-    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);if(t.limited||strchr(s,'?'))return true;
-    for(size_t i=1;i+1<z;i++)if(eq(&t,i,"and")&&!t.t[i].quote){
-        if(*first)break;
-        char *left=slice(&t,0,i),*right=slice(&t,i+1,z);
-        if(!left||!right){free(left);free(right);return false;}
-        Pred p={0},q={0};size_t f=0,ff=0;
-        bool ok=full_surface_clause(k,left,a,&p,&f)&&actual_atomic(a)&&!f;
-        bool both=ok&&full_surface_clause(k,right,b,&q,&ff)&&actual_atomic(b)&&!ff;
-        if(ok&&!both&&a->role[ACTOR]&&!(a->aspect&A_PASSIVE)){
-            clause_free(b);
-            /* A shared subject is licensed only by a finite predicate
-               immediately following the conjunction. */
-            Pred tail={0};unsigned forms=LX_PAST|LX_THIRD;
-            int person=agreement(a->role[ACTOR]);if(person!=3)forms|=LX_BASE;
-            if(predicate(k,&t,i+1,z,forms,&tail)){
-                ChatBuf v={0};cb_fmt(&v,"%s %s",a->role[ACTOR],right);free(right);right=cb_take(&v);
-                if(!right){free(left);clause_free(a);return false;}
-                both=full_surface_clause(k,right,b,&q,&ff)&&actual_atomic(b)&&!ff&&chat_equal(a->role[ACTOR],b->role[ACTOR]);
-            }
-        }
-        if(both){*first=left;*second=right;return true;}
-        free(left);free(right);clause_free(a);clause_free(b);
+/* Shared full-token coordination. The same parsed units are adopted
+ * by reading, content analysis, and authoring; separators retain their
+ * explicit relation. No split is published when another complete parse
+ * exists, an operand is opaque, or the search bound is exhausted. */
+typedef enum {GC_FIRST,GC_AND,GC_BUT,GC_SEMI,GC_COMMA} GroupConnector;
+typedef struct {Clause c;char *surface;GroupConnector link;} GroupUnit;
+typedef struct {GroupUnit u[DG_CHAIN];size_t n;} ClauseGroup;
+static void group_free(ClauseGroup *g){
+    for(size_t i=0;i<g->n;i++){clause_free(&g->u[i].c);free(g->u[i].surface);}*g=(ClauseGroup){0};
+}
+static bool group_atomic(const Knowledge *k,const char *raw,const char *shared,GroupUnit *u){
+    *u=(GroupUnit){0};Pred p={0};size_t front=0;
+    if(full_surface_clause(k,raw,&u->c,&p,&front)){
+        u->surface=chat_dup(raw);if(!u->surface){clause_free(&u->c);return false;}return true;
+    }
+    if(!shared||contextual_role(shared))return false;
+    Tokens t;tokens(raw,&t);if(t.limited||!t.n)return false;
+    unsigned forms=LX_PAST|LX_THIRD;if(agreement(shared)!=3)forms|=LX_BASE;
+    if(!predicate(k,&t,0,t.n,forms,&p))return false;
+    ChatBuf b={0};if(!cb_fmt(&b,"%s %s",shared,raw)){free(b.s);return false;}
+    u->surface=cb_take(&b);if(!u->surface)return false;
+    if(!full_surface_clause(k,u->surface,&u->c,&p,&front)||front||!u->c.role[ACTOR]||!chat_equal(u->c.role[ACTOR],shared)){
+        free(u->surface);clause_free(&u->c);*u=(GroupUnit){0};return false;
     }
     return true;
 }
-static bool coordination_variant(const Knowledge *k,const char *source,DocRewriteVariants *out){
-    char *a=NULL,*b=NULL;Clause ca={0},cb={0};bool ok=split_pair(k,source,&a,&b,&ca,&cb);
-    if(ok&&a&&b){
-        ChatBuf text={0};rewrite_case(&text,a,true);cb_add(&text,". ");rewrite_case(&text,b,true);cb_add(&text,".");
-        char *v=cb_take(&text);ok=rewrite_add(out,v,source);
+static GroupConnector group_separator(const Tokens *t,size_t i,size_t z,size_t *next){
+    *next=i+1;if(t->t[i].quote)return GC_FIRST;
+    if(in(t,i,"and|but")&&i&&eq(t,i-1,","))return GC_FIRST;
+    if(eq(t,i,"and"))return GC_AND;
+    if(eq(t,i,"but"))return GC_BUT;
+    if(eq(t,i,";"))return GC_SEMI;
+    if(eq(t,i,",")){
+        if(i+1<z&&in(t,i+1,"and|but")){*next=i+2;return eq(t,i+1,"and")?GC_AND:GC_BUT;}
+        /* Serial commas are allowed only when a final explicit
+           coordinator occurs in this source, not for apposition. */
+        for(size_t j=i+1;j<z;j++)if(!t->t[j].quote&&in(t,j,"and|but"))return GC_COMMA;
     }
-    free(a);free(b);clause_free(&ca);clause_free(&cb);return ok;
+    return GC_FIRST;
+}
+static bool group_clone(const Knowledge *k,const ClauseGroup *path,ClauseGroup *out){
+    for(size_t i=0;i<path->n;i++){
+        GroupUnit *v=&out->u[out->n];
+        if(!group_atomic(k,path->u[i].surface,NULL,v)){group_free(out);return false;}
+        v->link=path->u[i].link;out->n++;
+    }return true;
+}
+static bool group_walk(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *shared,GroupConnector link,
+                       ClauseGroup *path,ClauseGroup *out,unsigned *found,unsigned *budget){
+    if(a>=z||path->n==DG_CHAIN||*found>1||!*budget)return true;
+    for(size_t i=a+1;i<=z&&*found<2&&*budget;i++){
+        size_t next=z;GroupConnector sep=i==z?GC_FIRST:group_separator(t,i,z,&next);
+        if(i<z&&(sep==GC_FIRST||next>=z))continue;
+        --*budget;
+        size_t end=i;while(end>a&&eq(t,end-1,","))end--;
+        char *raw=slice(t,a,end);if(!raw)return false;
+        GroupUnit atom={0};bool parsed=group_atomic(k,raw,shared,&atom);free(raw);
+        if(!parsed)continue;
+        /* An opaque complement owns all following content. Do not
+           promote an embedded coordinated clause to a matrix fact. */
+        if(i<z&&(atom.c.role[COMP]||atom.c.role[PURPOSE]||atom.c.speech)){
+            clause_free(&atom.c);free(atom.surface);continue;
+        }
+        atom.link=link;path->u[path->n++]=atom;
+        bool ok=true;
+        if(i==z){
+            if(path->n>1){
+                ++*found;
+                if(*found==1)ok=group_clone(k,path,out);else group_free(out);
+            }
+        }else{
+            const char *inherit=NULL;
+            if(sep!=GC_SEMI&&atom.c.scope==S_ASSERT&&!atom.c.negative&&!(atom.c.aspect&A_PASSIVE)&&atom.c.role[ACTOR])
+                inherit=atom.c.role[ACTOR];
+            ok=group_walk(k,t,next,z,inherit,sep,path,out,found,budget);
+        }
+        GroupUnit *v=&path->u[--path->n];clause_free(&v->c);free(v->surface);*v=(GroupUnit){0};
+        if(!ok)return false;
+    }
+    return true;
+}
+static bool group_parse(const Knowledge *k,const char *source,ClauseGroup *out){
+    *out=(ClauseGroup){0};Tokens t;tokens(source,&t);size_t z=endpunct(&t,t.n);
+    if(t.limited||z<3||strchr(source,'?')||strchr(source,'!'))return true;
+    bool marker=false;
+    for(size_t i=0;i<z;i++){
+        if(t.t[i].quote||in(&t,i,"or|either|neither|unless|if|although|whether"))return true;
+        if(in(&t,i,"and|but|;"))marker=true;
+        if(eq(&t,i,"only")&&i&&eq(&t,i-1,"not"))return true;
+    }
+    if(!marker)return true;
+    ClauseGroup path={0};unsigned found=0,budget=512;
+    bool ok=group_walk(k,&t,0,z,NULL,GC_FIRST,&path,out,&found,&budget);
+    group_free(&path);if(!ok||found!=1||!budget)group_free(out);
+    return ok;
+}
+static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used){
+    *used=false;ClauseGroup p={0};if(!group_parse(k,source,&p))return false;
+    if(!p.n)return true;*used=true;
+    if(p.n>DG_FRAMES-g->n){g->limited=true;group_free(&p);return true;}
+    bool ok=true;
+    for(size_t i=0;i<p.n&&ok;i++){
+        Clause *c=&p.u[i].c;ok=chat_text(&c->source,source);
+        if(ok){c->projection=true;ok=resolve(g,c)&&append(g,c);}
+    }
+    group_free(&p);return ok;
+}
+static bool group_key(const ClauseGroup *p,DocObservation *o){
+    ChatBuf key={0};bool ok=cb_fmt(&key,"group|%zu",p->n);const char *actor=NULL;bool multi=false;
+    for(size_t i=0;i<p->n&&ok;i++){
+        const Clause *c=&p->u[i].c;const char *a=c->role[ACTOR]?c->role[ACTOR]:c->role[THEME];
+        if(!actor)actor=a;else if(!a||!chat_equal(actor,a))multi=true;
+        ok=cb_fmt(&key,"|edge=%u|%s|%u|%u|%u|%d|%s|%u",(unsigned)p->u[i].link,c->lemma,c->tense,c->aspect&(A_PROGRESS|A_PERFECT),c->scope,(int)c->negative,c->modal_word,c->complement);
+        for(unsigned j=0;j<ROLE_N&&ok;j++){
+            const char *v=c->role[j]?c->role[j]:"";if(j==ACTOR||j==THEME)v=pron_case(v,true);
+            if(contextual_role(v))o->contextual=true;
+            ok=cb_fmt(&key,"|%zu:%s",strlen(v),v);
+        }
+    }
+    if(ok){o->key=cb_take(&key);o->actor=chat_dup(multi?"Multiple participants":actor?actor:"Source propositions");ok=o->key&&o->actor;}else free(key.s);
+    o->qualified=true;return ok;
+}
+static bool group_observation(const Knowledge *k,const char *source,DocObservation *o){
+    ClauseGroup p={0};if(!group_parse(k,source,&p))return false;
+    if(!p.n)return true;
+    bool ok=group_key(&p,o);
+    ChatBuf alt={0};
+    /* AND and serial clauses may be rendered independently. Contrast is
+       retained by an explicit connective, not erased from the surface. */
+    for(size_t i=0;i<p.n&&ok;i++){
+        if(i&&p.u[i].link==GC_BUT)ok=cb_add(&alt," However, ")&&rewrite_case(&alt,p.u[i].surface,false);
+        else{if(i)ok=cb_add(&alt," ");if(ok)ok=rewrite_case(&alt,p.u[i].surface,true);}
+        if(ok)ok=cb_add(&alt,".");
+    }
+    if(ok){o->alternate=cb_take(&alt);ok=o->alternate!=NULL;}else free(alt.s);
+    o->recognized=ok;group_free(&p);if(!ok)doc_observation_free(o);return ok;
+}
+/* Join any bounded set of explicit, non-contextual, actual propositions.
+ * Verify the entire constructed group against every original clause. */
+bool doc_rewrite_join_many(const Knowledge *k,const char *const *parts,size_t n,char **candidate){
+    *candidate=NULL;if(n<2||n>DG_CHAIN)return true;
+    ClauseGroup original={0};ChatBuf b={0};bool ok=true,licensed=true;
+    for(size_t i=0;i<n&&ok&&licensed;i++){
+        Tokens t;tokens(parts[i],&t);size_t z=endpunct(&t,t.n);char *raw=z?slice(&t,0,z):NULL;
+        if(!raw){licensed=false;break;}
+        GroupUnit atom={0};licensed=group_atomic(k,raw,NULL,&atom)&&actual_atomic(&atom.c);
+        if(licensed){
+            original.u[original.n++]=atom;
+            if(i)ok=cb_add(&b,i+1==n?(n==2?" and ":", and "):", ");
+            if(ok)ok=rewrite_case(&b,raw,i==0);
+        }else{clause_free(&atom.c);free(atom.surface);}
+        free(raw);
+    }
+    if(ok&&licensed&&original.n==n){
+        ok=cb_add(&b,".");ClauseGroup trial={0};
+        if(ok)ok=group_parse(k,b.s,&trial);
+        bool equivalent=ok&&trial.n==n;
+        for(size_t i=0;i<n&&equivalent;i++)equivalent=strict_equal(&original.u[i].c,&trial.u[i].c,true)&&original.u[i].c.aspect==trial.u[i].c.aspect;
+        if(equivalent){*candidate=cb_take(&b);ok=*candidate!=NULL;}
+        group_free(&trial);
+    }
+    free(b.s);group_free(&original);return ok;
+}
+static bool dative_variant(const Knowledge *k,const char *source,const Clause *c,const Pred *p,size_t front,DocRewriteVariants *out){
+    if(front||!recipient_verb(c->lemma)||c->scope!=S_ASSERT||c->negative||(c->aspect&A_PASSIVE)||!c->role[ACTOR]||!c->role[THEME]||!c->role[RECIP])return true;
+    for(unsigned r=PLACE;r<ROLE_N;r++)if(r!=RECIP&&c->role[r])return true;
+    Tokens t;tokens(source,&t);if(t.limited||p->end>t.n)return true;
+    char *head=slice(&t,0,p->end);if(!head)return false;
+    ChatBuf b={0};bool ok=c->dative?cb_fmt(&b,"%s %s to %s.",head,c->role[THEME],c->role[RECIP]):cb_fmt(&b,"%s %s %s.",head,c->role[RECIP],c->role[THEME]);
+    free(head);if(!ok){free(b.s);return false;}
+    return checked_atomic_variant(k,c,source,&b,out);
 }
 bool doc_rewrite_variants(const Knowledge *k,const char *source,DocRewriteVariants *out){
     *out=(DocRewriteVariants){0};if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?')||strchr(source,'!'))return true;
@@ -1532,25 +1733,12 @@ bool doc_rewrite_variants(const Knowledge *k,const char *source,DocRewriteVarian
     doc_observation_free(&o);
     Clause c={0};Pred p={0};size_t front=0;
     if(ok&&full_surface_clause(k,source,&c,&p,&front)){
-        ok=front_variants(k,source,&c,&p,front,out)&&contraction_variant(k,source,&c,&p,out);
+        ok=front_variants(k,source,&c,&p,front,out)&&contraction_variant(k,source,&c,&p,out)&&dative_variant(k,source,&c,&p,front,out);
     }
     clause_free(&c);
-    if(ok)ok=coordination_variant(k,source,out);
     if(!ok)doc_rewrite_variants_free(out);
     return ok;
 }
 bool doc_rewrite_join(const Knowledge *k,const char *left,const char *right,char **candidate){
-    *candidate=NULL;Clause a={0},b={0};Pred pa={0},pb={0};size_t fa=0,fb=0;bool ok=true;
-    if(!full_surface_clause(k,left,&a,&pa,&fa)||!full_surface_clause(k,right,&b,&pb,&fb)||fa||fb||!actual_atomic(&a)||!actual_atomic(&b))goto done;
-    Tokens t,u;tokens(left,&t);tokens(right,&u);size_t tz=endpunct(&t,t.n),uz=endpunct(&u,u.n);
-    char *l=slice(&t,0,tz),*r=slice(&u,0,uz);
-    if(!l||!r){free(l);free(r);ok=false;goto done;}
-    ChatBuf text={0};rewrite_case(&text,l,true);cb_add(&text," and ");rewrite_case(&text,r,false);cb_add(&text,".");free(l);free(r);
-    if(text.failed){free(text.s);ok=false;goto done;}
-    char *p=NULL,*q=NULL;Clause ca={0},cb={0};
-    ok=split_pair(k,text.s,&p,&q,&ca,&cb);
-    if(ok&&p&&q&&strict_equal(&a,&ca,true)&&strict_equal(&b,&cb,true)&&a.aspect==ca.aspect&&b.aspect==cb.aspect){*candidate=cb_take(&text);ok=*candidate!=NULL;}
-    free(p);free(q);clause_free(&ca);clause_free(&cb);free(text.s);
-done:
-    clause_free(&a);clause_free(&b);return ok;
+    const char *const parts[]={left,right};return doc_rewrite_join_many(k,parts,2,candidate);
 }

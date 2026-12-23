@@ -23,5 +23,6 @@ bool doc_observation(const Knowledge *k,const char *source,DocObservation *o);
 typedef struct {char *text[DOC_REWRITE_VARIANTS];size_t n;} DocRewriteVariants;
 bool doc_rewrite_variants(const Knowledge *k,const char *source,DocRewriteVariants *out);
 void doc_rewrite_variants_free(DocRewriteVariants *v);
+bool doc_rewrite_join_many(const Knowledge *k,const char *const *parts,size_t n,char **candidate);
 bool doc_rewrite_join(const Knowledge *k,const char *left,const char *right,char **candidate);
 #endif
