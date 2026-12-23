@@ -1050,10 +1050,16 @@ static bool set_evidence(Evidence *dest,const Evidence *members){
     free(values.s);free(proof.s);return ok;
 }
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false,plural=plural_request(q),limited=false,uncertain=false;
+    bool possible=false,exact=false,plural=plural_request(q),limited=false,uncertain=false,reference_scope=false;
     Evidence members={0};
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
+        /* When the queried predicate has a parsed pronoun-bearing frame,
+           exact graph matches (including rejected participant matches)
+           must not be superseded by a separate literal antecedent guess. */
+        if((c->resolved_roles||c->unresolved_roles)&&!q->open&&c->japanese==q->c.japanese&&
+           !strcmp(c->lemma,q->c.lemma)&&(q->c.tense==T_ANY||q->c.tense==c->tense)&&
+           (c->aspect&(A_PROGRESS|A_PERFECT))==(q->c.aspect&(A_PROGRESS|A_PERFECT))&&c->scope==q->c.scope)reference_scope=true;
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
         if(c->japanese||c->projection||c->dative||c->resolved_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
@@ -1105,6 +1111,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     }
     evidence_free(&members);
     if(uncertain){r->semantic_used=true;if(!exact||plural)r->identity_blocked=true;}
+    if(reference_scope){r->semantic_used=true;if(!exact&&!e->n)r->handled=r->blocked=true;}
     if(r->identity_blocked){r->handled=r->blocked=true;if(e->n)r->conflict=true;}
     if(r->conflict||r->identity_blocked){evidence_free(e);free(r->focus);r->focus=NULL;}
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
