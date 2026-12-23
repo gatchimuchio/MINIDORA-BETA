@@ -653,3 +653,27 @@ passed; this is not product completion.
 [Aggregate evidence](evidence/oracle-observation-20261223-productive-rewrite).
 Full artifacts: [coqa 17632520491](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51259302364/artifacts/17632520491), [multi-if 17632320594](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51259302364/artifacts/17632320594), [collie 17631372758](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51259302364/artifacts/17631372758).
 No benchmark-specific input or reference answers were used in development.
+
+
+## Follow-up — retained output and versioned document contracts (2026-12-23 JST)
+
+Implementation [bd89b916](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bd89b916b74358e93b2adc184bfb0290359d836b) measured by
+[independent CI 51262941746](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746) with unchanged fixed
+datasets, ordinary API, checkers and seed.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned; zero rejections, runtime WebRun calls or
+transport errors. Internal closures 102/7,983, 1,233/13,447 and 0/2,080,
+unchanged. Maximum attainable scores remain unmet (CoQA EM ceiling
+98.4373042715771%). All 1,248 independent requirement/regression turns
+passed; this does not establish general language capability.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-retained-output).
+Full artifacts: [coqa 17633855220](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633855220), [multi-if 17633511201](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633511201), [collie 17633203017](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633203017).
+No benchmark-specific input or reference answers were used in development.

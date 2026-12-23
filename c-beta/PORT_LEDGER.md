@@ -599,3 +599,13 @@ tested semantic alternatives with output contracts, and safe material
 snapshot ownership. All 1,193 independent ordinary API tests passed,
 including Linux/Windows/sanitizers and actual WebRun. BETA_COMPLETE=false;
 decision core and frozen systems unchanged.
+
+
+### Retained output and versioned document contract continuation
+
+Implementation `bd89b916b74358e93b2adc184bfb0290359d836b`: distinct accepted content, contract, printed
+response and typed result; scoped revision, additive and reset operations;
+named version contract identity, retained-constraint content revision,
+and deictic draft selection. All 1,248 independent ordinary API tests
+passed, including Linux/Windows/sanitizers and actual WebRun.
+BETA_COMPLETE=false; decision core and frozen systems unchanged.

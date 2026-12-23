@@ -556,3 +556,41 @@ maximum-score requirements remain open. The prior candidate failed
 a joint semantic/sentence-count test and exposed noun agreement error;
 both were corrected and retested before fast-forward. No benchmark
 response or question was used to develop the repair.
+
+
+### Retained output and versioned document contracts (2026-12-23 JST)
+
+R02/R04/R08–R12: An accepted output now retains its unformatted content, adopted output
+predicates and typed result ownership separately from its printed
+surface. Explicit prior-output format changes replace the selected
+dimensions; additive changes intersect them; a plain-text reset restores
+the accepted content. Failed changes do not adopt diagnostic text or
+their unfulfilled contract. Deictic format operations bind the current
+accepted response or immediately produced, displayed or selected draft,
+while an explicit previous-response operation does not change the
+working draft. Generic named document versions retain their form plans;
+identical visible text with distinct conditions is versioned separately.
+Literal edits operate on retained content and must still satisfy the
+adopted contract. Authored communication retains its existing semantic
+plan; source-based rewriting and prior result reuse use accepted content
+instead of recursively formatting the printed text.
+The supported controls and linguistic forms are still bounded; neither
+arbitrary semantic editing nor unrestricted dialogue/writing is established.
+
+Implementation [bd89b916](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bd89b916b74358e93b2adc184bfb0290359d836b) passed
+1,248 normal-entry independent requirement/regression turns (55 added).
+[Native C17 CI 51262754379](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754379) and
+[actual WebRun CI 51262754288](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288)
+passed all jobs without retries on the accepted implementation.
+[Windows portable build 17632592826](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288/artifacts/17632592826).
+The first candidate retained passage-reading scope too long after a
+completed format operation and failed an independent public-question
+transition test; this was corrected. The subsequent verified candidates
+were expanded to preserve document contract state and deictic ownership.
+[Independent checker 51262941746](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746) returned
+23,510/23,510 inputs, all official scores unchanged. All functional
+domains and maximum-score requirements remain open. The next major
+construction must address shared lexical meaning, source-scoped
+multi-participant discourse and substantive productive realization
+rather than treating additional local regression counts as progress
+toward general language capability.

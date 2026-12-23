@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [`31d307ba`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/31d307bafae7a6825952bbb9576537ccc68495ff) integrates [contract-aware meaning-preserving rewrite](c-beta/README.md#contract-aware-productive-rewrite). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
+Implementation commit [`bd89b916`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bd89b916b74358e93b2adc184bfb0290359d836b) integrates [retained output and versioned document contracts](c-beta/README.md#retained-output-and-versioned-document-contracts). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625/artifacts/17632110355) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918644): 1,193 dialogue turns (13 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625): all jobs passed, including actual HTTPS, general-index retrieval, Windows and HTTP loopback.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--contract-aware-productive-rewrite-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288/artifacts/17632592826) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754379): 1,248 dialogue turns (55 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288): all jobs passed, including actual HTTPS, general-index retrieval, Windows and HTTP loopback.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--retained-output-and-versioned-document-contracts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
 
 ### Quick start (Linux, local PC with network access)
 

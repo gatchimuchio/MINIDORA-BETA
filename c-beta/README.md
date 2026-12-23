@@ -1267,3 +1267,30 @@ Implementation [31d307ba](https://github.com/gatchimuchio/MINIDORA-BETA/commit/3
 [actual WebRun CI 51258918625](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625)
 passed all jobs without retries on the accepted implementation.
 [Windows portable build 17632110355](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625/artifacts/17632110355).
+
+
+### Retained output and versioned document contracts
+
+An accepted output now retains its unformatted content, adopted output
+predicates and typed result ownership separately from its printed
+surface. Explicit prior-output format changes replace the selected
+dimensions; additive changes intersect them; a plain-text reset restores
+the accepted content. Failed changes do not adopt diagnostic text or
+their unfulfilled contract. Deictic format operations bind the current
+accepted response or immediately produced, displayed or selected draft,
+while an explicit previous-response operation does not change the
+working draft. Generic named document versions retain their form plans;
+identical visible text with distinct conditions is versioned separately.
+Literal edits operate on retained content and must still satisfy the
+adopted contract. Authored communication retains its existing semantic
+plan; source-based rewriting and prior result reuse use accepted content
+instead of recursively formatting the printed text.
+The supported controls and linguistic forms are still bounded; neither
+arbitrary semantic editing nor unrestricted dialogue/writing is established.
+
+Implementation [bd89b916](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bd89b916b74358e93b2adc184bfb0290359d836b) passed
+1,248 normal-entry independent requirement/regression turns (55 added).
+[Native C17 CI 51262754379](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754379) and
+[actual WebRun CI 51262754288](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288)
+passed all jobs without retries on the accepted implementation.
+[Windows portable build 17632592826](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288/artifacts/17632592826).
