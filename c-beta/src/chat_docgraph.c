@@ -2195,7 +2195,7 @@ static bool reading_name_question(const DocGraph *g,const char *question,Evidenc
 typedef struct {int role;size_t aux,head;bool subject_gap,person,count;Measure measure;char *classification;} SlotRequest;
 static bool slot_request(const Tokens*t,size_t z,SlotRequest*r){
     *r=(SlotRequest){.role=THEME,.aux=z,.head=1};
-    if(z<3||t->limited)return false;
+    if(z<2||t->limited)return false;
     if(eq(t,0,"where"))r->role=PLACE;
     else if(eq(t,0,"when"))r->role=TIME;
     else if(eq(t,0,"why"))r->role=CAUSE;
@@ -2567,7 +2567,7 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
                 if(c->tense==T_PAST&&!lexical_verb_known(k,q.t[v].word,LX_PAST))continue;
                 if(c->tense==T_PRESENT&&!lexical_verb_known(k,q.t[v].word,LX_THIRD|LX_BASE))continue;
                 if(v>req.head&&!np(&q,req.head,v))continue;
-                if(v+1==z)continue;
+                if(v+1==z&&!in(&q,0,"who|what"))continue;
             }else if(!anchor_actor_match(g,c,&q,req.aux+1,v,ACTOR))continue;
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
             int role=anchor_answer_role(c,&req,&q,v+1,z,req.subject_gap);
