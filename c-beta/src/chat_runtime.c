@@ -1135,8 +1135,8 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
     if(ok&&valid&&s->working.doc.text)ok=md_sha256((const unsigned char*)s->working.doc.text,strlen(s->working.doc.text),digest)==MD_OK&&cb_fmt(&proof,"working:%s:%d\n",digest,s->active==&s->working);
     if(ok&&valid&&body)ok=md_sha256((const unsigned char*)body,strlen(body),digest)==MD_OK&&cb_fmt(&proof,"new-source:%s\n",digest);
     Work w={0};MdDecisionResult d={0};
-    if(ok&&valid){Evidence *e=coordinate(&w,"利用者要求","名前付き参照資料操作");
-        ok=e&&document_evidence(e,input,proof.s,candidate.s,ticket)&&decide(c,&w,&d);
+    if(ok){Evidence *e=coordinate(&w,"利用者要求","名前付き参照資料操作");
+        ok=e&&document_evidence(e,input,proof.s,valid?candidate.s:NULL,ticket)&&decide(c,&w,&d);
     }
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=valid&&document_selected(&d,ticket);
@@ -1154,7 +1154,8 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
     }
     if(next){reference_state_free(next);free(next);}
     free(candidate.s);free(proof.s);work_free(&w);md_decision_result_free(&d);
-    if(!ok)md_chat_reply_free(reply);return ok;
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
 }
 static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdChatReply *reply){
     ReferenceDoc next={0};ReadIndex next_index={0};EventGraph next_events={0};char *candidate=NULL;const char *source=reference_current(&c->references)->doc.text;
