@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`4bf4178`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4bf4178e71d3659b45030723d24ed1e476ce347e) extends controlled decision complements and predicative relative-clause extraction without converting intentions into performed events while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`975fff2`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/975fff244e1dcbbec0025b051bbb02af13e3812a) preserves the grammatical subject through passive/active coordination and retains unfulfilled creative intent for explicit correction while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51454178062/artifacts/17714063659) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51454178069): 2,103 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51454178062): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--controlled-decision-and-predicative-relatives-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.2815%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; CoQA children stories EM 4.1 → 4.2%, F1 5.6 → 5.7%. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51454186399). CoQA and Multi-IF targets remain substantially unmet.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577658/artifacts/17713724076) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577689): 2,116 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456577658): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--grammatical-coordination-and-creative-retry-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.2815%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; CoQA children stories EM 4.2 → 4.3%, F1 5.7% retained. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51456586652). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Broader source capability inventory
 
