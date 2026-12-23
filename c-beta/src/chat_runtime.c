@@ -1492,8 +1492,8 @@ static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *han
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
-        if(format->owner==2)c->reading_active=false;
-        else{c->conversation_used=true;c->events.used=true;}
+        c->reading_active=false;
+        if(format->owner==1){c->conversation_used=true;c->events.used=true;}
         bool authored=false,ok=author_turn(c,original,format,reply,&authored);
         if(ok&&!authored)ok=format_prior_turn(c,original,format,reply);
         *validated=true;return ok;
