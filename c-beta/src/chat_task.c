@@ -23,52 +23,189 @@ static bool action(const char *s){
     return head(s,en,sizeof(en)/sizeof(*en))||any(s,ja,sizeof(ja)/sizeof(*ja))||strchr(s,'?')!=NULL;
 }
 void task_free(TaskPlan *p){for(size_t i=0;i<p->n;i++)free(p->steps[i].request);*p=(TaskPlan){0};}
+static TaskMask preceding(size_t n){return n?(UINT32_C(1)<<n)-1:0;}
+bool task_selection_mask(const TaskSelection *s,size_t available,TaskMask *out){
+    *out=0;if(!s||!s->handled||!s->valid||available>TASK_MAX)return false;
+    TaskMask allowed=preceding(available),mask=s->all?allowed:s->mask;
+    if(!mask||(mask&~allowed))return false;
+    *out=mask;return true;
+}
+/* A reference is an exact source operand, not a search for a number
+ * anywhere in the request. Explicit names/numbers are kept as coordinates. */
+bool task_selection(const char *scope,TaskSelection *out){
+    *out=(TaskSelection){0};char *s=chat_trim(scope);if(!s)return false;finish(s);
+    const char *const all[]={"all results","all step results","all previous step results","all preceding results","all workflow results","全工程の結果","全ての工程結果","すべての工程の結果","全工程結果"};
+    for(size_t i=0;i<sizeof all/sizeof *all;i++)if(chat_equal(s,all[i])){
+        out->handled=out->valid=out->all=true;free(s);return true;
+    }
+    const char *a=s;
+    bool ja=false;
+    const char *const pre[]={"the results of steps ","results of steps ","the result of step ","result of step ","the results of step ","results of step ","the step ","steps ","step "};
+    size_t i=0;for(;i<sizeof pre/sizeof *pre;i++)if(at(a,pre[i])){a+=strlen(pre[i]);break;}
+    if(i==sizeof pre/sizeof *pre){
+        if(at(a,"第")){a+=strlen("第");ja=true;}
+        else if(at(a,"工程")){a+=strlen("工程");ja=true;}
+        else {free(s);return true;}
+    }
+    out->handled=out->valid=true;
+    for(;;){
+        unsigned n=0;const char *begin=a;
+        while(isdigit((unsigned char)*a)){if(n>TASK_MAX){out->valid=false;break;}n=n*10u+(unsigned)(*a++-'0');}
+        if(!out->valid||a==begin||!n||n>TASK_MAX){out->valid=false;break;}
+        TaskMask bit=UINT32_C(1)<<(n-1);
+        if(out->mask&bit){out->valid=false;break;}out->mask|=bit;
+        if(ja&&at(a,"工程"))a+=strlen("工程");
+        if(ja&&at(a,"の結果"))a+=strlen("の結果");
+        while(isspace((unsigned char)*a))a++;
+        if(!*a||(ja&&(chat_equal(a,"の結果")||chat_equal(a,"結果")))||(!ja&&(chat_equal(a,"result")||chat_equal(a,"results"))))break;
+        if(ja&&(at(a,"と")||at(a,"、")||at(a,"および"))){
+            a+=at(a,"と")?strlen("と"):at(a,"、")?strlen("、"):strlen("および");
+            if(at(a,"第"))a+=strlen("第");
+            if(at(a,"工程"))a+=strlen("工程");
+        }else if(!ja&&(at(a,"and ")||*a==',')){
+            a+=*a==','?1:4;while(isspace((unsigned char)*a))a++;
+            if(at(a,"and "))a+=4;
+            if(at(a,"step "))a+=5;
+        }else {out->valid=false;break;}
+    }
+    free(s);return true;
+}
 static const char *transition(const char *s,bool *dependent){
-    const char *const next[]={"then ","next, ","next ","after that, ","after that ","続けて、","続けて","次に、","次に","その後、","その後","そのうえで、","その上で、"};
-    const char *const separate[]={"separately, ","separately ","independently, ","independently ","別件として、","別件として","独立に、","別途、"};
+    const char *const next[]={"then, ","then ","next, ","next ","after that, ","after that ","finally, ","finally ","続けて、","続けて","次に、","次に","その後、","その後","そのうえで、","その上で、","最後に、","最後に"};
+    const char *const separate[]={"separately, ","separately ","independently, ","independently ","also, ","also ","別件として、","別件として","独立に、","別途、"};
     for(size_t i=0;i<sizeof(next)/sizeof(*next);i++)if(at(s,next[i])){*dependent=true;return s+strlen(next[i]);}
     for(size_t i=0;i<sizeof(separate)/sizeof(*separate);i++)if(at(s,separate[i])){*dependent=false;return s+strlen(separate[i]);}
     return NULL;
 }
-bool task_plan(const char *input,TaskPlan *p){
-    *p=(TaskPlan){0};p->english=chat_is_english(input);
-    /* Colon-delimited passages, reference registration, quotations and
-       premise scopes remain unit requests. Do not split story plot text. */
-    if(strlen(input)>CHAT_TEXT_MAX||strpbrk(input,":\"")||strstr(input,"：")||strstr(input,"「")||strstr(input,"『"))return true;
-    char *parts[TASK_MAX]={0};size_t n=lang_notes(input,parts,TASK_MAX);
-    if(n==1&&action(parts[0])&&!find(parts[0],"write a story")&&!find(parts[0],"物語")){
-        const char *const markers[]={" and then ","、次に、","、続けて、","。次に、","、その結果を"};
-        for(size_t j=0;j<sizeof(markers)/sizeof(*markers);j++){
-            const char *z=find(parts[0],markers[j]);if(!z)continue;
-            const char *tail=z+strlen(markers[j]);
-            if(j==4)tail=z+strlen("、");
-            if(!action(tail))continue;
-            char *first=chat_slice(parts[0],(size_t)(z-parts[0]));char *second=chat_dup(tail);
-            if(!first||!second){free(first);free(second);free(parts[0]);return false;}
-            if(!action(first)){free(first);free(second);continue;}
-            p->handled=p->valid=true;p->n=2;p->steps[0]=(TaskStep){first,false};p->steps[1]=(TaskStep){second,true};
-            free(parts[0]);return true;
+static const char *first_action(const char *s){
+    const char *const pre[]={"first, ","first ","まず、","まず","最初に、","最初に"};
+    for(size_t i=0;i<sizeof pre/sizeof *pre;i++)if(at(s,pre[i]))return s+strlen(pre[i]);
+    return s;
+}
+static bool narrative_request(const char *s){
+    const char *const stories[]={"write a story","write a short story","write a scene","write a novel","compose a story","物語","小説","短編"};
+    return any(s,stories,sizeof stories/sizeof *stories);
+}
+/* The quote-aware scanner has the same delimiter ownership as the
+ * ordinary sentence splitter, with no splitting inside literal payloads. */
+static size_t opening(const char *s,const char **close){
+    const char *const opens[]={"「","『","（","(","\"","“","‘","【"};
+    const char *const ends[]={"」","』","）",")","\"","”","’","】"};
+    for(size_t i=0;i<sizeof opens/sizeof *opens;i++)if(at(s,opens[i])){*close=ends[i];return strlen(opens[i]);}
+    return 0;
+}
+static bool control_payload(const char *s){
+    const char *stack[16];size_t depth=0;
+    for(const char *p=s;*p;){
+        if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        const char *close=NULL;size_t w=opening(p,&close);
+        if(w){if(depth==16)return true;stack[depth++]=close;p+=w;continue;}
+        if(!depth&&(*p==':'||at(p,"：")))return true;
+        p++;
+    }
+    return depth!=0;
+}
+static const char *inline_transition(const char *s,const char **after,bool *dependent){
+    static const struct {const char *mark;bool dep,retain;} m[]={
+        {", and then ",true,false},{" and then ",true,false},{", then ",true,false},{" and finally ",true,false},{", finally ",true,false},
+        {" and separately ",false,false},{" and independently ",false,false},{" and also ",false,false},
+        {"、次に、",true,false},{"、続けて、",true,false},{"、最後に、",true,false},{"、その後、",true,false},{"、その結果を",true,true},{"、別途、",false,false}
+    };
+    const char *stack[16];size_t depth=0;
+    for(const char *p=s;*p;){
+        if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        const char *close=NULL;size_t w=opening(p,&close);
+        if(w){if(depth==16)return NULL;stack[depth++]=close;p+=w;continue;}
+        if(!depth&&p>s)for(size_t i=0;i<sizeof m/sizeof *m;i++)if(at(p,m[i].mark)){
+            const char *tail=p+(m[i].retain?strlen("、"):strlen(m[i].mark));
+            if(action(tail)){*after=tail;*dependent=m[i].dep;return p;}
         }
+        p++;
     }
-    if(n<2||!action(parts[0])||find(parts[0],"write a story")||find(parts[0],"物語")){for(size_t i=0;i<n;i++)free(parts[i]);return true;}
-    bool saw=false,valid=true;
-    for(size_t i=1;i<n;i++){
-        bool dep=false;const char *s=transition(parts[i],&dep);
-        if(s)saw=true;
-        else {valid=false;break;}
+    return NULL;
+}
+static bool step_add(TaskPlan *p,const char *a,const char *z,bool dependent){
+    if(p->n==TASK_MAX){p->valid=false;return true;}
+    char *raw=chat_slice(a,(size_t)(z-a)),*s=raw?chat_trim(raw):NULL;free(raw);
+    if(!s)return false;
+    if(!action(s)){p->valid=false;free(s);return true;}
+    TaskMask requires=dependent&&p->n?(UINT32_C(1)<<(p->n-1)):0;
+    p->steps[p->n++]=(TaskStep){s,requires};return true;
+}
+static bool step_constraint(TaskPlan *p,const char *part,bool *attached){
+    *attached=false;if(!p->n)return true;
+    TaskStep *step=&p->steps[p->n-1];OutContract before={0},after={0};ChatBuf b={0};
+    bool ok=contract_parse(step->request,&before)&&cb_add(&b,step->request)&&cb_add(&b,"\n")&&cb_add(&b,part);
+    if(ok)ok=contract_parse(b.s,&after);
+    const char *prior=before.handled&&before.request?before.request:step->request;
+    if(ok&&after.handled&&after.request&&!after.owner&&chat_equal(prior,after.request)){
+        char *combined=cb_take(&b);if(!combined)ok=false;else{free(step->request);step->request=combined;*attached=true;}
     }
-    if(!saw){for(size_t i=0;i<n;i++)free(parts[i]);return true;}
-    p->handled=true;p->valid=valid;
-    if(valid){
-        for(size_t i=0;i<n;i++){
-            bool dep=false;const char *s=i?transition(parts[i],&dep):parts[i];
-            if(!s||!action(s)){p->valid=false;break;}
-            char *v=chat_trim(s);if(!v){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
-            p->steps[p->n++]=(TaskStep){v,dep};
-        }
+    free(b.s);contract_free(&before);contract_free(&after);return ok;
+}
+
+/* Selection is shared by authoring and source comparison. Explicit
+ * earlier owners replace the implicit immediately-preceding dependency;
+ * other previous-answer operands still retain their actual edge. */
+static bool bind_edges(TaskPlan *p){
+    for(size_t i=0;i<p->n&&p->valid;i++){
+        ArtifactPlan a={0};ContentRequest c={0};OutContract contract={0};
+        bool ok=contract_parse(p->steps[i].request,&contract);
+        const char *control=ok&&contract.handled&&contract.request?contract.request:p->steps[i].request;
+        if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
+        if(!ok){artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
+        TaskMask mask=0;bool selected=false,prior=false;
+        if(c.handled){
+            for(size_t j=0;j<c.count;j++){
+                const ContentRef *r=&c.sources[j];
+                if(r->owner==CS_PREVIOUS)prior=true;
+                if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;}
+            }
+        }else if(a.handled&&a.owner==ART_TASK){
+            selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;
+        }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
+        const char *request=polite(p->steps[i].request);
+        const char *const contextual[]={"what is its ","what was its ","what about it","what about that","その","それ","前者","後者"};
+        if(!selected&&head(request,contextual,sizeof contextual/sizeof *contextual))prior=true;
+        if(selected)p->steps[i].requires=mask|(prior&&i?(UINT32_C(1)<<(i-1)):0);
+        else if(prior&&i)p->steps[i].requires|=UINT32_C(1)<<(i-1);
+        if(contract.owner==1&&i)p->steps[i].requires|=UINT32_C(1)<<(i-1);
+        artifact_free(&a);content_request_free(&c);contract_free(&contract);
     }
-    for(size_t i=0;i<n;i++)free(parts[i]);
     return true;
+}
+bool task_plan(const char *input,TaskPlan *p){
+    *p=(TaskPlan){0};p->english=chat_is_english(input);p->valid=true;
+    /* A colon-delimited source has ownership over the rest of that unit.
+     * Complex payload workflows must specify the material in a separate
+     * turn; never interpret commands embedded in source material. */
+    if(strlen(input)>CHAT_TEXT_MAX||control_payload(input)||narrative_request(input))return true;
+    char *parts[TASK_MAX+1]={0};size_t n=lang_notes(input,parts,TASK_MAX+1);
+    if(!n){const char *after=NULL;bool dep=false;if(inline_transition(input,&after,&dep)){p->handled=true;p->valid=false;}return true;}
+    const char *initial=first_action(parts[0]);bool saw=false,dep=false;
+    if(!action(initial))goto done;
+    for(size_t i=0;i<n;i++){
+        if(i&&transition(parts[i],&dep))saw=true;
+        const char *after=NULL;if(inline_transition(i?parts[i]:initial,&after,&dep))saw=true;
+    }
+    if(!saw)goto done;
+    p->handled=true;
+    if(n>TASK_MAX){p->valid=false;goto done;}
+    for(size_t i=0;i<n&&p->valid;i++){
+        bool dependent=false;const char *a=i?transition(parts[i],&dependent):initial;
+        if(!a){bool attached=false;if(!step_constraint(p,parts[i],&attached)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}if(!attached)p->valid=false;continue;}
+        for(;;){
+            const char *after=NULL;bool next_dep=false;
+            const char *z=inline_transition(a,&after,&next_dep);
+            if(!step_add(p,a,z?z:a+strlen(a),dependent)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
+            if(!z||!p->valid)break;
+            a=after;dependent=next_dep;
+        }
+    }
+    if(p->n<2)p->valid=false;
+    if(p->valid&&!bind_edges(p)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
+done:
+    for(size_t i=0;i<n;i++)free(parts[i]);return true;
 }
 void artifact_free(ArtifactPlan *p){free(p->genre);free(p->topic);free(p->control);*p=(ArtifactPlan){0};}
 static const char *delimiter(const char *s,size_t *w){
@@ -89,6 +226,34 @@ static bool parse_genre(ArtifactPlan *p,const char *s,const char *stop){
     if(a>=stop)return true;
     p->genre=span(a,stop);if(!p->genre)return false;finish(p->genre);return true;
 }
+/* Source selectors are recognized only at an operation's source
+ * complement; they are not substituted into a new natural-language
+ * prompt. Output controls after the complement retain their own parser. */
+static bool artifact_step_selection(const char *s,bool en,TaskSelection *selection){
+    *selection=(TaskSelection){0};
+    const char *a=NULL,*z=NULL;
+    if(en){
+        const char *const heads[]={"summarize ","paraphrase ","rephrase ","turn ","format "};
+        for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(s,heads[i])){a=s+strlen(heads[i]);break;}
+        if(!a){
+            const char *const cuts[]={" from "," based on "," using "," of "};
+            for(size_t i=0;i<sizeof cuts/sizeof *cuts;i++){
+                const char *x=find(s,cuts[i]);if(x&&(!a||x<a))a=x+strlen(cuts[i]);
+            }
+        }
+        if(!a)return true;
+        z=a+strlen(a);
+        const char *const tails[]={" into "," in exactly "," in at least "," in at most "," in bullet points"," as a table"," in a table"," briefly"," in plain "," in simple "};
+        for(size_t i=0;i<sizeof tails/sizeof *tails;i++){const char *x=find(a,tails[i]);if(x&&x<z)z=x;}
+    }else{
+        a=s;const char *const cuts[]={"から","を使って","に基づいて","を","について"};
+        for(size_t i=0;i<sizeof cuts/sizeof *cuts;i++){const char *x=find(a,cuts[i]);if(x&&(!z||x<z))z=x;}
+        if(!z)return true;
+    }
+    char *scope=span(a,z);if(!scope)return false;
+    bool ok=task_selection(scope,selection);free(scope);return ok;
+}
+
 bool artifact_plan(const char *input,ArtifactPlan *p){
     *p=(ArtifactPlan){0};size_t width=0;const char *end=delimiter(input,&width);
     if((size_t)(end-input)>CHAT_TEXT_MAX)return true;
@@ -110,15 +275,20 @@ bool artifact_plan(const char *input,ArtifactPlan *p){
     bool r=any(s,ref,sizeof(ref)/sizeof(*ref)),d=any(s,draft,sizeof(draft)/sizeof(*draft)),a=any(s,previous,sizeof(previous)/sizeof(*previous));
     size_t owners=(size_t)r+(size_t)d+(size_t)a;
     if(!rw&&!wr&&!sum&&!bullet&&!table){free(h);return true;}
+    if(!artifact_step_selection(s,p->english,&p->selection)){free(h);return false;}
+    bool task=p->selection.handled;
+    /* "the result of step N" is an explicit step operand, not the
+       previous answer. Other simultaneous owners require content mode. */
+    if(task){a=false;owners=(size_t)r+(size_t)d;}
     /* Existing explicit section / structured requests and old literal edit
        contracts retain their earlier route. Only a source-bound operation
        or an explicit semantic rewrite is compiled here. */
     const char *about=p->english?find(s," about "):find(s,"について");
     const char *const fiction[]={"story","scene","poem","haiku","fiction","dialogue","物語","小説","詩","俳句","会話劇"};
-    bool topic=wr&&!rw&&!in&&!owners&&!width&&about&&!any(s,fiction,sizeof(fiction)/sizeof(*fiction));
-    if(!rw&&!in&&!owners&&!topic){free(h);return true;}
-    p->handled=true;p->valid=owners<=1&&!(width&&owners);
-    p->owner=topic?ART_TOPIC:r?ART_REFERENCE:d?ART_DRAFT:a?ART_PREVIOUS:width?ART_INLINE:ART_NO_SOURCE;
+    bool topic=wr&&!rw&&!in&&!owners&&!task&&!width&&about&&!any(s,fiction,sizeof(fiction)/sizeof(*fiction));
+    if(!rw&&!in&&!owners&&!topic&&!task){free(h);return true;}
+    p->handled=true;p->valid=owners<=1&&!(width&&owners)&&(!task||(!owners&&!width&&p->selection.valid));
+    p->owner=task?ART_TASK:topic?ART_TOPIC:r?ART_REFERENCE:d?ART_DRAFT:a?ART_PREVIOUS:width?ART_INLINE:ART_NO_SOURCE;
     p->literal=width?end+width:NULL;p->layout=table?R_TABLE:bullet?R_BULLETS:R_PARAGRAPHS;
     p->op=rw?ART_REPHRASE:topic?ART_WRITE:sum?ART_SUMMARY:table||bullet?ART_FORMAT:ART_WRITE;
     p->control=h;
@@ -134,7 +304,7 @@ bool artifact_plan(const char *input,ArtifactPlan *p){
     if(p->op==ART_WRITE){
         /* Keep an open genre label, not an enumerated topic. */
         const char *stop=topic&&p->english?about:s+strlen(s);
-        const char *const cuts[]={" from "," using "," based on "," with "," into "};
+        const char *const cuts[]={" from "," using "," based on "," with "," into "," of "};
         if(p->english&&at(s,"turn ")){const char *z=find(s," into ");if(z){s=z+6;}}
         else for(size_t i=0;i<sizeof(cuts)/sizeof(*cuts);i++){const char *z=find(s,cuts[i]);if(z&&z<stop)stop=z;}
         if(p->english){if(!parse_genre(p,s,stop)){artifact_free(p);return false;}}
@@ -306,6 +476,62 @@ bool result_material(const ResultSet *r,bool en,char **source){
         if(ok&&*a->origin)ok=cb_fmt(&b,en?"\nEvidence: %s":"\n根拠：%s",a->origin);
     }
     if(ok&&b.n<=CHAT_DOCUMENT_MAX){*source=cb_take(&b);ok=*source!=NULL;}
+    free(b.s);return ok;
+}
+
+/* Retain the adopted result coordinates separately from visible prose.
+ * Storage exhaustion makes a source unavailable, not a fabricated fact. */
+bool result_copy(ResultSet *dest,const ResultSet *src){
+    *dest=(ResultSet){0};if(!src)return true;dest->complete=src->complete;
+    for(size_t i=0;i<src->n;i++){
+        const ResultItem *a=&src->items[i];
+        if(!result_add(dest,a->kind,a->subject,a->relation,a->value,a->origin,a->supplied)){
+            result_free(dest);return false;
+        }
+    }
+    return true;
+}
+void task_archive_free(TaskArchive *a){
+    for(size_t i=0;i<a->n;i++){TaskRecord *r=&a->records[i];free(r->text);result_free(&r->result);content_material_free(r->material);}
+    *a=(TaskArchive){0};
+}
+#define TASK_ARCHIVE_BYTES (4u*CHAT_DOCUMENT_MAX)
+bool task_archive_record(TaskArchive *a,TaskState state,const char *text,const ResultSet *result,const ContentMaterial *material,bool document){
+    if(a->n==TASK_MAX)return false;
+    TaskRecord *r=&a->records[a->n++];r->state=state;r->document=document;
+    if(state!=TASK_DONE||!text||!*text)return true;
+    size_t bytes=strlen(text);
+    if(bytes>TASK_ARCHIVE_BYTES)return true;
+    if(result&&result->complete)for(size_t i=0;i<result->n;i++){
+        const ResultItem *x=&result->items[i];const char *const fields[]={x->subject,x->relation,x->value,x->origin};
+        for(size_t j=0;j<sizeof fields/sizeof *fields;j++){
+            size_t n=strlen(fields[j]);if(n>TASK_ARCHIVE_BYTES-bytes)return true;bytes+=n;
+        }
+    }
+    if(bytes>TASK_ARCHIVE_BYTES-a->bytes)return true;
+    r->text=chat_dup(text);if(!r->text)return false;
+    if(result&&result->complete&&!result_copy(&r->result,result))return false;
+    if(document&&!content_material_clone(material,&r->material))return false;
+    a->bytes+=bytes;r->available=true;return true;
+}
+bool task_archive_mask(const TaskArchive *a,const TaskSelection *selection,TaskMask *mask){
+    if(!task_selection_mask(selection,a->n,mask))return false;
+    for(size_t i=0;i<a->n;i++)if((*mask&(UINT32_C(1)<<i))&&(a->records[i].state!=TASK_DONE||!a->records[i].available))return false;
+    return true;
+}
+bool task_archive_material(const TaskArchive *a,const TaskSelection *selection,bool english,char **source,const ContentMaterial **material){
+    *source=NULL;*material=NULL;TaskMask mask=0;if(!task_archive_mask(a,selection,&mask))return true;
+    ChatBuf b={0};bool multi=(mask&(mask-1))!=0,ok=true;
+    for(size_t i=0;i<a->n&&ok;i++)if(mask&(UINT32_C(1)<<i)){
+        const TaskRecord *r=&a->records[i];char *typed=NULL;
+        if(r->result.complete&&r->result.n)ok=result_material(&r->result,english,&typed);
+        const char *text=typed?typed:r->text;
+        if(ok&&multi){if(b.n)ok=cb_add(&b,"\n\n");if(ok)ok=cb_fmt(&b,english?"Step %zu:\n":"工程 %zu：\n",i+1);}
+        if(ok)ok=cb_add(&b,text);
+        if(ok&&!multi&&!typed)*material=r->material;
+        free(typed);
+    }
+    if(ok&&b.n&&b.n<=CHAT_DOCUMENT_MAX){*source=cb_take(&b);ok=*source!=NULL;}
     free(b.s);return ok;
 }
 

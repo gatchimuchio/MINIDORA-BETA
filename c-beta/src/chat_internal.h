@@ -121,6 +121,8 @@ struct MdChat {
     ReferenceDoc reference,reading;
     EventGraph reading_events,reference_events;ReadIndex reading_index,reference_index;bool reading_active;
     ResultSet result,pending_result;
+    TaskArchive tasks;
+    bool last_resolved;
     NamedDrafts documents;
     bool conversation_used,document_candidate,document_update_selected;
     char *last_topic,*last_relation,*last_input,*last_answer,*last_document;

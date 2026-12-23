@@ -633,7 +633,53 @@ static void coordinated_reading_acceptance(void){
     md_chat_close(c);
 }
 
+/* Integrated workflow acceptance: dependencies are explicit owners,
+ * successful independent work survives failure, and the result archive is
+ * not inferred from the visible composite reply. */
+static void workflow_owner_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);MdChatReply r={0};
+    const char *const all[]={"## Step 1","42","## Step 2","65","## Step 3","The calculation yields 42","The calculation yields 65"};
+    check_sequence(c,"Calculate 6 * 7 and then calculate 13 * 5 and then write a report from all results.",all,7);
+    check_sequence(c,"Show the draft.",(const char*[]){"42","65"},2);
+    check(c,"Calculate 9 * 8. Separately, what is the capital of my private test unit Q? Then write a report from step 1.","The calculation yields 72",false);
+    check(c,"Show the draft.","The calculation yields 72",true);
+    check(c,"Write a report from step 2.","selected step results are unavailable",false);
+    check(c,"Write a report from all results.","selected step results are unavailable",false);
+    check(c,"Show the draft.","The calculation yields 72",true);
+    check(c,"Write a report from step 1.","The calculation yields 72",true);
+    check(c,"Calculate 8 * 8. Then write a report from step 3.","action sequence could not be established",false);
+    check(c,"Write a report from step 1.","The calculation yields 72",true);
+    const char *const integrated[]={"## Step 1","Paris","## Step 2","Tokyo","## Step 3","supplied source(s)"};
+    check_sequence(c,"What is the capital of France? Separately, what is the capital of Japan? Then write an integrated report from steps 1 and 2.",integrated,6);
+    check_sequence(c,"Show the draft.",(const char*[]){"Paris","Tokyo"},2);
+    check(c,"Write a report from step 2.","Tokyo",true);
+    /* An unrelated failure must not become material or corrupt the
+       previously adopted draft. Step 3 depends on the failed step 2. */
+    check(c,"Calculate 10 * 11. Separately, what is the capital of my private test unit V? Then write a report from step 2. Separately, calculate 12 * 13.","156",false);
+    check(c,"Write a report from step 3.","selected step results are unavailable",false);
+    check(c,"Write a report from step 4.","The calculation yields 156",true);
+    check(c,"Write a report based on the previous answer.","156",true);
+    const char *const ja[]={"## 工程 1","42","## 工程 2","56","## 工程 3","計算結果は42","計算結果は56"};
+    check_sequence(c,"6×7を計算して、次に、7×8を計算して、最後に、全工程の結果を報告書にして",ja,7);
+    check(c,"工程2の結果を報告書にして","計算結果は56",true);
+    /* A quoted connector is data; an explicit source selector is not
+       a quoted literal or a command payload. */
+    TaskPlan plan={0};
+    assert(task_plan("Calculate 9 * 9. Then write a report from step 1. Include the phrase \"and then\".",&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].requires==1);
+    task_free(&plan);cases++;
+    /* Separate step records survive intervening dialogue without exposing
+       private input as a network query. */
+    md_chat_close(c);
+    MdChatConfig web={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    c=md_chat_open(&web);assert(c);
+    assert(md_chat_turn(c,"Calculate 5 * 12. Separately, what is the capital of my private test object? Then write a report from step 1.",&r)&&!r.resolved&&r.web_searches==0&&strstr(r.text,"60"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Write a report from step 2.",&r)&&!r.resolved&&r.web_searches==0);md_chat_reply_free(&r);cases++;
+    md_chat_close(c);
+}
+
 int main(void){
+    workflow_owner_acceptance();
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
     integrated_content_acceptance();

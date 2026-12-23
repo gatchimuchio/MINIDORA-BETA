@@ -40,12 +40,24 @@ void content_request_free(ContentRequest *p){
 static bool source_add(ContentRequest *p,ContentOwner owner,const char *name,size_t revision){
     for(size_t i=0;i<p->count;i++)if(p->sources[i].owner==owner&&((!name&&!p->sources[i].name)||(name&&same(name,p->sources[i].name)))&&revision==p->sources[i].revision){p->valid=false;return true;}
     if(p->count==CONTENT_SOURCES){p->valid=false;return true;}
-    ContentRef *r=&p->sources[p->count++];*r=(ContentRef){owner,name?chat_dup(name):NULL,revision};return !name||r->name!=NULL;
+    ContentRef *r=&p->sources[p->count++];*r=(ContentRef){.owner=owner,.name=name?chat_dup(name):NULL,.revision=revision};return !name||r->name!=NULL;
 }
 /* Explicit ownership phrases, with exact name and optional revision.
  * No incidental mention of a draft is a source selector. */
+static bool task_source_add(ContentRequest *p,const TaskSelection *selection){
+    if(!selection->valid)p->valid=false;
+    for(size_t i=0;i<p->count;i++)if(p->sources[i].owner==CS_TASK){
+        const TaskSelection *prior=&p->sources[i].selection;
+        if(prior->all||selection->all||(prior->mask&selection->mask)){p->valid=false;return true;}
+    }
+    if(p->count==CONTENT_SOURCES){p->valid=false;return true;}
+    p->sources[p->count++]=(ContentRef){.owner=CS_TASK,.selection=*selection};return true;
+}
+
 static bool source_item(ContentRequest *p,const char *raw,bool *recognized){
     *recognized=true;
+    TaskSelection selection={0};if(!task_selection(raw,&selection))return false;
+    if(selection.handled)return task_source_add(p,&selection);
     if(same(raw,"the reference")||same(raw,"reference")||same(raw,"retained reference")||same(raw,"参照資料"))return source_add(p,CS_REFERENCE,NULL,0);
     if(same(raw,"the draft")||same(raw,"current draft")||same(raw,"draft")||same(raw,"下書き")||same(raw,"前の文書"))return source_add(p,CS_DRAFT,NULL,0);
     if(same(raw,"the previous answer")||same(raw,"the result")||same(raw,"previous answer")||same(raw,"直前の回答")||same(raw,"その結果"))return source_add(p,CS_PREVIOUS,NULL,0);
@@ -69,6 +81,8 @@ static bool source_item(ContentRequest *p,const char *raw,bool *recognized){
 }
 static bool source_list(ContentRequest *p,const char *s,bool *matched){
     *matched=false;const char *a=s,*end=s+strlen(s);bool all=true;size_t initial=p->count;
+    TaskSelection selection={0};if(!task_selection(s,&selection))return false;
+    if(selection.handled&&selection.valid){*matched=true;return task_source_add(p,&selection);}
     do{
         const char *const separators[]={" and ",", ","と","および","、"};
         size_t w=0;const char *z=first(a,separators,p->english?2:5,&w);if(!z)z=end;
@@ -144,7 +158,15 @@ bool content_request(const char *input,ContentRequest *p){
             if(p->document){p->genre=chat_dup(cmp?"比較報告書":ana?"分析報告書":"統合説明文");if(!p->genre)return false;}
             const char *const sourcewords[]={"参照資料と下書き","参照資料と直前の回答","参照資料","下書き","直前の回答","その結果","以下の資料","次の資料","以下のメモ","次のメモ"};
             for(size_t i=0;i<sizeof(sourcewords)/sizeof(*sourcewords);i++)if(at(s,sourcewords[i])){source=sourcewords[i];break;}
-            if(!source&&body&&cmp){
+            if(!source){
+                const char *const ends[]={"を比較して","を分析して","を統合して","を関係","から","に基づいて"};
+                size_t w=0;const char *z=first(s,ends,sizeof ends/sizeof *ends,&w);
+                if(z){char *selector=span(s,z);if(!selector)return false;TaskSelection selection={0};
+                    bool valid=task_selection(selector,&selection);free(selector);if(!valid)return false;
+                    if(selection.handled&&!task_source_add(p,&selection))return false;
+                }
+            }
+            if(!source&&body&&cmp&&!p->count){
                 const char *z=loc(s,"を比較して");if(z){owned=span(s,z);if(!owned)return false;targets=owned;}
             }
         }

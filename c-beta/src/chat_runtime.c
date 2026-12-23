@@ -210,7 +210,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -979,14 +979,19 @@ static bool section_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
 static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     ArtifactPlan p={0};if(!artifact_plan(input,&p))return false;
     *handled=p.handled;if(!p.handled){artifact_free(&p);return true;}
-    const char *source=p.owner==ART_INLINE?p.literal:p.owner==ART_REFERENCE?c->reference.text:p.owner==ART_DRAFT?c->last_document:p.owner==ART_PREVIOUS?c->last_answer:NULL;
+    const char *source=p.owner==ART_INLINE?p.literal:p.owner==ART_REFERENCE?c->reference.text:p.owner==ART_DRAFT?c->last_document:p.owner==ART_PREVIOUS&&(c->last_resolved||p.op==ART_REPHRASE)?c->last_answer:NULL;
     Work w={0};MdDecisionResult d={0};char ticket[65]={0},*candidate=NULL,*observation=NULL;
     size_t changed=0,units=0,source_actions=0;bool ok=true,complete=true;char *selected_material=NULL;MdChatReply acquired={0};
-    if(p.owner==ART_PREVIOUS&&p.op==ART_WRITE){
+    const ContentMaterial *selected_snapshot=p.owner==ART_DRAFT?c->document_material:NULL;
+    if(p.owner==ART_TASK&&p.valid){
+        ok=task_archive_material(&c->tasks,&p.selection,p.english,&selected_material,&selected_snapshot);
+        source=selected_material;
+    }
+    if(p.owner==ART_PREVIOUS&&p.op==ART_WRITE&&c->last_resolved){
         ok=result_material(&c->result,p.english,&selected_material);
         if(selected_material)source=selected_material;
     }
-    const char *failure=tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
+    const char *failure=p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
     OutContract contract={0};ok=ok&&contract_parse(p.control,&contract);
     /* Unsupported requested conditions cannot silently disappear. */
     const char *const constraints[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
@@ -1009,7 +1014,7 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
         }
     }
     if(ok&&p.valid&&source&&*source&&(!constrained||contract.handled)){
-        ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,p.owner==ART_DRAFT?c->document_material:NULL,&c->pending_material);
+        ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,selected_snapshot,&c->pending_material);
         if(p.op==ART_REPHRASE){
             failure=tr(p.english,"意味関係を保持して言い換えられる構造を確認できません。","No meaning-preserving alternative expression could be established.");
             complete=changed==units&&changed>0;
@@ -1103,28 +1108,44 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     ContentSource sources[CONTENT_SOURCES]={0};char *labels[CONTENT_SOURCES]={0};
     bool ok=true,valid=p.valid;ContentOutput content={0};
     const char *failure=tr(p.english,"指定した資料・名前・版・比較対象を確認できません。","The specified source, document name/version or comparison target could not be established.");
+    size_t count=0;
     for(size_t i=0;i<p.count&&ok&&valid;i++){
-        const ContentRef *r=&p.sources[i];ContentSource *src=&sources[i];
+        const ContentRef *r=&p.sources[i];
+        if(r->owner==CS_TASK){
+            TaskMask mask=0;
+            if(!task_archive_mask(&c->tasks,&r->selection,&mask)){valid=false;failure=tr(p.english,"指定工程の採用結果を確認できません。","The selected step results are unavailable.");break;}
+            for(size_t j=0;j<c->tasks.n&&ok&&valid;j++)if(mask&(UINT32_C(1)<<j)){
+                if(count==CONTENT_SOURCES){valid=false;break;}
+                const TaskRecord *record=&c->tasks.records[j];
+                ContentSource *src=&sources[count];ChatBuf label={0};
+                cb_fmt(&label,tr(p.english,"工程 %zu","Step %zu"),j+1);
+                labels[count]=cb_take(&label);ok=labels[count]!=NULL;src->label=labels[count];
+                src->text=record->text;src->material=record->material;src->result=&record->result;count++;
+            }
+            continue;
+        }
+        if(count==CONTENT_SOURCES){valid=false;break;}
+        ContentSource *src=&sources[count];
         if(r->owner==CS_INLINE){src->label=tr(p.english,"提示資料","Supplied material");src->text=p.literal;}
         else if(r->owner==CS_REFERENCE){src->label=tr(p.english,"参照資料","Retained reference");src->text=c->reference.text;}
         else if(r->owner==CS_DRAFT){src->label=tr(p.english,"選択中の下書き","Current draft");src->text=c->last_document;src->material=c->document_material;}
-        else if(r->owner==CS_PREVIOUS){src->label=tr(p.english,"直前の採用結果","Previous accepted result");src->text=c->last_answer;src->result=&c->result;}
+        else if(r->owner==CS_PREVIOUS&&c->last_resolved){src->label=tr(p.english,"直前の採用結果","Previous accepted result");src->text=c->last_answer;src->result=&c->result;}
         else if(r->owner==CS_NAMED){
             size_t j=named_draft_find(&c->documents,r->name);
             if(j!=SIZE_MAX){
-                const NamedDraft *x=&c->documents.items[j];
-                src->text=named_draft_version(x,r->revision);src->material=named_draft_material(x,r->revision);
+                const NamedDraft *x=&c->documents.items[j];src->text=named_draft_version(x,r->revision);src->material=named_draft_material(x,r->revision);
                 ChatBuf label={0};cb_fmt(&label,tr(p.english,"%s 第%zu版","%s version %zu"),x->name,r->revision?r->revision:x->revision);
-                labels[i]=cb_take(&label);ok=labels[i]!=NULL;src->label=labels[i];
+                labels[count]=cb_take(&label);ok=labels[count]!=NULL;src->label=labels[count];
             }
         }
         if(!(src->text&&*src->text)&&!(src->result&&src->result->complete&&src->result->n))valid=false;
+        count++;
     }
     OutContract contract={0};if(ok)ok=contract_parse(p.control,&contract);
     const char *const strict[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
     bool constrained=false;for(size_t i=0;i<sizeof(strict)/sizeof(*strict);i++)if(chat_contains(p.control,strict[i]))constrained=true;
     if(constrained&&!contract.handled){valid=false;failure=tr(p.english,"追加の出力条件を解釈できません。","The additional output conditions could not be interpreted.");}
-    if(ok&&valid)ok=content_compose(&c->knowledge,&p,sources,p.count,&content);
+    if(ok&&valid)ok=content_compose(&c->knowledge,&p,sources,count,&content);
     char *observation=NULL;
     if(ok&&content.text&&contract.handled){
         char *formatted=NULL;bool fulfilled=false;
@@ -1156,7 +1177,7 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         }else reply->text=chat_dup(failure);
         ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
-    for(size_t i=0;i<p.count;i++)free(labels[i]);
+    for(size_t i=0;i<count;i++)free(labels[i]);
     free(observation);content_output_free(&content);content_request_free(&p);contract_free(&contract);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;
@@ -1506,7 +1527,7 @@ static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
     }
     contract_free(&format);
     if(ok){
-        result_free(&c->result);
+        result_free(&c->result);c->last_resolved=reply->resolved;
         if(reply->resolved){c->result=c->pending_result;c->pending_result=(ResultSet){0};}
     }else md_chat_reply_free(reply);
     result_free(&c->pending_result);return ok;
@@ -1523,31 +1544,57 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     if(!p.handled){task_free(&p);return chat_turn_unit(c,input,reply);}
     Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};
     bool ok=true;
-    for(size_t i=0;i<p.n&&ok;i++)ok=cb_fmt(&plan,"%zu %s %s\n",i+1,p.steps[i].dependent?"dependent":"independent",p.steps[i].request);
+    for(size_t i=0;i<p.n&&ok;i++)ok=cb_fmt(&plan,"%zu requires-mask=%lu %s\n",i+1,(unsigned long)p.steps[i].requires,p.steps[i].request);
     Evidence *e=ok?coordinate(&w,"利用者要求","複合工程の採用"):NULL;
     ok=ok&&e&&document_evidence(e,input,input,p.valid?plan.s:NULL,ticket)&&decide(c,&w,&d);
-    size_t actions=d.actions;bool resolved=p.valid&&document_selected(&d,ticket),previous=resolved;
+    size_t actions=d.actions;bool resolved=p.valid&&document_selected(&d,ticket);TaskMask completed=0;
     if(ok&&!resolved)ok=cb_add(&b,tr(p.english,"工程を一意に特定できません。各操作と順序を明示してください。","The action sequence could not be established. Specify each action and its order."));
-    else for(size_t i=0;i<p.n&&ok;i++){
-        if(i)ok=cb_add(&b,"\n\n");
-        if(ok)ok=cb_fmt(&b,tr(p.english,"## 工程 %zu\n","## Step %zu\n"),i+1);
-        if(!ok)break;
-        if(p.steps[i].dependent&&!previous){
-            ok=cb_add(&b,tr(p.english,"前工程が未確定のため、この依存工程は実行していません。","Not executed: the preceding required action is unresolved."));
-            resolved=false;continue;
+    else if(ok){
+        task_archive_free(&c->tasks);
+        for(size_t i=0;i<p.n&&ok;i++){
+            if(i)ok=cb_add(&b,"\n\n");
+            if(ok)ok=cb_fmt(&b,tr(p.english,"## 工程 %zu\n","## Step %zu\n"),i+1);
+            if(!ok)break;
+            TaskMask missing=p.steps[i].requires&~completed;
+            if(missing){
+                const char *notice=missing==(i?UINT32_C(1)<<(i-1):0)?
+                    tr(p.english,"前工程が未確定のため、この依存工程は実行していません。","Not executed: the preceding required action is unresolved."):
+                    tr(p.english,"指定された依存工程が未確定のため、実行していません。","Not executed: a specified prerequisite step is unresolved.");
+                ok=cb_add(&b,notice)&&task_archive_record(&c->tasks,TASK_BLOCKED,NULL,NULL,NULL,false);
+                resolved=false;c->last_resolved=false;result_free(&c->result);
+                if(ok)history_add(c,p.steps[i].request,notice);
+                continue;
+            }
+            c->document_candidate=false;c->document_update_selected=false;
+            MdChatReply part={0};ok=chat_turn_unit(c,p.steps[i].request,&part);
+            if(ok){
+                actions+=part.decision_actions;resolved&=part.resolved;
+                bool document=part.resolved&&c->document_candidate;
+                ok=cb_add(&b,part.text);
+                if(ok&&document)ok=named_draft_commit(&c->documents,&c->last_document,&c->document_material,part.text,c->document_update_selected,&c->pending_material);
+                if(ok)ok=task_archive_record(&c->tasks,part.resolved?TASK_DONE:TASK_UNRESOLVED,part.text,&c->result,document?c->document_material:NULL,document);
+                if(part.resolved)completed|=UINT32_C(1)<<i;
+            }
+            c->document_candidate=false;c->document_update_selected=false;content_material_free(c->pending_material);c->pending_material=NULL;md_chat_reply_free(&part);
         }
-        c->document_candidate=false;c->document_update_selected=false;
-        MdChatReply part={0};ok=chat_turn_unit(c,p.steps[i].request,&part);
-        if(ok){
-            actions+=part.decision_actions;
-            previous=part.resolved;resolved&=part.resolved;
-            ok=cb_add(&b,part.text);
-            if(ok&&part.resolved&&c->document_candidate)ok=named_draft_commit(&c->documents,&c->last_document,&c->document_material,part.text,c->document_update_selected,&c->pending_material);
-        }
-        c->document_candidate=false;c->document_update_selected=false;content_material_free(c->pending_material);c->pending_material=NULL;md_chat_reply_free(&part);
     }
-    if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);}
     result_free(&c->result);
+    /* If the *whole* previous answer is a completed set of typed
+     * results, preserve its values for a subsequent ordinary document
+     * request. Partial workflows remain accessible only by explicit
+     * accepted step owners, not by pretending all have closed. */
+    if(ok&&resolved){
+        c->result.complete=true;
+        for(size_t i=0;i<c->tasks.n&&ok&&c->result.complete;i++){
+            const ResultSet *r=&c->tasks.records[i].result;
+            if(!r->complete||!r->n){c->result.complete=false;break;}
+            for(size_t j=0;j<r->n&&ok&&c->result.complete;j++){
+                const ResultItem *x=&r->items[j];ok=result_add(&c->result,x->kind,x->subject,x->relation,x->value,x->origin,x->supplied);
+            }
+        }
+        if(!c->result.complete)result_free(&c->result);
+    }
+    if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok){history_add(c,input,reply->text);c->last_resolved=resolved;}}
     free(b.s);free(plan.s);work_free(&w);md_decision_result_free(&d);task_free(&p);
     if(!ok)md_chat_reply_free(reply);
     return ok;
