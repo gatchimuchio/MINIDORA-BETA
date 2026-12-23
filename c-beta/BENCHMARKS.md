@@ -764,9 +764,9 @@ All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transpo
 
 | Official evaluation | Previous | Current |
 |---|---:|---:|
-| CoQA EM | 0.5% | Pending |
-| CoQA F1 | 0.9% | Pending |
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
 | Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
-All 15,527 inputs of the two successful jobs returned, zero API rejections/runtime WebRun calls/transport errors. Internal closures unchanged: 1,235/13,447 and 0/2,080. CoQA acquisition failed before observation (curl 52, empty reply from server); failed job alone restarted, no current score asserted. [Aggregate evidence](evidence/oracle-observation-20261223-relative-semantics). Maximum attainable scores unmet and product not complete.
+All 23,510 inputs returned, zero API rejections/runtime WebRun calls/transport errors. Internal closures unchanged: 111/7,983, 1,235/13,447 and 0/2,080. CoQA acquisition failed before observation (curl 52, empty reply from server); only the failed job was restarted and it completed. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-relative-semantics). Maximum attainable scores unmet and product not complete.

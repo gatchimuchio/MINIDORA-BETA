@@ -17,7 +17,7 @@ Implementation commit [99710890](https://github.com/gatchimuchio/MINIDORA-BETA/c
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282184539/artifacts/17641446565) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282184525): 1,313 dialogue turns; all jobs passed.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282184539): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--relative-clause-semantics-2026-12-23-jst): Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). CoQA current observation pending after acquisition failure; previous verified revision EM 0.5%, F1 0.9%. [Independent checker workflow](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282480293); maximum attainable scores remain unmet and are a verification gate, not the development purpose.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--relative-clause-semantics-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). CoQA acquisition failure was recovered by restarting only that failed job. [Independent checker workflow](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282480293); maximum attainable scores remain unmet and are a verification gate, not the development purpose.
 
 ### Quick start (Linux, local PC with network access)
 
