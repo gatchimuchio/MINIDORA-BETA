@@ -96,6 +96,29 @@ bool contract_update(OutContract *c,const OutContract *change){
     free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=next.deictic=false;contract_free(c);*c=next;return true;
 fail:contract_free(&next);return false;
 }
+bool contract_remove(OutContract*c,const OutContract*axes){
+    OutContract next={0};if(!contract_clone(c,&next))return false;
+    for(size_t j=0;j<OUT_UNITS;j++)if(axes->range[j].active)next.range[j]=(OutRange){0};
+    if(axes->json)next.json=false;
+    if(axes->quoted)next.quoted=false;
+    if(axes->no_comma)next.no_comma=false;
+    if(axes->bullets){next.bullets=false;next.range[OUT_BULLETS]=(OutRange){0};}
+    if(axes->numbered){next.numbered=false;next.range[OUT_NUMBERED]=(OutRange){0};}
+    if(axes->uppercase)next.uppercase=false;
+    if(axes->lowercase)next.lowercase=false;
+    if(axes->prefix&&next.prefix&&(!*axes->prefix||!strcmp(axes->prefix,next.prefix))){free(next.prefix);next.prefix=NULL;}
+    if(axes->suffix&&next.suffix&&(!*axes->suffix||!strcmp(axes->suffix,next.suffix))){free(next.suffix);next.suffix=NULL;}
+    for(size_t j=0;j<next.rule_count;){
+        bool remove=false;for(size_t k=0;k<axes->rule_count;k++)if(rule_same(&next.rules[j],&axes->rules[k]))remove=true;
+        if(remove){free(next.rules[j].literal);memmove(&next.rules[j],&next.rules[j+1],(next.rule_count-j-1)*sizeof(next.rules[0]));next.rule_count--;next.rules[next.rule_count]=(OutRule){0};}
+        else j++;
+    }
+    /* A previously admitted state is consistent; removing predicates
+       cannot add an incompatibility. Its remaining active axes are the
+       only source of the handled bit. */
+    next.handled=contract_predicates(&next);next.english=axes->english;
+    contract_free(c);*c=next;return true;
+}
 static bool range_add(OutContract *c,int unit,size_t lo,size_t hi){
     if(unit<0||unit>=OUT_UNITS)return false;
     OutRange *r=&c->range[unit];
@@ -483,6 +506,7 @@ bool standing_request(const char *input,StandingRequest *r){
     if(chat_equal(a,"what standing response format is active")||chat_equal(a,"show the standing response format")||chat_equal(a,"継続出力条件を確認")||chat_equal(a,"継続出力条件を表示して")){r->kind=STANDING_STATUS;free(raw);return true;}
     const char *const replace[]={"replace the standing response format with ","継続出力条件をこれに変更：","継続出力条件を変更："};
     const char *const add[]={"add to the standing response format:","継続出力条件に追加："};
+    const char *const remove[]={"remove from the standing response format:","remove the following standing condition:","継続出力条件から削除："};
     const char *const scope[]={"from now on,","from now on:","for this conversation,","for this conversation:","for all future answers,","for all future responses,","always ","for the rest of this conversation,","from this point onward,","今後は、","今後は","以降は、","以降は","この会話では、","この会話では"};
     bool explicit_control=false,additive=false;const char *body=NULL;
     /* Finite lifetime is counted in accepted top-level content answers,
@@ -500,13 +524,20 @@ bool standing_request(const char *input,StandingRequest *r){
     }
     if(!body)for(size_t j=0;j<sizeof(replace)/sizeof(*replace);j++)if(at(a,replace[j])){body=a+strlen(replace[j]);r->kind=STANDING_REPLACE;explicit_control=true;break;}
     if(!body)for(size_t j=0;j<sizeof(add)/sizeof(*add);j++)if(at(a,add[j])){body=a+strlen(add[j]);r->kind=STANDING_CHANGE;explicit_control=additive=true;break;}
+    if(!body)for(size_t j=0;j<sizeof(remove)/sizeof(*remove);j++)if(at(a,remove[j])){body=a+strlen(remove[j]);r->kind=STANDING_REMOVE;explicit_control=true;break;}
     if(!body)for(size_t j=0;j<sizeof(scope)/sizeof(*scope);j++)if(at(a,scope[j])){body=a+strlen(scope[j]);r->kind=STANDING_CHANGE;break;}
     if(!body){free(raw);return true;}
     while(isspace((unsigned char)*body))body++;
     if(at(body,"also ")){additive=true;body+=5;}else if(at(body,"additionally ")){additive=true;body+=13;}
+    if(r->kind==STANDING_REMOVE){
+        static const struct {const char *en,*ja;int axis;} axis[]={{"sentence count","文数",OUT_SENTENCES},{"paragraph count","段落数",OUT_PARAGRAPHS},{"word count","語数",OUT_WORDS},{"character count","文字数",OUT_CHARACTERS},{"line count","行数",OUT_LINES},{"item count","項目数",OUT_ITEMS},{"bullet count","箇条書き数",OUT_BULLETS},{"numbered item count","番号付き項目数",OUT_NUMBERED},{"uppercase word count","大文字語数",OUT_UPPER_WORDS},{"lowercase word count","小文字語数",OUT_LOWER_WORDS},{"letter count","英字数",OUT_LETTERS},{"digit count","数字数",OUT_DIGITS}};
+        for(size_t j=0;j<sizeof(axis)/sizeof(*axis);j++)if(chat_equal(body,axis[j].en)||chat_equal(body,axis[j].ja)){r->change.range[axis[j].axis]=(OutRange){0,SIZE_MAX,true};r->change.handled=true;r->change.english=r->english;free(raw);return true;}
+        if(chat_equal(body,"prefix")||chat_equal(body,"冒頭条件")){r->change.prefix=chat_dup("");r->change.handled=true;r->change.english=r->english;free(raw);return r->change.prefix!=NULL;}
+        if(chat_equal(body,"suffix")||chat_equal(body,"末尾条件")){r->change.suffix=chat_dup("");r->change.handled=true;r->change.english=r->english;free(raw);return r->change.suffix!=NULL;}
+    }
     if(reset_surface(body)||chat_equal(body,"書式なしで答えて")||chat_equal(body,"answer without formatting")){
         if(r->kind==STANDING_TEMPORARY){r->change.handled=true;r->change.reset=true;free(raw);return true;}
-        r->kind=STANDING_CLEAR;free(raw);return true;
+        r->kind=r->kind==STANDING_REMOVE?STANDING_INVALID:STANDING_CLEAR;free(raw);return true;
     }
     bool ok=contract_controls(body,&r->change);
     if(ok&&(r->change.unparsed_constraint||!contract_predicates(&r->change))){

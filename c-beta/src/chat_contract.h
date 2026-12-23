@@ -27,6 +27,8 @@ bool contract_controls(const char *input,OutContract *c);
 void contract_free(OutContract *c);
 bool contract_clone(const OutContract *c,OutContract *out);
 bool contract_update(OutContract *c,const OutContract *change);
+/* Remove only selected predicate axes; all other conditions retain their meaning. */
+bool contract_remove(OutContract *c,const OutContract *axes);
 bool contract_intersect(OutContract *c,const OutContract *other);
 /* Adopted content and its output contract are distinct from the printed
  * result. The snapshot never stores an unaccepted diagnostic surface. */
@@ -48,7 +50,7 @@ bool contract_compose(const OutContract *c,const SurfacePlan *p,char **base,char
 /* Explicit session-local response format. A standing control never
  * becomes conversation content, source evidence, or a saved draft. */
 typedef enum { STANDING_NONE,STANDING_CHANGE,STANDING_REPLACE,STANDING_CLEAR,
-               STANDING_STATUS,STANDING_ONCE,STANDING_TEMPORARY,STANDING_CANCEL_TEMP,STANDING_INVALID } StandingKind;
+               STANDING_STATUS,STANDING_ONCE,STANDING_TEMPORARY,STANDING_CANCEL_TEMP,STANDING_REMOVE,STANDING_INVALID } StandingKind;
 typedef struct {StandingKind kind;OutContract change;char *request;size_t remaining;bool english;} StandingRequest;
 bool standing_request(const char *input,StandingRequest *r);
 void standing_request_free(StandingRequest *r);

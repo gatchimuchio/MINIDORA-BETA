@@ -1310,6 +1310,12 @@ static void standing_format_acceptance(const MdChatConfig *config){
     check(d,"For the next 1 answer, use lowercase.","1 accepted answers remaining",true);
     check_sequence(d,"Calculate 12 * 7 and then write a report based on the result.",(const char*[]){"step 1","84","step 2","the calculation yields 84"},4);
     check(d,"What is the capital of France?","PARIS",true);
+    check(d,"Add to the standing response format: no commas.","no commas",true);
+    check(d,"Remove from the standing response format: uppercase.","no commas",true);
+    check(d,"What is the capital of France?","Paris",true);
+    check(d,"Remove from the standing response format: no commas.","none",true);
+    check(d,"From now on, use at least 2 words.","words",true);
+    check(d,"Remove from the standing response format: word count.","none",true);
     check(d,"Clear the standing response format.","none",true);
     check(d,"What is the capital of France?","Paris",true);
     check(d,"今後は、箇条書きで答えて。","継続出力条件を更新",true);

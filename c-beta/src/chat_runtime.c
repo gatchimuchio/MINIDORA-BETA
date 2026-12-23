@@ -1907,14 +1907,14 @@ static bool standing_description(const OutContract*base,const OutContract*tempor
     if(!remaining)return true;
     if(!cb_fmt(b,tr(en,"\n一時条件：残り %zu 件の成立回答\n","\nTemporary format: %zu accepted answers remaining\n"),remaining))return false;
     if(temporary->reset)return cb_add(b,tr(en,"一時的に基底条件を適用しない","Temporarily bypass the base conditions"));
-    return contract_description(temporary,b,en);
+    return cb_add(b,temporary->additive?tr(en,"追加モード\n","Intersect with base\n"):tr(en,"指定軸の一時変更モード\n","Temporarily replace selected axes\n"))&&contract_description(temporary,b,en);
 }
 static bool standing_turn(MdChat*c,const char*input,const StandingRequest*p,MdChatReply*reply){
     OutContract next={0},temporary={0},effective={0};ChatBuf previous={0},candidate={0},message={0};Work w={0};MdDecisionResult d={0};
     char ticket[65]={0};char *new_origin=NULL;
     size_t remaining=c->session_remaining;
     bool change=p->kind!=STANDING_STATUS,valid=p->kind!=STANDING_INVALID;
-    bool base_change=p->kind==STANDING_CHANGE||p->kind==STANDING_REPLACE||p->kind==STANDING_CLEAR;
+    bool base_change=p->kind==STANDING_CHANGE||p->kind==STANDING_REPLACE||p->kind==STANDING_CLEAR||p->kind==STANDING_REMOVE;
     bool temp_change=p->kind==STANDING_TEMPORARY||p->kind==STANDING_CANCEL_TEMP||p->kind==STANDING_CLEAR;
     bool ok=standing_description(&c->session_format,&c->session_temporary,c->session_remaining,&previous,true);
     if(ok&&c->session_format_source)ok=cb_fmt(&previous,"\nbase control [%zu bytes]: %s",strlen(c->session_format_source),c->session_format_source);
@@ -1922,6 +1922,7 @@ static bool standing_turn(MdChat*c,const char*input,const StandingRequest*p,MdCh
     if(ok&&valid){
         if(p->kind!=STANDING_REPLACE&&p->kind!=STANDING_CLEAR)ok=contract_clone(&c->session_format,&next);
         if(ok&&(p->kind==STANDING_CHANGE||p->kind==STANDING_REPLACE))ok=contract_update(&next,&p->change);
+        if(ok&&p->kind==STANDING_REMOVE)ok=contract_remove(&next,&p->change);
         if(ok&&p->kind==STANDING_TEMPORARY){remaining=p->remaining;ok=contract_clone(&p->change,&temporary);}
         else if(ok&&temp_change)remaining=0;
         else if(ok)ok=contract_clone(&c->session_temporary,&temporary);
