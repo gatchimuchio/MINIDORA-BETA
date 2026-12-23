@@ -391,3 +391,37 @@ constructive realization of compound requirements remain open.
 [Aggregate evidence and hashes](evidence/oracle-observation-20261223-clause-graph)
 contain the exact official scores, execution counts and data/driver/output
 hashes. No evaluation material or reference answers are committed.
+
+## Follow-up — bidirectional clause realization and integrated event content (2026-12-23 JST)
+
+Implementation [557bcc5f](https://github.com/gatchimuchio/MINIDORA-BETA/commit/557bcc5f041c0ef2cd5bc6a0625a9c1210980b73)
+has exact content tree `086bec17a4539b7b445095159f146642533b7902`
+used by measurement revision `d8e9a986149c1ae2d7f2988816d76ee4ea812e8f`.
+The unchanged official checkers evaluated unaltered public native API
+replies. No evaluation examples, reference answers, external AI, WebRun
+or answer repair were used in the implementation or scoring.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.4% |
+| CoQA F1 | 0.9% | 0.8% |
+| Multi-IF pooled four-metric mean | 17.0042% | 17.0042% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned without transport errors. Internal
+decision closures were 92/7,983 (previously 99), 1,233/13,447
+(previously 1,231), and 0/2,080. Closure is not correctness.
+The CoQA score decreased by 0.1 percentage point on both metrics;
+Multi-IF and COLLIE are unchanged. This regression is retained,
+not replaced by a local measure. Changes to clause grammar and
+aspect matching affect which readings can be adopted, but a causal
+attribution of the aggregate regression to a particular change
+has not been established. Independent functional acceptance
+increased from 1,065 to 1,091 cases, all passing locally.
+All requested maximum scores remain unmet; the CoQA official EM
+ceiling is 98.4373042715771%. Neither the benchmark observation
+nor local acceptance closes the product requirements.
+
+[Aggregate evidence and hashes](evidence/oracle-observation-20261223-meaning-realization)
+record the original input checksums, driver and reply hashes,
+execution counts and official aggregate scores.

@@ -302,3 +302,41 @@ Actual HTTPS, general-index and Windows local WebRun jobs passed in
 [CI 51240890764](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764).
 The latest portable Windows artifact is
 [17622294992](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764/artifacts/17622294992).
+
+### Bidirectional clause realization and integrated event content (2026-12-23 JST)
+
+R01, R03, R08–R11 gain shared bidirectional clause analysis/realization,
+including separate voice, aspect, polarity and modal coordinates,
+dictionary-derived doubled spellings, strict whole-clause token coverage
+and reparse validation. Explicit Japanese register changes preserve
+the original clause prefix, tense and polarity with bounded lexical and
+productive suffix rules. The content corpus retains source-bound event
+observations and detects opposition at the same stated coordinates;
+it does not turn authored communications into factual observations.
+Direct and infinitival instructions now compile into the existing
+communication acts rather than needing only gerund formulations.
+
+Independent normal-entry acceptance adds 26 cases (1,091 total); the
+native local suite passed for
+[557bcc5f](https://github.com/gatchimuchio/MINIDORA-BETA/commit/557bcc5f041c0ef2cd5bc6a0625a9c1210980b73).
+No R01–R13 domain is closed. The strict realization route covers
+only selected English clause forms and Japanese register alternatives;
+it is not general idiomatic or creative generation. Scope, grammar,
+discourse, multilingual lexical/meaning support, broad open content
+construction and cross-path integration remain substantial gaps.
+Use of the same clause model for extraction, alternatives and
+source-integrated content is an integration improvement, not a
+claim of complete semantic fidelity for all natural-language inputs.
+
+The unchanged official benchmark observation is CoQA EM 0.4%, F1 0.8%
+(both down 0.1 percentage point), Multi-IF 17.0042% and COLLIE
+4.9038% (both unchanged). All maximum score goals remain unmet.
+The exact aggregate records and ceiling are in BENCHMARKS.md.
+The decline is not explained away or treated as an acceptance pass.
+
+Linux, Windows and leak-enabled sanitizer CI passed in
+[51243267996](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267996).
+Real HTTPS, general-index and Windows local WebRun CI passed in
+[51243267887](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887).
+The latest portable Windows artifact is
+[17625386174](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887/artifacts/17625386174).

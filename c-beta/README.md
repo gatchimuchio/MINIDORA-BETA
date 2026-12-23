@@ -1035,3 +1035,50 @@ all prior reading paths are incomplete. Roles are finite grammar
 coordinates, not a claim that every natural-language sentence maps
 to them. Independent tests add 21 normal public-dialogue cases, all
 passing locally alongside the earlier 1,044.
+
+### Bidirectional clause realization and integrated event content
+
+The clause grammar now separates perfect/progressive aspect from passive
+voice and retains the explicit modal auxiliary rather than merging
+different qualified claims. It handles bounded composite auxiliary chains
+such as `has been inspected`, `was being inspected` and
+`might have inspected`. A stricter, constructive clause observation
+requires every source token to have an explicit grammatical coordinate.
+It generates an alternate voice and independently reparses the candidate
+to verify the same participants, lemma, time, aspect, polarity, modality
+and adjuncts. It refuses ambiguous noun/verb boundaries, quantifier-scope
+changes, unaccounted words and unsupported constructions. For example,
+`Paraphrase the following: Neri is stopping the machine.` can generate
+`The machine is being stopped by Neri.` The inverse retains both
+participants and the original tense. Voice change is not forced on
+ordinary document formatting.
+
+The static dictionary derivative also includes 472 base spellings for
+which both doubled past and progressive forms are explicitly present in
+the same independent dictionary. The forward/inverse morphology shares
+these candidates, with the same lexical notice and generator. Japanese
+register change uses existing conjugation primitives and productive
+suffix pairs, preserves the exact preceding text and separates negative
+and past forms. It does not treat an adjective followed by `です` as a
+noun plus copula.
+
+Source-integrated analysis and authorship now use the strict clause
+observation in addition to property and connective observations.
+Event observations retain their source-local identities through
+document material and revisions. Opposite polarity for identical
+stated event coordinates is reported as a conflict, while qualified
+modal propositions remain qualified; the same stated coordinates
+in two sources are not independent proof of an event's actuality.
+Communication planning uses the existing act contracts for both direct
+and infinitival instructions, e.g. `Write a note to Neri: Tell her that
+the review is tomorrow. Ask her to bring the drawings.` Actual sending
+is not performed by the document generator.
+
+These paths remain finite. They do not resolve unrestricted syntactic
+ambiguity, quantifier scope, omitted Japanese subjects, idiomatic
+paraphrase, arbitrary named-entity coreference or all unsupported
+languages. Voice alternatives are grammatical but can be stylistically
+awkward for some aspect chains. Exact source-clause coverage is an
+adoption requirement for this transformation, not a general semantic
+oracle. Native public-entry regression and independent requirements
+tests total 1,091 dialogue turns (26 newly added).
