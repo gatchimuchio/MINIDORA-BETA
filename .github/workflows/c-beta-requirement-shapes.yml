@@ -1,0 +1,66 @@
+name: Fixed benchmark requirement-shape audit
+on:
+  push:
+    branches: [c-beta-benchmark-requirement-shapes]
+permissions:
+  contents: read
+jobs:
+  collie-shapes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Acquire same pinned public data and renderer
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/checker"
+          git -C "$RUNNER_TEMP/checker" remote add origin https://github.com/princeton-nlp/Collie.git
+          git -C "$RUNNER_TEMP/checker" fetch --depth=1 origin efce1c882e995cca65e1244545167a95dba72df9
+          git -C "$RUNNER_TEMP/checker" checkout --detach FETCH_HEAD
+          (cd "$RUNNER_TEMP/checker"; printf '%s\n' 'd8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009  data/all_data.dill' | sha256sum -c)
+          python -m pip install dill==0.3.8 rich==13.9.4 nltk==3.9.1 numpy scipy pandas
+      - name: Count public constraint grammar shapes without values or answers
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/checker"
+          PYTHONPATH="$PWD:$PWD/src" python - <<'PY'
+          import re, collections, json, dill
+          data=dill.load(open('data/all_data.dill','rb'))
+          syntax=set('please generate a an word words sentence sentences paragraph paragraphs passage text with the to be is are exactly at least most less more than not containing all each having and or respectively last first character characters include whitespace into your count in of number must should ending end beginnings beginning starts start but do use no containing contain'.split())
+          groups=collections.defaultdict(collections.Counter)
+          def shape(prompt):
+              prompt=re.sub(r"'[^'\n]*'|\"[^\"\n]*\"",' VALUE ',prompt)
+              tokens=re.findall(r'\d+(?:st|nd|rd|th)?|[A-Za-z]+|[^\w\s]',prompt.lower())
+              values=[]
+              for t in tokens:
+                  if t.isdigit():values.append('N')
+                  elif re.fullmatch(r'\d+(?:st|nd|rd|th)',t):values.append('ORD')
+                  elif t in syntax or t in ':;,.)(':values.append(t)
+                  else:values.append('VALUE')
+              return ' '.join(values)
+          for group, rows in data.items():
+              for row in rows:
+                  groups[group.split('_')[-1]][shape(row['prompt'])]+=1
+          print(json.dumps({'redacted_requirement_shapes':{g:c.most_common(10) for g,c in groups.items()}}))
+          PY
+  multi-if-requirements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Count public requirement IDs, not prompt or target text
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://huggingface.co/datasets/facebook/Multi-IF/resolve/main/multiIF_20241018.csv -o "$RUNNER_TEMP/data.csv"
+          (cd "$RUNNER_TEMP"; printf '%s\n' '6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018  data.csv' | sha256sum -c)
+          python - <<'PY'
+          import collections,csv,json,os
+          out=collections.defaultdict(collections.Counter)
+          for row in csv.DictReader(open(os.environ['RUNNER_TEMP']+'/data.csv',encoding='utf-8')):
+              for j in range(1,4):
+                  v=row['turn_'+str(j)+'_instruction_id_list']
+                  if v not in ('','None'):
+                      for k in json.loads(v):out[str(j)][k]+=1
+          print(json.dumps({'requirement_counts':{k:dict(v) for k,v in out.items()}}))
+          PY
