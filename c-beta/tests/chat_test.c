@@ -2726,6 +2726,17 @@ int main(void){
      }
      md_chat_reply_free(&r);cases++;}
     check_sequence(extended,"Generate a passage with paragraphs having the last sentence to be \"She said \"Wait.\", \"The sun rose.\", \"He went.\", respectively; with all paragraphs having at least 2 sentences.",(const char*[]){"She said \"Wait.\n\n","The sun rose.\n\n","He went."},3);
+    /* Output-format control recognizes response owner, boundary
+       operation and the user literal in different surface languages. */
+    {OutContract f={0};
+     assert(contract_parse("Explain generator. End your answer with the following phrase: All done",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"All done"));contract_free(&f);cases++;
+     assert(contract_parse("Expliquez le moteur. Terminez votre réponse par la phrase exacte «Terminé».",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"Terminé"));contract_free(&f);cases++;
+     assert(contract_parse("Explique el motor. Tu respuesta debe terminar con \"Listo\".",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"Listo"));contract_free(&f);cases++;
+     assert(contract_parse("Объясните принцип работы мотора. Заключите весь ответ в двойные кавычки.",&f)&&f.handled&&f.quoted);contract_free(&f);cases++;
+     assert(contract_parse("Explain: End your answer with \"All done\".",&f)&&!f.handled);contract_free(&f);cases++;}
+    check(extended,"Explain generator. Your response must end with \"All done\".","All done",true);
+    check(extended,"Explain generator. End your answer with the following phrase: All done","All done",true);
+    check(extended,"Explain generator. Put your entire response in double quotes.","\"generator:",true);
     /* Source-local attributes, attribution boundaries, and ambiguous
        referents. These are independently authored language fixtures. */
     check(extended,"Passage: A red bicycle was parked next to a green mailbox in front of a blue house.\nQuestion: What color was the bicycle?","red",true);
