@@ -19,6 +19,7 @@ typedef struct {
     DocGraph *graph;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
+    char *recent_question,*recent_answer;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
     bool limited;
@@ -34,6 +35,8 @@ bool reading_record_results(ReadIndex *index,const ResultSet *result);
 bool reading_polar_exact(const Knowledge *k,const char *body,const char *question,Evidence *e);
 bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,char**focus,bool polar);
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus);
+bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
+bool reading_recent(ReadIndex *index,const char *question,const char *answer);
 char *reading_resolve_question(const ReadIndex *index,const char *question);
 /* Saved references own their immutable text and all derived read state. */
 #define REFERENCE_NAMES 16u

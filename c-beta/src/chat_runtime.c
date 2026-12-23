@@ -1808,6 +1808,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
         free(paraphrase.focus);
     }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        bool projected_polar=false;ok=reading_expanded_query(&c->knowledge,doc->text,q,e,&projected_polar);
+        if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;}
+    }
 reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){
@@ -1850,6 +1854,7 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
+    if(ok&&record)ok=reading_recent(index,reply->resolved?q:NULL,reply->resolved?reply->text:NULL);
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
@@ -2339,8 +2344,10 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     meaning_answer_free(&plan);
     bool artifact=false;if(!artifact_turn(c,input,original,format,reply,&artifact))return false;
     if(artifact){c->reading_active=false;*validated=format->handled;return true;}
+    /* Explicit dictionary requests start a new task; ordinary
+       passage questions remain in the reading path. */
+    bool dictionary=false;if(!dictionary_turn(c,input,reply,&dictionary))return false;if(dictionary){c->reading_active=false;return true;}
     bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
-    bool dictionary=false;if(!dictionary_turn(c,input,reply,&dictionary))return false;if(dictionary)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     return chat_turn_core(c,input,reply);
 }

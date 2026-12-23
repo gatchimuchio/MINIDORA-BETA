@@ -2712,6 +2712,20 @@ int main(void){
     check(extended,"Generate a passage with exactly 3 paragraphs, each ending in \"He said \"Yes.\"\", \"She said \"No.\"\", \"They left.\", respectively.","He said \"Yes.\"\n\n",true);
     const char *nested[]={"Someone said \"yes\", \"no\" and \"maybe\".\n\n","Then we left.\n\n","The day ended."};
     check_sequence(extended,"Generate a passage with exactly 3 paragraphs, with paragraphs having the last sentence to be \"Someone said \"yes\", \"no\" and \"maybe\".\", \"Then we left.\", \"The day ended.\", respectively.",nested,3);
+    /* Source-local attributes, attribution boundaries, and ambiguous
+       referents. These are independently authored language fixtures. */
+    check(extended,"Passage: A red bicycle was parked next to a green mailbox in front of a blue house.\nQuestion: What color was the bicycle?","red",true);
+    check(extended,"What color was the house?","blue",true);
+    check(extended,"Passage: Victor Hayes, a Canadian architect, designed the riverfront library.\nQuestion: What was Victor Hayes's job?","Canadian architect",true);
+    check(extended,"Passage: Victor designed the library. He worked as a teacher for eleven years.\nQuestion: What was Victor's job?","teacher",true);
+    check(extended,"Passage: A ten-year-old child was sitting on the bench.\nQuestion: How old was the child?","ten",true);
+    check(extended,"Passage: An old man named Felix arrived at noon.\nQuestion: What was the man's name?","Felix",true);
+    check(extended,"Passage: A red boat arrived. A blue boat arrived.\nQuestion: What color was the boat?","cannot be established",false);
+    check(extended,"Passage: If a red boat arrived, the sailors would leave.\nQuestion: What color was the boat?","cannot be established",false);
+    check(extended,"Passage: Victor greeted Arlo. He worked as a teacher.\nQuestion: What was Victor's job?","cannot be established",false);
+    check(extended,"Passage: Lisa said, \"I lost my keys!\" Jon helped her look for them.\nQuestion: Who helped her?","Jon",true);
+    check(extended,"Passage: Hilda, a civil engineer, designed the north bridge.\nQuestion: Who was Hilda?","civil engineer",true);
+    check(extended,"Passage: A red bicycle cover was stored in a cabinet.\nQuestion: What color was the bicycle?","cannot be established",false);
     check(extended,"What is the capital of ZzzUnknown? Answer in JSON.","{\"answer\":",false);
     check(extended,"Que signifie chat ?","Catégorie",true);
     check(extended,"Che cosa significa gatto?","Categoria",true);
@@ -2757,6 +2771,13 @@ int main(void){
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the shed?","Yes",true);
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener not in the shed?","No",true);
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the kitchen?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener was carrying a watering can.\nQuestion: What was the red-haired gardener carrying?","watering can",true);
+    check(extended,"Passage: The old red wooden boat was built by Dario.\nQuestion: Who was the red boat built by?","Dario",true);
+    check(extended,"Passage: The elderly red-haired gardener had purchased a bicycle.\nQuestion: What had the red-haired gardener purchased?","bicycle",true);
+    check(extended,"Passage: The elderly red-haired gardener traveled to Paris in 1987.\nQuestion: What year did the red-haired gardener travel to Paris?","1987",true);
+    check(extended,"Passage: The elderly red-haired gardener was carrying a watering can.\nQuestion: What was the red-haired gardener selling?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener had purchased a bicycle.\nQuestion: What was the red-haired gardener purchasing?","cannot be established",false);
+    check(extended,"Passage: The old red wooden boat was built by Dario.\nQuestion: Who was the red boat built with?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
