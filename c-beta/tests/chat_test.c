@@ -455,6 +455,29 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);
     check(d,"Passage: If Ren was a doctor, he would work here. Question: Was Ren a doctor?","cannot be established",false);
     check(d,"Passage: Elin said the alarm was broken. Question: Was the alarm broken?","cannot be established",false);
+    /* Independent lexical/clause requirements, without benchmark fixtures. */
+    exact_document(d,"Passage: The mechanic calibrated the spectrometer on Tuesday. Question: What did the mechanic calibrate?","spectrometer");
+    exact_document(d,"When did the mechanic calibrate the spectrometer?","on Tuesday");
+    exact_document(d,"Passage: Zora was soldering a connector in the workshop. Question: What was Zora soldering?","connector");
+    exact_document(d,"Passage: The engineer has documented the anomaly. Question: What has the engineer documented?","anomaly");
+    exact_document(d,"Passage: The enclosure was lacquered by Neri. Question: Who lacquered the enclosure?","Neri");
+    exact_document(d,"Passage: The mechanic carefully lubricated the hinge. Question: How did the mechanic lubricate the hinge?","carefully");
+    exact_document(d,"Passage: Neri said, \"The eastern hatch is jammed.\" Question: What did Neri say?","The eastern hatch is jammed.");
+    check(d,"Is the eastern hatch jammed?","cannot be established",false);
+    exact_document(d,"Passage: Neri told Ivo that the cabinet was warped. Question: What did Neri tell Ivo?","the cabinet was warped");
+    check(d,"Was the cabinet warped?","cannot be established",false);
+    check(d,"Passage: The operator might recalibrate the instrument. Question: Did the operator recalibrate the instrument?","cannot be established",false);
+    exact_document(d,"Passage: The operator did not recalibrate the instrument. Question: Did the operator recalibrate the instrument?","No");
+    check(d,"Passage: The operator recalibrated the instrument. The operator did not recalibrate the instrument. Question: Did the operator recalibrate the instrument?","conflicting evidence",false);
+    exact_document(d,"Passage: Neri, the apprentice, varnished the cabinet. Question: What did the apprentice varnish?","cabinet");
+    exact_document(d,"Passage: Neri varnished the cabinet and polished the handle. Question: What did Neri polish?","handle");
+    exact_document(d,"Passage: Neri varnished a chair. It crumbled. Question: What crumbled?","a chair");
+    check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","cannot be established",false);
+    exact_document(d,"Passage: Neri varnished the cabinet. Question: What did Neri do?","varnished the cabinet");
+    exact_document(d,"Passage: Because the bearing overheated, Neri lubricated the shaft. Question: Why did Neri lubricate the shaft?","the bearing overheated");
+    exact_document(d,"Passage: The apprentice transported the panel from the warehouse to the shed. Question: Where did the apprentice transport the panel from?","from the warehouse");
+    exact_document(d,"Passage: The mechanic assembled three gauges and four brackets. Question: How many brackets did the mechanic assemble?","four");
+
     check(d,"Reference: The cabinet is beside the door. Kira had four bolts. Kira repaired a switch.","Reference retained",true);
     exact_document(d,"Question about the reference: Where is the cabinet?","beside the door");
     exact_document(d,"Question about the reference: How many bolts did Kira have?","four");

@@ -89,6 +89,7 @@ bool web_available(void);
 #include "chat_retrieve.h"
 #include "chat_contract.h"
 #include "chat_unicode.h"
+#include "chat_lexical.h"
 #include "chat_converse.h"
 #include "chat_meaning.h"
 #include "chat_sessionfact.h"
@@ -104,6 +105,7 @@ bool web_available(void);
 #include "chat_task.h"
 #include "chat_author.h"
 #include "chat_content.h"
+#include "chat_docgraph.h"
 #include "chat_reading.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {

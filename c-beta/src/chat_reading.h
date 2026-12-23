@@ -13,10 +13,11 @@ typedef struct {
 #define READ_OBSERVATIONS 1024
 typedef struct {
     ReadObservation *items;size_t count;
+    DocGraph *graph;
     char *focus,*antecedent,*antecedent_source;
     bool limited;
 } ReadIndex;
-typedef struct {bool handled,polar,conflict,focus_ambiguous;char *focus;} ReadResult;
+typedef struct {bool handled,polar,conflict,focus_ambiguous,blocked;char *focus;} ReadResult;
 void reading_index_free(ReadIndex *r);
 void reading_result_free(ReadResult *r);
 bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,EventGraph *events);

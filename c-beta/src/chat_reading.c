@@ -24,7 +24,7 @@ static bool safe_clause(const char *s){
 static void observation_free(ReadObservation *o){free(o->subject);free(o->value);free(o->relation);free(o->source);*o=(ReadObservation){0};}
 void reading_index_free(ReadIndex *r){
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
-    free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
+    doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
 }
 void reading_result_free(ReadResult *r){free(r->focus);*r=(ReadResult){0};}
 bool reading_focus(ReadIndex *index,const char *subject){if(!subject)return true;return chat_text(&index->focus,subject);}
@@ -247,6 +247,7 @@ bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,Ev
         free(parts[i]);
     }
     free(parts);events->focus_valid=false;
+    if(ok)ok=doc_graph_build(k,body,&index->graph);
     if(!ok)reading_index_free(index);
     return ok;
 }

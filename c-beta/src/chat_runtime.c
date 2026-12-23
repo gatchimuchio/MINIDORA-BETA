@@ -1217,6 +1217,14 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 ok=event_query(&c->knowledge,events,&ep.frames[0],e);
             }
         }
+        if(ok&&!e->n&&!rd.conflict){
+            DocAnswer da={0};ok=doc_graph_query(&c->knowledge,index->graph,q,e,&da);
+            if(ok&&(e->n||da.conflict||da.blocked)){
+                rd.conflict=da.conflict;rd.blocked=da.blocked;polar=da.polar;use_event=false;
+                free(rd.focus);rd.focus=da.focus;da.focus=NULL;
+            }
+            free(da.focus);
+        }
     }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
