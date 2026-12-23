@@ -1,0 +1,2 @@
+synsets=117659 en_members=206978 ja_members=158069 skipped_ja=0 indexed_words=365047 edges=115860 pool_bytes=17485084
+fbf26b05deade1ffde45f6e05a56a595026be7fc65e8a5f610221c6e78b9eb68  c-beta/data/lexicon.bin
