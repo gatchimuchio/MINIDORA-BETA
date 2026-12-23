@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`1151411`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1151411afd90d93d12e13783f178b634203e217c) extends separately asserted matrix clauses and source-preserving grouped and qualified numeric quantities while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`997705e`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/997705e0a2343d888d6b8924f3c9c4631cb084f1) extends controlled participial predicates and active/passive participant alignment without inventing unspecified agents while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51450853437/artifacts/17711169380) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51450853355): 2,087 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51450853437): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--matrix-assertions-and-grouped-numerals-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.2815%, COLLIE **100%** (2,080/2,080). All prior main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51450863284). CoQA and Multi-IF targets remain substantially unmet.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51453165078/artifacts/17713770938) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51453165145): 2,097 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51453165078): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--controlled-participles-and-voice-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.2815%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; scores unchanged. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51453174205). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Quick start (Linux, local PC with network access)
 
