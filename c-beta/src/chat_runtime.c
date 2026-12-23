@@ -1340,7 +1340,7 @@ static bool named_draft_turn(MdChat *c,const char *input,MdChatReply *reply,bool
 }
 /* Source-owner binding for content synthesis. All material stays local,
  * with no conversion of a document body into a new user command. */
-static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+static bool content_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
     ContentRequest p={0};if(!content_request(input,&p)){content_request_free(&p);return false;}
     *handled=p.handled;if(!p.handled){content_request_free(&p);return true;}
     ContentSource sources[CONTENT_SOURCES]={0};char *labels[CONTENT_SOURCES]={0};
@@ -1379,7 +1379,7 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         if(!(src->text&&*src->text)&&!(src->result&&src->result->complete&&src->result->n))valid=false;
         count++;
     }
-    OutContract contract={0};if(ok)ok=contract_parse(p.control,&contract);
+    OutContract contract={0};if(ok)ok=format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract);
     const char *const strict[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
     bool constrained=false;for(size_t i=0;i<sizeof(strict)/sizeof(*strict);i++)if(chat_contains(p.control,strict[i]))constrained=true;
     if(constrained&&!contract.handled){valid=false;failure=tr(p.english,"追加の出力条件を解釈できません。","The additional output conditions could not be interpreted.");}
@@ -1764,7 +1764,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     ReferenceRequest reference=reference_parse(input);
     if(reference.kind!=REF_NONE){c->reading_active=false;return reference_turn(c,input,reference,reply);}
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=false;return true;}
-    bool composed=false;if(!content_turn(c,input,reply,&composed))return false;if(composed){c->reading_active=false;return true;}
+    bool composed=false;if(!content_turn(c,input,format,reply,&composed))return false;if(composed){c->reading_active=false;*validated=format->handled;return true;}
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections){c->reading_active=false;return true;}
     bool authored=false;bool author_ok=author_turn(c,original,format,reply,&authored);
     if(!author_ok)return false;
