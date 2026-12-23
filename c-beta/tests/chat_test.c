@@ -582,6 +582,16 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: Neri met Ivo. He left at noon. Question: When did Neri leave?","cannot be established",false);
     exact_document(d,"Passage: Mira was tired. Question: Was Mira tired?","Yes");
     exact_document(d,"Was she tired?","Yes");
+    /* Ordinary discourse: trailing quotation boundaries, explicit naming,
+       and references to the previously accepted source event. */
+    exact_document(d,"Passage: A tool called a vernier measures small distances. Question: What measures small distances?","a vernier");
+    exact_document(d,"Passage: Taro said, \"The inspection is complete.\" Mei asked him to close the gate. Question: What did Taro say?","The inspection is complete.");
+    exact_document(d,"What did Mei ask him to do?","to close the gate");
+    exact_document(d,"Passage: Marco, a skilled technician, repaired the boiler in the basement. He finished the work on Tuesday. Question: Who repaired the boiler?","Marco");
+    exact_document(d,"Where did the technician repair it?","in the basement");
+    exact_document(d,"When did he finish the work?","on Tuesday");
+    exact_document(d,"Passage: The local clinic is named Cedar House. Its director is Elena Ruiz. Question: What is the name of the clinic?","Cedar House");
+    exact_document(d,"Who is its director?","Elena Ruiz");
     /* Independently designed bidirectional clause/authoring requirements. */
     exact_document(d,"Paraphrase the following: The mechanic calibrated the spectrometer on Tuesday.","The spectrometer was calibrated by the mechanic on Tuesday.");
     exact_document(d,"Paraphrase the following: The spectrometer was calibrated by the mechanic.","The mechanic calibrated the spectrometer.");

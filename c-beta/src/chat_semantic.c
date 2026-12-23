@@ -47,10 +47,36 @@ static const char *separator(const Knowledge *k,const char *s,const char *const 
         p++;
     }return NULL;
 }
+bool lang_quote_boundary(const char *begin,const char *close,const char *after){
+    if(close<=begin||!strchr(".?!",close[-1]))return false;
+    const char *p=after;if(*p&&!isspace((unsigned char)*p))return false;
+    while(isspace((unsigned char)*p))p++;
+    if(!*p)return true;
+    if(*p=='"'||!strncmp(p,"“",3))return true;
+    if(!isupper((unsigned char)*p))return false;
+    /* A capitalized proper-name attribution ("...", Alice said.)
+       belongs with its quote. A following complete new clause does not. */
+    const char *a=p;while(isalnum((unsigned char)*a)||*a=='-'||*a=='\'')a++;
+    while(isspace((unsigned char)*a))a++;
+    static const char *const reporting[]={"said","asked","replied","answered","whispered","shouted","exclaimed","added","remarked","responded"};
+    for(size_t i=0;i<sizeof reporting/sizeof *reporting;i++)if(at(a,reporting[i])){
+        const char *z=a+strlen(reporting[i]);while(isspace((unsigned char)*z))z++;
+        if(!*z||strchr(".,;!?",*z))return false;
+    }
+    return true;
+}
 static size_t lang_segments(const char *text,char **parts,size_t cap,bool notes){
     const char *p=text,*begin=text,*stack[16];size_t depth=0,n=0;
     while(*p){
-        if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        if(depth&&at(p,stack[depth-1])){
+            const char *q=p;const char *closing=stack[--depth];p+=strlen(closing);
+            if(!depth&&(!strcmp(closing,"\"")||!strcmp(closing,"”"))&&lang_quote_boundary(begin,q,p)){
+                char *part=chat_slice(begin,(size_t)(p-begin));if(!part)goto fail;trim_inplace(part);
+                if(*part){if(n==cap){free(part);goto fail;}parts[n++]=part;}else free(part);
+                begin=p;
+            }
+            continue;
+        }
         const char *close=NULL;size_t w=close_quote(p,&close);
         if(w){if(depth==16)goto fail;stack[depth++]=close;p+=w;continue;}
         size_t end=0;

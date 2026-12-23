@@ -406,7 +406,8 @@ static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *
 static bool resolve(DocGraph *g,Clause *c){
     if(!g->n||!g->bridge||c->scope!=S_ASSERT||c->speech)return true;
     Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
-    char *a=c->role[ACTOR];const char *prior=NULL;
+    unsigned subject_role=(c->aspect&A_PASSIVE)?THEME:ACTOR;
+    char *a=c->role[subject_role];const char *prior=NULL;
     bool changed=false;
     if(a&&pron(a)){
         if(chat_equal(a,"it")){
@@ -424,12 +425,12 @@ static bool resolve(DocGraph *g,Clause *c){
                 if(owner&&named(owner))prior=owner;
             }
         }
-        if(prior){if(!replace_role(c,ACTOR,prior,NULL)){free(owner);return false;}changed=true;}
+        if(prior){if(!replace_role(c,subject_role,prior,NULL)){free(owner);return false;}changed=true;}
         free(owner);
     }
     /* An explicit possessed attribute retains its owner as part of its
        subject. It does not become the person in the next sentence. */
-    if(!changed&&a&&person_antecedent(g,p)){
+    if(!changed&&subject_role==ACTOR&&a&&person_antecedent(g,p)){
         Tokens t;tokens(a,&t);
         if(t.n>1&&in(&t,0,"his|her")&&!possible_person(g,t.t[1].a)){
             ChatBuf b={0};
@@ -612,6 +613,28 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
     }
     unsigned budget=512;
+    /* Reduced naming relative: a separately supplied name identifies
+       the subject of the finite matrix clause. All candidate matrix
+       boundaries must agree; the description remains source evidence. */
+    for(size_t i=2;i+2<z;i++)if(in(&t,i,"called|named")&&in(&t,0,"a|an|the")&&np(&t,0,i)){
+        size_t split=0;Clause chosen={0};char *label=NULL;
+        for(size_t j=i+2;j<z;j++){
+            if(!np(&t,i+1,j))continue;
+            char *name=slice(&t,i+1,j);if(!name){clause_free(&chosen);free(label);return false;}
+            Clause m={0};bool ok=clause(k,&t,j,z,name,s,&m);free(name);
+            if(!ok||m.scope!=S_ASSERT||m.speech||m.aspect&A_PASSIVE){clause_free(&m);continue;}
+            /* A multiword name cannot swallow an earlier finite verb. */
+            bool valid=true;for(size_t h=i+1;h+1<j;h++){LexVerb v={0};if(verb(k,&t,h,LX_PAST|LX_THIRD,&v)&&!nominal_word(k,t.t[h].word))valid=false;}
+            if(!valid){clause_free(&m);continue;}
+            if(split){clause_free(&chosen);clause_free(&m);free(label);label=NULL;split=0;break;}
+            split=j;chosen=m;label=slice(&t,0,i);
+            if(!label){clause_free(&chosen);return false;}
+        }
+        if(split){
+            chosen.alias=label;bool ok=resolve(g,&chosen)&&append(g,&chosen);clause_free(&chosen);return ok;
+        }
+        break;
+    }
     /* A paired, nonrestrictive subject relative binds the same NP in
      * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
      * relative, condition, quotation or missing relative predicate is
@@ -776,7 +799,16 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
     while(*p&&ok){
         if(!quote&&(!strncmp(p,"「",3)||!strncmp(p,"『",3))){ja_quotes++;p+=3;continue;}
         if(!quote&&ja_quotes&&(!strncmp(p,"」",3)||!strncmp(p,"』",3))){ja_quotes--;p+=3;continue;}
-        if(!ja_quotes&&quote_at(p)){quote=!quote;p+=quote_width(p);continue;}
+        if(!ja_quotes&&quote_at(p)){
+            const char *close=p;quote=!quote;p+=quote_width(p);
+            if(!quote&&lang_quote_boundary(a,close,p)){
+                char *part=chat_slice(a,(size_t)(p-a));if(!part){ok=false;break;}
+                if(chat_is_english(part))ok=sentence(k,g,part);
+                else g->bridge=false;
+                free(part);a=p;
+            }
+            continue;
+        }
         bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
         bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
         if(boundary){
@@ -938,6 +970,15 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
         RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
         if(m==IDREF_NONE)m=short_reference(g,c,i,x->role[i],proof);
+        if(m==IDREF_NONE&&g->cursor.valid&&!g->cursor.ambiguous&&g->cursor.frame<g->n&&participant_role(i)&&pron(x->role[i])){
+            const Clause *prior=&g->v[g->cursor.frame];
+            /* An omitted participant refers to that event's explicit
+               corresponding role, never the previously printed value. */
+            if(same(prior->lemma,c->lemma)&&prior->scope==S_ASSERT&&prior->role[i]&&!pron(prior->role[i])){
+                m=identity_match(g,c->role[i],prior->role[i],c->tense,proof);
+                if(m==IDREF_MATCH)identity_proof(proof,prior->source);
+            }
+        }
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguous=true;
     }
@@ -1046,6 +1087,7 @@ static bool described_class(const DocGraph *g,const Clause *c,const char *value,
     const char *classified=value;
     if(g->relative_count)for(size_t i=0;i<g->n;i++)if(g->v[i].relative_full&&same(g->v[i].relative_full,value)){classified=g->v[i].relative_head;identity_proof(proof,g->v[i].source);break;}
     if(class_matches(g,classified,name,proof))return true;
+    if(c->alias&&same(c->role[ACTOR],value)&&class_matches(g,c->alias,name,proof)){identity_proof(proof,c->source);return true;}
     RefTarget target=referent(g,value,c->tense);
     if(target.ambiguous)return false;
     const char *actual=target.name?target.name:value;
@@ -1149,7 +1191,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         free(literal);free(document);free(qty);if(!added){evidence_free(&members);return false;}
         if(proof.n)r->identity_used=true;
         if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
-        const char *focus=q->ask==ACTOR?c->role[ACTOR]:q->c.role[ACTOR]?q->c.role[ACTOR]:c->role[ACTOR];
+        const char *focus=c->role[ACTOR]?c->role[ACTOR]:c->role[THEME];
         RefTarget f=referent(g,focus,c->tense);
         if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus)){evidence_free(&members);return false;}
     }

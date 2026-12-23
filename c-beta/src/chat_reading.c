@@ -117,7 +117,7 @@ static bool antecedent(ReadIndex *r,const char *subject,const char *source,bool 
  * are not resolved by guessing a referent. */
 static bool resolve_subject(ReadIndex *r,char **subject,bool *resolved){
     *resolved=false;if(!pronoun(*subject))return true;
-    if((chat_equal(*subject,"he")||chat_equal(*subject,"she"))&&r->antecedent){
+    if((chat_equal(*subject,"he")||chat_equal(*subject,"she"))&&r->antecedent&&proper(r->antecedent)){
         if(!chat_text(subject,r->antecedent))return false;
         *resolved=true;
     }return true;
@@ -185,6 +185,18 @@ static bool read_state(const Knowledge *k,ReadIndex *r,EventGraph *events,const 
     if(!safe_subject(subject)||!*value){free(subject);free(value);return true;}
     bool negate=false;if(at(value,"not ")){memmove(value,value+4,strlen(value+4)+1);negate=true;}
     if(!*value){free(subject);free(value);return true;}
+    /* Relational participles express an attribute, not an untyped
+       adjective. Preserve exact names and distinguish a stated place
+       from other senses of the participle. */
+    const char *label=at(value,"named ")?value+6:at(value,"called ")?value+7:NULL;
+    if(label&&*label&&safe_subject(label)&&(!strchr(label,' ')||proper(label))){
+        bool ok=add(r,RD_PROPERTY,subject,kb_alias(k,"relation","name"),label,tense,negate,original);
+        /* Explicit naming establishes a local owner for the immediately
+           following possessed attribute, including a definite object. */
+        if(ok&&!negate)ok=chat_text(&r->antecedent,subject)&&chat_text(&r->antecedent_source,original);
+        else if(ok)ok=antecedent(r,NULL,NULL,false);
+        free(subject);free(value);*handled=true;return ok;
+    }
     /* A passive alternative requires an agent and a role-checked event.
        A preposition "by Friday" is a deadline, not a passive agent. */
     const char *by=find(value," by ");
@@ -210,10 +222,19 @@ static bool read_state(const Knowledge *k,ReadIndex *r,EventGraph *events,const 
         free(subject);free(value);return true;
     }
     bool resolved=false,ok=resolve_subject(r,&subject,&resolved);
-    if(pronoun(subject)){free(subject);free(value);return ok;}
+    char *owned_property=NULL;
+    if(ok&&r->antecedent&&((at(subject,"its ")&&at(r->antecedent,"the "))||
+       ((at(subject,"his ")||at(subject,"her "))&&proper(r->antecedent)))){
+        owned_property=chat_trim(subject+4);
+        if(!owned_property){free(subject);free(value);return false;}
+        if(!*owned_property||!safe_subject(owned_property)){free(owned_property);free(subject);free(value);return true;}
+        ok=chat_text(&subject,r->antecedent);resolved=ok;
+    }
+    if(pronoun(subject)){free(owned_property);free(subject);free(value);return ok;}
     char *doc=NULL;if(ok)ok=source_doc(r,original,resolved,&doc);
-    ReadKind kind=RD_STATE;size_t pre=0;const char *v=adjunct(value,&kind,&pre),*relation=NULL;char *property=NULL;
-    if(at(subject,"the ")||find(subject,"'s ")||find(subject,"’s ")){
+    ReadKind kind=RD_STATE;size_t pre=0;const char *v=adjunct(value,&kind,&pre),*relation=NULL;char *property=owned_property;
+    if(property){kind=RD_PROPERTY;relation=kb_alias(k,"relation",property);v=NULL;}
+    else if(at(subject,"the ")||find(subject,"'s ")||find(subject,"’s ")){
         const char *poss=find(subject,"'s ");size_t w=3;
         if(!poss){poss=find(subject,"’s ");w=strlen("’s ");}
         const char *of=at(subject,"the ")?find(subject+4," of "):NULL;
@@ -439,6 +460,11 @@ static bool query_parse(const Knowledge *k,const char *raw,Query *q){
             q->kind=ask[i].kind;q->any_be=ask[i].any;q->tense=j>=2?EV_PAST:EV_NONPAST;q->handled=true;
             const char *sub=p+strlen(verb[j]);size_t len=strlen(sub);
             if((q->kind==RD_PLACE||q->kind==RD_TIME)&&len>5&&ends(sub," born")){q->subject=span(sub,sub+len-5);q->relation=chat_dup("born");ok=q->subject&&q->relation;}
+            else if(q->kind==RD_STATE&&(ends(sub," named")||ends(sub," called"))&&len>7){
+                size_t tail=ends(sub," named")?6:7;
+                q->subject=span(sub,sub+len-tail);q->relation=chat_dup(kb_alias(k,"relation","name"));
+                q->kind=RD_PROPERTY;q->any_be=false;ok=q->subject&&q->relation;
+            }
             else if(q->kind==RD_CLASS&&(at(sub,"a ")||at(sub,"an "))){q->inverse=true;q->value=chat_dup(sub);ok=q->value!=NULL;}
             else{
                 const char *poss=find(sub,"'s ");size_t w=3;if(!poss){poss=find(sub,"’s ");w=strlen("’s ");}
@@ -486,13 +512,24 @@ static bool prefix_entity(const char *s,const char *entity,const char **tail){
 static bool identity(const ReadObservation *a,const ReadObservation *b){
     return a->kind==b->kind&&np_equal(a->subject,b->subject)&&same_tense(a->tense,b->tense)&&np_equal(a->value,b->value)&&((!a->relation&&!b->relation)||(a->relation&&b->relation&&chat_equal(a->relation,b->relation)));
 }
-static bool reading_value(const ReadObservation *o,const Query *q){
+static bool shortened_subject(const ReadIndex *r,const char *source,const char *request){
+    if(!source||!request||!at(request,"the ")||article(source)==source||!safe_subject(source)||!safe_subject(request))return false;
+    const char *a=article(source),*b=article(request);size_t n=strlen(a),m=strlen(b);
+    if(n<=m||a[n-m-1]!=' '||!chat_equal(a+n-m,b))return false;
+    for(size_t i=0;i<r->count;i++){
+        const char *other=r->items[i].subject,*x=article(other);size_t k=strlen(x);
+        if(!np_equal(other,source)&&((k>m&&x[k-m-1]==' '&&chat_equal(x+k-m,b))||
+           (k==m&&!at(other,"the ")&&chat_equal(x,b))))return false;
+    }
+    return !r->limited;
+}
+static bool reading_value(const ReadIndex *index,const ReadObservation *o,const Query *q){
     if(!same_tense(o->tense,q->tense))return false;
     if(q->any_be){if(o->kind!=RD_STATE&&o->kind!=RD_CLASS)return false;}
     else if(o->kind!=q->kind)return false;
     if(q->relation){if(!o->relation||!chat_equal(o->relation,q->relation))return false;}
     else if(o->relation&&o->kind!=RD_PROPERTY)return false;
-    return q->inverse?np_equal(o->value,q->value):np_equal(o->subject,q->subject);
+    return q->inverse?np_equal(o->value,q->value):np_equal(o->subject,q->subject)||shortened_subject(index,o->subject,q->subject);
 }
 static bool focus_result(ReadResult *r,const char *s){
     if(!s)return true;
@@ -642,7 +679,7 @@ bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *e
             const char *tail=NULL;if(!same_tense(o->tense,q.tense)||!prefix_entity(q.value,o->subject,&tail)||o->kind==RD_HAVE||o->kind==RD_PROPERTY||o->relation)continue;
             bool negative=false;if(at(tail,"not ")){tail+=4;negative=true;}
             if(np_equal(o->value,tail))ok=evidence_add(e,o->negative==negative?"一致":"反証","提示資料（状態記述）",o->source,"reading-state-v1")&&focus_result(r,o->subject);
-        }else if(reading_value(o,&q)&&!o->negative){
+        }else if(reading_value(index,o,&q)&&!o->negative){
             bool excluded=false;for(size_t j=0;j<index->count;j++)if(index->items[j].negative&&identity(o,&index->items[j]))excluded=true;
             if(excluded){r->conflict=true;continue;}
             if(q.count)ok=count_value(o->value,q.value,o->source,e);
