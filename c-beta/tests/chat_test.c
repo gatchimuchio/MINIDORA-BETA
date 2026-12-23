@@ -714,7 +714,20 @@ static void discourse_acceptance(void){
     check(c,"What happened before Dario repaired a stand?","cannot be established",false);
     md_chat_close(c);
 }
+static void shared_discourse_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check_sequence(c,"Write an integrated report from these notes: Before Arin cleaned a lens, Dario repaired a stand. Neri polished a mirror when Iona painted a cabinet.",(const char*[]){"Dario repaired a stand","Arin cleaned a lens","occurring when","[S1.1]"},4);
+    check(c,"Save the draft as "work sequence".","version 1",true);
+    check(c,"Write an integrated report from these notes: Dario repaired a stand after Arin cleaned a lens. Arin cleaned a lens after Dario repaired a stand.","unique chronology cannot be established",false);
+    check(c,"Show the draft.","occurring when",true);
+    check(c,"Restore draft named "work sequence" version 1.","occurring when",true);
+    check(c,"Write an integrated report from these notes: Dario repaired a stand because Arin broke a bracket.","attributes",true);
+    check(c,"Write an integrated report from these notes: Dario repaired a stand after Arin cleaned a lens.","places",true);
+    md_chat_close(c);
+}
 int main(void){
+    shared_discourse_acceptance();
     discourse_acceptance();
     workflow_guard_acceptance();
     workflow_owner_acceptance();

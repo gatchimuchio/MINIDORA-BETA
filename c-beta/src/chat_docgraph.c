@@ -331,6 +331,24 @@ static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t
     DiscourseEdge edge={reverse?a+1:a,reverse?a:a+1,kind,reverse?main_text:sub_text,reverse?sub_text:main_text};
     g->edges[g->en++]=edge;*used=true;return true;
 }
+/* Authoring and dialogue consume the same verified edge semantics.
+ * This observation describes supplied text only, never global truth. */
+void doc_discourse_observation_free(DocDiscourseObservation *o){
+    free(o->from);free(o->to);*o=(DocDiscourseObservation){0};
+}
+bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o){
+    *o=(DocDiscourseObservation){0};
+    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX)return true;
+    Tokens t;tokens(source,&t);if(t.limited)return true;
+    size_t z=endpunct(&t,t.n);if(!z)return true;
+    DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;
+    bool used=false,ok=discourse_pair(k,g,&t,z,source,&used);
+    if(ok&&used&&g->en==1){
+        DiscourseEdge *ed=&g->edges[0];o->from=ed->from_text;o->to=ed->to_text;ed->from_text=ed->to_text=NULL;
+        o->kind=ed->kind==EDGE_CAUSE?DOC_EDGE_CAUSE:ed->kind==EDGE_BEFORE?DOC_EDGE_BEFORE:DOC_EDGE_WHEN;
+    }
+    doc_graph_free(g);if(!ok)doc_discourse_observation_free(o);return ok;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;

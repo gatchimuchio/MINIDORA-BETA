@@ -211,6 +211,7 @@ typedef struct {
     char *origin,*event_key,*event_actor,*event_alt;
     size_t source,ordinal;
     ConvRelation link;
+    DocEdgeKind discourse;
     long double number;
     bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
 } Unit;
@@ -304,6 +305,16 @@ static bool bind_link(const Knowledge *k,Unit *u){
     }
     conv_free(&p);return ok;
 }
+static bool bind_discourse(const Knowledge *k,Unit *u){
+    if(u->property||u->recognized)return true;
+    DocDiscourseObservation o={0};bool ok=doc_discourse_observation(k,u->raw,&o);
+    if(ok&&o.kind!=DOC_EDGE_NONE){
+        u->discourse=o.kind;u->link=o.kind==DOC_EDGE_CAUSE?CV_REASON:CV_SEQUENCE;
+        u->left=o.from;u->right=o.to;o.from=o.to=NULL;
+        u->linked=u->recognized=true;
+    }
+    doc_discourse_observation_free(&o);return ok;
+}
 static bool bind_event(const Knowledge *k,Unit *u){
     if(u->property||u->linked||u->recognized)return true;
     DocObservation o={0};bool ok=doc_observation(k,u->raw,&o);
@@ -318,7 +329,7 @@ static bool unit_add(const Knowledge *k,Corpus *c,const char *raw,size_t source,
     if(c->n==CC_UNITS){c->limited=true;return true;}
     Unit *u=&c->u[c->n++];u->raw=chat_dup(raw);u->source=source;u->ordinal=ordinal;u->origin=chat_dup(origin);
     if(!u->raw||(origin&&!u->origin))return false;
-    return strlen(raw)>CHAT_TEXT_MAX?true:bind_property(k,u)&&bind_event(k,u)&&(u->event_key||bind_link(k,u));
+    return strlen(raw)>CHAT_TEXT_MAX?true:bind_property(k,u)&&bind_discourse(k,u)&&bind_event(k,u)&&(u->discourse||u->event_key||bind_link(k,u));
 }
 static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t source,size_t ordinal){
     if(r->kind==RESULT_FACT){
@@ -336,7 +347,7 @@ static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t 
     if(!unit_add(k,c,r->value,source,ordinal,r->origin))return false;
     if(c->n&&r->kind!=RESULT_SOURCE){
         Unit *u=&c->u[c->n-1];
-        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->recognized=true;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}
+        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->discourse=DOC_EDGE_NONE;u->recognized=true;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}
     }
     return true;
 }
@@ -347,7 +358,7 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
         const ContentSource *s=&sources[i];
         size_t start=c->n;
         if(s->material&&s->material->author){
-            if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}}else c->limited=true;
+            if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;u->discourse=DOC_EDGE_NONE;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}}else c->limited=true;
         }else if(s->material){
             const Corpus *src=&s->material->c;
             c->limited|=src->limited;
@@ -608,6 +619,8 @@ static bool same_proposition(const Knowledge *k,const char *a,const char *b,bool
 }
 static bool link_display(ChatBuf *b,const Unit *u,bool en){
     const char *l=u->left,*r=u->right;bool ok=true;
+    if(u->discourse==DOC_EDGE_WHEN)
+        return cb_fmt(b,en?"The material describes \"%s\" occurring when \"%s\" occurred.":"資料は「%s」と「%s」の同時的な関係を記述している。",r,l)&&cite_unit(b,u);
     switch(u->link){
         case CV_REASON:ok=cb_fmt(b,en?"The material attributes \"%s\" to \"%s\".":"資料は「%s」の理由を「%s」としている。",r,l);break;
         case CV_CONDITION:ok=cb_fmt(b,en?"The material states a conditional relation: if \"%s\", then \"%s\".":"資料は「%s」なら「%s」という条件関係を示す。",l,r);break;
@@ -669,7 +682,21 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
        A negative relation remains the literal, not a positive link. */
     for(size_t i=0;i<n&&ok;i++){
         const Unit *u=&c->u[edges[i]];
-        if(!covered[edges[i]])ok=cb_add(b,"\n\n")&&(u->negative?(cb_add(b,u->raw)&&cite_unit(b,u)):link_display(b,u,en));
+        if(!covered[edges[i]]){
+            ok=cb_add(b,"\n\n")&&(u->negative?(cb_add(b,u->raw)&&cite_unit(b,u)):link_display(b,u,en));
+            if(ok&&u->discourse)out->derived++;
+        }
+    }
+    /* Source identity and time remain distinct. Opposite ordering of
+       the same stated coordinates in one document cannot establish a
+       unique chronology; separate documents need context to compare. */
+    for(size_t i=0;i<n&&ok;i++)for(size_t j=i+1;j<n&&ok;j++){
+        const Unit *a=&c->u[edges[i]],*z=&c->u[edges[j]];
+        if(a->source==z->source&&a->discourse==DOC_EDGE_BEFORE&&z->discourse==DOC_EDGE_BEFORE&&
+           same_proposition(k,a->left,z->right,en)&&same_proposition(k,a->right,z->left,en)){
+            out->conflict=true;
+            ok=cb_add(b,en?"\n\nThe source gives opposite ordering for the same stated event descriptions; a unique chronology cannot be established.":"\n\n同一の事象記述に対し資料は逆の時間順序を示しており、時系列を一意に確定できない。")&&cite_unit(b,a)&&cite_unit(b,z);
+        }
     }
     free(covered);free(joins);return ok;
 }
