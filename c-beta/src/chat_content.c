@@ -352,6 +352,9 @@ static bool unit_add(const Knowledge *k,Corpus *c,const char *raw,size_t source,
     return strlen(raw)>CHAT_TEXT_MAX?true:bind_property(k,u)&&bind_discourse(k,u)&&bind_event(k,u)&&(u->discourse||u->event_key||bind_link(k,u));
 }
 static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t source,size_t ordinal){
+    /* An extracted answer is a coordinate, not a new assertion. Its
+       complete supporting source statement enters composition with URL. */
+    if(r->kind==RESULT_SOURCE_ANSWER)return r->document&&unit_add(k,c,r->document,source,ordinal,r->origin);
     if(r->kind==RESULT_FACT){
         if(c->n==CC_UNITS){c->limited=true;return true;}
         Unit *u=&c->u[c->n++];u->source=source;u->ordinal=ordinal;u->origin=chat_dup(r->origin);if(r->origin&&!u->origin)return false;u->supplied=r->supplied;

@@ -37,11 +37,12 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
 /* The preceding response's accepted coordinates are a separate owner
  * from its visible prose. No generated candidate becomes a world fact. */
 #define RESULT_MAX 32
-typedef enum { RESULT_FACT,RESULT_CALC,RESULT_SOURCE,RESULT_ANALYSIS } ResultKind;
-typedef struct {ResultKind kind;char *subject,*relation,*value,*origin;bool supplied;} ResultItem;
+typedef enum { RESULT_FACT,RESULT_CALC,RESULT_SOURCE,RESULT_ANALYSIS,RESULT_SOURCE_ANSWER } ResultKind;
+typedef struct {ResultKind kind;char *subject,*relation,*value,*origin;bool supplied;char *document;} ResultItem;
 typedef struct {ResultItem items[RESULT_MAX];size_t n;bool complete;} ResultSet;
 void result_free(ResultSet *r);
 bool result_add(ResultSet *r,ResultKind kind,const char *subject,const char *relation,const char *value,const char *origin,bool supplied);
+bool result_add_source_answer(ResultSet *r,const char *question,const char *answer,const char *origin,const char *document);
 bool result_material(const ResultSet *r,bool english,char **source);
 bool result_copy(ResultSet *dest,const ResultSet *src);
 typedef struct {

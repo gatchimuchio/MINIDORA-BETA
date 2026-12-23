@@ -91,6 +91,35 @@ static bool public_question(const char *s){
     for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(chat_contains(s,ask[i]))return true;
     return current_request(s);
 }
+static bool independent_question(const char *s);
+static bool scope_matches(const Knowledge *k,const char *input,const char *role){
+    return role&&*role&&(chat_ascii_word_match(input,role)||chat_ascii_word_match(input,kb_label(k,"entity",role,true))||chat_ascii_word_match(input,kb_label(k,"entity",role,false)));
+}
+/* Only an independently stated current question is eligible for the
+ * new automatic source path. Local participant/record matches remain
+ * private even when their requested role is not yet known. */
+static bool public_event_scope(const MdChat *c,const char *input){
+    if(!c->web_enabled||!public_question(input)||!independent_question(input)||sessionfact_private(&c->knowledge,&c->meaning,input,false))return false;
+    const char *const references[]={"he","she","him","her","hers","his","them","here","there","earlier","previous","session","conversation","statement","supplied","reference","draft"};
+    for(size_t i=0;i<sizeof(references)/sizeof(*references);i++)if(chat_ascii_word_match(input,references[i]))return false;
+    for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&scope_matches(&c->knowledge,input,c->knowledge.facts[i].subject))return false;
+    for(size_t i=0;i<c->events.count;i++)for(size_t j=0;j<EV_ROLES;j++)if(scope_matches(&c->knowledge,input,c->events.frames[i].role[j]))return false;
+    /* A named participant in a locally asserted proposition remains
+       local, even if the older event grammar did not capture it. */
+    for(const char *a=input;*a;){
+        if(!isalpha((unsigned char)*a)){a++;continue;}
+        const char *z=a;while(isalnum((unsigned char)*z)||*z=='-'||*z=='_')z++;
+        if(a!=input&&isupper((unsigned char)*a)&&z-a>=2&&z-a<128){
+            char word[128];memcpy(word,a,(size_t)(z-a));word[z-a]=0;
+            for(size_t i=0;i<c->meaning.count;i++){
+                const MeaningRecord *r=&c->meaning.records[i];
+                if(r->source&&chat_ascii_word_match(r->source,word))return false;
+            }
+        }
+        a=z;
+    }
+    return true;
+}
 static bool private_coordinate(const MdChat *c,const char *subject,const char *relation){
     if(sessionfact_private(&c->knowledge,&c->meaning,subject,true))return true;
     if(!subject||!*subject||!relation||chat_equal(relation,"memory")||chat_equal(subject,"私")||chat_equal(subject,"自分")||chat_equal(subject,"利用者要求")||chat_contains(subject,"逆引き"))return true;
@@ -254,6 +283,65 @@ static void history_add(MdChat *c,const char *input,const char *answer){
     if(c->turn_count==32){free(c->history[0].input);free(c->history[0].answer);memmove(c->history,c->history+1,31*sizeof(Turn));c->turn_count--;}
     c->history[c->turn_count++]=(Turn){chat_dup(input),chat_dup(answer)};
 }
+/* Render the one adopted role coordinate and retain the specific source
+ * proof instead of promoting a bare answer into a standalone world fact. */
+static bool retrieved_graph_reply(MdChat *c,const char *question,const char *input,const SearchResults *hits,bool fetched,Evidence *claims,const RetrievedGraph *state,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool en=chat_is_english(question);
+    Evidence *e=coordinate(&w,question,"source answer");bool ok=e!=NULL;
+    if(ok){*e=*claims;*claims=(Evidence){0};}
+    bool restricted=state->conflict||state->ambiguous||state->limited;
+    if(ok&&restricted)ok=coordinate(&w,question,"source consistency")!=NULL;
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        const MdDecisionItem *it=&d.items[0];
+        bool confirmed=!restricted&&fetched&&d.closed&&it->kind==MD_DECISION_CONFIRMED&&it->value_count==1;
+        reply->resolved=confirmed;reply->decision_actions=d.actions;
+        if(!fetched)ok=cb_fmt(&b,tr(en,"ネット検索に失敗しました: %s","Network search failed: %s"),hits->error);
+        else if(confirmed){
+            const char *answer=it->values[0],*shown=state->polar?(chat_equal(answer,"一致")?tr(en,"はい。一致します。","Yes. The statement is supported."):tr(en,"いいえ。反証されています。","No. The statement is contradicted.")):answer;
+            ok=cb_fmt(&b,tr(en,"取得資料の記述によると：%s","According to the retrieved material: %s"),shown);
+            c->pending_result.complete=true;
+            for(size_t i=0;i<e->n&&ok;i++)if(chat_equal(e->e[i].value,answer)){
+                const MdDecisionEvidence *x=&e->e[i];
+                ok=cb_fmt(&b,tr(en,"\n根拠: %s\n出典: %s","\nEvidence: %s\nSource: %s"),x->document,x->origin)&&
+                    result_add_source_answer(&c->pending_result,question,shown,x->origin,x->document);
+            }
+            if(ok)ok=cb_add(&b,tr(en,"\n資料の主張に基づく回答であり、外部の真偽を独立に確認したものではありません。","\nThis is a source-based answer, not independent verification of the claims."));
+        }else{
+            if(state->conflict||it->kind==MD_DECISION_CONFLICT)ok=cb_add(&b,tr(en,"取得資料が競合しています。確定しません。","Conflicting retrieved statements; I cannot settle the answer."));
+            else if(state->ambiguous||state->limited)ok=cb_add(&b,tr(en,"資料内の対象・根拠を一意または完全に確定できません。","The retrieved participants or evidence cannot be established unambiguously and completely."));
+            else if(state->qualified)ok=cb_add(&b,tr(en,"資料に条件付きの記述はありますが、要求された関係は確定できません。","The sources contain qualified statements, but do not establish the requested relation."));
+            else ok=cb_add(&b,tr(en,"取得資料は質問された関係を直接確定していません。","The retrieved sources do not establish the requested relation."));
+            for(size_t i=0;i<e->n&&ok;i++)ok=cb_fmt(&b,tr(en,"\n候補: %s\n根拠: %s\n出典: %s","\nCandidate: %s\nEvidence: %s\nSource: %s"),e->e[i].value,e->e[i].document,e->e[i].origin);
+            if(!e->n)for(size_t i=0;i<hits->count&&ok;i++)if(hits->hits[i].url)ok=cb_fmt(&b,tr(en,"\n関連資料: %s","\nRelated source: %s"),hits->hits[i].url);
+        }
+        if(ok&&c->web_failures&&fetched)ok=cb_add(&b,tr(en,"\n一部の検索先は利用できませんでした。","\nOne search provider was unavailable."));
+        if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);}
+    }
+    free(b.s);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
+static bool public_clause_turn(MdChat *c,const char *question,const char *input,MdChatReply *reply,bool record){
+    SearchResults hits={0};Evidence e={0};RetrievedGraph state={0};size_t wiki_before=c->web_wikipedia;
+    bool fetched=fetch_search(c,question,true,&hits),ok=true;
+    if(fetched)ok=retrieval_graph_claims(&c->knowledge,&hits,question,&e,&state);
+    /* The alternate provider is used only when no direct or competing
+       observation was found. A conflicting result cannot be replaced. */
+    if(ok&&fetched&&!e.n&&!state.conflict&&!state.ambiguous&&!state.limited&&!c->search_endpoint&&c->web_provider==MD_WEB_AUTO&&c->web_wikipedia==wiki_before&&c->web_searches<4){
+        SearchResults other={0};Evidence alt={0};RetrievedGraph alternate={0};
+        if(fetch_one(c,question,MD_WEB_WIKIPEDIA,&other)&&other.count){
+            ok=retrieval_graph_claims(&c->knowledge,&other,question,&alt,&alternate);
+            if(ok&&(alt.n||alternate.conflict||alternate.ambiguous||alternate.qualified||alternate.limited)){
+                evidence_free(&e);e=alt;alt=(Evidence){0};state=alternate;
+                search_results_free(&hits);hits=other;other=(SearchResults){0};
+            }
+        }
+        evidence_free(&alt);search_results_free(&other);
+    }
+    if(ok)ok=retrieved_graph_reply(c,question,input,&hits,fetched,&e,&state,reply,record);
+    evidence_free(&e);search_results_free(&hits);return ok;
+}
 /* Public explanatory requests with no typed local explanation obtain a
    source-grounded response. The current question alone is sent to the
    configured host transport. Conversation history never leaves this route. */
@@ -269,6 +357,17 @@ static bool grounded_turn(MdChat *c,const GroundQuestion *q,const char *input,Md
             if(ok&&alt.count){ground_answer_free(&answer);answer=alt;alt=(GroundAnswer){0};search_results_free(&hits);hits=more;more=(SearchResults){0};}
             ground_answer_free(&alt);
         }search_results_free(&more);
+    }
+    /* When the existing explanatory provider cannot bind a relation,
+       use the same fully accounted source graph as document reading. */
+    if(ok&&fetched&&!answer.count){
+        Evidence graph={0};RetrievedGraph state={0};
+        ok=retrieval_graph_claims(&c->knowledge,&hits,input,&graph,&state);
+        if(ok&&(graph.n||state.conflict||state.ambiguous||state.qualified||state.limited)){
+            ok=retrieved_graph_reply(c,input,input,&hits,true,&graph,&state,reply,record);
+            evidence_free(&graph);ground_answer_free(&answer);search_results_free(&hits);return ok;
+        }
+        evidence_free(&graph);
     }
     if(ok&&answer.count){
         for(size_t i=0;i<answer.count&&ok;i++){
@@ -723,6 +822,11 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     }
     passage_free(&passage);
     ChatQuery q={0};if(!language_parse(&c->knowledge,input,c->last_topic,c->last_relation,&q))return false;
+    if(q.intent==CHAT_SEARCH&&c->web_enabled){
+        bool event=false;
+        if(!doc_question_event(&c->knowledge,q.text,&event)){query_free(&q);return false;}
+        if(event){bool ok=public_clause_turn(c,q.text,input,reply,record);query_free(&q);return ok;}
+    }
     bool payload=q.intent==CHAT_REMEMBER||q.intent==CHAT_FORGET||q.intent==CHAT_SUMMARIZE||q.intent==CHAT_SEARCH||q.intent==CHAT_RECALL||q.intent==CHAT_SOCIAL;
     if(!payload){
         RelTask rt={0};
@@ -745,6 +849,13 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
         if(direct){bool ok=conversation_turn(c,&conversation,input,reply,record);conv_free(&conversation);query_free(&q);return ok;}
         EventPlan event={0};
         if(!event_plan(&c->knowledge,input,&c->events,&event)){conv_free(&conversation);query_free(&q);return false;}
+        /* Explicit local discourse has priority. Unrelated local events
+           must not prevent an independently scoped public event query. */
+        if(candidate&&public_event_scope(c,input)){
+            bool live_event=false;
+            if(!doc_question_event(&c->knowledge,input,&live_event)){event_plan_free(&event);conv_free(&conversation);query_free(&q);return false;}
+            if(live_event){bool ok=public_clause_turn(c,input,input,reply,record);event_plan_free(&event);conv_free(&conversation);query_free(&q);return ok;}
+        }
         if(event.handled){
             bool ok=event_turn(c,&event,input,reply,record&&!conversation.handled);
             if(ok&&conversation.handled){
@@ -1816,7 +1927,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
             const ResultSet *r=&c->tasks.records[i].result;
             if(!r->complete||!r->n){c->result.complete=false;break;}
             for(size_t j=0;j<r->n&&ok&&c->result.complete;j++){
-                const ResultItem *x=&r->items[j];ok=result_add(&c->result,x->kind,x->subject,x->relation,x->value,x->origin,x->supplied);
+                const ResultItem *x=&r->items[j];ok=x->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(&c->result,x->subject,x->value,x->origin,x->document):result_add(&c->result,x->kind,x->subject,x->relation,x->value,x->origin,x->supplied);
             }
         }
         if(!c->result.complete)result_free(&c->result);

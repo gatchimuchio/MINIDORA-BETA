@@ -27,7 +27,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited;Lexicon *lexicon;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge;Lexicon *lexicon;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -332,10 +332,10 @@ static bool append(DocGraph *g,Clause *c){
     if(g->n==DG_FRAMES){g->limited=true;clause_free(c);return true;}
     if(g->n==g->cap){size_t n=g->cap?g->cap*2:32;Clause *v=realloc(g->v,n*sizeof(*v));if(!v)return false;g->v=v;g->cap=n;}
     if(c->relative_full)g->relative_count++;
-    g->v[g->n++]=*c;*c=(Clause){0};return true;
+    g->v[g->n++]=*c;*c=(Clause){0};g->bridge=true;return true;
 }
 static bool resolve(DocGraph *g,Clause *c){
-    if(!g->n||c->scope!=S_ASSERT||c->speech)return true;
+    if(!g->n||(g->observed&&!g->bridge)||c->scope!=S_ASSERT||c->speech)return true;
     Clause *p=&g->v[g->n-1];if(p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
     char *a=c->role[ACTOR];const char *prior=NULL;
     if(a&&pron(a)){
@@ -390,11 +390,24 @@ static bool append_chain(DocGraph *g,ClauseChain *chain){
  * reported, modal, coordinated or negated premise is not evidence that its
  * embedded event occurred. This is document-local semantic composition,
  * not chronological inference from sentence order. */
+static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,size_t *front);
+static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,char original[80]);
 static bool discourse_operand(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c){
     if(a>=z)return false;
     for(size_t i=a;i<z;i++)if(t->t[i].quote||in(t,i,"and|or|but|if|unless|whether|although|because|before|after|when|while|that|who|which|,|;|:"))return false;
     if(!clause(k,t,a,z,NULL,source,c))return false;
     if(c->scope!=S_ASSERT||c->speech||c->role[COMP]||c->role[PURPOSE]||c->negative||!c->role[ACTOR]||pron(c->role[ACTOR])||c->tense==T_FUTURE){
+        clause_free(c);return false;
+    }
+    return true;
+}
+/* External propositions use the same parser, but cannot be grounded
+ * by the permissive extraction fallback. */
+static bool observed_operand(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c){
+    char *raw=slice(t,a,z);if(!raw)return false;
+    Pred p={0};size_t front=0;bool ok=full_surface_clause(k,raw,c,&p,&front);free(raw);
+    if(!ok)return false;
+    if(front||c->scope!=S_ASSERT||c->speech||c->role[COMP]||c->role[PURPOSE]||c->negative||!c->role[ACTOR]||pron(c->role[ACTOR])||c->tense==T_FUTURE||!chat_text(&c->source,source)){
         clause_free(c);return false;
     }
     return true;
@@ -416,7 +429,8 @@ static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t
     size_t sa=front?1:split+1,sz=front?comma:z;
     size_t ma=front?comma+1:0,mz=front?z:split;
     Clause sub={0},main={0};
-    bool parsed=discourse_operand(k,t,sa,sz,source,&sub)&&discourse_operand(k,t,ma,mz,source,&main);
+    bool parsed=g->observed?(observed_operand(k,t,sa,sz,source,&sub)&&observed_operand(k,t,ma,mz,source,&main)):
+        (discourse_operand(k,t,sa,sz,source,&sub)&&discourse_operand(k,t,ma,mz,source,&main));
     EdgeKind kind=eq(t,split,"because")?EDGE_CAUSE:eq(t,split,"when")?EDGE_WHEN:EDGE_BEFORE;
     if(parsed&&kind!=EDGE_CAUSE&&(sub.tense!=T_PAST||main.tense!=T_PAST))parsed=false;
     if(!parsed){clause_free(&sub);clause_free(&main);return true;}
@@ -477,13 +491,21 @@ static bool relative_atomic(const Knowledge *k,const char *raw,Clause *c);
 static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source);
 static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used);
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
-    Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
+    Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
     RelativePlan rp={0};
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
     if(rp.recognized){bool ok=relative_publish(g,&rp,s);relative_free(&rp);return ok;}
     relative_free(&rp);
     bool grouped=false;if(!group_publish(k,g,s,&grouped))return false;if(grouped)return true;
+    if(g->observed){
+        Clause c={0};Pred p={0};size_t front=0;char original[80]={0};
+        if(!full_surface_clause(k,s,&c,&p,&front)&&!strict_clause(k,s,&c,&p,original)){
+            /* Never resolve a later pronoun across an unparsed sentence. */
+            g->bridge=false;return true;
+        }
+        bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
+    }
     unsigned budget=512;
     /* A paired, nonrestrictive subject relative binds the same NP in
      * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
@@ -612,20 +634,28 @@ static bool identity_build(DocGraph *g){
     }
     return true;
 }
-bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){
-    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;
+static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGraph **out){
+    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;g->observed=observed;
     const char *a=body,*p=body;bool quote=false,ok=true;
     while(*p&&ok){
         if(quote_at(p)){quote=!quote;p+=quote_width(p);continue;}
         bool boundary=!quote&&(*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
-        if(boundary){char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}if(*p!='?'&&chat_is_english(s))ok=sentence(k,g,s);free(s);a=p+1;}
+        if(boundary){
+            char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
+            if(*p!='?'&&(!observed||*p!='\n')&&chat_is_english(s))ok=sentence(k,g,s);
+            else if(observed){char *trim=chat_trim(s);if(!trim)ok=false;else if(*trim)g->bridge=false;free(trim);}
+            free(s);a=p+1;
+        }
         p++;
     }
-    if(ok&&p>a&&!quote){char *s=chat_slice(a,(size_t)(p-a));ok=s&&(!chat_is_english(s)||sentence(k,g,s));free(s);}
+    if(ok&&p>a&&!quote&&!observed){char *s=chat_slice(a,(size_t)(p-a));ok=s&&(!chat_is_english(s)||sentence(k,g,s));free(s);}
     if(quote)g->limited=true;
     if(ok)ok=identity_build(g);
     if(!ok){doc_graph_free(g);return false;}*out=g;return true;
 }
+bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,false,out);}
+bool doc_graph_build_observed(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,true,out);}
+bool doc_graph_source_limited(const DocGraph *g){return !g||g->limited;}
 /* Query inversion uses the same predicate and adjunct parser. It binds
  * only explicit coordinates; it cannot create a missing participant. */
 typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person;} DQuery;
@@ -1006,11 +1036,20 @@ bool doc_question_surface(const char *question,char **out){
     free(body);if(ok){*out=cb_take(&b);ok=*out!=NULL;}else free(b.s);
     return ok;
 }
-bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
-    *r=(DocAnswer){0};if(!g||!g->n)return true;
+/* The same inversion grammar probes an independently scoped public
+ * question before any network request. No observation is created by a
+ * syntactic probe, and a generic definition is not an event question. */
+static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r,bool *probe){
+    if(!probe)return collect(g,q,e,r);
+    if(q->open||q->c.scope!=S_ASSERT||one(q->c.lemma,"be|do|have|seem|become|remain|mean|cost|weigh|equal|contain"))return true;
+    for(size_t i=0;i<ROLE_N;i++)if(q->c.role[i]&&*q->c.role[i]){*probe=true;break;}
+    return true;
+}
+static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe){
+    *r=(DocAnswer){0};if(!g||(!probe&&!g->n))return true;
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
     char *normalized=NULL;if(!doc_question_surface(question,&normalized))return false;
-    if(normalized){bool ok=doc_graph_query(k,g,normalized,e,r);free(normalized);return ok;}
+    if(normalized){bool ok=query_run(k,g,normalized,e,r,probe);free(normalized);return ok;}
     DQuery pattern={0};size_t a=0;if(!interrogative(&t,&a,&pattern)){dg_query_free(&pattern);return false;}
     if(a>=z){dg_query_free(&pattern);return true;}
     bool ok=true;
@@ -1022,9 +1061,9 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
            (!aux(t.t[a].word)||p.end>a+1)&&p.end<=z){
             DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.person=eq(&t,0,"who")||eq(&t,0,"whom");
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
-            if(roles(k,&t,p.end,z,&q.c,NULL))ok=collect(g,&q,e,r);
+            if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
             dg_query_free(&q);
-            if(!ok||e->n||r->conflict||r->blocked){dg_query_free(&pattern);return ok;}
+            if(!ok||e->n||r->conflict||r->blocked||(probe&&*probe)){dg_query_free(&pattern);return ok;}
         }
     }
     /* An interrogative noun phrase can itself be the subject. Enumerate
@@ -1037,10 +1076,10 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
             DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=slice(&t,a,j);
             if(!q.class_name){ok=false;break;}
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
-            if(roles(k,&t,p.end,z,&q.c,NULL))ok=collect(g,&q,e,r);
+            if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
             dg_query_free(&q);
         }
-        if(!ok||e->n||r->conflict||r->blocked){dg_query_free(&pattern);return ok;}
+        if(!ok||e->n||r->conflict||r->blocked||(probe&&*probe)){dg_query_free(&pattern);return ok;}
     }
     if(!aux(t.t[a].word)){dg_query_free(&pattern);return true;}
     /* Inverted clause: enumerate the grammatical subject boundary, but
@@ -1094,7 +1133,7 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
                         }
                     }
                     if((p.aspect&A_PASSIVE)&&q.ask==THEME&&eq(&t,0,"who"))q.ask=ACTOR;
-                    ok=collect(g,&q,e,r);
+                    ok=query_adopt(g,&q,e,r,probe);
                     dg_query_free(&q);
                 }
             }
@@ -1102,6 +1141,16 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
         clause_free(&c);free(subject);free(raw);
     }
     dg_query_free(&pattern);return ok;
+}
+bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){return query_run(k,g,question,e,r,NULL);}
+bool doc_question_event(const Knowledge *k,const char *question,bool *recognized){
+    *recognized=false;if(!question||!chat_is_english(question)||strpbrk(question,"\r\n:\""))return true;
+    Tokens t;tokens(question,&t);if(t.limited||t.n<3||in(&t,0,"why|how"))return true;
+    size_t z=endpunct(&t,t.n);for(size_t i=0;i<z;i++)if(in(&t,i,".|?|!|;"))return true;
+    if(!in(&t,0,"who|whom|what|which|where|when|to|from|with|by")&&!aux(t.t[0].word))return true;
+    DocGraph empty={0};empty.lexicon=k->lexicon;Evidence e={0};DocAnswer r={0};
+    bool ok=query_run(k,&empty,question,&e,&r,recognized);
+    evidence_free(&e);free(r.focus);return ok;
 }
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};

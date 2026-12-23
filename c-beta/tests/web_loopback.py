@@ -29,6 +29,10 @@ reason = "heating rearranges its crystal lattice"
 j_reason = "温度が上がって結晶構造が変わった"
 chain_subject = "Crystal" + token
 new_topic = "Sensor" + token
+event_subject = "Explorer" + token
+event_recipient = "Archivist" + token
+event_conflict = "Surveyor" + token
+event_other = "Keeper" + token
 seen = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -47,7 +51,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         query = q.get("q", [""])[0]
         extra = []
-        if new_topic in query:
+        if event_subject in query:
+            result = {"title": event_subject, "url": "https://example.org/event/a/" + token,
+                      "content": f"{event_subject} gave {event_recipient} a copper compass. A window opened."}
+            extra = [{"title": event_subject, "url": "https://example.org/event/b/" + token,
+                      "content": f"{event_subject} gave a copper compass to {event_recipient}."},
+                     {"title": event_subject, "url": "https://example.org/event/truncated/" + token,
+                      "content": f"{event_subject} gave {event_other} a copper compass..."}]
+        elif event_conflict in query:
+            result = {"title": event_conflict, "url": "https://example.org/conflict/a/" + token,
+                      "content": f"{event_conflict} gave {event_recipient} a copper compass."}
+            extra = [{"title": event_conflict, "url": "https://example.org/conflict/b/" + token,
+                      "content": f"{event_conflict} gave a copper compass to {event_other}."}]
+        elif new_topic in query:
             result = {"title": new_topic, "url": "https://example.org/definition/" + token,
                       "content": f"{new_topic} is an acoustic monitoring instrument. Unrelated device is a bicycle."}
             extra = [{"title": new_topic, "url": "https://example.org/function/" + token,
@@ -125,6 +141,26 @@ try:
         assert "acoustic monitoring instrument" in out and "vibration signals" in out and "17 kg" in out, out
         assert "/definition/" in out and "/function/" in out and "bicycle" not in out and "resolved=true" in out, out
         assert "web_searches=1 web_sources=2" in out, out
+    # A role question uses the same fully accounted source graph as
+    # supplied-document reading. A truncated conflicting snippet is not
+    # a direct observation, and distinct source URLs are retained.
+    event_question = f"Who did {event_subject} give a copper compass to?"
+    for question in (event_question, f"To whom did {event_subject} give a copper compass?",
+                     f"Search for {event_question}"):
+        before = len(seen)
+        out = run("--search-endpoint", endpoint, "--trace", "--once", question)
+        assert "resolved=true" in out and "web_searches=1 web_sources=3" in out, out
+        assert event_recipient in out and "/event/a/" in out and "/event/b/" in out, out
+        assert event_other not in out and "/event/truncated/" not in out and "A window opened" not in out, out
+        assert len(seen) == before + 1 and seen[-1][1]["q"][0].lower().startswith(("who ", "to whom ")), seen
+    out = run("--search-endpoint", endpoint, "--trace", "--once",
+              f"Who did {event_conflict} give a copper compass to?")
+    assert "resolved=false" in out and "Conflicting" in out and "/conflict/a/" in out and "/conflict/b/" in out, out
+    before = len(seen)
+    out = run("--search-endpoint", endpoint, "--trace", "--once",
+              event_question + " Then write a report based on the result.")
+    assert "## Step 2" in out and event_subject in out and event_recipient in out and "/event/a/" in out, out
+    assert "resolved=true" in out and "web_searches=1 web_sources=3" in out and len(seen) == before + 1, out
     # Compose a new artifact from the accepted public answer, without a
     # second lookup or forwarding the answer/previous document to WebRun.
     before = len(seen)

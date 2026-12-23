@@ -1056,7 +1056,56 @@ static void embedded_semantics_acceptance(const MdChatConfig *config){
     exact_document(d,"Paraphrase the following: Nara didn't think that Dario repaired the stand.","Nara did not think that Dario repaired the stand.");
     md_chat_close(d);
 }
+static void public_clause_acceptance(void){
+    Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    bool event=false;
+    assert(doc_question_event(&k,"To whom did Neri give a compass?",&event)&&event);cases++;
+    assert(doc_question_event(&k,"Who invented the telescope?",&event)&&event);cases++;
+    assert(doc_question_event(&k,"What is the mass of ObjectQ?",&event)&&!event);cases++;
+    SearchResults hits={0};hits.count=5;
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Neri gave Dario a compass. Neri inspected a valve.")};
+    hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("Neri gave a compass to Dario.")};
+    hits.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/c"),chat_dup("If Neri gave Iona a compass, the test succeeded.")};
+    hits.hits[3]=(SearchHit){chat_dup("D"),chat_dup("https://example.org/d"),chat_dup("Neri gave Iona a compass...")};
+    hits.hits[4]=(SearchHit){chat_dup("E"),chat_dup("https://example.org/e"),chat_dup("Neri gave Iona a compass")};
+    Evidence e={0};RetrievedGraph r={0};
+    assert(retrieval_graph_claims(&k,&hits,"To whom did Neri give a compass?",&e,&r));
+    if(e.n!=2||r.sources!=2||r.conflict||r.ambiguous){fprintf(stderr,"FAIL isolated source graph: evidence=%zu sources=%zu conflict=%d ambiguous=%d\n",e.n,r.sources,(int)r.conflict,(int)r.ambiguous);abort();}
+    assert(!strcmp(e.e[0].value,"Dario")&&!strcmp(e.e[1].value,"Dario")&&!strcmp(e.e[0].origin,"https://example.org/a")&&strstr(e.e[0].document,"Neri gave Dario a compass"));
+    evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[1].snippet,"Neri gave a compass to Iona."));
+    assert(retrieval_graph_claims(&k,&hits,"Who did Neri give a compass to?",&e,&r)&&e.n==2);
+    MdDecisionSession ds={0};MdDecisionResult d={0};
+    MdDecisionQuery q={"Neri","recipient","source fixture","current",e.e,e.n};
+    assert(md_decide(&ds,&q,1,&d)==MD_OK&&!d.closed&&d.items[0].kind==MD_DECISION_CONFLICT);
+    md_decision_result_free(&d);md_decision_session_free(&ds);evidence_free(&e);cases++;
+    search_results_free(&hits);hits.count=2;
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Neri is the technician.")};
+    hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("The technician repaired a stand.")};
+    assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&!e.n);evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[0].snippet,"Neri is the technician. The technician repaired a stand."));
+    assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&e.n==1&&strstr(e.e[0].value,"stand")&&!strcmp(e.e[0].origin,"https://example.org/a"));
+    evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[0].snippet,"Neri waited. Incomplete fragment. She repaired a stand."));
+    assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&!e.n);evidence_free(&e);cases++;
+    search_results_free(&hits);hits.count=1;
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Neri did not repair a stand.")};
+    assert(retrieval_graph_claims(&k,&hits,"Did Neri repair a stand?",&e,&r)&&e.n==1&&r.polar&&!strcmp(e.e[0].value,"反証"));
+    evidence_free(&e);search_results_free(&hits);cases++;
+    ResultSet held={0},copy={0};held.complete=true;
+    assert(result_add_source_answer(&held,"To whom did Neri give a compass?","Dario","https://example.org/a","Neri gave Dario a compass."));
+    assert(result_copy(&copy,&held)&&copy.complete&&copy.n==1&&copy.items[0].document&&!strcmp(copy.items[0].document,held.items[0].document));
+    char *material=NULL;assert(result_material(&copy,true,&material)&&material&&strstr(material,"Neri gave Dario a compass.")&&strstr(material,"https://example.org/a"));
+    free(material);result_free(&copy);result_free(&held);cases++;
+    kb_close(&k);
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);MdChatReply reply={0};
+    assert(md_chat_turn(c,"Neri gave Dario a compass.",&reply)&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
+    assert(md_chat_turn(c,"To whom did Neri give a lantern?",&reply)&&!reply.resolved&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
+    md_chat_close(c);
+}
 int main(void){
+    public_clause_acceptance();
     productive_rewrite_acceptance();
     clause_group_acceptance();
     source_identity_acceptance();

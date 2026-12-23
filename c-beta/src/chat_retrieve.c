@@ -124,6 +124,41 @@ bool retrieval_claims(const RetrievalCorpus *c,const SemFrame *f,Evidence *e){
         }
     }return true;
 }
+/* Parse each source in its own strict graph. Never concatenate snippets:
+ * identity and reference resolution may use only the originating source.
+ * Explicitly truncated material is relevant context, not direct evidence.
+ * Competing source values stay separate for the HDS decision boundary. */
+bool retrieval_graph_claims(const Knowledge *k,const SearchResults *hits,const char *question,Evidence *e,RetrievedGraph *state){
+    *state=(RetrievedGraph){0};
+    for(size_t i=0;i<hits->count;i++){
+        const SearchHit *h=&hits->hits[i];
+        if(!h->url||!*h->url||!h->snippet||!*h->snippet||truncated(h->snippet))continue;
+        DocGraph *g=NULL;DocAnswer r={0};Evidence local={0};
+        bool ok=doc_graph_build_observed(k,h->snippet,&g);
+        if(ok&&doc_graph_source_limited(g)){doc_graph_free(g);continue;}
+        if(ok)ok=doc_graph_discourse_query(k,g,question,&local,&r);
+        if(ok&&!r.handled&&!r.conflict&&!local.n){
+            free(r.focus);r=(DocAnswer){0};
+            ok=doc_graph_query(k,g,question,&local,&r);
+        }
+        if(ok&&r.conflict)state->conflict=true;
+        if(ok&&r.identity_blocked)state->ambiguous=true;
+        if(ok&&r.blocked)state->qualified=true;
+        if(ok&&local.n&&!r.conflict&&!r.blocked){
+            if(state->sources&&state->polar!=r.polar)state->ambiguous=true;
+            state->polar=r.polar;state->sources++;
+            for(size_t j=0;j<local.n&&ok;j++){
+                if(e->n==CHAT_EVIDENCE_MAX){state->limited=true;break;}
+                const MdDecisionEvidence *v=&local.e[j];
+                ok=evidence_add(e,v->value,h->url,v->document,"retrieved-clause-v1");
+            }
+        }
+        evidence_free(&local);free(r.focus);doc_graph_free(g);
+        if(!ok){evidence_free(e);return false;}
+    }
+    if(state->limited)evidence_free(e);
+    return true;
+}
 static size_t lexical_overlap(const char *sentence,const char *q){
     size_t score=0;
     /* Latin words and UTF-8 adjacent codepoint pairs, independent of the

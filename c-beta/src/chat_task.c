@@ -800,14 +800,20 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
 }
 
 void result_free(ResultSet *r){
-    for(size_t i=0;i<r->n;i++){ResultItem *a=&r->items[i];free(a->subject);free(a->relation);free(a->value);free(a->origin);}
+    for(size_t i=0;i<r->n;i++){ResultItem *a=&r->items[i];free(a->subject);free(a->relation);free(a->value);free(a->origin);free(a->document);}
     *r=(ResultSet){0};
 }
 bool result_add(ResultSet *r,ResultKind kind,const char *subject,const char *relation,const char *value,const char *origin,bool supplied){
     if(r->n==RESULT_MAX){r->complete=false;return true;}
     ResultItem *a=&r->items[r->n++];
-    *a=(ResultItem){kind,chat_dup(subject),chat_dup(relation),chat_dup(value),chat_dup(origin),supplied};
+    *a=(ResultItem){kind,chat_dup(subject),chat_dup(relation),chat_dup(value),chat_dup(origin),supplied,NULL};
     return a->subject&&a->relation&&a->value&&a->origin;
+}
+bool result_add_source_answer(ResultSet *r,const char *question,const char *answer,const char *origin,const char *document){
+    size_t i=r->n;
+    if(!document||!*document||!result_add(r,RESULT_SOURCE_ANSWER,question,"answer",answer,origin,true))return false;
+    if(r->n==i)return true;
+    r->items[i].document=chat_dup(document);return r->items[i].document!=NULL;
 }
 bool result_material(const ResultSet *r,bool en,char **source){
     *source=NULL;if(!r->complete||!r->n)return true;
@@ -816,6 +822,11 @@ bool result_material(const ResultSet *r,bool en,char **source){
         const ResultItem *a=&r->items[i];size_t n=strlen(a->value);
         if(i)ok=cb_add(&b,"\n\n");
         if(!ok)break;
+        if(a->kind==RESULT_SOURCE_ANSWER){
+            ok=a->document&&cb_fmt(&b,en?"Retrieved answer to %s\nAnswer: %s\nSource statement: %s":"取得資料に基づく質問：%s\n回答：%s\n資料の記述：%s",a->subject,a->value,a->document);
+            if(ok&&*a->origin)ok=cb_fmt(&b,en?"\nEvidence: %s":"\n根拠：%s",a->origin);
+            continue;
+        }
         if(a->kind==RESULT_CALC)ok=cb_fmt(&b,en?"The calculation yields %s":"計算結果は%sです",a->value);
         else if(a->kind==RESULT_ANALYSIS)ok=cb_fmt(&b,en?"Analysis within the supplied premises: %s":"提示前提の範囲での分析：%s",a->value);
         else if(a->kind==RESULT_SOURCE)ok=cb_fmt(&b,en?"The retrieved material states: %s":"取得資料には次の記述があります：%s",a->value);
@@ -835,7 +846,8 @@ bool result_copy(ResultSet *dest,const ResultSet *src){
     *dest=(ResultSet){0};if(!src)return true;dest->complete=src->complete;
     for(size_t i=0;i<src->n;i++){
         const ResultItem *a=&src->items[i];
-        if(!result_add(dest,a->kind,a->subject,a->relation,a->value,a->origin,a->supplied)){
+        if(!(a->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(dest,a->subject,a->value,a->origin,a->document):
+              result_add(dest,a->kind,a->subject,a->relation,a->value,a->origin,a->supplied))){
             result_free(dest);return false;
         }
     }
@@ -853,9 +865,9 @@ bool task_archive_record(TaskArchive *a,TaskState state,const char *text,const R
     size_t bytes=strlen(text);
     if(bytes>TASK_ARCHIVE_BYTES)return true;
     if(result&&result->complete)for(size_t i=0;i<result->n;i++){
-        const ResultItem *x=&result->items[i];const char *const fields[]={x->subject,x->relation,x->value,x->origin};
+        const ResultItem *x=&result->items[i];const char *const fields[]={x->subject,x->relation,x->value,x->origin,x->document};
         for(size_t j=0;j<sizeof fields/sizeof *fields;j++){
-            size_t n=strlen(fields[j]);if(n>TASK_ARCHIVE_BYTES-bytes)return true;bytes+=n;
+            size_t n=fields[j]?strlen(fields[j]):0;if(n>TASK_ARCHIVE_BYTES-bytes)return true;bytes+=n;
         }
     }
     if(bytes>TASK_ARCHIVE_BYTES-a->bytes)return true;
