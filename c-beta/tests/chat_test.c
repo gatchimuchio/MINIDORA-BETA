@@ -1925,7 +1925,8 @@ static void japanese_canonical_acceptance(void){
     assert(kb_collect(&k,"試験装置","記憶",&e)&&e.n==1&&!strcmp(e.e[0].value,"予備部品"));
     evidence_free(&e);
     assert(kb_add(&k,"試験装置","custom_rating_en","Custom rating",false,"test","Original custom surface"));
-    assert(kb_english_surface("custom_rating_en")&&kb_english_relation("custom_rating","custom_rating_en"));
+    assert(kb_english_surface("custom_rating_EN")&&kb_english_relation("CUSTOM_RATING","custom_rating_en"));
+    assert(!strcmp(kb_relation_key("DEFINITION"),"定義"));
     assert(kb_collect_english(&k,"試験装置","custom_rating",&e)&&e.n==1&&!strcmp(e.e[0].value,"Custom rating"));
     evidence_free(&e);assert(kb_remember(&k,"試験装置","記憶","予備電源"));
     size_t removed=0;assert(kb_forget(&k,"試験装置","memory",&removed)&&removed==2);

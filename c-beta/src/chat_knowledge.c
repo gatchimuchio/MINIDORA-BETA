@@ -172,7 +172,7 @@ static const struct {const char *legacy,*ja;} relterm_keys[]={
 const char *kb_relation_key(const char *r){
     if(!r)return NULL;
     for(size_t i=0;i<sizeof relation_keys/sizeof *relation_keys;i++)
-        if(!strcmp(r,relation_keys[i].legacy))return relation_keys[i].ja;
+        if(chat_equal(r,relation_keys[i].legacy))return relation_keys[i].ja;
     return r;
 }
 static const char *legacy_relation(const char *r){
@@ -183,11 +183,11 @@ static const char *legacy_relation(const char *r){
 static const char *alias_key(const char *kind,const char *key){
     if(!strncmp(kind,"relation",8))return kb_relation_key(key);
     if(!strncmp(kind,"verb-",5)){
-        for(size_t i=0;i<sizeof verb_keys/sizeof *verb_keys;i++)if(!strcmp(key,verb_keys[i].legacy))return verb_keys[i].ja;
+        for(size_t i=0;i<sizeof verb_keys/sizeof *verb_keys;i++)if(chat_equal(key,verb_keys[i].legacy))return verb_keys[i].ja;
     }else if(!strncmp(kind,"state-",6)){
-        for(size_t i=0;i<sizeof state_keys/sizeof *state_keys;i++)if(!strcmp(key,state_keys[i].legacy))return state_keys[i].ja;
+        for(size_t i=0;i<sizeof state_keys/sizeof *state_keys;i++)if(chat_equal(key,state_keys[i].legacy))return state_keys[i].ja;
     }else if(!strncmp(kind,"rel-term-",9)){
-        for(size_t i=0;i<sizeof relterm_keys/sizeof *relterm_keys;i++)if(!strcmp(key,relterm_keys[i].legacy))return relterm_keys[i].ja;
+        for(size_t i=0;i<sizeof relterm_keys/sizeof *relterm_keys;i++)if(chat_equal(key,relterm_keys[i].legacy))return relterm_keys[i].ja;
     }
     return key;
 }
@@ -336,14 +336,20 @@ bool kb_collect(const Knowledge *k,const char *subject,const char *relation,Evid
 bool kb_english_surface(const char *r){
     if(!r)return false;
     size_t n=strlen(r),m=strlen("・英語表現");
-    return (n>=3&&!strcmp(r+n-3,"_en"))||(n>=m&&!strcmp(r+n-m,"・英語表現"));
+    return (n>=3&&chat_equal(r+n-3,"_en"))||(n>=m&&chat_equal(r+n-m,"・英語表現"));
 }
 bool kb_english_relation(const char *base,const char *candidate){
     if(!base||!candidate)return false;
     base=kb_relation_key(base);candidate=kb_relation_key(candidate);
     size_t n=strlen(base),m=strlen(candidate);
-    return m>n&&!strncmp(base,candidate,n)&&
-        (!strcmp(candidate+n,"・英語表現")||!strcmp(candidate+n,"_en"));
+    if(m<=n)return false;
+    for(size_t i=0;i<n;i++){
+        unsigned char a=(unsigned char)base[i],b=(unsigned char)candidate[i];
+        if(a>='A'&&a<='Z')a=(unsigned char)(a+32);
+        if(b>='A'&&b<='Z')b=(unsigned char)(b+32);
+        if(a!=b)return false;
+    }
+    return chat_equal(candidate+n,"・英語表現")||chat_equal(candidate+n,"_en");
 }
 bool kb_collect_english(const Knowledge *k,const char *subject,const char *relation,Evidence *ev){
     for(size_t i=0;i<k->count;i++){
