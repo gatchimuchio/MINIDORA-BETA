@@ -1614,7 +1614,8 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
     }
     if(read){
         if(ok)ok=cross_source_read(c,input,&p,sources,reference_owners,count,valid,format,reply);
-        for(size_t i=0;i<count;i++)free(labels[i]);content_request_free(&p);
+        for(size_t i=0;i<count;i++)free(labels[i]);
+        content_request_free(&p);
         return ok;
     }
     OutContract contract={0};if(ok)ok=format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract);
