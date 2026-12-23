@@ -72,6 +72,8 @@ static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
 }
 static RequestAction strict_action(const char *s){
     const char *a=polite(s);
+    ReferenceRequest reference=reference_parse(a);
+    if(reference.kind!=REF_NONE)return reference.kind==REF_SET||reference.kind==REF_CLEAR||reference.kind==REF_SHOW?RA_STATE:reference.kind==REF_ASK||reference.kind==REF_FIND?RA_READ:RA_EDIT;
     const ActionWord *v=english_action(a,false);
     if(v)return v->kind;
     if(at(s,"would you mind ")){v=english_action(s+15,true);if(v)return v->kind;}
@@ -265,13 +267,91 @@ static bool control_payload(const char *s){
     }
     return depth!=0;
 }
+/* An unbounded colon payload belongs to its original single operation.
+ * Only a completely quoted payload, in an already recognized local-source
+ * shell, can admit a following OUTSIDE clause. The delimiters are framing,
+ * not content. This is a parse-only admission check; no unit is executed. */
+static bool bounded_payload(const char *s,char **surface,bool *owned){
+    *surface=NULL;*owned=false;
+    const char *stack[16],*colon=NULL;size_t depth=0,width=0;
+    for(const char *p=s;*p;){
+        if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        const char *end=NULL;size_t w=opening(p,&end);
+        if(w){if(depth==16)return true;stack[depth++]=end;p+=w;continue;}
+        if(!depth&&(*p==':'||at(p,"："))){colon=p;width=*p==':'?1u:3u;break;}
+        p++;
+    }
+    if(!colon)return true;
+    const char *a=colon+width;while(isspace((unsigned char)*a))a++;
+    const char *close=NULL;size_t w=opening(a,&close);
+    if(!w||at(a,"(")||at(a,"（"))return true;
+    a+=w;depth=1;stack[0]=close;const char *z=NULL;
+    for(const char *p=a;*p;){
+        if(at(p,stack[depth-1])){size_t len=strlen(stack[depth-1]);if(!--depth){z=p;p+=len;while(*p){
+                    if(isspace((unsigned char)*p)||strchr(".!?;",*p)){p++;continue;}
+                    if(at(p,"。")||at(p,"！")||at(p,"？")||at(p,"；")){p+=3;continue;}
+                    return true;
+                }break;}p+=len;continue;}
+        const char *end=NULL;size_t len=opening(p,&end);if(len){if(depth==16)return true;stack[depth++]=end;p+=len;}else p++;
+    }
+    if(!z||z==a)return true;
+    ChatBuf b={0};bool ok=cb_addn(&b,s,(size_t)(colon+width-s))&&cb_add(&b," ")&&cb_addn(&b,a,(size_t)(z-a));
+    char *v=ok?cb_take(&b):NULL;free(b.s);if(!v)return false;
+    ArtifactPlan art={0};ContentRequest content={0};
+    ok=artifact_plan(v,&art)&&content_request(v,&content);
+    ReferenceRequest reference=reference_parse(v);
+    bool local=(reference.kind==REF_SET||reference.kind==REF_ASK||reference.kind==REF_FIND)||
+        (content.handled&&content.valid&&content.count==1&&content.sources[0].owner==CS_INLINE)||
+        (art.handled&&art.valid&&art.owner==ART_INLINE);
+    artifact_free(&art);content_request_free(&content);
+    if(ok&&local){*surface=v;*owned=true;}else free(v);
+    return ok;
+}
+/* A source wrapper is only recognized when the whole outer part is
+ * accounted for. A colon inside an ordinary quotation is not a payload. */
+static bool bounded_parts(char *const *parts,size_t n,bool *valid){
+    *valid=true;
+    for(size_t i=0;i<n;i++)if(control_payload(parts[i])){
+        bool dep=false;const char *s=transition(parts[i],&dep);
+        if(!s)s=first_action(parts[i]);
+        char *candidate=NULL;bool owned=false;
+        bool ok=bounded_payload(s,&candidate,&owned);free(candidate);
+        if(!ok)return false;
+        if(!owned){*valid=false;return true;}
+    }
+    return true;
+}
+/* References in the control clause (not inside quoted/source operands)
+ * bind an implicit read to the immediately preceding accepted owner.
+ * Explicit step selections and literal payloads have separate ownership. */
+static bool contextual_control(const char *s){
+    const char *const en[]={"it","its","they","them","their","theirs","he","she","his","her","hers","former","latter","both"};
+    const char *const ja[]={"それ","その","これ","この","前者","後者","両者","同じ対象","直前"};
+    const char *stack[16];size_t depth=0;
+    for(const char *p=s;*p;){
+        if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        const char *close=NULL;size_t w=opening(p,&close);
+        if(w){if(depth==16)return true;stack[depth++]=close;p+=w;continue;}
+        if(!depth){
+            if(*p==':'||at(p,"："))break;
+            if(p==s||!isalnum((unsigned char)p[-1])){
+                for(size_t i=0;i<sizeof en/sizeof *en;i++){
+                    size_t n=strlen(en[i]);if(at(p,en[i])&&!isalnum((unsigned char)p[n])&&p[n]!='_')return true;
+                }
+            }
+            for(size_t i=0;i<sizeof ja/sizeof *ja;i++)if(at(p,ja[i]))return true;
+        }
+        p++;
+    }
+    return false;
+}
 static const char *inline_transition(const char *s,const char **after,bool *dependent,bool implicit){
     static const struct {const char *mark;bool dep,retain;} m[]={
         {", and then ",true,false},{" and then ",true,false},{", then ",true,false},{" and finally ",true,false},{", finally ",true,false},
         {" and separately ",false,false},{" and independently ",false,false},{" and also ",false,false},
         {"、次に、",true,false},{"、続けて、",true,false},{"、最後に、",true,false},{"、その後、",true,false},{"、その結果を",true,true},{"、別途、",false,false}
     };
-    if(narrative_request(s))return NULL;
+    if(narrative_request(s)&&!control_payload(s))return NULL;
     /* A complete, recognized source list owns its conjunctions: e.g.
        "compare draft named A and draft named B" is one operation. */
     bool owned_sources=false;
@@ -297,7 +377,8 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
                 char *left=chat_slice(s,(size_t)(p-s));if(!left)return NULL;
                 RequestAction lk=strict_action(left);
                 bool safe=(lk==RA_COMPUTE||lk==RA_RETRIEVE||lk==RA_READ||lk==RA_QUERY)&&
-                    !(lk==RA_QUERY&&right==RA_QUERY)&&
+                    /* A second complete interrogative is an action, not another relation token. */
+                    !(lk==RA_QUERY&&right==RA_QUERY&&(!wh_head(polite(left))||!head(polite(tail),(const char*[]){"what ","who ","where ","when ","why ","which ","how "},7)))&&
                     !chat_contains(left," if ")&&!chat_contains(left," whether ")&&!chat_contains(left," if:")&&!chat_contains(left,"なら")&&!chat_contains(left,"場合");
                 /* A Japanese comma is a boundary only when the left
                    side ends in an independently complete operation. */
@@ -314,9 +395,15 @@ static bool step_add(TaskPlan *p,const char *a,const char *z,bool dependent,Task
     if(p->n==TASK_MAX){p->valid=false;return true;}
     char *raw=chat_slice(a,(size_t)(z-a)),*s=raw?chat_trim(raw):NULL;free(raw);
     if(!s)return false;
+    bool owned=false;char *surface=NULL;
+    if(control_payload(s)){
+        if(!bounded_payload(s,&surface,&owned)){free(s);return false;}
+        if(!owned){p->valid=false;free(s);return true;}
+        free(s);s=surface;
+    }
     if(!action(s)){p->valid=false;free(s);return true;}
     TaskMask requires=dependent&&p->n?(UINT32_C(1)<<(p->n-1)):0;
-    p->steps[p->n++]=(TaskStep){.request=s,.requires=requires,.guard=guard};return true;
+    p->steps[p->n++]=(TaskStep){.request=s,.requires=requires,.guard=guard,.source_payload=owned};return true;
 }
 static bool step_constraint(TaskPlan *p,const char *part,bool *attached){
     *attached=false;if(!p->n)return true;
@@ -358,28 +445,39 @@ static bool bind_edges(TaskPlan *p){
         const char *control=ok&&contract.handled&&contract.request?contract.request:raw;
         if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
         if(!ok){free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
-        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false;
+        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false,reference=false;
         if(c.handled){
             for(size_t j=0;j<c.count;j++){
                 const ContentRef *r=&c.sources[j];
                 if(r->owner==CS_PREVIOUS)prior=true;
                 if(r->owner==CS_DRAFT)draft=true;
+                if(r->owner==CS_REFERENCE)reference=true;
                 if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;if(r->selection.all)optional|=found;}
             }
         }else if(a.handled&&a.owner==ART_TASK){
             selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;if(a.selection.all)optional=mask;
         }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
         else if(a.handled&&a.owner==ART_DRAFT)draft=true;
-        const char *request=polite(control);
+        else if(a.handled&&a.owner==ART_REFERENCE)reference=true;
+        ReferenceRequest ref=reference_parse(control);
+        if(ref.kind!=REF_NONE&&ref.kind!=REF_SET&&ref.kind!=REF_CLEAR)reference=true;
+        /* Infer control edges from the parsed header; literal words in
+           source data must never cause a dependency. */
+        const char *request=polite(c.handled&&c.control?c.control:a.handled&&a.control?a.control:control);
         const char *const contextual[]={"what is its ","what was its ","what about it","what about that","compare it ","explain it","describe it","summarize it","rewrite it","format it","make it ","その","それ","前者","後者"};
         const char *const contextual_tail[]={" from the previous answer"," from the last answer"," from the result"," using the previous answer"," based on the result"," using that result"," using it"," about it"};
-        if(!selected&&(head(request,contextual,sizeof contextual/sizeof *contextual)||any(request,contextual_tail,sizeof contextual_tail/sizeof *contextual_tail)))prior=true;
+        if(!selected&&!p->steps[i].source_payload&&(head(request,contextual,sizeof contextual/sizeof *contextual)||any(request,contextual_tail,sizeof contextual_tail/sizeof *contextual_tail)||
+            ((strict_action(request)==RA_QUERY||strict_action(request)==RA_READ)&&contextual_control(request))))prior=true;
         TaskMask previous=prior&&i?(UINT32_C(1)<<(i-1)):0;
         if(selected){p->steps[i].requires=mask|previous;p->steps[i].optional_requires=optional&~previous;}
         else p->steps[i].requires|=previous;
         if(contract.owner==1&&i){TaskMask bit=UINT32_C(1)<<(i-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;}
         if(contract.owner==2)draft=true;
         if(strict_action(request)==RA_EDIT&&(find(request,"the draft")||find(request,"下書き")))draft=true;
+        if(reference)for(size_t j=i;j>0;j--){
+            ReferenceKind kind=reference_parse(polite(p->steps[j-1].request)).kind;
+            if(kind==REF_SET||kind==REF_CLEAR){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
+        }
         if(draft)for(size_t j=i;j>0;j--){
             RequestAction k=strict_action(p->steps[j-1].request);
             if(k==RA_AUTHOR||k==RA_EDIT){
@@ -394,14 +492,19 @@ bool task_plan(const char *input,TaskPlan *p){
     *p=(TaskPlan){0};p->english=chat_is_english(input);p->valid=true;
     /* Colon-delimited source content is not a request sequence; likewise
        a narrative's embedded action chain belongs to its plot planner. */
-    if(strlen(input)>CHAT_TEXT_MAX||control_payload(input))return true;
+    bool payload=control_payload(input);
+    if(strlen(input)>CHAT_TEXT_MAX&&!payload)return true;
     char *parts[TASK_MAX+1]={0};size_t n=lang_notes(input,parts,TASK_MAX+1);
+    if(payload){
+        bool bounded=false;if(!bounded_parts(parts,n,&bounded)){for(size_t i=0;i<n;i++)free(parts[i]);return false;}
+        if(!n||!bounded||n==1){for(size_t i=0;i<n;i++)free(parts[i]);return true;}
+    }
     if(!n){const char *after=NULL;bool dep=false;if(inline_transition(input,&after,&dep,false)){p->handled=true;p->valid=false;}return true;}
     size_t begin=0;bool scoped=false;
     for(;begin<n;begin++){bool each=false;if(!workflow_control(parts[begin],&each))break;scoped=true;}
     if(begin==n)goto done;
     const char *initial=first_action(parts[begin]);bool explicit_sequence=false,implicit_sequence=false,dep=false;
-    if(!action(initial)||narrative_request(initial))goto done;
+    if(!action(initial)||(narrative_request(initial)&&!control_payload(initial)))goto done;
     RequestAction first=strict_action(initial);
     for(size_t i=begin;i<n;i++){
         bool each=false;if(workflow_control(parts[i],&each)){scoped=true;continue;}
@@ -447,6 +550,8 @@ bool task_plan(const char *input,TaskPlan *p){
        ownership unless the user explicitly declared a workflow/scope. */
     if(!p->valid&&!explicit_sequence&&!scoped){task_free(p);goto done;}
     if(p->valid&&!bind_edges(p)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
+    p->query_group=p->valid&&p->n>1;
+    for(size_t i=0;i<p->n&&p->query_group;i++)if(strict_action(p->steps[i].request)!=RA_QUERY||p->steps[i].requires||p->steps[i].guard.active||p->steps[i].source_payload)p->query_group=false;
 done:
     for(size_t i=0;i<n;i++)free(parts[i]);
     return true;
@@ -847,6 +952,18 @@ bool result_material(const ResultSet *r,bool en,char **source){
 
 /* Retain the adopted result coordinates separately from visible prose.
  * Storage exhaustion makes a source unavailable, not a fabricated fact. */
+/* Join only complete adopted result sets. Partial records stay with
+ * their individual owner; neither a successful sibling nor a textual
+ * answer proves a missing coordinate. */
+bool result_append_closed(ResultSet *dest,const ResultSet *src){
+    if(!dest->complete)return true;
+    if(!src||!src->complete||!src->n||src->n>RESULT_MAX-dest->n){dest->complete=false;return true;}
+    for(size_t i=0;i<src->n;i++){
+        const ResultItem *a=&src->items[i];
+        if(!(a->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(dest,a->subject,a->value,a->origin,a->document):result_add(dest,a->kind,a->subject,a->relation,a->value,a->origin,a->supplied)))return false;
+    }
+    return true;
+}
 bool result_copy(ResultSet *dest,const ResultSet *src){
     *dest=(ResultSet){0};if(!src)return true;dest->complete=src->complete;
     for(size_t i=0;i<src->n;i++){

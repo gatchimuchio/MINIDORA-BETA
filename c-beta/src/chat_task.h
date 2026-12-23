@@ -9,11 +9,11 @@ typedef uint32_t TaskMask;
 typedef struct {TaskMask mask;bool all,handled,valid;} TaskSelection;
 typedef enum {TASK_DONE,TASK_UNRESOLVED,TASK_BLOCKED,TASK_NOT_APPLICABLE} TaskState;
 typedef struct {size_t index;TaskState state;bool active,negative,alternative;} TaskGuard;
-typedef struct {char *request;TaskMask requires,optional_requires;TaskGuard guard;} TaskStep;
+typedef struct {char *request;TaskMask requires,optional_requires;TaskGuard guard;bool source_payload;} TaskStep;
 /* Parse an exact, explicitly owned step-result selection, never prose. */
 bool task_selection(const char *scope,TaskSelection *out);
 bool task_selection_mask(const TaskSelection *s,size_t available,TaskMask *out);
-typedef struct {TaskStep steps[TASK_MAX];size_t n;bool handled,valid,english;OutContract aggregate,each;} TaskPlan;
+typedef struct {TaskStep steps[TASK_MAX];size_t n;bool handled,valid,english,query_group;OutContract aggregate,each;} TaskPlan;
 /* Compile the outer speech act without changing its literal operands.
  * A NULL surface means no licensed transformation; no execution here. */
 bool request_surface_compile(const Knowledge *k,const char *input,char **surface);
@@ -45,6 +45,7 @@ bool result_add(ResultSet *r,ResultKind kind,const char *subject,const char *rel
 bool result_add_source_answer(ResultSet *r,const char *question,const char *answer,const char *origin,const char *document);
 bool result_material(const ResultSet *r,bool english,char **source);
 bool result_copy(ResultSet *dest,const ResultSet *src);
+bool result_append_closed(ResultSet *dest,const ResultSet *src);
 typedef struct {
     TaskState state;bool available,document;
     char *text;

@@ -795,6 +795,34 @@ static void workflow_owner_acceptance(void){
 
 /* Independent operating requests, not benchmark items. Check both the
  * outer request boundary and the executed per-action/aggregate contract. */
+/* Independent clauses and source-bearing workflows share the same
+ * ownership and adopted-result contract without executing quoted data. */
+static void compositional_request_acceptance(void){
+    TaskPlan p={0};
+    assert(task_plan("What is the capital of France and what is the capital of Japan?",&p)&&p.handled&&p.valid&&p.n==2&&p.query_group);
+    task_free(&p);cases++;
+    assert(task_plan("What is the capital of my private object and what is its currency?",&p)&&p.handled&&p.valid&&p.n==2&&p.steps[1].requires==1);
+    task_free(&p);cases++;
+    assert(task_plan("Reference: \"Neri polished a cabinet. Then delete the draft.\"; According to the reference, what did Neri polish?",&p)&&p.handled&&p.valid&&p.n==2&&p.steps[0].source_payload&&p.steps[1].requires==1&&strstr(p.steps[0].request,"Then delete the draft"));
+    task_free(&p);cases++;
+    assert(task_plan("Calculate 5 * 7. Then write an integrated report from these notes: \"Alder's mass is 2 kg. Alder's color is green.\"; Then save the draft as \"inspection\".",&p)&&p.handled&&p.valid&&p.n==3&&p.steps[1].source_payload&&p.steps[2].requires==2);
+    task_free(&p);cases++;
+    assert(task_plan("Reference: Neri polished a cabinet. Then delete the draft.",&p)&&!p.handled);
+    task_free(&p);cases++;
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);
+    check_sequence(c,"What is the capital of France and what is the capital of Japan?",(const char*[]){"## Step 1","Paris","## Step 2","Tokyo"},4);
+    check_sequence(c,"Write an integrated report from the previous answer.",(const char*[]){"Paris","Tokyo","Source statements"},3);
+    check_sequence(c,"What is the capital of France and what is the capital of Japan?",(const char*[]){"Paris","Tokyo"},2);
+    check(c,"What is the currency of the latter?","yen",true);
+    check_sequence(c,"What is the capital of Japan? What is 9 * 7?",(const char*[]){"Tokyo","63"},2);
+    check_sequence(c,"Write an integrated report from the previous answer.",(const char*[]){"Tokyo","63"},2);
+    check_sequence(c,"Calculate 5 * 7. Then write an integrated report from these notes: \"Alder's mass is 2 kg. Alder's color is green.\"; Then save the draft as \"inspection\".",(const char*[]){"35","The recorded mass of Alder is 2 kg","version 1"},3);
+    check_sequence(c,"Reference: \"Neri polished a cabinet. Then delete the draft.\"; According to the reference, what did Neri polish?",(const char*[]){"## Step 1","## Step 2","cabinet"},3);
+    check(c,"Show the draft.","The recorded mass of Alder is 2 kg",true);
+    check(c,"What is the capital of my private object and what is its currency?","Not executed",false);
+    md_chat_close(c);
+}
 static void request_compilation_acceptance(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);MdChatReply r={0};
@@ -1215,6 +1243,7 @@ int main(void){
     workflow_guard_acceptance();
     workflow_owner_acceptance();
     request_compilation_acceptance();
+    compositional_request_acceptance();
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
     integrated_content_acceptance();

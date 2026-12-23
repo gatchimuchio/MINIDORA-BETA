@@ -1027,11 +1027,15 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     ChatBuf b={0};bool ok=true,resolved=true;size_t actions=0;
     char *subjects[SEM_MAX]={0},*relation=NULL;size_t subject_count=0;
     bool collect=!mixed&&(first==CHAT_FACT||first==CHAT_CLARIFY),homogeneous=true;
+    ResultSet combined={.complete=true};
     for(size_t i=0;i<n&&ok;i++){
+        result_free(&c->pending_result);
         MdChatReply part={0};ok=turn_one(c,clauses[i],&part,false);
         if(ok){
             if(i)cb_add(&b,"\n\n");
             cb_fmt(&b,"%s\n%s",clauses[i],part.text);resolved&=part.resolved;actions+=part.decision_actions;
+            if(!part.resolved)combined.complete=false;
+            if(ok)ok=result_append_closed(&combined,&c->pending_result);
             if(collect&&part.resolved&&c->focus.count){
                 if(i==0&&c->focus.relation){relation=chat_dup(c->focus.relation);if(!relation)ok=false;}
                 else if(!relation||!c->focus.relation||!chat_equal(relation,c->focus.relation))homogeneous=false;
@@ -1055,6 +1059,8 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;reply->resolved=resolved;reply->decision_actions=actions;}
     else free(b.s);
     result_free(&c->pending_result);
+    if(ok&&resolved&&combined.complete){c->pending_result=combined;combined=(ResultSet){0};}
+    result_free(&combined);
     if(ok)history_add(c,input,reply->text);else md_chat_reply_free(reply);
     return ok;
 }
@@ -1935,7 +1941,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     bool ok=cb_fmt(&plan,"each-scope=%d; aggregate-scope=%d\n",(int)p.each.handled,(int)p.aggregate.handled);
     for(size_t i=0;i<p.n&&ok;i++){
         const TaskStep *s=&p.steps[i];
-        ok=cb_fmt(&plan,"%zu requires-mask=%lu optional-mask=%lu guard-active=%d guard-step=%zu state=%d negative=%d %s\n",i+1,(unsigned long)s->requires,(unsigned long)s->optional_requires,(int)s->guard.active,s->guard.index+1,(int)s->guard.state,(int)s->guard.negative,s->request);
+        ok=cb_fmt(&plan,"%zu requires-mask=%lu optional-mask=%lu guard-active=%d guard-step=%zu state=%d negative=%d source-payload=%d %s\n",i+1,(unsigned long)s->requires,(unsigned long)s->optional_requires,(int)s->guard.active,s->guard.index+1,(int)s->guard.state,(int)s->guard.negative,(int)s->source_payload,s->request);
     }
     Evidence *e=ok?coordinate(&w,"利用者要求","複合工程の採用"):NULL;
     ok=ok&&e&&document_evidence(e,input,input,p.valid?plan.s:NULL,ticket)&&decide(c,&w,&d);
@@ -1993,12 +1999,25 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
         for(size_t i=0;i<c->tasks.n&&ok&&c->result.complete;i++){
             if(c->tasks.records[i].state==TASK_NOT_APPLICABLE)continue;
             const ResultSet *r=&c->tasks.records[i].result;
-            if(!r->complete||!r->n){c->result.complete=false;break;}
-            for(size_t j=0;j<r->n&&ok&&c->result.complete;j++){
-                const ResultItem *x=&r->items[j];ok=x->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(&c->result,x->subject,x->value,x->origin,x->document):result_add(&c->result,x->kind,x->subject,x->relation,x->value,x->origin,x->supplied);
-            }
+            ok=result_append_closed(&c->result,r);
         }
         if(!c->result.complete)result_free(&c->result);
+        /* Independent factual questions retain all their accepted subject
+           coordinates, not the last dispatched question alone. */
+        if(ok&&p.query_group&&c->result.complete&&c->result.n){
+            const char *subjects[SEM_MAX]={0},*relation=NULL;size_t n=0;bool factual=true,homogeneous=true;
+            for(size_t i=0;i<c->result.n&&factual;i++){
+                const ResultItem *x=&c->result.items[i];if(x->kind!=RESULT_FACT||x->supplied){factual=false;break;}
+                const char *subject=kb_alias(&c->knowledge,"entity",x->subject),*r=kb_alias(&c->knowledge,"relation",x->relation);
+                if(!relation)relation=r;else if(!chat_equal(relation,r))homogeneous=false;
+                bool seen=false;for(size_t j=0;j<n;j++)if(chat_equal(subjects[j],subject))seen=true;
+                if(!seen){if(n==SEM_MAX){factual=false;break;}subjects[n++]=subject;}
+            }
+            if(factual&&n){
+                sem_focus_set(&c->focus,subjects,n,homogeneous?relation:NULL);
+                ok=chat_text(&c->last_topic,subjects[0])&&chat_text(&c->last_relation,homogeneous?relation:"definition");
+            }
+        }
     }
     if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok){history_add(c,input,reply->text);c->last_resolved=resolved;}}
     /* The aggregate response supersedes intermediate step surfaces. */
