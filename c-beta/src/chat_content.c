@@ -214,7 +214,7 @@ typedef struct {
     DocEdgeKind discourse;
     long double number;
     bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
-    unsigned scoped_result; /* 0: none; 1: calculation; 2: analysis; 3: qualified coordinate */
+    unsigned scoped_result; /* 0: none; 1: calculation; 2: analysis; 3: qualified coordinate; 4: multi-proposition source answer */
 } Unit;
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
 static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
@@ -361,6 +361,10 @@ static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t 
         if(c->n==start)return true;
         Unit *u=&c->u[start];
         u->source_question=chat_dup(r->subject);u->source_answer=chat_dup(r->value);
+        if(u->raw&&(strchr(u->raw,'\n')||!u->recognized)){
+            u->property=u->linked=false;u->discourse=DOC_EDGE_NONE;u->recognized=true;u->scoped_result=4;
+            free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;
+        }
         return u->source_question&&u->source_answer;
     }
     if(r->kind==RESULT_FACT){
@@ -817,7 +821,8 @@ static bool scoped_result_render(const Corpus *c,ChatBuf *b,ContentOutput *out){
     for(size_t i=0;i<c->n&&ok;i++){
         const Unit *u=&c->u[i];if(!u->scoped_result)continue;
         if(!started){started=true;ok=cb_add(b,c->english?"\n\n## Other scoped findings":"\n\n## その他の範囲限定記述");}
-        if(ok)ok=cb_fmt(b,u->scoped_result==1?(c->english?"\n\nThe calculation yields %s":"\n\n計算結果は%s"):u->scoped_result==2?(c->english?"\n\nAnalysis within the supplied premises: %s":"\n\n提示前提の範囲での分析：%s"):(c->english?"\n\nRecorded description: %s":"\n\n記録された記述：%s"),u->raw)&&cite_unit(b,u);
+        if(ok&&u->scoped_result==4)ok=cb_fmt(b,c->english?"\n\nWithin the supplied source, the answer to \"%s\" is %s.":"\n\n提示資料の範囲では「%s」への回答は%s。",u->source_question,u->source_answer)&&cite_unit(b,u);
+        else if(ok)ok=cb_fmt(b,u->scoped_result==1?(c->english?"\n\nThe calculation yields %s":"\n\n計算結果は%s"):u->scoped_result==2?(c->english?"\n\nAnalysis within the supplied premises: %s":"\n\n提示前提の範囲での分析：%s"):(c->english?"\n\nRecorded description: %s":"\n\n記録された記述：%s"),u->raw)&&cite_unit(b,u);
         out->derived++;
     }
     return ok;

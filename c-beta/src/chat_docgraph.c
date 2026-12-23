@@ -14,7 +14,8 @@ enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
 enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
-    unsigned tense,aspect,scope,complement;
+    unsigned tense,aspect,scope,complement,resolved_roles,unresolved_roles;
+    size_t epoch,antecedent_begin,antecedent_end;
     bool negative,speech,projection,dative,japanese;
     char modal_word[16];
 } Clause;
@@ -27,7 +28,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge;Lexicon *lexicon;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count,epoch;bool limited,observed,bridge;Lexicon *lexicon;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -62,7 +63,15 @@ static const char *bare(const char *s){
     return s;
 }
 static bool same(const char *a,const char *b){return a&&b&&chat_equal(bare(a),bare(b));}
-static bool pron(const char *s){return s&&(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"it")||chat_equal(s,"they"));}
+typedef enum {REF_PRON_NONE,REF_PRON_PERSON,REF_PRON_OBJECT,REF_PRON_PLURAL} PronKind;
+static PronKind pron_kind(const char *s){
+    if(!s)return REF_PRON_NONE;
+    if(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"him")||chat_equal(s,"her"))return REF_PRON_PERSON;
+    if(chat_equal(s,"it"))return REF_PRON_OBJECT;
+    if(chat_equal(s,"they")||chat_equal(s,"them"))return REF_PRON_PLURAL;
+    return REF_PRON_NONE;
+}
+static bool pron(const char *s){return pron_kind(s)!=REF_PRON_NONE;}
 static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)==s&&!pron(s);}
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
@@ -328,24 +337,139 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     return true;
 bad:clause_free(c);return false;
 }
+/* Mention candidates are document-local noun phrases, not inferred
+ * facts or global names. A grammatical class constrains interpretation;
+ * a lexical gap remains possible, not a proof of non-personhood. */
+static bool participant(const char *s);
+static bool mention_role(unsigned r){return r==ACTOR||r==THEME||r==RECIP||r==DEST||r==ORIGIN||r==TOOL||r==PLACE;}
+static const char *mention_text(const Clause *c,unsigned r){
+    const char *v=c->role[r];if(!v||!*v)return NULL;
+    if(r==DEST||r==ORIGIN||r==TOOL||r==PLACE){
+        const char *const prefixes[]={"in front of ","on top of ","next to ","out of ","inside ","outside ","under ","above ","behind ","beside ","near ","into ","from ","with ","through ","to ","in ","on ","at ","by "};
+        for(size_t i=0;i<sizeof prefixes/sizeof *prefixes;i++){
+            size_t n=strlen(prefixes[i]);if(strlen(v)>n&&!memcmp(v,prefixes[i],n)){v+=n;break;}
+        }
+    }
+    return v;
+}
+typedef struct {bool possible,licensed;} MentionFit;
+static bool mention_fit(const DocGraph *g,const Clause *c,unsigned r,PronKind kind,MentionFit *out){
+    *out=(MentionFit){0};
+    const char *v=mention_text(c,r);
+    if(!v||!mention_role(r)||pron(v))return true;
+    bool group=chat_contains(v," and ")&&!chat_contains(v," or ");
+    Tokens t;tokens(v,&t);if(!t.n||t.limited)return true;
+    bool proper=named(v)&&!group;
+    int number=group?2:proper?1:lexical_nominal_number(t.t[t.n-1].word);
+    if(kind==REF_PRON_PLURAL){
+        /* Singular they is not selected from an unmarked singular
+           nominal. Explicit plural groups are usable without guessing. */
+        out->possible=number!=1;out->licensed=number==2&&(group||participant(v));
+        return true;
+    }
+    if(number==2)return true;
+    if(proper){
+        /* Proper names are possible personal discourse participants in
+           actor/theme/recipient roles; never infer a name's gender. A
+           named location is not promoted to a personal participant. */
+        out->possible=kind==REF_PRON_PERSON&&(r==ACTOR||r==THEME||r==RECIP);
+        out->licensed=out->possible&&participant(v);return true;
+    }
+    LexSenses inventory={0},person={0};
+    if(!lexicon_nominal_senses(g->lexicon,bare(v),LEX_EN,&inventory)||!lexicon_narrow(g->lexicon,bare(v),"person",&person))return false;
+    bool known=inventory.n&&!inventory.limited&&!person.limited;
+    bool personal=known&&person.n==inventory.n;
+    bool possible_person=!known||person.n>0;
+    if(kind==REF_PRON_PERSON){
+        out->possible=possible_person&&(r==ACTOR||r==THEME||r==RECIP);
+        out->licensed=out->possible&&known&&person.n&&number==1&&participant(v);
+    }else{
+        out->possible=!personal;
+        /* A unique nominal subject with nonpersonal lexical readings,
+           or an explicit object associated with a named actor, licenses
+           inanimate continuity. Mixed/unknown unanchored objects are
+           kept as possible competitors rather than invented identities. */
+        bool anchor=named(c->role[ACTOR]);
+        out->licensed=out->possible&&number==1&&participant(v)&&
+            ((known&&!person.n)||(anchor&&(r==THEME||r==TOOL||r==PLACE||r==DEST||r==ORIGIN)));
+        if(r==THEME&&!anchor)out->licensed=false;
+    }
+    return true;
+}
+static bool mention_same(const char *a,const char *b,unsigned ar,unsigned br,size_t ai,size_t bi){
+    if(!a||!b||!same(a,b))return false;
+    if(named(a)&&named(b))return true;
+    bool definite=tolower((unsigned char)a[0])=='t'&&strlen(a)>4&&tolower((unsigned char)a[1])=='h'&&tolower((unsigned char)a[2])=='e'&&a[3]==' ';
+    bool bdef=tolower((unsigned char)b[0])=='t'&&strlen(b)>4&&tolower((unsigned char)b[1])=='h'&&tolower((unsigned char)b[2])=='e'&&b[3]==' ';
+    return (definite&&bdef)||(ai==bi&&ar==br);
+}
+/* Candidate uniqueness is evaluated over every already parsed assertion
+ * in the immediate discourse group, not merely the last noun encountered.
+ * The original pronoun survives if any compatible competing referent
+ * remains. The graph never manufactures gender or object permanence. */
+typedef struct {const char *value,*source;size_t index;unsigned role;bool licensed,ambiguous;} MentionChoice;
+static bool mention_choose(const DocGraph *g,size_t begin,size_t end,PronKind kind,MentionChoice *out){
+    *out=(MentionChoice){0};
+    for(size_t i=begin;i<end;i++){
+        const Clause *c=&g->v[i];
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->role[COMP]||c->role[PURPOSE]){out->ambiguous=true;return true;}
+        for(unsigned r=0;r<ROLE_N;r++){
+            if(!mention_role(r)||!c->role[r])continue;
+            if(c->unresolved_roles&(1u<<r)){out->ambiguous=true;continue;}
+            MentionFit fit={0};if(!mention_fit(g,c,r,kind,&fit))return false;
+            if(!fit.possible)continue;
+            const char *v=mention_text(c,r);
+            if(!out->value){out->value=v;out->source=c->source;out->index=i;out->role=r;out->licensed=fit.licensed;}
+            else if(!mention_same(out->value,v,out->role,r,out->index,i))out->ambiguous=true;
+            else out->licensed|=fit.licensed;
+        }
+    }
+    return true;
+}
+static unsigned pronoun_roles(const Clause *c){
+    unsigned mask=0;for(unsigned r=0;r<ROLE_N;r++)if(mention_role(r)&&pron(c->role[r]))mask|=1u<<r;
+    return mask;
+}
 static bool append(DocGraph *g,Clause *c){
-    if(g->n==DG_FRAMES){g->limited=true;clause_free(c);return true;}
+    if(g->n==DG_FRAMES){g->limited=true;g->bridge=false;clause_free(c);return true;}
     if(g->n==g->cap){size_t n=g->cap?g->cap*2:32;Clause *v=realloc(g->v,n*sizeof(*v));if(!v)return false;g->v=v;g->cap=n;}
     if(c->relative_full)g->relative_count++;
+    c->epoch=g->epoch;c->unresolved_roles|=pronoun_roles(c);
     g->v[g->n++]=*c;*c=(Clause){0};g->bridge=true;return true;
 }
 static bool resolve(DocGraph *g,Clause *c){
-    if(!g->n||(g->observed&&!g->bridge)||c->scope!=S_ASSERT||c->speech)return true;
-    Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
-    char *a=c->role[ACTOR];const char *prior=NULL;
-    if(a&&pron(a)){
-        if(chat_equal(a,"it")){
-            if(p->role[THEME]&&named(p->role[ACTOR])&&!named(p->role[THEME])&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[PLACE])prior=p->role[THEME];
-        }else if(chat_equal(a,"they")){
-            if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
-        }else if(named(p->role[ACTOR])&&!p->role[RECIP]&&!p->role[THEME]&&!p->role[DEST])prior=p->role[ACTOR];
-        if(prior){char *r=chat_dup(prior);ChatBuf b={0};cb_add(&b,p->source);cb_add(&b,"\n");cb_add(&b,c->source);char *proof=cb_take(&b);if(!r||!proof){free(r);free(proof);return false;}free(c->role[ACTOR]);c->role[ACTOR]=r;free(c->source);c->source=proof;}
-    }return true;
+    c->unresolved_roles=pronoun_roles(c);
+    if(!c->unresolved_roles||!g->n||!g->bridge||c->scope!=S_ASSERT||c->speech||c->japanese)return true;
+    size_t end=g->n,begin=end-1,epoch=g->v[begin].epoch;
+    while(begin&&g->v[begin-1].epoch==epoch)begin--;
+    c->antecedent_begin=begin;c->antecedent_end=end;
+    MentionChoice choices[ROLE_N]={{0}};
+    for(unsigned r=0;r<ROLE_N;r++)if(c->unresolved_roles&(1u<<r)){
+        if(!mention_choose(g,begin,end,pron_kind(c->role[r]),&choices[r]))return false;
+    }
+    /* Non-reflexive grammatical roles must not acquire an accidental
+       shared identity by resolving independently against the same choice. */
+    for(unsigned r=0;r<ROLE_N;r++)if(choices[r].value&&!choices[r].ambiguous){
+        if(r==ACTOR||r==THEME||r==RECIP)for(unsigned q=ACTOR;q<=RECIP;q++)if(q!=r&&(q==ACTOR||q==THEME||q==RECIP)){
+            if(choices[q].value&&same(choices[r].value,choices[q].value)){choices[r].ambiguous=true;choices[q].ambiguous=true;}
+            else if(c->role[q]&&!pron(c->role[q])&&same(choices[r].value,c->role[q]))choices[r].ambiguous=true;
+        }
+    }
+    ChatBuf proof={0};bool changed=false,ok=true;
+    for(unsigned r=0;r<ROLE_N&&ok;r++){
+        const MentionChoice *m=&choices[r];
+        if(!m->value||!m->licensed||m->ambiguous)continue;
+        bool new_source=m->source&&!chat_equal(m->source,c->source);
+        for(unsigned j=0;j<r&&new_source;j++)if((c->resolved_roles&(1u<<j))&&choices[j].source&&chat_equal(m->source,choices[j].source))new_source=false;
+        size_t proof_size=changed?strlen(proof.s):strlen(c->source);
+        if(new_source&&(proof_size>CHAT_TEXT_MAX||strlen(m->source)>CHAT_TEXT_MAX-proof_size||strlen(m->source)+28>CHAT_TEXT_MAX-proof_size))continue;
+        char *v=chat_dup(m->value);if(!v){ok=false;break;}
+        if(!changed)ok=cb_add(&proof,c->source);
+        if(ok&&new_source)ok=cb_fmt(&proof,"\nAntecedent (same document): %s",m->source);
+        if(ok){free(c->role[r]);c->role[r]=v;c->resolved_roles|=1u<<r;c->unresolved_roles&=~(1u<<r);changed=true;}else free(v);
+    }
+    if(ok&&changed){char *v=cb_take(&proof);if(!v)ok=false;else{free(c->source);c->source=v;}}
+    free(proof.s);return ok;
 }
 /* Build a bounded coordinated clause group before publishing any frame.
  * The second clause must license its own finite predicate or inherit
@@ -492,6 +616,7 @@ static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source);
 static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used);
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
+    g->epoch++;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
     RelativePlan rp={0};
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
@@ -550,6 +675,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         }
         break;
     }
+    g->bridge=false;
     return true;
 }
 /* Identity compilation is performed after all source frames are present.
@@ -654,7 +780,7 @@ static bool ja_clause(const EventFrame *f,Clause *c){
     return ok;
 }
 static bool ja_sentence(const Knowledge *k,DocGraph *g,const char *s){
-    EventFrame f={0};Clause c={0};
+    EventFrame f={0};Clause c={0};g->epoch++;
     if(!event_parse_strict_ja(k,s,&f)){g->bridge=false;return true;}
     bool ok=true;
     if(f.ask==-2&&f.predicate&&strlen(f.predicate)<sizeof(c.lemma)){
@@ -680,7 +806,7 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
                 if(!jp_end&&chat_is_english(s))ok=sentence(k,g,s);
                 else if(!chat_is_english(s))ok=ja_sentence(k,g,s);
                 else g->bridge=false;
-            }else if(observed){char *trim=chat_trim(s);if(!trim)ok=false;else if(*trim)g->bridge=false;free(trim);}
+            }else {char *trim=chat_trim(s);if(!trim)ok=false;else if(*trim)g->bridge=false;free(trim);}
             free(s);p+=jp_end?3:1;a=p;continue;
         }
         p++;
@@ -788,6 +914,23 @@ static bool participant_role(size_t role){return role==ACTOR||role==THEME||role=
 static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const char *b,unsigned t,IdentityProof *proof){
     return participant_role(role)?identity_match(g,a,b,t,proof):same(a,b)?IDREF_MATCH:IDREF_NONE;
 }
+static RefMatch unresolved_match(const DocGraph *g,const Clause *c,unsigned role,const char *requested,IdentityProof *proof){
+    if(!(c->unresolved_roles&(1u<<role)))return role_match(g,role,c->role[role],requested,c->tense,proof);
+    if(!requested||pron(requested)||c->antecedent_begin>=c->antecedent_end)return IDREF_AMBIGUOUS;
+    bool known=false;
+    for(size_t i=c->antecedent_begin;i<c->antecedent_end&&i<g->n;i++){
+        const Clause *p=&g->v[i];if(p->japanese||p->scope!=S_ASSERT||p->negative||p->speech||p->role[COMP]||p->role[PURPOSE])return IDREF_AMBIGUOUS;
+        for(unsigned r=0;r<ROLE_N;r++){
+            if(!mention_role(r)||!p->role[r])continue;
+            if(p->unresolved_roles&(1u<<r))return IDREF_AMBIGUOUS;
+            MentionFit fit={0};if(!mention_fit(g,p,r,pron_kind(c->role[role]),&fit))return IDREF_AMBIGUOUS;
+            if(!fit.possible)continue;
+            known=true;const char *v=mention_text(p,r);
+            if(identity_match(g,v,requested,c->tense,NULL)!=IDREF_NONE)return IDREF_AMBIGUOUS;
+        }
+    }
+    return known?IDREF_NONE:IDREF_AMBIGUOUS;
+}
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
     if(c->japanese!=x->japanese)return IDREF_NONE;
@@ -798,7 +941,7 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
     if(x->complement&&x->complement!=c->complement)return IDREF_NONE;
     bool ambiguous=false;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
-        RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
+        RefMatch m=unresolved_match(g,c,(unsigned)i,x->role[i],proof);
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguous=true;
@@ -912,9 +1055,10 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
-        if(c->japanese||c->projection||c->dative||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
+        if(c->japanese||c->projection||c->dative||c->resolved_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
+        if(!q->polar&&((q->open&&c->unresolved_roles)||(q->ask>=0&&q->ask<ROLE_N&&(c->unresolved_roles&(1u<<(unsigned)q->ask))))){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val)))))continue;
         if(q->polar&&c->negative!=q->c.negative){
@@ -942,7 +1086,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(plural&&members.n==CHAT_EVIDENCE_MAX)limited=true;
         bool added=document&&(r->conflict||limited||evidence_add(plural?&members:e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
         free(literal);free(document);free(qty);if(!added){evidence_free(&members);return false;}
-        if(proof.n)r->identity_used=true;
+        if(proof.n||c->resolved_roles)r->identity_used=true;
         if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
         const char *focus=q->ask==ACTOR?c->role[ACTOR]:q->c.role[ACTOR]?q->c.role[ACTOR]:c->role[ACTOR];
         RefTarget f=referent(g,focus,c->tense);
@@ -967,7 +1111,7 @@ static RefMatch edge_anchor_match(const DocGraph *g,const Clause *c,const Clause
        (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     bool ambiguity=false;
     for(size_t i=0;i<ROLE_N;i++)if(q->role[i]){
-        RefMatch m=role_match(g,i,c->role[i],q->role[i],c->tense,proof);
+        RefMatch m=unresolved_match(g,c,(unsigned)i,q->role[i],proof);
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguity=true;
     }
@@ -1020,7 +1164,7 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
             const Clause *anchor=&g->v[rev?ed->to:ed->from],*answer=&g->v[rev?ed->from:ed->to];
             IdentityProof proof={0};RefMatch m=edge_anchor_match(g,anchor,&q,&proof);
             if(m==IDREF_NONE)continue;
-            if(m==IDREF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
+            if(m==IDREF_AMBIGUOUS||answer->unresolved_roles){r->identity_blocked=r->blocked=true;continue;}
             if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
             char *document=identity_document(g,anchor->source,&proof);
             bool ok=document&&evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",document,"discourse-edge-v2")&&set_focus(r,answer->role[ACTOR]);
