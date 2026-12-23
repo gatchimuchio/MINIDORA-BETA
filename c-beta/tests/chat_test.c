@@ -592,6 +592,12 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"When did he finish the work?","on Tuesday");
     exact_document(d,"Passage: The local clinic is named Cedar House. Its director is Elena Ruiz. Question: What is the name of the clinic?","Cedar House");
     exact_document(d,"Who is its director?","Elena Ruiz");
+    /* Nonexclusive adjunct coordinates and simultaneous action projection. */
+    exact_document(d,"Passage: On Friday, the maintenance team arrived at the pumping station shortly after sunrise. Question: Where did the maintenance team arrive?","at the pumping station");
+    exact_document(d,"When did they arrive?","On Friday\nshortly after sunrise");
+    exact_document(d,"Passage: This morning, Sofia walked to the community garden carrying a basket of seedlings. Question: Where did Sofia go?","to the community garden");
+    exact_document(d,"What was she carrying?","basket of seedlings");
+    check(d,"Passage: The dog was called home. Question: What is the name of the dog?","cannot be established",false);
     /* Independently designed bidirectional clause/authoring requirements. */
     exact_document(d,"Paraphrase the following: The mechanic calibrated the spectrometer on Tuesday.","The spectrometer was calibrated by the mechanic on Tuesday.");
     exact_document(d,"Paraphrase the following: The spectrometer was calibrated by the mechanic.","The mechanic calibrated the spectrometer.");

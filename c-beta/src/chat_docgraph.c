@@ -14,7 +14,7 @@ enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
 enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
-    unsigned tense,aspect,scope,complement;
+    unsigned tense,aspect,scope,complement,multiple_roles;
     bool negative,speech,projection,dative,japanese;
     char modal_word[16];
 } Clause;
@@ -70,7 +70,19 @@ static bool named(const char *s){
 }
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
-static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
+/* Adjunct coordinates are nonexclusive: a clause can specify a day
+ * and a time, nested locations or several instruments. Preserve every
+ * explicit operand rather than dropping the whole proposition on the
+ * second occurrence. Core arguments remain single-valued. */
+static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){
+    if(a>=z)return true;
+    if(!c->role[role]){c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
+    if(role!=TIME&&role!=PLACE&&role!=MANNER&&role!=TOOL)return false;
+    char *part=slice(t,a,z);if(!part)return false;
+    ChatBuf b={0};bool ok=cb_add(&b,c->role[role])&&cb_add(&b,"\n")&&cb_add(&b,part);free(part);
+    char *joined=ok?cb_take(&b):NULL;if(!joined){free(b.s);return false;}
+    free(c->role[role]);c->role[role]=joined;c->multiple_roles|=1u<<role;return true;
+}
 static bool aux(const char *w){
     return one(w,"am|is|are|was|were|has|have|had|do|does|did|will|shall|can|could|may|might|must|should|would|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|don't|doesn't|didn't|won't|can't|couldn't|mightn't|mustn't|shouldn't|wouldn't|shan't");
 }
@@ -243,6 +255,8 @@ static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Cl
     if(infinitive_start(k,t,i,z,infinitiveverb(c->lemma)))return infinitiveverb(c->lemma)&&eq(t,i,"to")?COMP:PURPOSE;
     if(eq(t,i,"about")&&contentverb(c->lemma))return TOPIC;
     if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
+    if(i+1<z&&in(t,i,"shortly|immediately|just|early|late|directly")&&
+       in(t,i+1,"before|after|during|since|until"))return TIME;
     if(i+1==z&&adverb(t->t[i].word)){
         LexSenses a={0};
         if(lexicon_senses(k->lexicon,t->t[i].word,LEX_EN,LEX_ADV,&a)&&a.n)return MANNER;
@@ -301,7 +315,8 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
            (isdigit((unsigned char)t->t[b].word[0])||in(t,b,"one|two|three|four|five|six|seven|eight|nine|ten"))&&z>b+2)j=z;
         else if(role==THEME&&nominal_list(k,t,b,z)==z)j=z;
         else if(role==CAUSE)j=z;
-        else while(j<z&&!punct(t,j)&&(tail_slot(k,t,j,z,c)<0||(role==TIME&&timeword(t->t[j].word))))j++;
+        else while(j<z&&!punct(t,j)&&(tail_slot(k,t,j,z,c)<0||(role==TIME&&(timeword(t->t[j].word)||
+            (j==b+1&&in(t,b,"shortly|immediately|just|early|late|directly")&&in(t,j,"before|after|during|since|until"))))))j++;
         if(role==ACTOR&&eq(t,start,"by"))start++;
         if(role==CAUSE&&eq(t,start,"because"))start++;
         if(role==RECIP&&eq(t,start,"to"))start++;
@@ -319,9 +334,18 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     *c=(Clause){0};while(z>a&&in(t,z-1,".|?|!|;|,"))z--;
     if(a>=z||t->limited)return false;
     size_t start=a,front_end=a;int front_role=-1;
-    if(eq(t,a,"however")&&eq(t,a+1,",")&&a+2<z){a+=2;}
+    if(in(t,a,"there|here|then")&&a+2<z&&!aux(t->t[a+1].word)&&!eq(t,a+1,",")){
+        front_role=eq(t,a,"then")?TIME:PLACE;front_end=a+1;a++;
+    }
+    else if(eq(t,a,"however")&&eq(t,a+1,",")&&a+2<z){a+=2;}
     else if(in(t,a,"if|unless|whether|although")){c->scope=S_CONDITION;for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){a=i+1;break;}if(a==start)return false;}
-    else if(in(t,a,"because|after|before|in|on|at|yesterday|today|tomorrow|during|so")){
+    else{
+        for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){
+            if(timephrase(t,a,i)){front_role=TIME;front_end=i;a=i+1;}
+            break;
+        }
+    }
+    if(a==start&&in(t,a,"because|after|before|in|on|at|yesterday|today|tomorrow|during|so")){
         for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){front_role=(in(t,a,"in|so")&&a+2<i&&in(t,a+1,"order|as")&&eq(t,a+2,"to")&&infinitive_start(k,t,a,i,true))?PURPOSE:eq(t,a,"because")?CAUSE:in(t,a,"before|after|during")||timephrase(t,a+(in(t,a,"in|on|at")?1u:0u),i)?TIME:PLACE;front_end=i;a=i+1;break;}
     }
     size_t pi=z,subend=z;Pred p={0};
@@ -613,6 +637,30 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
     }
     unsigned budget=512;
+    /* A self-motion event followed by a subject-controlled participial
+       adjunct states two simultaneous actions. Parse the matrix and
+       the nonfinite action independently, retaining the same source
+       and explicit actor. An object-controlled or ambiguous attachment
+       is never promoted into an asserted event. */
+    for(size_t i=3;i+1<z;i++){
+        LexVerb v={0};
+        if(t.t[i].quote||!verb(k,&t,i,LX_ING,&v)||!object_start(&t,i+1))continue;
+        Clause main={0};if(!clause(k,&t,0,i,NULL,s,&main))continue;
+        if(main.scope!=S_ASSERT||main.negative||main.role[THEME]||!main.role[ACTOR]||
+           (!main.role[DEST]&&!main.role[PLACE])||!one(main.lemma,"walk|run|travel|drive|fly|sail|swim|cycle|ride|hike|march|move|proceed|head|return|go|arrive|leave|enter")){
+            clause_free(&main);continue;
+        }
+        char *tail=slice(&t,i,z);ChatBuf b={0};
+        bool built=tail&&cb_add(&b,main.tense==T_PAST?"was ":"is ")&&cb_add(&b,tail);free(tail);
+        if(!built){free(b.s);clause_free(&main);return false;}
+        Tokens st;tokens(b.s,&st);Clause concurrent={0};
+        bool parsed=clause(k,&st,0,st.n,main.role[ACTOR],s,&concurrent)&&concurrent.scope==S_ASSERT&&
+            (concurrent.aspect&A_PROGRESS)&&!strcmp(concurrent.lemma,v.lemma)&&!concurrent.speech;
+        free(b.s);
+        if(!parsed){clause_free(&main);clause_free(&concurrent);continue;}
+        bool ok=resolve(g,&main)&&append(g,&main)&&resolve(g,&concurrent)&&append(g,&concurrent);
+        clause_free(&main);clause_free(&concurrent);return ok;
+    }
     /* Reduced naming relative: a separately supplied name identifies
        the subject of the finite matrix clause. All candidate matrix
        boundaries must agree; the description remains source evidence. */
@@ -956,7 +1004,11 @@ static RefMatch short_reference(const DocGraph *g,const Clause *c,size_t role,co
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
     if(c->japanese!=x->japanese)return IDREF_NONE;
-    if(!q->open&&!predicate_match(g,c->lemma,x->lemma,proof))return IDREF_NONE;
+    if(!q->open&&!predicate_match(g,c->lemma,x->lemma,proof)){
+        bool motion=!q->polar&&q->ask==PLACE&&!strcmp(x->lemma,"go")&&c->role[DEST]&&
+            one(c->lemma,"walk|run|travel|drive|fly|sail|swim|cycle|ride|hike|march|move|proceed|head|return");
+        if(!motion)return IDREF_NONE;
+    }
     if(x->tense!=T_ANY&&c->tense!=x->tense)return IDREF_NONE;
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     if(q->passive&&!(c->aspect&A_PASSIVE))return IDREF_NONE;
@@ -968,6 +1020,17 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
     bool ambiguous=false;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
         RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
+        if(m==IDREF_NONE&&(c->multiple_roles&(1u<<i))&&c->role[i]){
+            const char *a=c->role[i],*qv=x->role[i];size_t n=strlen(qv);
+            while(*a){
+                const char *z=strchr(a,'\n');if(!z)z=a+strlen(a);
+                if((size_t)(z-a)==n){
+                    size_t j=0;while(j<n&&tolower((unsigned char)a[j])==tolower((unsigned char)qv[j]))j++;
+                    if(j==n){m=IDREF_MATCH;break;}
+                }
+                a=*z?z+1:z;
+            }
+        }
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
         if(m==IDREF_NONE)m=short_reference(g,c,i,x->role[i],proof);
         if(m==IDREF_NONE&&g->cursor.valid&&!g->cursor.ambiguous&&g->cursor.frame<g->n&&participant_role(i)&&pron(x->role[i])){
@@ -1000,7 +1063,10 @@ static bool class_matches(const DocGraph*g,const char *value,const char *name,Id
 static const char *answer_role(const Clause *c,const DQuery *q){
     if(q->open)return c->action;
     if(c->japanese)return q->ask>=0&&q->ask<ROLE_N?c->role[q->ask]:NULL;
-    if(q->ask==PLACE)return c->role[PLACE]?c->role[PLACE]:c->role[DEST]?c->role[DEST]:c->role[ORIGIN];
+    if(q->ask==PLACE){
+        if(!strcmp(q->c.lemma,"go")&&c->role[DEST])return c->role[DEST];
+        return c->role[PLACE]?c->role[PLACE]:c->role[DEST]?c->role[DEST]:c->role[ORIGIN];
+    }
     if(q->ask==MANNER)return c->role[MANNER]?c->role[MANNER]:c->role[TOOL];
     if(q->ask==CAUSE)return c->role[CAUSE]?c->role[CAUSE]:c->role[PURPOSE];
     if(q->ask==THEME&&!c->role[THEME]&&!q->class_name&&!q->count&&!q->person)return c->role[COMP];
@@ -1669,7 +1735,7 @@ static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,cha
     Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);if(!z||t.limited)return false;
     for(size_t i=0;i<z;i++)if(t.t[i].quote||punct(&t,i)||in(&t,i,"and|or|but|although|unless|if|whether|which|who|that|notwithstanding"))return false;
     if(!clause(k,&t,0,z,NULL,s,c))return false;
-    if(!participant(c->role[ACTOR])||!participant(c->role[THEME])||c->role[COMP]||c->role[PURPOSE]||c->role[TOPIC]||c->speech||c->alias||c->scope==S_REPORT||c->scope==S_CONDITION||c->role[CAUSE]||c->role[MANNER]||one(c->lemma,"be|have|do|lack|resemble|fit|cost|weigh|contain|comprise|mean|suit|belong|exist|seem|become|remain|own|possess|know"))goto bad;
+    if(c->multiple_roles||!participant(c->role[ACTOR])||!participant(c->role[THEME])||c->role[COMP]||c->role[PURPOSE]||c->role[TOPIC]||c->speech||c->alias||c->scope==S_REPORT||c->scope==S_CONDITION||c->role[CAUSE]||c->role[MANNER]||one(c->lemma,"be|have|do|lack|resemble|fit|cost|weigh|contain|comprise|mean|suit|belong|exist|seem|become|remain|own|possess|know"))goto bad;
     const char *subject=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];size_t pi=0;
     if(!strict_role_match(&t,0,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
     if(!finite_agreement(k,&t,p,subject))goto bad;

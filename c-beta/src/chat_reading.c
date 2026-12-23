@@ -188,7 +188,7 @@ static bool read_state(const Knowledge *k,ReadIndex *r,EventGraph *events,const 
     /* Relational participles express an attribute, not an untyped
        adjective. Preserve exact names and distinguish a stated place
        from other senses of the participle. */
-    const char *label=at(value,"named ")?value+6:at(value,"called ")?value+7:NULL;
+    const char *label=at(value,"named ")?value+6:at(value,"called ")&&proper(value+7)?value+7:NULL;
     if(label&&*label&&safe_subject(label)&&(!strchr(label,' ')||proper(label))){
         bool ok=add(r,RD_PROPERTY,subject,kb_alias(k,"relation","name"),label,tense,negate,original);
         /* Explicit naming establishes a local owner for the immediately
