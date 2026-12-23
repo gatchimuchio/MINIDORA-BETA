@@ -18,4 +18,10 @@ void doc_discourse_observation_free(DocDiscourseObservation *o);
 typedef struct {char *key,*alternate,*actor;bool recognized,negative,qualified,contextual;} DocObservation;
 void doc_observation_free(DocObservation *o);
 bool doc_observation(const Knowledge *k,const char *source,DocObservation *o);
+/* Fully accounted source syntax; variants do not add world claims. */
+#define DOC_REWRITE_VARIANTS 8
+typedef struct {char *text[DOC_REWRITE_VARIANTS];size_t n;} DocRewriteVariants;
+bool doc_rewrite_variants(const Knowledge *k,const char *source,DocRewriteVariants *out);
+void doc_rewrite_variants_free(DocRewriteVariants *v);
+bool doc_rewrite_join(const Knowledge *k,const char *left,const char *right,char **candidate);
 #endif

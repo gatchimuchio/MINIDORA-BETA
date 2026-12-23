@@ -751,7 +751,27 @@ static void source_identity_acceptance(void){
     check(c,"資料：機器Qの質量は3 kgですか？\n質問：機器Qの質量は何？","確定できません",false);
     md_chat_close(c);
 }
+/* Productive realization of fully accounted source meaning. Alternate
+ * syntax is selected against independent output predicates, not by
+ * inserting unrequested facts or deleting source propositions. */
+static void productive_rewrite_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    exact_document(d,"Paraphrase the following: Neri slept yesterday.","Yesterday, Neri slept.");
+    exact_document(d,"Paraphrase the following: Yesterday, Neri slept.","Neri slept yesterday.");
+    exact_document(d,"Paraphrase the following: Neri worked in the workshop.","In the workshop, Neri worked.");
+    exact_document(d,"Paraphrase the following: Neri didn't sleep.","Neri did not sleep.");
+    check(d,"Paraphrase the following: Neri cleaned a lens and repaired a stand.","Neri cleaned a lens. Neri repaired a stand.",true);
+    check(d,"Paraphrase the following in exactly 1 sentence: Neri cleaned the lens. Dario repaired the stand.","Neri cleaned the lens and Dario repaired the stand.",true);
+    check(d,"Paraphrase the following in exactly 2 sentences: Neri cleaned a lens and repaired a stand.","Neri cleaned a lens. Neri repaired a stand.",true);
+    exact_document(d,"Paraphrase the following in exactly 7 words: The mechanic calibrated the spectrometer on Tuesday.","On Tuesday, the mechanic calibrated the spectrometer.");
+    check(d,"Paraphrase the following: Neri cleaned a lens after Dario repaired a stand.","Before Neri cleaned a lens, Dario repaired a stand.",true);
+    check(d,"Paraphrase the following: Neri cleaned a lens or repaired a stand.","No meaning-preserving",false);
+    check(d,"Paraphrase the following in exactly 100 words: Neri slept yesterday.","Incomplete",false);
+    md_chat_close(d);
+}
 int main(void){
+    productive_rewrite_acceptance();
     source_identity_acceptance();
     shared_discourse_acceptance();
     discourse_acceptance();

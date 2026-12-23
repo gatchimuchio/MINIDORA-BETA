@@ -1014,7 +1014,7 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
         }
     }
     if(ok&&p.valid&&source&&*source&&(!constrained||contract.handled)){
-        ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,selected_snapshot,&c->pending_material);
+        ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,selected_snapshot,&c->pending_material,&contract);
         if(p.op==ART_REPHRASE){
             failure=tr(p.english,"意味関係を保持して言い換えられる構造を確認できません。","No meaning-preserving alternative expression could be established.");
             complete=changed==units&&changed>0;

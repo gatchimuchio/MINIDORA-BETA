@@ -30,7 +30,7 @@ void artifact_free(ArtifactPlan *p);
 /* Semantic realization: transform only full recognized relations, retain
  * unrecognized source spans as literal. Count verified substitutions. */
 typedef struct ContentMaterial ContentMaterial;
-bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material);
+bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material,const OutContract *contract);
 /* The preceding response's accepted coordinates are a separate owner
  * from its visible prose. No generated candidate becomes a world fact. */
 #define RESULT_MAX 32

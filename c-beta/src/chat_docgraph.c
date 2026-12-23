@@ -958,7 +958,7 @@ static bool strict_equal(const Clause *a,const Clause *b,bool polarity){
 void doc_observation_free(DocObservation *o){free(o->key);free(o->alternate);free(o->actor);*o=(DocObservation){0};}
 bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     *o=(DocObservation){0};
-    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX)return true;
+    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
     Clause c={0},d={0};Pred p={0},q={0};char surface[80]={0},next[80]={0};
     if(!strict_clause(k,source,&c,&p,surface))return true;
     ChatBuf key={0},alt={0};
@@ -976,4 +976,214 @@ bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     if(alt.failed)ok=false;
     free(alt.s);clause_free(&c);clause_free(&d);
     if(!ok){doc_observation_free(o);return false;}o->recognized=true;return true;
+}
+
+/* Productive source realization uses the same coordinate and morphology
+ * grammar. Unlike loose extraction, every input token must be accounted
+ * for; this path permits only reversible transformations. */
+static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,size_t *front){
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);*front=0;
+    if(!z||t.limited||strchr(s,'?'))return false;
+    size_t comma=z;
+    for(size_t j=0;j<z;j++){
+        if(eq(&t,j,",")){if(comma!=z)return false;comma=j;continue;}
+        if(t.t[j].quote||punct(&t,j)||in(&t,j,"and|or|but|although|unless|if|whether|which|who|that|because|notwithstanding"))return false;
+    }
+    if(!clause(k,&t,0,z,NULL,s,c))return false;
+    if(c->scope!=S_ASSERT||c->speech||c->alias||c->role[CAUSE])goto bad;
+    const char *subject=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];
+    if(!participant(subject))goto bad;
+    size_t a=comma<z?comma+1:0,pi=0;
+    bool used[ROLE_N]={false};used[(c->aspect&A_PASSIVE)?THEME:ACTOR]=true;
+    if(comma<z){
+        bool found=false;size_t end=0;
+        for(unsigned r=PLACE;r<=TIME;r++)if(c->role[r]&&strict_role_match(&t,0,comma,c->role[r],&end)&&end==comma){
+            used[r]=true;*front=r;found=true;break;
+        }
+        if(!found)goto bad;
+    }
+    if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||
+       strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
+    for(size_t j=a+1;j<pi;j++){
+        Pred other={0};if(!np(&t,a,j)||!predicate(k,&t,j,z,LX_PAST|LX_THIRD,&other)||other.end>=pi)continue;
+        char *sub=slice(&t,a,j);bool plausible=participant(sub);free(sub);if(plausible)goto bad;
+    }
+    a=p->end;
+    while(a<z){
+        bool found=false;
+        for(unsigned r=0;r<ROLE_N;r++)if(!used[r]&&c->role[r]){
+            size_t start=a,end=0;
+            if(r==ACTOR&&(c->aspect&A_PASSIVE)){if(!eq(&t,start,"by"))continue;start++;}
+            if(r==RECIP){if(!eq(&t,start,"to"))continue;start++;}
+            if(strict_role_match(&t,start,z,c->role[r],&end)){used[r]=true;a=end;found=true;break;}
+        }
+        if(!found)goto bad;
+    }
+    for(unsigned r=0;r<ROLE_N;r++)if(c->role[r]&&!used[r])goto bad;
+    return true;
+bad:clause_free(c);return false;
+}
+void doc_rewrite_variants_free(DocRewriteVariants *v){
+    for(size_t i=0;i<v->n;i++)free(v->text[i]);
+    *v=(DocRewriteVariants){0};
+}
+static bool rewrite_add(DocRewriteVariants *v,char *text,const char *source){
+    if(!text)return false;
+    if(!*text||chat_equal(text,source)||v->n==DOC_REWRITE_VARIANTS){free(text);return true;}
+    for(size_t i=0;i<v->n;i++)if(chat_equal(v->text[i],text)){free(text);return true;}
+    v->text[v->n++]=text;return true;
+}
+static bool rewrite_case(ChatBuf *b,const char *s,bool initial){
+    if(!s||!*s)return false;
+    Tokens t;tokens(s,&t);if(!t.n)return false;
+    char first=*s;
+    if(initial)first=(char)toupper((unsigned char)first);
+    else if(in(&t,0,"the|a|an|he|she|it|they|we|you|this|that|these|those|in|on|at|before|after|during|yesterday|today|tomorrow"))first=(char)tolower((unsigned char)first);
+    return cb_addn(b,&first,1)&&cb_add(b,s+1);
+}
+static bool checked_atomic_variant(const Knowledge *k,const Clause *original,const char *source,ChatBuf *b,DocRewriteVariants *out){
+    if(b->failed){free(b->s);*b=(ChatBuf){0};return false;}
+    if(!b->n){free(b->s);*b=(ChatBuf){0};return true;}
+    Clause other={0};Pred p={0};size_t front=0;
+    bool equivalent=full_surface_clause(k,b->s,&other,&p,&front)&&strict_equal(original,&other,true)&&original->aspect==other.aspect;
+    clause_free(&other);
+    if(equivalent){char *text=cb_take(b);return rewrite_add(out,text,source);}
+    free(b->s);*b=(ChatBuf){0};return true;
+}
+static bool front_variants(const Knowledge *k,const char *s,const Clause *c,const Pred *p,size_t front,DocRewriteVariants *out){
+    if(c->negative||c->scope!=S_ASSERT)return true;
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);
+    if(front){
+        size_t comma=0;while(comma<z&&!eq(&t,comma,","))comma++;
+        char *tail=slice(&t,comma+1,z);
+        if(!tail)return false;
+        ChatBuf b={0};cb_fmt(&b,"%s ",tail);rewrite_case(&b,c->role[front],false);cb_add(&b,".");free(tail);
+        return checked_atomic_variant(k,c,s,&b,out);
+    }
+    for(unsigned role=PLACE;role<=TIME;role++)if(c->role[role]){
+        for(size_t j=p->end;j<z;j++){
+            size_t end=0;if(!strict_role_match(&t,j,z,c->role[role],&end)||j==0)continue;
+            char *left=slice(&t,0,j),*right=end<z?slice(&t,end,z):NULL;
+            if(!left||(end<z&&!right)){free(left);free(right);return false;}
+            ChatBuf b={0};rewrite_case(&b,c->role[role],true);cb_add(&b,", ");rewrite_case(&b,left,false);
+            if(right){cb_add(&b," ");cb_add(&b,right);}cb_add(&b,".");
+            free(left);free(right);
+            if(!checked_atomic_variant(k,c,s,&b,out))return false;
+            break;
+        }
+    }
+    return true;
+}
+static bool contraction_variant(const Knowledge *k,const char *s,const Clause *c,const Pred *p,DocRewriteVariants *out){
+    if(!c->negative)return true;
+    static const struct {const char *shorter,*longer;} words[]={
+        {"isn't","is not"},{"aren't","are not"},{"wasn't","was not"},{"weren't","were not"},
+        {"hasn't","has not"},{"haven't","have not"},{"hadn't","had not"},
+        {"doesn't","does not"},{"don't","do not"},{"didn't","did not"}};
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);
+    if(p->head>=z)return true;
+    for(size_t i=0;i<sizeof(words)/sizeof(*words);i++)if(eq(&t,p->head,words[i].shorter)){
+        ChatBuf b={0};cb_addn(&b,s,(size_t)(t.t[p->head].a-s));cb_add(&b,words[i].longer);cb_add(&b,t.t[p->head].z);
+        return checked_atomic_variant(k,c,s,&b,out);
+    }
+    return true;
+}
+static bool discourse_variants(const Knowledge *k,const char *source,DocRewriteVariants *out){
+    DocDiscourseObservation d={0};if(!doc_discourse_observation(k,source,&d))return false;
+    bool ok=true;
+    if(d.kind){
+        for(unsigned i=0;i<2&&ok;i++){
+            ChatBuf b={0};
+            if(d.kind==DOC_EDGE_CAUSE){
+                if(!i){cb_add(&b,"Because ");rewrite_case(&b,d.from,false);cb_add(&b,", ");rewrite_case(&b,d.to,false);}
+                else{rewrite_case(&b,d.to,true);cb_add(&b," because ");rewrite_case(&b,d.from,false);}
+            }else if(d.kind==DOC_EDGE_BEFORE){
+                if(!i){cb_add(&b,"Before ");rewrite_case(&b,d.to,false);cb_add(&b,", ");rewrite_case(&b,d.from,false);}
+                else{rewrite_case(&b,d.to,true);cb_add(&b," after ");rewrite_case(&b,d.from,false);}
+            }else{
+                if(!i){cb_add(&b,"When ");rewrite_case(&b,d.from,false);cb_add(&b,", ");rewrite_case(&b,d.to,false);}
+                else{rewrite_case(&b,d.to,true);cb_add(&b," when ");rewrite_case(&b,d.from,false);}
+            }
+            cb_add(&b,".");DocDiscourseObservation re={0};
+            ok=!b.failed&&doc_discourse_observation(k,b.s,&re);
+            if(ok&&re.kind==d.kind&&chat_equal(re.from,d.from)&&chat_equal(re.to,d.to)){
+                char *text=cb_take(&b);ok=rewrite_add(out,text,source);
+            }
+            free(b.s);doc_discourse_observation_free(&re);
+        }
+    }
+    doc_discourse_observation_free(&d);return ok;
+}
+static bool actual_atomic(const Clause *c){
+    if(c->scope!=S_ASSERT||c->speech||c->negative||c->tense==T_FUTURE)return false;
+    for(size_t i=0;i<ROLE_N;i++)if(c->role[i]&&contextual_role(c->role[i]))return false;
+    return true;
+}
+/* A plain conjunction is a list of asserted propositions, not necessarily
+ * an ordered or causal relationship. Preserve exact participant identity
+ * even when the surface shares an actor. */
+static bool split_pair(const Knowledge *k,const char *s,char **first,char **second,Clause *a,Clause *b){
+    *first=*second=NULL;*a=(Clause){0};*b=(Clause){0};
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);if(t.limited||strchr(s,'?'))return true;
+    for(size_t i=1;i+1<z;i++)if(eq(&t,i,"and")&&!t.t[i].quote){
+        if(*first)break;
+        char *left=slice(&t,0,i),*right=slice(&t,i+1,z);
+        if(!left||!right){free(left);free(right);return false;}
+        Pred p={0},q={0};size_t f=0,ff=0;
+        bool ok=full_surface_clause(k,left,a,&p,&f)&&actual_atomic(a)&&!f;
+        bool both=ok&&full_surface_clause(k,right,b,&q,&ff)&&actual_atomic(b)&&!ff;
+        if(ok&&!both&&a->role[ACTOR]&&!(a->aspect&A_PASSIVE)){
+            clause_free(b);
+            /* A shared subject is licensed only by a finite predicate
+               immediately following the conjunction. */
+            Pred tail={0};unsigned forms=LX_PAST|LX_THIRD;
+            int person=agreement(a->role[ACTOR]);if(person!=3)forms|=LX_BASE;
+            if(predicate(k,&t,i+1,z,forms,&tail)){
+                ChatBuf v={0};cb_fmt(&v,"%s %s",a->role[ACTOR],right);free(right);right=cb_take(&v);
+                if(!right){free(left);clause_free(a);return false;}
+                both=full_surface_clause(k,right,b,&q,&ff)&&actual_atomic(b)&&!ff&&chat_equal(a->role[ACTOR],b->role[ACTOR]);
+            }
+        }
+        if(both){*first=left;*second=right;return true;}
+        free(left);free(right);clause_free(a);clause_free(b);
+    }
+    return true;
+}
+static bool coordination_variant(const Knowledge *k,const char *source,DocRewriteVariants *out){
+    char *a=NULL,*b=NULL;Clause ca={0},cb={0};bool ok=split_pair(k,source,&a,&b,&ca,&cb);
+    if(ok&&a&&b){
+        ChatBuf text={0};rewrite_case(&text,a,true);cb_add(&text,". ");rewrite_case(&text,b,true);cb_add(&text,".");
+        char *v=cb_take(&text);ok=rewrite_add(out,v,source);
+    }
+    free(a);free(b);clause_free(&ca);clause_free(&cb);return ok;
+}
+bool doc_rewrite_variants(const Knowledge *k,const char *source,DocRewriteVariants *out){
+    *out=(DocRewriteVariants){0};if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?')||strchr(source,'!'))return true;
+    bool ok=discourse_variants(k,source,out);
+    DocObservation o={0};if(ok)ok=doc_observation(k,source,&o);
+    if(ok&&o.alternate){char *v=o.alternate;o.alternate=NULL;ok=rewrite_add(out,v,source);}
+    doc_observation_free(&o);
+    Clause c={0};Pred p={0};size_t front=0;
+    if(ok&&full_surface_clause(k,source,&c,&p,&front)){
+        ok=front_variants(k,source,&c,&p,front,out)&&contraction_variant(k,source,&c,&p,out);
+    }
+    clause_free(&c);
+    if(ok)ok=coordination_variant(k,source,out);
+    if(!ok)doc_rewrite_variants_free(out);
+    return ok;
+}
+bool doc_rewrite_join(const Knowledge *k,const char *left,const char *right,char **candidate){
+    *candidate=NULL;Clause a={0},b={0};Pred pa={0},pb={0};size_t fa=0,fb=0;bool ok=true;
+    if(!full_surface_clause(k,left,&a,&pa,&fa)||!full_surface_clause(k,right,&b,&pb,&fb)||fa||fb||!actual_atomic(&a)||!actual_atomic(&b))goto done;
+    Tokens t,u;tokens(left,&t);tokens(right,&u);size_t tz=endpunct(&t,t.n),uz=endpunct(&u,u.n);
+    char *l=slice(&t,0,tz),*r=slice(&u,0,uz);
+    if(!l||!r){free(l);free(r);ok=false;goto done;}
+    ChatBuf text={0};rewrite_case(&text,l,true);cb_add(&text," and ");rewrite_case(&text,r,false);cb_add(&text,".");free(l);free(r);
+    if(text.failed){free(text.s);ok=false;goto done;}
+    char *p=NULL,*q=NULL;Clause ca={0},cb={0};
+    ok=split_pair(k,text.s,&p,&q,&ca,&cb);
+    if(ok&&p&&q&&strict_equal(&a,&ca,true)&&strict_equal(&b,&cb,true)&&a.aspect==ca.aspect&&b.aspect==cb.aspect){*candidate=cb_take(&text);ok=*candidate!=NULL;}
+    free(p);free(q);clause_free(&ca);clause_free(&cb);free(text.s);
+done:
+    clause_free(&a);clause_free(&b);return ok;
 }

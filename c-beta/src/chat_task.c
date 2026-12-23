@@ -412,9 +412,9 @@ static bool property_alternative(const char *s,char **out){
 }
 static bool clause_alternative(const Knowledge *k,const char *s,char **out){
     if(!chat_is_english(s)){bool ok=morph_register_ja(k,s,out);if(!ok||*out)return ok;return property_alternative(s,out);}
-    DocObservation o={0};bool ok=doc_observation(k,s,&o);
-    if(ok&&o.alternate){*out=o.alternate;o.alternate=NULL;}
-    doc_observation_free(&o);
+    DocRewriteVariants alternatives={0};bool ok=doc_rewrite_variants(k,s,&alternatives);
+    if(ok&&alternatives.n){*out=alternatives.text[0];alternatives.text[0]=NULL;}
+    doc_rewrite_variants_free(&alternatives);
     if(ok&&!*out)ok=property_alternative(s,out);
     return ok;
 }
@@ -455,8 +455,104 @@ static bool rephrase_unit(const Knowledge *k,const char *s,bool productive,char 
     }
     free(text.s);conv_free(&a);conv_free(&b);if(ok&&productive&&!*out)ok=clause_alternative(k,s,out);return ok;
 }
-bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material){
+/* The authoring plan can use multiple verified syntactic surfaces for
+ * the same source. Selection is over semantic-preserving candidates,
+ * not text padding, deletion, or benchmark-specific output. */
+#define REWRITE_SEARCH_UNITS 32
+#define REWRITE_SEARCH_BUDGET 96
+typedef struct {DocRewriteVariants alternatives;char *join;} RewriteUnit;
+static bool add_rewrite(RewriteUnit *u,char *v){
+    if(!v)return true;
+    for(size_t i=0;i<u->alternatives.n;i++)if(chat_equal(u->alternatives.text[i],v)){free(v);return true;}
+    if(u->alternatives.n==DOC_REWRITE_VARIANTS){free(v);return true;}
+    u->alternatives.text[u->alternatives.n++]=v;return true;
+}
+static bool rewrite_pack(char *const *parts,const RewriteUnit *units,size_t n,const size_t *choices,const bool *join,char **text,size_t *changed){
+    *changed=0;*text=NULL;ChatBuf b={0};bool ok=true;
+    for(size_t i=0;i<n&&ok;i++){
+        if(i)ok=cb_add(&b,"\n");
+        if(!ok)break;
+        if(join&&join[i]&&units[i].join&&i+1<n){ok=cb_add(&b,units[i].join);*changed+=2;i++;continue;}
+        size_t k=choices?choices[i]:0;const DocRewriteVariants *v=&units[i].alternatives;
+        if(v->n){if(k>=v->n){free(b.s);return false;}ok=cb_add(&b,v->text[k]);(*changed)++;}
+        else ok=cb_add(&b,parts[i]);
+    }
+    if(!ok){free(b.s);return false;}
+    if(b.n>CHAT_DOCUMENT_MAX){free(b.s);return true;}
+    if(b.n){*text=cb_take(&b);return *text!=NULL;}
+    free(b.s);return true;
+}
+static bool rewrite_fit(const OutContract *contract,const char *s,bool *fulfilled){
+    *fulfilled=true;if(!contract||!contract->handled)return true;
+    char *candidate=NULL,*observation=NULL;bool ok=contract_realize(contract,s,&candidate,fulfilled,&observation);
+    free(candidate);free(observation);return ok;
+}
+static bool consider_rewrite(const OutContract *contract,char *const *parts,const RewriteUnit *units,size_t n,const size_t *choices,const bool *join,char **best,size_t *coverage,bool *found){
+    char *candidate=NULL;size_t changed=0;
+    if(!rewrite_pack(parts,units,n,choices,join,&candidate,&changed))return false;
+    if(!candidate)return true;
+    bool fit=false,ok=true;
+    if(changed==n)ok=rewrite_fit(contract,candidate,&fit);
+    if(ok&&fit){free(*best);*best=candidate;*coverage=changed;*found=true;return true;}
+    if(ok&&changed>*coverage){free(*best);*best=candidate;*coverage=changed;candidate=NULL;}
+    free(candidate);return ok;
+}
+static bool reform_document(const Knowledge *k,const char *source,const OutContract *contract,char **candidate,size_t *changed,size_t *units){
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(source,parts,CHAT_DOCUMENT_SEGMENTS);*units=n;
+    RewriteUnit *plans=calloc(n?n:1,sizeof(*plans));if(!plans){for(size_t i=0;i<n;i++)free(parts[i]);free(parts);return false;}
+    bool ok=true;
+    for(size_t i=0;i<n&&ok;i++){
+        char *alt=NULL;ok=rephrase_unit(k,parts[i],true,&alt);
+        if(ok)ok=add_rewrite(&plans[i],alt);else free(alt);
+        DocRewriteVariants variants={0};
+        if(ok&&(n<=REWRITE_SEARCH_UNITS||!plans[i].alternatives.n))ok=doc_rewrite_variants(k,parts[i],&variants);
+        for(size_t j=0;j<variants.n&&ok;j++){char *s=variants.text[j];variants.text[j]=NULL;ok=add_rewrite(&plans[i],s);}
+        doc_rewrite_variants_free(&variants);
+    }
+    bool found=false;size_t budget=REWRITE_SEARCH_BUDGET;
+    if(ok&&n)ok=consider_rewrite(contract,parts,plans,n,NULL,NULL,candidate,changed,&found);
+    if(ok&&!found&&n<=REWRITE_SEARCH_UNITS&&n){
+        for(size_t i=0;i+1<n&&ok;i++)ok=doc_rewrite_join(k,parts[i],parts[i+1],&plans[i].join);
+        size_t choice[REWRITE_SEARCH_UNITS]={0};bool joined[REWRITE_SEARCH_UNITS]={false};
+        /* First vary independently verified local surfaces. */
+        while(ok&&!found&&budget){
+            budget--;
+            size_t j=n;
+            while(j){j--;size_t v=plans[j].alternatives.n;
+                if(v>1&&choice[j]+1<v){choice[j]++;break;}
+                choice[j]=0;
+            }
+            if(!j&&!choice[0])break;
+            ok=consider_rewrite(contract,parts,plans,n,choice,NULL,candidate,changed,&found);
+        }
+        /* Then try legal nonoverlapping proposition joins. Keep all
+           original source units counted in the coverage requirement. */
+        if(!found&&ok){
+            memset(choice,0,sizeof choice);
+            for(size_t start=0;start<n&&ok&&!found;start++){
+                memset(joined,0,sizeof joined);
+                for(size_t i=start;i+1<n&&ok&&!found;i++)if(plans[i].join){
+                    joined[i]=true;ok=consider_rewrite(contract,parts,plans,n,choice,joined,candidate,changed,&found);i++;
+                }
+                if(start>=7)break;
+            }
+        }
+    }
+    for(size_t i=0;i<n;i++){doc_rewrite_variants_free(&plans[i].alternatives);free(plans[i].join);free(parts[i]);}
+    free(plans);free(parts);
+    if(!ok){free(*candidate);*candidate=NULL;}return ok;
+}
+bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material,const OutContract *contract){
     *material=NULL;*candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
+    if(p->op==ART_REPHRASE){
+        bool ok=reform_document(k,source,contract,candidate,changed,units);
+        bool additions=contract&&(contract->prefix||contract->suffix);
+        if(contract)for(size_t j=0;j<contract->rule_count;j++)if(contract->rules[j].measure==OM_PREFIX||contract->rules[j].measure==OM_SUFFIX)additions=true;
+        if(ok&&*changed&&*changed==*units&&!additions&&source_material)ok=content_material_clone(source_material,material);
+        if(!ok){free(*candidate);*candidate=NULL;}
+        return ok;
+    }
     /* Generic authorship can use the same semantic content engine when
        a source fully supports integrated facts/relationships, rather
        than mechanically restating independent sentences. Correspondence
