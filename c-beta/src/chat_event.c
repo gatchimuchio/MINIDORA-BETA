@@ -307,7 +307,7 @@ static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*ou
                 char*key=cb_take(&id);if(!key){ambiguous=true;break;}
                 Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
                 if(!temp.aliases){free(key);ambiguous=true;break;}
-                memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
+                if(k->alias_count)memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
                 temp.aliases[k->alias_count]=(Alias){(char*)v->kind,v->lemma,key};temp.alias_count++;
                 char*raw=chat_trim(input);EventFrame f={0};f.english=false;
                 bool ok=raw&&parse_ja(&temp,raw,&f,strict)&&chat_equal(f.predicate,key)&&(f.tense==v->tense||(f.tense==EV_FUTURE&&v->tense==EV_NONPAST))&&f.negative==v->negative;
@@ -338,7 +338,7 @@ static bool event_parse_mode(const Knowledge *k,const char *input,EventFrame *f,
                existing role parser, not a second event/reasoning engine. */
             Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
             if(temp.aliases){
-                memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
+                if(k->alias_count)memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
                 temp.aliases[k->alias_count]=v.alias;temp.alias_count++;
                 free(s);s=chat_trim(input);f->english=en;
                 if(s)ok=en?parse_en(&temp,s,f):parse_ja(&temp,s,f,strict);
