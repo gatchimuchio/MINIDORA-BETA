@@ -1790,7 +1790,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
             ok=reading_polar_exact(&c->knowledge,doc->text,q,e);
             if(ok&&e->n){typed_read=true;polar=true;use_event=false;}
-            else if(ok){ok=reading_span_query(doc->text,q,e);if(ok&&e->n){typed_read=true;polar=false;use_event=false;}}
+            else if(ok){char *focus=NULL;ok=reading_span_query(&c->knowledge,doc->text,q,e,&focus);if(ok&&e->n){typed_read=true;polar=false;use_event=false;if(focus){free(rd.focus);rd.focus=focus;focus=NULL;}}free(focus);}
         }
     }
 reading_decide:

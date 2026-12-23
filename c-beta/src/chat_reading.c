@@ -796,13 +796,32 @@ bool reading_polar_exact(const Knowledge *k,const char *body,const char *questio
     for(size_t j=0;j<ns;j++)free(parts[j]);
     free(parts);return ok;
 }
-bool reading_span_query(const char *body,const char *question,Evidence *e){
+/* An exact noun phrase coordinate supports a single-token name as
+ * well as a multi-token name; it cannot be replaced with arbitrary
+ * lexical overlap. Articles are optional but prepositions are not. */
+static bool span_article(const SpanWord *w){return span_raw_is(w,"the")||span_raw_is(w,"a")||span_raw_is(w,"an");}
+static bool span_subject(const SpanWord *q,size_t n,const SpanWord *w,size_t m){
+    if(n&&span_article(q)){q++;n--;}
+    if(m&&span_article(w)){w++;m--;}
+    if(!n||n!=m||pronoun(q[0].stem))return false;
+    for(size_t i=0;i<n;i++)if(!span_raw_equal(q+i,w+i))return false;
+    return true;
+}
+static bool span_finite_action(const Knowledge *k,const SpanWord *w,bool past){
+    char *word=span(w->a,w->z);if(!word)return false;
+    LexVerbs v={0};bool ok=lexical_verbs(k,word,&v);free(word);
+    if(ok)for(size_t j=0;j<v.count;j++)if(v.candidates[j].known&&(v.candidates[j].forms&(past?LX_PAST:LX_BASE|LX_THIRD)))return true;
+    return false;
+}
+bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus){
+    *focus=NULL;
     if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
-    enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC } kind;
+    enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC,SP_ACTION } kind;
     if(at(question,"why "))kind=SP_CAUSE;
     else if(at(question,"when "))kind=SP_TIME;
     else if(at(question,"where "))kind=SP_PLACE;
     else if(at(question,"how many "))kind=SP_COUNT;
+    else if((at(question,"what did ")||at(question,"what does ")||at(question,"what do "))&&(ends(question," do?")||ends(question," do")))kind=SP_ACTION;
     else if(at(question,"what did ")||at(question,"what does ")||at(question,"what do ")||at(question,"who did ")||at(question,"who does "))kind=SP_OBJECT;
     else if(at(question,"who ")&&!at(question,"who is ")&&!at(question,"who was "))kind=SP_PERSON;
     else if(at(question,"what is ")||at(question,"what was ")||at(question,"what are ")||at(question,"what were ")||at(question,"who is ")||at(question,"who was "))kind=SP_DESC;
@@ -850,7 +869,12 @@ bool reading_span_query(const char *body,const char *question,Evidence *e){
                 if(z-a>150||memchr(a,',',(size_t)(z-a))||find(s," and ")||pronoun(w[0].stem)||
                    at(a,"after ")||at(a,"before ")||at(a,"while ")||at(a,"because ")||at(a,"when ")||at(a,"as ")||at(a,"in ")||at(a,"on ")||at(a,"at ")||at(a,"with ")||at(a,"during ")||
                    span_stop(w[i-1].stem)||!strcmp(w[i-1].stem,"been")||!strcmp(w[i-1].stem,"being"))a=NULL;
-            }else if(kind==SP_DESC&&i>0&&(at(w[i].a,"is ")||at(w[i].a,"are ")||at(w[i].a,"was ")||at(w[i].a,"were "))&&span_all(q,nq,w,nw,i,&anchors)){
+            }else if(kind==SP_ACTION&&i>0&&nq>3&&span_subject(q+2,nq-3,w,i)){
+                bool past=at(question,"what did ");
+                if(!span_finite_action(k,w+i,past)||find(s," planned to ")||find(s," hoped to ")||find(s," tried to ")||find(s," intended to ")||find(s," wanted to "))continue;
+                a=w[i].a;z=s+strlen(s);
+                for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")){z=x;break;}
+            }else if(kind==SP_DESC&&i>0&&(at(w[i].a,"is ")||at(w[i].a,"are ")||at(w[i].a,"was ")||at(w[i].a,"were "))&&(span_all(q,nq,w,nw,i,&anchors)||span_subject(q+2,nq-2,w,i))){
                 bool past=at(question,"what was ")||at(question,"what were ")||at(question,"who was ");
                 if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
                 if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
@@ -874,6 +898,13 @@ bool reading_span_query(const char *body,const char *question,Evidence *e){
     }
     if(ok&&best&&!conflict){
         ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
+        if(ok&&kind==SP_PERSON&&proper(best)&&safe_subject(best)){*focus=chat_dup(best);ok=*focus!=NULL;}
+        if(ok&&(kind==SP_DESC||kind==SP_ACTION)){
+            size_t end=kind==SP_ACTION?nq-1:nq;
+            char *subject=span(q[2].a,q[end-1].z);
+            if(subject&&proper(subject)&&safe_subject(subject)){*focus=subject;subject=NULL;}
+            free(subject);
+        }
     }
     free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);
     free(parts);return ok;

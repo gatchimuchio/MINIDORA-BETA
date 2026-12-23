@@ -2658,6 +2658,11 @@ int main(void){
     check_sequence(extended,"Also answer with less than 80 words.",retained,5);
     check(extended,"Passage: The volunteer finally discovered a rare shell.\nQuestion: Did the volunteer finally discover a rare shell?","Yes",true);
     check(extended,"Passage: A guide crossed a wooden bridge.\nQuestion: Did the guide cross a stone bridge?","cannot be established",false);
+    check(extended,"Generate a sentence with exactly 13 words, with the 4th, 8th, 11th words to be '1,500', '3.14', 'café' respectively.","1,500 and also noted 3.14 and noted café",true);
+    check_sequence(extended,"Generate a sentence including the words '1,500', '3.14' and 'café'.",(const char*[]){"1,500","3.14","café"},3);
+    check(extended,"Generate a passage with 2 paragraphs, each ending in ‘I found the visitor’s bag’ and ‘We returned home’ respectively.","I found the visitor’s bag.",true);
+    check(extended,"Passage: Dario discovered a rare old coin.\nQuestion: What did Dario do?","discovered a rare old coin",true);
+    check(extended,"Passage: Liora was a renowned ceramic artist.\nQuestion: Who was Liora?","a renowned ceramic artist",true);
     md_chat_close(extended);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
