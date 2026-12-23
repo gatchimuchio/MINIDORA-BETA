@@ -1204,3 +1204,22 @@ Verified 1,156 normal-entry dialogue turns (12 added).
 [Native C17 CI 51253246221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246221);
 [actual WebRun CI 51253246223](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246223) succeeded after retrying
 the failed HTTPS connection test on the same revision.
+
+
+### Shared discourse semantics for reading and authoring
+
+The document content composer now consumes the same explicit finite-clause
+discourse observations as the reading graph. Stated causal direction,
+chronology and co-occurrence are transported as typed source-owned
+relations through content planning, source citations, draft snapshots
+and named document restoration. The content layer does not reinterpret
+these relations as external facts; opposing ordering in a source is
+reported as non-unique chronology and does not overwrite an established
+draft. Source-derived relations are not reconstructed from analysis
+output or authored communications. This does not establish unrestricted
+discourse understanding, cross-language generation or broad semantic
+editing. 1,163 normal-entry tests passed (7 added).
+[Native C17 CI 51254683834](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683834) and
+[actual WebRun CI 51254683896](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683896) passed after a
+general-index HTTP 202 observation and retry of the failed connection
+test without code or test changes.

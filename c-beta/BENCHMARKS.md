@@ -576,3 +576,29 @@ Full score artifacts: [CoQA 17628328778](https://github.com/gatchimuchio/MINIDOR
 [Multi-IF 17628509803](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253635625/artifacts/17628509803),
 [COLLIE 17630415124](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253635625/artifacts/17630415124).
 No benchmark prompts or answers were used as development material.
+
+
+## Follow-up — shared discourse semantics (2026-12-23 JST)
+
+Implementation [1be25136](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1be251364d53bcb5b5358e44484a80285bd2f7f9) measured on
+[independent CI 51254933959](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959) with the same fixed public
+data, original checkers and ordinary API.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned, zero rejected inputs, transport errors, or
+runtime WebRun calls. Internal closures: 101/7,983, 1,233/13,447,
+0/2,080. All maximum-score requirements remain unmet (CoQA official
+EM ceiling 98.4373042715771%); 1,163 normal-entry regression/requirement
+passes do not imply general language capability.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-shared-discourse).
+Full artifacts: [CoQA 17629838254](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959/artifacts/17629838254),
+[Multi-IF 17630157605](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959/artifacts/17630157605),
+[COLLIE 17630241129](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959/artifacts/17630241129).
+No benchmark-specific input or reference answers used in development.

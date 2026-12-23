@@ -569,3 +569,13 @@ chronology/co-occurrence and exact source-span anchor traversal.
 1,156 normal-entry requirement/regression turns passed. Linux/Windows,
 sanitizers and WebRun passed; actual provider retry documented.
 No change to the decision core or frozen systems. BETA_COMPLETE=false.
+
+
+### Shared discourse semantics continuation
+
+Implementation `1be251364d53bcb5b5358e44484a80285bd2f7f9`: shared actual source relation semantics
+in reading and integrated authorship with immutable typed content
+ownership and draft rollback on non-unique chronology. All 1,163
+ordinary API regressions/requirements passed. Linux/Windows/sanitizers
+and actual WebRun passed; initial provider failure retained.
+BETA_COMPLETE=false; decision core and frozen systems unchanged.

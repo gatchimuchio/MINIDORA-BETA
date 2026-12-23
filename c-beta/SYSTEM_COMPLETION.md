@@ -479,3 +479,25 @@ Official fixed-checker [51253635625](https://github.com/gatchimuchio/MINIDORA-BE
 23,510/23,510 inputs. CoQA EM 0.5% (previous 0.4%), F1 0.9%,
 Multi-IF 17.00104776796519%, COLLIE 4.9038%. All maximum score
 requirements still unmet. See BENCHMARKS.md.
+
+
+### Shared source discourse semantics (2026-12-23 JST)
+
+R03/R04/R08–R11: the explicit finite-clause relationship observation
+is shared between the reading graph and integrated document composer.
+The same directional causal/time coordinates are kept in typed content
+material, citations and saved document versions. Ambiguous opposing
+ordering is retained as unresolved and not committed over a valid draft.
+Only supplied source material produces discourse observations; accepted
+analysis or authored communication output is not promoted to facts.
+No unrestricted generation, implicit inference, cross-language
+realization or general semantic edit completion is claimed.
+Implementation [1be25136](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1be251364d53bcb5b5358e44484a80285bd2f7f9) passed 1,163 normal-entry
+requirement/regression turns (7 added). [Native CI 51254683834](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683834)
+all passed; actual [WebRun CI 51254683896](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683896) first
+general-index HTTP 202 failed and the alternate provider worked;
+same-revision retry passed without code/test changes.
+[Windows build 17630770292](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683896/artifacts/17630770292).
+Independent fixed-checker [51254933959](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959) measured
+23,510/23,510 returned turns, scores unchanged. Product completion
+and maximum-score gates remain open.
