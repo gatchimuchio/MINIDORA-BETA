@@ -2477,6 +2477,118 @@ static bool source_polar_search(const Knowledge*k,const DocGraph*g,const char*qu
     if(e->n){r->polar=true;r->handled=r->lexical_used=ok;}
     return ok;
 }
+/* Alternative grammatical partition of interrogative operands. The
+ * clause remains the unit of evidence: every requested argument must
+ * match a source role, and every role is used at most once. This admits
+ * dative/adjunct alternations without ranking arbitrary nearby words. */
+static bool anchor_role_match(const DocGraph*g,const char*source,const Tokens*q,size_t a,size_t z){
+    if(!source||a>=z)return false;
+    if(slot_role_contains(g,source,q,a,z,true))return true;
+    char *target=slice(q,a,z);if(!target)return false;
+    bool result=false;
+    if(!named(source)&&!named(target)&&!pron(source)&&!pron(target)&&!object_pronoun(source)&&!object_pronoun(target)){
+        LexClassResult cls=LEX_UNOBSERVED;
+        result=lexicon_classify(g->lexicon,bare(source),bare(target),&cls,NULL)&&cls==LEX_CONFIRMED;
+    }
+    free(target);return result;
+}
+static bool anchor_actor_match(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int role){
+    if(a>=z||!c->role[role])return false;
+    if(anchor_role_match(g,c->role[role],q,a,z))return true;
+    if(role==ACTOR&&c->alias&&anchor_role_match(g,c->alias,q,a,z))return true;
+    char *target=slice(q,a,z);if(!target)return false;
+    bool match=identity_match(g,c->role[role],target,c->tense,NULL)==IDREF_MATCH;
+    if(!match&&z==a+1&&pron(target)&&c->source){
+        Tokens raw;tokens(c->source,&raw);
+        match=raw.n&&!raw.limited&&eq(&raw,0,q->t[a].word);
+    }
+    free(target);return match;
+}
+static int anchor_prep_role(const Clause*c,const Tokens*q,size_t a,size_t z){
+    if(eq(q,a,"to")&&recipient_verb(c->lemma))return RECIP;
+    if(eq(q,a,"with")||eq(q,a,"using"))return TOOL;
+    if(eq(q,a,"by"))return (c->aspect&A_PASSIVE)?ACTOR:MANNER;
+    if(eq(q,a,"for")&&timephrase(q,a+1,z))return TIME;
+    return adjunct(q,a,z,c->speech,(c->aspect&A_PASSIVE)!=0);
+}
+static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int answer,unsigned used,unsigned depth,unsigned*budget){
+    if(a==z)return true;
+    if(a>z||depth>5||!*budget||punct(q,a))return false;
+    (*budget)--;
+    int role=anchor_prep_role(c,q,a,z);
+    if(role>=0&&a+1==z)return role==answer||(answer==PLACE&&(role==DEST||role==ORIGIN));
+    /* Bare time words may themselves be the time operand. */
+    bool preposition=role>=0&&!timeword(q->t[a].word);
+    const unsigned ordinary[]={THEME,RECIP,COMP,TOPIC,PLACE,TIME,MANNER,TOOL,CAUSE,PURPOSE,DEST,ORIGIN};
+    size_t from=a+(preposition?1u:0u);
+    if(from>=z)return false;
+    for(size_t end=from+1;end<=z;end++){
+        if(end<z&&punct(q,end))break;
+        for(size_t i=0;i<sizeof ordinary/sizeof *ordinary+(role==ACTOR?1u:0u);i++){
+            unsigned r=i==sizeof ordinary/sizeof *ordinary?ACTOR:ordinary[i];
+            if((int)r==answer||(used&(1u<<r))||(role>=0&&(int)r!=role)||!c->role[r])continue;
+            if(role<0&&r!=THEME&&r!=RECIP&&r!=COMP&&r!=TOPIC&&r!=TIME&&r!=MANNER)continue;
+            if(!anchor_role_match(g,c->role[r],q,a,end)&&
+               (!preposition||!anchor_role_match(g,c->role[r],q,from,end)))continue;
+            if(anchor_tail_search(g,c,q,end,z,answer,used|(1u<<r),depth+1,budget))return true;
+        }
+    }
+    return false;
+}
+static int anchor_answer_role(const Clause*c,const SlotRequest*r,const Tokens*q,size_t suffix,size_t z,bool subject_gap){
+    int role=subject_gap?((c->aspect&A_PASSIVE)?THEME:ACTOR):r->role;
+    if(!subject_gap&&r->person)role=(c->aspect&A_PASSIVE)?ACTOR:c->role[RECIP]&&recipient_verb(c->lemma)?RECIP:THEME;
+    if(suffix<z&&in(q,z-1,"from|to|with|by")){
+        if(eq(q,z-1,"by")&&(c->aspect&A_PASSIVE))role=ACTOR;
+        else if(r->role==PLACE)role=eq(q,z-1,"from")?ORIGIN:DEST;
+        else if(r->person&&eq(q,z-1,"to"))role=c->role[RECIP]?RECIP:DEST;
+        else if(eq(q,z-1,"with"))role=TOOL;
+    }
+    return role;
+}
+bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
+    if(!g||g->observed||!question||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
+    for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){free(req.classification);return true;}
+    bool ok=true;unsigned best=0;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=g->v+i;if(c->japanese||c->scope!=S_ASSERT||c->negative||c->predicate_qualifier||opposed(g,c))continue;
+        size_t first=req.subject_gap?req.head:req.aux+2;
+        if(!req.subject_gap){
+            if(!in(&q,req.aux,"did|does|do")||c->aspect||c->tense!=tense(q.t[req.aux].word))continue;
+        }else if(c->aspect)continue;
+        for(size_t v=first;v<z&&ok;v++){
+            if(req.subject_gap&&v>req.head&&!in(&q,0,"what|which"))break;
+            bool exact=false,open=false;
+            if(!req.subject_gap&&eq(&q,0,"what")&&eq(&q,v,"do")&&!req.classification)open=true;
+            if(!open&&!slot_predicate(k,g,c,q.t+v,req.subject_gap?LX_PAST|LX_THIRD:LX_BASE,&exact))continue;
+            if(req.subject_gap){
+                if(c->tense==T_PAST&&!lexical_verb_known(k,q.t[v].word,LX_PAST))continue;
+                if(c->tense==T_PRESENT&&!lexical_verb_known(k,q.t[v].word,LX_THIRD|LX_BASE))continue;
+                if(v>req.head&&!np(&q,req.head,v))continue;
+                if(v+1==z)continue;
+            }else if(!anchor_actor_match(g,c,&q,req.aux+1,v,ACTOR))continue;
+            if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
+            int role=anchor_answer_role(c,&req,&q,v+1,z,req.subject_gap);
+            unsigned budget=128;
+            if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget))continue;
+            SlotRequest typed=req;char *class_name=NULL;
+            if(req.subject_gap&&v>req.head){class_name=slice(&q,req.head,v);if(!class_name){ok=false;break;}typed.classification=class_name;}
+            char *owned=NULL;const char *answer=open?c->action:slot_value(g,c,&typed,role,&owned);
+            if(!answer||!*answer){free(class_name);free(owned);continue;}
+            unsigned score=exact?3:open?1:2;
+            if(score>=best){
+                if(score>best){evidence_free(e);best=score;}
+                if(e->n==CHAT_EVIDENCE_MAX){evidence_free(e);free(class_name);free(owned);goto done_anchor;}
+                ok=evidence_add(e,answer,"提示資料（名詞参照と役割構成の照合）",c->source,"reading-role-composition-v1");
+            }
+            free(class_name);free(owned);
+        }
+    }
+done_anchor:
+    free(req.classification);return ok;
+}
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
     if(!g||g->observed||!question||!chat_is_english(question))return true;

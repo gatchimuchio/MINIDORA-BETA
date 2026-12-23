@@ -1846,6 +1846,78 @@ static bool read_pronoun_coordinate(const Knowledge*k,const char*body,const char
     if(ok&&out->n)*polar=closed;
     return ok;
 }
+/* The strict graph reader already handles lexical predicates on complete
+ * clauses. A raw source sentence that failed graph construction still
+ * has usable grammar. Bind a shared, independently supplied lexical
+ * sense only with an aligned explicit participant or argument; rewrite
+ * the requested predicate, never the source value or the oracle. */
+static bool read_shared_predicate(const Knowledge*k,const SpanWord*asked,unsigned af,const SpanWord*actual,unsigned sf,char lemma[80]){
+    lemma[0]=0;
+    char *a=span(asked->a,asked->z),*b=span(actual->a,actual->z);
+    if(!a||!b){free(a);free(b);return false;}
+    LexVerbs x={0},y={0};bool ok=lexical_verbs(k,a,&x)&&lexical_verbs(k,b,&y)&&!x.limited&&!y.limited;
+    free(a);free(b);if(!ok)return false;
+    size_t proven=0;
+    for(size_t i=0;i<x.count;i++)if(x.candidates[i].known&&(x.candidates[i].forms&af)){
+        const char *qa=x.candidates[i].lemma;
+        if(chat_equal(qa,"be")||chat_equal(qa,"have")||chat_equal(qa,"do"))continue;
+        LexSenses q={0};if(!lexicon_senses(k->lexicon,qa,LEX_EN,LEX_VERB,&q)||q.limited)continue;
+        for(size_t j=0;j<y.count;j++)if(y.candidates[j].known&&(y.candidates[j].forms&sf)){
+            const char *sv=y.candidates[j].lemma;
+            if(af==sf&&!(x.candidates[i].forms&y.candidates[j].forms&af))continue;
+            if(chat_equal(qa,sv))return false; /* exact paths precede this */
+            LexSenses r={0};if(!lexicon_senses(k->lexicon,sv,LEX_EN,LEX_VERB,&r)||r.limited)continue;
+            size_t common=0;for(size_t u=0;u<q.n;u++)for(size_t v=0;v<r.n;v++)if(q.id[u]==r.id[v])common++;
+            if(common==1&&strlen(sv)<80){if(++proven>1)return false;strcpy(lemma,sv);}
+        }
+    }
+    return proven==1;
+}
+static bool read_lexical_projection(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
+    bool wh=span_raw_is(q,"what")||span_raw_is(q,"where")||span_raw_is(q,"when")||
+        span_raw_is(q,"why")||span_raw_is(q,"how")||span_raw_is(q,"who")||span_raw_is(q,"which");
+    if(!wh)return true;
+    size_t a=1;while(a<nq&&a<6&&!read_aux_do(q+a))a++;
+    bool inverted=a<nq&&a<6&&a+2<nq;
+    bool subject_gap=!inverted&&(span_raw_is(q,"who")||span_raw_is(q,"what"));
+    if(!inverted&&!subject_gap)return true;
+    if(subject_gap){a=0;size_t anchors=0;for(size_t j=2;j<nq;j++)if(!span_stop(q[j].stem))anchors++;if(!anchors)return true;}
+    unsigned sf=subject_gap?LX_PAST|LX_THIRD:span_raw_is(q+a,"did")?LX_PAST:span_raw_is(q+a,"does")?LX_THIRD:LX_BASE;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<n&&ok;i++){
+        const char *s=parts[i];if(!safe_clause(s)||find(s," not ")||find(s," never ")||find(s,"n't")||
+           find(s," planned to ")||find(s," tried to ")||find(s," wanted to ")||find(s," hoped to ")||find(s," intended to "))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256||w[0].a!=s)continue;
+        size_t start=0;
+        if(strchr(s,',')){ReadKind kind=RD_STATE;size_t width=0;const char *lead=adjunct(s,&kind,&width);const char *comma=strchr(s,',');
+            if(lead&&comma>lead)while(start<nw&&w[start].a<comma)start++;}
+        if(start>=nw-2||pronoun(w[start].stem))continue;
+        for(size_t v=start+1;v<nw&&ok;v++){
+            size_t se=v;while(se>start+1&&span_adverb(k,w+se-1))se--;
+            if(read_clause_boundary(w[start].a,w[se-1].z))continue;
+            char *subject=span(w[start].a,w[se-1].z);if(!subject){ok=false;break;}
+            bool subject_ok=safe_subject(subject);free(subject);if(!subject_ok)continue;
+            size_t first=subject_gap?1:a+2,last=subject_gap?2:nq;
+            for(size_t x=first;x<last&&ok;x++){
+                if(inverted&&!span_subject(q+a+1,x-a-1,w+start,se-start))continue;
+                if(subject_gap&&!read_aligned_tail(q+2,nq-2,w+v+1,nw-v-1))continue;
+                char lemma[80];if(!read_shared_predicate(k,q+x,subject_gap?sf:LX_BASE,w+v,sf,lemma))continue;
+                ChatBuf rewritten={0};ok=cb_addn(&rewritten,question,(size_t)(q[x].a-question));
+                if(ok)ok=subject_gap?cb_addn(&rewritten,w[v].a,(size_t)(w[v].z-w[v].a)):cb_add(&rewritten,lemma);
+                if(ok)ok=cb_add(&rewritten,q[x].z);
+                if(ok)ok=read_projected_candidate(k,s,s,rewritten.s,e,false);
+                free(rewritten.s);if(e->n>=CHAT_EVIDENCE_MAX){limited=true;break;}
+            }
+            if(limited)break;
+        }
+        if(limited)break;
+    }
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);if(limited)evidence_free(e);
+    return ok;
+}
 /* The full-text reader also supports answer spans whose requested
  * coordinate appears in a nominal construction rather than a complete
  * simple predicate clause (apposition, a cardinal measurement or an
@@ -1982,6 +2054,7 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);if(ok&&e->n)*polar=is_polar;
     if(ok&&!e->n&&!is_polar)ok=reading_dialogue_quote(k,body,question,e);
+    if(ok&&!e->n&&!is_polar)ok=read_lexical_projection(k,body,question,e);
     if(ok&&!e->n)ok=read_pronoun_coordinate(k,body,question,e,polar);
     return ok;
 }

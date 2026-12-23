@@ -1812,6 +1812,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         bool projected_polar=false;ok=reading_expanded_query(&c->knowledge,doc->text,q,e,&projected_polar);
         if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;}
     }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        ok=doc_graph_anchor_query(&c->knowledge,index->graph,q,e);
+        if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
+    }
 reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){

@@ -2795,6 +2795,28 @@ int main(void){
     check(extended,"Passage: Mira said to Dario, \"Bring the blue folder.\"\nQuestion: What did Mira say to Rolf?","cannot be established",false);
     check(extended,"Passage: Mira said, \"Dario broke the valve.\"\nQuestion: Did Dario break the valve?","cannot be established",false);
     check(extended,"Passage: He bought a bicycle. He did not buy a bicycle.\nQuestion: What did he buy?","cannot be established",false);
+    check(extended,"Passage: Mira purchased a bicycle, despite the noisy argument.\nQuestion: What did Mira buy?","bicycle",true);
+    check(extended,"Passage: Mira purchased a bicycle, despite the noisy argument.\nQuestion: Who bought a bicycle?","Mira",true);
+    check(extended,"Passage: Mira purchased a bicycle, despite the noisy argument.\nQuestion: What did Dario buy?","cannot be established",false);
+    check(extended,"Passage: Mira planned to purchase a bicycle, despite the noisy argument.\nQuestion: What did Mira buy?","cannot be established",false);
+    check(extended,"Passage: The gardener gave the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a mammal?","on Tuesday",true);
+    check(extended,"Passage: The gardener gave the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a plant?","cannot be established",false);
+    check(extended,"Passage: The gardener did not give the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a mammal?","cannot be established",false);
+    /* Inspect the alternative role composer separately from the earlier
+       runtime routes, including noninterchangeable agent and recipient. */
+    {Knowledge k={0};DocGraph *g=NULL;Evidence ev={0};
+     assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+     assert(doc_graph_build(&k,"A courier gave Dario a parcel on Tuesday.",&g));
+     assert(doc_graph_anchor_query(&k,g,"When did the courier give a parcel to Dario?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"Tuesday"));
+     evidence_free(&ev);
+     assert(doc_graph_anchor_query(&k,g,"When did Dario give a parcel to the courier?",&ev)&&!ev.n);
+     evidence_free(&ev);doc_graph_free(g);
+     assert(doc_graph_build(&k,"Mira carried a basket to the market from the farm.",&g));
+     assert(doc_graph_anchor_query(&k,g,"What did Mira carry from the farm to the market?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"basket"));
+     evidence_free(&ev);doc_graph_free(g);
+     assert(doc_graph_build(&k,"Nora gave Dario a compass. Nora gave Dario a lantern.",&g));
+     assert(doc_graph_anchor_query(&k,g,"What did Nora give to Dario?",&ev)&&ev.n==2);
+     evidence_free(&ev);doc_graph_free(g);kb_close(&k);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
