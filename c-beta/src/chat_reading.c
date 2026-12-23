@@ -813,9 +813,47 @@ static bool span_finite_action(const Knowledge *k,const SpanWord *w,bool past){
     if(ok)for(size_t j=0;j<v.count;j++)if(v.candidates[j].known&&(v.candidates[j].forms&(past?LX_PAST:LX_BASE|LX_THIRD)))return true;
     return false;
 }
+/* Narrative protagonist is a discourse coordinate, not an arbitrary
+ * capitalized token. Require an explicit finite-action subject in
+ * independent clauses and an unambiguous dominant repeated actor.
+ * No inference from a lone mention or an equally prominent actor. */
+static bool narrative_actor(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus,bool *handled){
+    *handled=false;char *q=chat_trim(question);if(!q)return false;finish(q);
+    static const char *const forms[]={"who is the story about","who was the story about","who is the passage about","who is the main character","who was the main character","who is the main character of the story","who is the main character in the story"};
+    for(size_t j=0;j<sizeof forms/sizeof *forms;j++)if(chat_equal(q,forms[j]))*handled=true;
+    free(q);if(!*handled)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    typedef struct {char *name;size_t count;} Actor;
+    Actor a[64]={0};size_t n=0,ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;ChatBuf proof={0};
+    for(size_t j=0;j<ns&&ok;j++){
+        const char *s=parts[j];if(!safe_clause(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<2||nw==256||w[0].a!=s)continue;
+        size_t i=0;while(i<nw&&i<5&&isupper((unsigned char)*w[i].a)&&!span_stop(w[i].stem))i++;
+        if(!i||i==nw||i>=5||(!span_finite_action(k,w+i,true)&&!span_finite_action(k,w+i,false)))continue;
+        char *name=span(s,w[i-1].z);if(!name){ok=false;break;}
+        if(!proper(name)||!safe_subject(name)||strchr(name,'\'')||strchr(name,'-')){free(name);continue;}
+        size_t slot=0;while(slot<n&&!chat_equal(name,a[slot].name))slot++;
+        if(slot==n){if(n==64){limited=true;free(name);continue;}a[n++]=(Actor){name,0};}else free(name);
+        a[slot].count++;
+        if(proof.n+strlen(s)+1>CHAT_TEXT_MAX)limited=true;
+        if(!limited){if(proof.n)ok=cb_add(&proof,"\n");if(ok)ok=cb_add(&proof,s);}
+    }
+    size_t best=0,second=0,selected=0;
+    for(size_t j=0;j<n;j++)if(a[j].count>best){second=best;best=a[j].count;selected=j;}else if(a[j].count>second)second=a[j].count;
+    if(ok&&!limited&&best>=3&&best>=2*second){
+        ok=evidence_add(e,a[selected].name,"提示資料（反復する明示主体）",proof.s,"reading-narrative-actor-v1");
+        if(ok){*focus=chat_dup(a[selected].name);ok=*focus!=NULL;}
+    }
+    free(proof.s);for(size_t j=0;j<n;j++)free(a[j].name);
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);return ok;
+}
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus){
     *focus=NULL;
     if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
+    bool narrative=false;
+    if(!narrative_actor(k,body,question,e,focus,&narrative))return false;
+    if(narrative)return true;
     enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC,SP_ACTION } kind;
     if(at(question,"why "))kind=SP_CAUSE;
     else if(at(question,"when "))kind=SP_TIME;
@@ -878,7 +916,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 bool past=at(question,"what was ")||at(question,"what were ")||at(question,"who was ");
                 if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
                 if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
-            }else if(kind==SP_OBJECT&&i>0&&span_eq(q+nq-1,w+i)&&span_all(q,nq,w,nw,i+1,&anchors)){
+            }else if(kind==SP_OBJECT&&i>0&&span_eq(q+nq-1,w+i)&&(span_all(q,nq,w,nw,i+1,&anchors)||(nq>3&&span_subject(q+2,nq-3,w,i)))){
                 /* Final question predicate aligned to the source verb;
                  * the answer is the following explicit noun phrase. */
                 if(i+1<nw){

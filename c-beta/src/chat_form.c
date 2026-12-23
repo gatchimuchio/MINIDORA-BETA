@@ -149,7 +149,7 @@ static void metrics(Span s,const FormIndex *i,size_t v[OUT_UNITS],bool *words_ok
 static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
 static const char *const names[OUT_UNITS]={"sentences","paragraphs","words","characters","bullets","lines","numbered-items","items","uppercase-words","lowercase-words","letters","digits","titles","highlighted-sections","placeholders"};
 static const char *const scopes[]={"whole text","each sentence","each paragraph","each line","each item"};
-static const char *const matches[]={"unit","word","text","character","prefix","suffix"};
+static const char *const matches[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start"};
 static bool word_cp(uint32_t c){return (chat_uc_flags(c)&(UC_LETTER|UC_NUMBER|UC_MARK))||c=='_'||c=='\''||c==0x2019;}
 static bool word_before(Span s,const char *p){
     if(p==s.a)return false;
@@ -169,7 +169,32 @@ static size_t occurrence(Span s,const char *word,bool boundary){
     }
     return v;
 }
+static bool paragraph_first(Span p,const char *literal){
+    p=trim(p);const char *end=p.a;
+    while(end<p.z&&!isspace((unsigned char)*end)&&!strchr(".,?!:'\";",*end))end++;
+    if(end==p.a)return false;
+    char *a=chat_uc_map(p.a,(size_t)(end-p.a),UC_TO_FOLD),*b=chat_uc_map(literal,strlen(literal),UC_TO_FOLD);
+    bool yes=a&&b&&!strcmp(a,b);free(a);free(b);return yes;
+}
+/* A section is a complete numbered header and a nonempty body. A
+ * postscript is a nonempty final paragraph with the requested marker. */
+static size_t section_count(Span s,const char *marker){
+    size_t n=0;bool body=false;size_t width=strlen(marker);
+    for(const char *a=s.a;a<s.z;){
+        const char *z=memchr(a,'\n',(size_t)(s.z-a));if(!z)z=s.z;
+        Span line=trim((Span){a,z});const char *p=line.a;
+        if(starts(line,marker)&&line.z-p>(ptrdiff_t)width&&p[width]==' '){
+            p+=width+1;size_t number=0;
+            while(p<line.z&&isdigit((unsigned char)*p)&&number<=FORM_SPANS)number=number*10+(unsigned)(*p++-'0');
+            if(p==line.z){if(number!=n+1||(n&&!body))return 0;n++;body=false;a=z<s.z?z+1:z;continue;}
+        }
+        if(n&&line.a<line.z)body=true;
+        a=z<s.z?z+1:z;
+    }
+    return body?n:0;
+}
 static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
+
     *supported=true;*actual=0;
     if(r->measure==OM_UNIT){
         FormIndex i={0};if(!index_build(s,&i))return false;
@@ -177,6 +202,17 @@ static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
         *actual=v[r->unit];*supported=!i.limited&&metric_valid(r->unit,words_ok,letters_ok,case_ok);index_free(&i);
     }else if(r->measure==OM_PREFIX)*actual=starts(s,r->literal);
     else if(r->measure==OM_SUFFIX)*actual=ends(s,r->literal);
+    else if(r->measure==OM_SECTION)*actual=section_count(s,r->literal);
+    else if(r->measure==OM_POSTSCRIPT||r->measure==OM_PARA_START){
+        FormIndex i={0};if(!index_build(s,&i))return false;
+        const Spans *p=&i.scope[OS_PARAGRAPH];*supported=!i.limited;
+        if(r->measure==OM_PARA_START){if(r->unit>0&&(size_t)r->unit<=p->n)*actual=paragraph_first(p->v[r->unit-1],r->literal);}
+        else if(p->n>=2){
+            Span last=p->v[p->n-1];size_t n=strlen(r->literal);
+            *actual=starts(last,r->literal)&&last.z-last.a>(ptrdiff_t)n&&isspace((unsigned char)last.a[n])&&trim((Span){last.a+n,last.z}).a<last.z;
+        }
+        index_free(&i);
+    }
     else{
         bool word=r->measure==OM_WORD;
         if(word){
@@ -419,9 +455,42 @@ static char *rich_surface(const OutContract *c,const char *surface){
     }
     return cb_take(&b);
 }
+/* Structural operations transform the adopted prose rather than
+ * fabricate additional material. Only explicit headings/markers are
+ * introduced. The final verifier measures the serialized result. */
+static char *structural_surface(const OutContract *c,const char *surface){
+    char *v=chat_dup(surface);if(!v||protected_surface(surface))return v;
+    for(size_t j=0;j<c->rule_count;j++){
+        const OutRule *r=&c->rules[j];if(r->measure<OM_SECTION)continue;
+        Span full={v,v+strlen(v)};size_t actual=0;bool supported=true;
+        if(!rule_test(r,full,&actual,&supported)){free(v);return NULL;}
+        if(supported&&in_range(&r->range,actual))continue;
+        FormIndex i={0};if(!index_build(full,&i)){free(v);return NULL;}
+        const Spans *sent=&i.scope[OS_SENTENCE],*para=&i.scope[OS_PARAGRAPH];ChatBuf b={0};bool ok=true,changed=false;
+        if(!i.limited&&r->measure==OM_SECTION&&r->range.min&&r->range.min<=sent->n&&!actual&&!strstr(v,r->literal)){
+            size_t n=r->range.min;changed=true;
+            for(size_t k=0;k<n&&ok;k++){
+                size_t a=k*sent->n/n,z=(k+1)*sent->n/n;
+                char *part=join_atoms(sent,a,z,c->english);if(!part){ok=false;break;}
+                ok=cb_fmt(&b,"%s%s %zu\n%s",k?"\n\n":"",r->literal,k+1,part);free(part);
+            }
+        }else if(!i.limited&&r->measure==OM_POSTSCRIPT&&sent->n>=2&&!strstr(v,r->literal)){
+            Span last=sent->v[sent->n-1],before=trim((Span){full.a,last.a});changed=true;
+            ok=cb_addn(&b,before.a,(size_t)(before.z-before.a))&&cb_fmt(&b,"\n\n%s %.*s",r->literal,(int)(last.z-last.a),last.a);
+        }else if(!i.limited&&r->measure==OM_PARA_START&&r->unit>0&&(size_t)r->unit<=para->n){
+            Span p=para->v[r->unit-1];changed=true;
+            ok=cb_addn(&b,full.a,(size_t)(p.a-full.a))&&cb_fmt(&b,"%s: ",r->literal)&&cb_add(&b,p.a);
+        }
+        index_free(&i);
+        if(!ok){free(v);free(b.s);return NULL;}
+        if(changed){free(v);v=cb_take(&b);if(!v)return NULL;}else free(b.s);
+    }
+    return v;
+}
 static bool attempt(const OutContract *c,const char *surface,char **best,char **obs,bool *fulfilled){
     char *scoped=scoped_boundaries(c,surface);if(!scoped)return false;
-    char *rich=rich_surface(c,scoped);free(scoped);if(!rich)return false;
+    char *structure=structural_surface(c,scoped);free(scoped);if(!structure)return false;
+    char *rich=rich_surface(c,structure);free(structure);if(!rich)return false;
     char *v=boundaries(c,rich),*proof=NULL;free(rich);bool pass=false;if(!v)return false;
     if(!contract_verify(c,v,&pass,&proof)){free(v);return false;}
     if(pass||!*best){free(*best);free(*obs);*best=v;*obs=proof;*fulfilled=pass;}else{free(v);free(proof);}

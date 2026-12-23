@@ -1205,7 +1205,7 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
     if(p->op==ART_REPHRASE){
         bool ok=reform_document(k,source,contract,candidate,changed,units);
         bool additions=contract&&(contract->prefix||contract->suffix);
-        if(contract)for(size_t j=0;j<contract->rule_count;j++)if(contract->rules[j].measure==OM_PREFIX||contract->rules[j].measure==OM_SUFFIX)additions=true;
+        if(contract)for(size_t j=0;j<contract->rule_count;j++)if(contract->rules[j].measure>=OM_PREFIX)additions=true;
         if(ok&&*changed&&*changed==*units&&!additions&&source_material)ok=content_material_clone(source_material,material);
         if(!ok){free(*candidate);*candidate=NULL;}
         return ok;

@@ -198,7 +198,7 @@ static bool local_contract(const OutContract *c,const char *text,bool *pass){
        Scoped counts/requirements are measured without boundary
        literals, which are applied only by final realization. */
     bool boundary=false;
-    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope==OS_SENTENCE&&(c->rules[j].measure==OM_PREFIX||c->rules[j].measure==OM_SUFFIX))boundary=true;
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope==OS_SENTENCE&&(c->rules[j].measure>=OM_PREFIX))boundary=true;
     for(size_t j=0;j<c->rule_count;j++){
         OutRule r=c->rules[j];
         if(r.measure==OM_PREFIX||r.measure==OM_SUFFIX)continue;
@@ -304,7 +304,7 @@ static bool leaf(ProseSearch *s){
     char *base=cb_take(&b),*render=NULL,*proof=NULL;bool pass=false;
     if(!base)return false;
     bool realize=s->format->json||s->format->quoted||s->format->uppercase||s->format->lowercase||s->format->prefix||s->format->suffix;
-    for(size_t j=0;j<s->format->rule_count;j++)if(s->format->rules[j].measure==OM_PREFIX||s->format->rules[j].measure==OM_SUFFIX)realize=true;
+    for(size_t j=0;j<s->format->rule_count;j++)if(s->format->rules[j].measure>=OM_PREFIX)realize=true;
     ok=realize?contract_realize(s->format,base,&render,&pass,&proof):contract_verify(s->format,base,&pass,&proof);
     free(render);free(proof);
     if(ok&&pass){s->base=base;base=NULL;s->pass=true;}
@@ -328,7 +328,7 @@ static bool build_search(const Knowledge*k,ProseSearch *s){
     if(!allocate_terms(s))return true;
     for(size_t i=0;i<s->count;i++)if(!sentence_pool(k,s,i))return false;else if(!s->pools[i].n)return true;
     const OutContract *c=s->format;bool additive=s->p->english&&!s->list&&!c->json&&!c->prefix&&!c->suffix;
-    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure==OM_PREFIX||c->rules[j].measure==OM_SUFFIX)additive=false;
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure>=OM_PREFIX)additive=false;
     for(size_t j=0;j<3;j++)s->prune[j]=additive&&c->range[additive_metrics[j]].active;
     for(size_t i=s->count;i>0;i--)for(size_t j=0;j<3;j++){
         size_t lo=SIZE_MAX,hi=0;CandidatePool *pool=&s->pools[i-1];

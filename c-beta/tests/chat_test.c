@@ -52,6 +52,7 @@ static void constraint_generation_acceptance(const MdChatConfig *cfg){
         {"Generate a paragraph with at least 3 sentences, each with at least 16 words.",48,240,3,24,0,1,NULL,NULL},
         {"Generate a paragraph with 2 sentences that end in 'book' and 'tree' respectively.",1,100,2,2,0,1,"tree",NULL},
         {"Generate a passage with 2 paragraphs, each ending in 'We returned.' and 'I smiled.' respectively.",1,150,2,24,0,2,"We returned.",NULL},
+        {"Generate a sentence with exactly 421 words.",421,421,1,1,0,1,NULL,NULL},
     };
     for(size_t j=0;j<sizeof examples/sizeof *examples;j++){
         MdChat *c=md_chat_open(cfg);assert(c);MdChatReply r={0};size_t counts[OUT_UNITS]={0};bool words=false;
@@ -723,6 +724,15 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    form_case("Write a report. Your response must have 2 sections. Mark the beginning of each section with Part X, such as:\nPart 1\n[content of section 1]\nPart 2\n[content of section 2]",
+              "Mina inspected the relay. The alarm was silent. Inez reset the switch. The lamp turned green.",
+              "Part 1\nMina inspected the relay. The alarm was silent.\n\nPart 2\nInez reset the switch. The lamp turned green.",true);
+    form_case("Write a report. Add a postscript starting with NOTE",
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nNOTE The spare is in storage.",true);
+    form_case("Write a report. There should be 2 paragraphs. Paragraphs and only paragraphs are separated with each other by two new lines as if it was '\\n\\n' in python. Paragraph 2 must start with word reserve.",
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+    form_case("Write a report. There should be 2 paragraphs. Paragraph 2 must start with word reserve.",
+              "The relay passed inspection.",NULL,false);
     form_case("Write a report. Use exactly two paragraphs. Each paragraph must contain exactly two sentences.",
         "Mina inspected the relay. The alarm was silent. Inez reset the switch. The lamp turned green.",
         "Mina inspected the relay. The alarm was silent.\n\nInez reset the switch. The lamp turned green.",true);
@@ -2663,6 +2673,10 @@ int main(void){
     check(extended,"Generate a passage with 2 paragraphs, each ending in ‘I found the visitor’s bag’ and ‘We returned home’ respectively.","I found the visitor’s bag.",true);
     check(extended,"Passage: Dario discovered a rare old coin.\nQuestion: What did Dario do?","discovered a rare old coin",true);
     check(extended,"Passage: Liora was a renowned ceramic artist.\nQuestion: Who was Liora?","a renowned ceramic artist",true);
+    check(extended,"Generate a passage with 2 paragraphs, each ending in \"She called the sign \"Open\".\" and \"We read the notice.\" respectively.","She called the sign \"Open\".",true);
+    check(extended,"Passage: Nila examined a compass. Nila repaired the stand. Nila carried the equipment. Tomas cleaned the lens.\nQuestion: Who is the story about?","Nila",true);
+    check(extended,"Passage: Nila examined a compass. Tomas cleaned a lens. Nila repaired a stand. Tomas carried the equipment.\nQuestion: Who is the story about?","cannot be established",false);
+    check(extended,"Explain generator. Add a postscript starting with NOTE","NOTE",true);
     md_chat_close(extended);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);

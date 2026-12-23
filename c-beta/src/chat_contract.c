@@ -337,6 +337,35 @@ static bool rich_format(OutContract *c,const char *a){
         return range_add(c,OUT_TITLES,1,SIZE_MAX);
     }
     const char *p=a;size_t n=0;
+    if(at(p,"there should be ")){
+        p+=strlen("there should be ");
+        if(quantity(&p,&n)&&chat_equal(p," paragraphs"))return range_add(c,OUT_PARAGRAPHS,n,n);
+    }
+    if(chat_equal(a,"Paragraphs and only paragraphs are separated with each other by two new lines as if it was '\\n\\n' in python"))return true;
+    p=a;
+    if(at(p,"paragraph ")){
+        p+=10;size_t index=0;
+        if(quantity(&p,&index)&&index&&index<=64&&at(p," must start with word ")){
+            char *word=NULL;const char *tail=NULL;
+            if(lexical_operand(p+strlen(" must start with word "),true,&word,&tail)){
+                OutRule rule={OS_ALL,OM_PARA_START,(int)index,word,{1,1,true}};
+                bool ok=!*tail&&rule_insert(c,&rule,false);free(word);if(ok)return true;
+            }
+        }
+    }
+    p=a;
+    const char *const ps[]={"at the end of your response, please explicitly add a postscript starting with ","add a postscript starting with ","include a postscript starting with "};
+    for(size_t i=0;i<sizeof ps/sizeof *ps;i++)if(at(p,ps[i])){
+        const char *v=p+strlen(ps[i]);char *marker=NULL;const char *tail=NULL;
+        if(!extract_literal(v,&marker,&tail)){
+            if(!*v||strlen(v)>32||strchr(v,' ')||strchr(v,'\n'))return false;
+            marker=chat_dup(v);tail=v+strlen(v);
+        }
+        if(!marker)return false;
+        OutRule rule={OS_ALL,OM_POSTSCRIPT,0,marker,{1,1,true}};
+        bool ok=!*tail&&rule_insert(c,&rule,false);free(marker);return ok;
+    }
+    p=a;
     if(at(p,"highlight at least ")){
         p+=strlen("highlight at least ");if(quantity(&p,&n)&&(at(p," sections")||at(p," section"))&&find(p,"markdown")&&(end(p,"markdown")||end(p,"*")))return range_add(c,OUT_HIGHLIGHTS,n,SIZE_MAX);
     }
@@ -378,6 +407,11 @@ static bool rich_format(OutContract *c,const char *a){
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
+    if(at(a,"at the end of your response, please explicitly add a postscript starting with ")||at(a,"add a postscript starting with ")||at(a,"include a postscript starting with ")){
+        char *original=chat_trim(raw);if(!original){free(s);return false;}
+        const char *v=original;if(at(v,"please "))v+=7;
+        bool parsed=rich_format(c,v);free(original);if(parsed){free(s);return true;}
+    }
     const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text ","it "};
     for(size_t i=0;i<sizeof(subjects)/sizeof(*subjects);i++)if(at(lex,subjects[i])){lex+=strlen(subjects[i]);break;}
     const char *predicate=lex;
@@ -508,7 +542,7 @@ static bool previous_contract(const char *input,OutContract *c){
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
-    const char *const standalone[]={ "respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
+    const char *const standalone[]={ "there should be ","paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
@@ -687,8 +721,57 @@ static bool artifact_modifier(OutContract *c,char *s){
     }
     return true;
 }
+/* A compound layout directive includes a numbered illustration. Match
+ * the complete grammar and its two consistent marker examples before
+ * removing it from the semantic request. Never scan through a source
+ * delimiter or a quoted span. */
+static bool numbered_section_control(const char *input,OutContract *c,const char **left,const char **right){
+    const char *quote=NULL;
+    for(const char *p=input;*p;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
+        if(p==input||(isspace((unsigned char)p[-1]))){
+            const char *q=p;size_t n=0;
+            if(at(q,"your response must have ")){
+                q+=strlen("your response must have ");
+                const char *lead=" sections. Mark the beginning of each section with ";
+                if(quantity(&q,&n)&&n&&n<=64&&at(q,lead)){
+                    q+=strlen(lead);const char *z=find(q," X, such as:\n");
+                    if(z&&z>q&&z-q<=64&&!memchr(q,'\n',(size_t)(z-q))){
+                        char *marker=chat_slice(q,(size_t)(z-q));if(!marker)return false;
+                        ChatBuf sample={0};cb_fmt(&sample," X, such as:\n%s 1\n[content of section 1]\n%s 2\n[content of section 2]",marker,marker);
+                        if(sample.s&&at(z,sample.s)&&(!z[sample.n]||isspace((unsigned char)z[sample.n])||z[sample.n]=='.')){
+                            OutRule r={OS_ALL,OM_SECTION,0,marker,{n,n,true}};
+                            bool ok=rule_insert(c,&r,false);*left=p;*right=z+sample.n;
+                            if(**right=='.')(*right)++;
+                            free(sample.s);free(marker);return ok;
+                        }
+                        free(sample.s);free(marker);
+                    }
+                }
+            }
+        }
+        if(*p==':'||at(p,"："))break;
+        p++;
+    }
+    return true;
+}
 static bool contract_parse_plain(const char *input,OutContract *c){
+
     *c=(OutContract){0};c->english=chat_is_english(input);
+    const char *left=NULL,*right=NULL;
+    if(!numbered_section_control(input,c,&left,&right)){contract_free(c);return false;}
+    if(left){
+        ChatBuf rest={0};cb_addn(&rest,input,(size_t)(left-input));cb_add(&rest,right);
+        char *remaining=chat_trim(rest.s?rest.s:"");free(rest.s);if(!remaining){contract_free(c);return false;}
+        if(!*remaining){free(remaining);c->owner=1;c->deictic=true;return true;}
+        OutContract more={0};bool ok=contract_parse_plain(remaining,&more);
+        if(ok&&more.owner){c->owner=more.owner;c->deictic=more.deictic;c->additive=more.additive;}
+        if(ok)ok=contract_merge(c,&more);
+        c->unparsed_constraint|=more.unparsed_constraint;
+        if(ok&&!c->owner){c->request=more.request?chat_dup(more.request):chat_dup(remaining);ok=c->request!=NULL;}
+        free(remaining);contract_free(&more);if(!ok)contract_free(c);return ok;
+    }
     if(previous_contract(input,c))return true;
     if(!eligible(input))return true;
     char *parts[64]={0};size_t n=lang_sentences(input,parts,64);if(!n)return true;
@@ -760,6 +843,10 @@ static bool contract_parse_body(const char *input,OutContract *c){
     NamedReferenceRequest nr=named_reference_parse(input);
     if(nr.kind!=NR_NONE){if(nr.valid&&nr.kind==NR_ASK)return question_contract(input,nr.payload,c);*c=(OutContract){0};return true;}
     ReferenceRequest ref=reference_parse(input);if(ref.kind==REF_ASK)return question_contract(input,ref.payload,c);
+    OutContract structure={0};const char *left=NULL,*right=NULL;
+    if(!numbered_section_control(input,&structure,&left,&right)){contract_free(&structure);return false;}
+    contract_free(&structure);
+    if(left)return contract_parse_plain(input,c);
     const char *const source_writes[]={"write ","draft ","compose ","prepare ","create ","generate ","produce ","summarize ","paraphrase ","rewrite ","turn ","以下の","次の","メモから","資料から"};
     const char *a=input;if(at(a,"please "))a+=7;
     bool write=false;for(size_t i=0;i<sizeof(source_writes)/sizeof(*source_writes);i++)if(at(a,source_writes[i])){write=true;break;}
@@ -870,7 +957,7 @@ bool contract_description(const OutContract*c,ChatBuf*b,bool english){
     if(ok&&c->prefix)ok=cb_fmt(b,english?"\nstart [%zu bytes]: %s":"\n冒頭 [%zu bytes]：%s",strlen(c->prefix),c->prefix);
     if(ok&&c->suffix)ok=cb_fmt(b,english?"\nend [%zu bytes]: %s":"\n末尾 [%zu bytes]：%s",strlen(c->suffix),c->suffix);
     static const char *const scope[]={"all","sentence","paragraph","line","item"};
-    static const char *const measure[]={"unit","word","text","character","prefix","suffix"};
+    static const char *const measure[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start"};
     for(size_t j=0;j<c->rule_count&&ok;j++){
         const OutRule*r=&c->rules[j];if((unsigned)r->scope>=sizeof(scope)/sizeof(*scope)||(unsigned)r->measure>=sizeof(measure)/sizeof(*measure))return false;
         ok=cb_fmt(b,"\n%s/%s/%d [%zu bytes]: %s ",scope[r->scope],measure[r->measure],r->unit,r->literal?strlen(r->literal):0,r->literal?r->literal:"")&&describe_range(b,&r->range);

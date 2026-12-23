@@ -8,6 +8,7 @@
 #define CG_LIT 24
 #define CG_TEXT 1024
 #define CG_SENT 384
+#define CG_LONG_WORDS 4096
 #define CG_NODES 35000u
 typedef enum {CG_WORD,CG_SENTENCE,CG_PARAGRAPH,CG_PASSAGE} CgLevel;
 typedef enum {CG_LETTERS,CG_CHARS,CG_WORDS,CG_SENTENCES,CG_PARAGRAPHS,CG_METRICS} CgMetric;
@@ -29,7 +30,8 @@ static bool quoted_boundary(const char *z,size_t width){
     if(!*p)return true;
     if(*p==','||*p==';'||*p=='.'||*p=='!'||*p=='?'){
         p++;while(isspace((unsigned char)*p))p++;
-        if(!*p||*p=='\''||*p=='"'||isdigit((unsigned char)*p))return true;
+        const char *close=NULL;size_t n=0;
+        if(!*p||quote_open(p,&close,&n)||isdigit((unsigned char)*p))return true;
     }else if(!isspace((unsigned char)*p))return false;
     while(isspace((unsigned char)*p))p++;
     static const char *const next[]={"and ","or ","respectively","with ","where ","but ","each ","every ","all ","not ","ending ","containing "};
@@ -180,6 +182,56 @@ static bool parse(CgTokens*t,CgPlan*p){
         return false;
     }
     return p->has_constraint;
+}
+/* A failed greedy parse can arise from nested literal delimiters.
+ * Explore only complete grammar-compatible tokenizations, with a
+ * bounded branch budget and rejection of competing interpretations.
+ * The ordinary successful parse retains precedence. */
+typedef struct {CgTokens *tokens;CgPlan *chosen,*trial;size_t budget;bool found,ambiguous,limited;} QuoteSearch;
+static void quote_search(QuoteSearch *q,const char *p,size_t count){
+    if(q->ambiguous||q->limited)return;
+    while(isspace((unsigned char)*p))p++;
+    if(!*p){
+        if(!q->budget){q->limited=true;return;}q->budget--;
+        q->tokens->n=count;q->tokens->i=0;memset(q->trial,0,sizeof *q->trial);
+        if(parse(q->tokens,q->trial)&&!q->trial->invalid){
+            CgPlan *p=q->trial;
+            /* Cardinality disambiguates a literal which would otherwise
+             * swallow the delimiter and multiple explicitly listed ends. */
+            if(p->end_paragraph&&p->nt&&p->whole[CG_PARAGRAPHS].set&&
+               (p->nt<p->whole[CG_PARAGRAPHS].min||p->nt>p->whole[CG_PARAGRAPHS].max))return;
+            if(!p->end_paragraph&&p->nt>1&&p->whole[CG_SENTENCES].set&&
+               (p->nt<p->whole[CG_SENTENCES].min||p->nt>p->whole[CG_SENTENCES].max))return;
+            if(!q->found){*q->chosen=*q->trial;q->found=true;}
+            else if(memcmp(q->chosen,q->trial,sizeof *q->trial))q->ambiguous=true;
+        }
+        return;
+    }
+    if(count>=CG_TOK)return;
+    CgToken *x=&q->tokens->t[count];const char *close=NULL;size_t width=0;
+    if(quote_open(p,&close,&width)){
+        p+=width;size_t cw=strlen(close);
+        for(const char *z=strstr(p,close);z&&!q->ambiguous&&!q->limited;z=strstr(z+cw,close)){
+            size_t n=(size_t)(z-p);if(n>=CG_TEXT)break;
+            if(!n||!quoted_boundary(z,cw))continue;
+            if((!strcmp(close,"'")||!strcmp(close,"’"))&&isalnum((unsigned char)z[-1])&&isalnum((unsigned char)z[cw]))continue;
+            if(!q->budget){q->limited=true;break;}q->budget--;
+            memset(x,0,sizeof *x);x->quoted=true;memcpy(x->text,p,n);
+            quote_search(q,z+cw,count+1);
+        }
+        return;
+    }
+    const char *z=p;
+    if(strchr(".,;:!?()",*p))z++;
+    else while(*z&&!isspace((unsigned char)*z)&&!strchr(".,;:!?()\"",*z))z++;
+    size_t n=(size_t)(z-p);if(!n||n>=CG_TEXT)return;
+    memset(x,0,sizeof *x);memcpy(x->text,p,n);quote_search(q,z,count+1);
+}
+static bool alternate_parse(const char *input,CgTokens *t,CgPlan *p){
+    CgPlan *trial=calloc(1,sizeof *trial);if(!trial)return false;
+    memset(p,0,sizeof *p);QuoteSearch q={t,p,trial,512,false,false,false};
+    quote_search(&q,input,0);free(trial);
+    return q.found&&!q.ambiguous&&!q.limited;
 }
 static bool in(CgRange r,size_t v){return !r.set||(v>=r.min&&v<=r.max);}
 static bool alpha_word(const char*s){if(!*s)return false;for(;*s;s++)if(!isalpha((unsigned char)*s))return false;return true;}
@@ -365,12 +417,16 @@ static bool sentence(const Knowledge*k,const CgPlan*p,size_t index,size_t words,
  * sentence boundary; each component is itself a grammatical planner
  * result. Only pure word-count requests may use this operation. */
 static bool long_count_sentence(const Knowledge *k,const CgPlan *p,size_t index,size_t words,ChatBuf *b){
-    if(words<4||words>CG_SENT||p->ni||p->ne||p->nt||*p->begin||p->position_set||p->per_word.set||p->whole[CG_CHARS].set||p->whole[CG_LETTERS].set)return false;
+    if(words<4||words>CG_LONG_WORDS||p->ni||p->ne||p->nt||*p->begin||p->position_set||p->per_word.set||p->whole[CG_CHARS].set||p->whole[CG_LETTERS].set)return false;
     size_t remain=words,part=0;bool ok=true;
     while(remain&&ok){
         size_t take=remain>15?10:remain;
         if(remain-take==1)take--;
-        ChatBuf clause={0};ok=sentence(k,p,index+part,take,0,NULL,false,0,&clause);
+        ChatBuf clause={0};ok=false;
+        for(size_t trial=0;trial<16&&!ok;trial++){
+            free(clause.s);clause=(ChatBuf){0};
+            ok=sentence(k,p,index+part+trial,take,0,NULL,false,0,&clause);
+        }
         if(ok&&part)ok=cb_add(b,"; ");
         if(ok){size_t n=strlen(clause.s);if(!n||clause.s[n-1]!='.')ok=false;else ok=cb_addn(b,clause.s,n-1);}
         free(clause.s);if(!ok)return false;remain-=take;part++;
@@ -380,7 +436,11 @@ static bool long_count_sentence(const Knowledge *k,const CgPlan *p,size_t index,
 static size_t requested(CgRange r,size_t d,size_t cap){size_t n=r.set?(d<r.min?r.min:d>r.max?r.max:d):d;return n<=cap?n:0;}
 /* Independent verifier over serialized output, not search internals. */
 static bool terminal_surface(const char *s,size_t z){
-    while(z&&strchr("\"\')]",s[z-1]))z--;
+    while(z){
+        if(strchr("\"\')]",s[z-1])){z--;continue;}
+        if(z>=3&&(!memcmp(s+z-3,"”",3)||!memcmp(s+z-3,"’",3)||!memcmp(s+z-3,"」",3)||!memcmp(s+z-3,"』",3))){z-=3;continue;}
+        break;
+    }
     return z&&strchr(".?!",s[z-1])!=NULL;
 }
 static bool verify_literal_paragraphs(const CgPlan*p,const char*s){
@@ -527,7 +587,7 @@ static bool mention_sentence(const CgPlan *p,ChatBuf *b){
 }
 bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*recognized){
     *result=NULL;*recognized=false;if(strlen(input)>32768)return true;CgTokens*t=calloc(1,sizeof(*t));CgPlan*p=calloc(1,sizeof(*p));if(!t||!p){free(t);free(p);return false;}
-    bool valid=tokenise(input,t)&&parse(t,p);free(t);if(!valid){free(p);return true;}*recognized=true;
+    bool valid=tokenise(input,t)&&parse(t,p);if(!valid&&t->n){size_t lead=eq(t->t[0].text,"please")?1:0;const char *head=lead<t->n?t->t[lead].text:"";if(eq(head,"generate")||eq(head,"write")||eq(head,"create")||eq(head,"compose")||eq(head,"produce"))valid=alternate_parse(input,t,p);}free(t);if(!valid){free(p);return true;}*recognized=true;
     if(p->invalid){free(p);return true;}
     bool ok=true;ChatBuf b={0};
     bool opaque_include=false;for(size_t j=0;j<p->ni;j++)if(!alpha_word(p->include[j]))opaque_include=true;
@@ -545,16 +605,18 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
             const char*end=NULL;if(!p->end_paragraph&&p->nt){size_t j=p->nt==1?0:i;if(j>=p->nt){ok=false;break;}end=p->end[j];}
             if(i){ok=cb_add(&b,group!=(i-1)*paragraphs/count?"\n\n":" ");if(!ok)break;}
             if(p->end_paragraph&&last&&p->nt){if(group>=p->nt){ok=false;break;}const char*e=p->end[group];size_t z=strlen(e);if(!z){ok=false;break;}ok=cb_add(&b,e);if(ok&&!terminal_surface(e,z))ok=cb_add(&b,".");continue;}
-            CgRange wr=p->level==CG_SENTENCE&&p->whole[CG_WORDS].set?p->whole[CG_WORDS]:p->per_sentence;size_t w=requested(wr,p->ni?12:8,CG_SENT);
+            CgRange wr=p->level==CG_SENTENCE&&p->whole[CG_WORDS].set?p->whole[CG_WORDS]:p->per_sentence;size_t max_words=!p->ni&&!p->ne&&!p->nt&&!*p->begin&&!p->position_set&&!p->per_word.set&&!p->whole[CG_CHARS].set&&!p->whole[CG_LETTERS].set&&count<=8?CG_LONG_WORDS:CG_SENT;
+            size_t w=requested(wr,p->ni?12:8,max_words);
             for(size_t j=0;j<CG_MAX;j++)if(((p->level==CG_SENTENCE&&*p->position[j])||*p->sentence_position[j])&&j+1>w)w=j+1;
             size_t target=p->level==CG_SENTENCE&&p->whole[CG_CHARS].set?requested(p->whole[CG_CHARS],60,4096):0;
             if(target&&!wr.set){w=(target+3)/6;if(w<2)w=2;}
+            if(!w){ok=false;break;}
             uint32_t need=i==0?(UINT32_C(1)<<p->ni)-1:0;bool made=false;
-            for(size_t step=0;step<CG_SENT&&!made;step++){size_t choices[]={w+step,w>step?w-step:0};for(size_t q=0;q<(step?2u:1u)&&!made;q++)if(choices[q]>=2&&choices[q]<=CG_SENT&&in(wr,choices[q])){
+            for(size_t step=0;step<CG_SENT&&!made;step++){size_t choices[]={w+step,w>step?w-step:0};for(size_t q=0;q<(step?2u:1u)&&!made;q++)if(choices[q]>=2&&choices[q]<=max_words&&in(wr,choices[q])){
                 ChatBuf v={0};
                 if(choices[q]<=128)made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);
                 if(!made&&!end&&!target&&!need){free(v.s);v=(ChatBuf){0};made=long_count_sentence(k,p,i,choices[q],&v);}
-                if(!made&&choices[q]>128){free(v.s);v=(ChatBuf){0};made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);}
+                if(!made&&choices[q]>128&&choices[q]<=CG_SENT){free(v.s);v=(ChatBuf){0};made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);}
                 if(made)ok=cb_add(&b,v.s);
                 free(v.s);if(!ok)break;
             }if(step>8)break;}
