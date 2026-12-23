@@ -23,6 +23,8 @@ void doc_graph_free(DocGraph *g);
 bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);
+bool doc_graph_aux_polar_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e,DocAnswer*r);
+bool doc_graph_partial_query(const Knowledge*k,const DocGraph*g,const char*body,const char*question,Evidence*e,DocAnswer*r);
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 typedef enum { DOC_EDGE_NONE,DOC_EDGE_CAUSE,DOC_EDGE_BEFORE,DOC_EDGE_WHEN,DOC_EDGE_CONTRAST } DocEdgeKind;

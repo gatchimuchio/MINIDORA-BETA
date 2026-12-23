@@ -1831,7 +1831,35 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
     }
 
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        DocAnswer extracted={0};
+        ok=reading_semantic_candidates(&c->knowledge,index->graph,doc->text,q,e,&extracted);
+        if(ok&&e->n){typed_read=true;polar=extracted.polar;use_event=false;
+            if(extracted.focus){free(rd.focus);rd.focus=extracted.focus;extracted.focus=NULL;}}
+        if(extracted.conflict||extracted.blocked){rd.conflict=extracted.conflict;rd.blocked=extracted.blocked;}
+        free(extracted.focus);
+    }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        char *bound=reading_question_reference(&c->knowledge,index,question);
+        if(bound&&!chat_equal(bound,q)){
+            DocAnswer extracted={0};
+            ok=reading_semantic_candidates(&c->knowledge,index->graph,doc->text,bound,e,&extracted);
+            if(ok&&e->n){typed_read=true;polar=extracted.polar;use_event=false;
+                free(resolved_q);resolved_q=bound;q=resolved_q;bound=NULL;
+                if(extracted.focus){free(rd.focus);rd.focus=extracted.focus;extracted.focus=NULL;}}
+            free(extracted.focus);
+        }
+        free(bound);
+    }
+
 reading_decide:
+    if(ok&&en&&!polar&&!rd.conflict&&!rd.blocked&&reading_object_role_mismatch(&c->knowledge,q,e)){
+        evidence_free(e);free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        DocAnswer extracted={0};ok=reading_semantic_candidates(&c->knowledge,index->graph,doc->text,q,e,&extracted);
+        if(ok&&e->n&&reading_object_role_mismatch(&c->knowledge,q,e))evidence_free(e);
+        typed_read=e->n>0;polar=extracted.polar;use_event=false;
+        rd.conflict=extracted.conflict;rd.blocked=extracted.blocked;rd.focus=extracted.focus;
+    }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;
@@ -1873,7 +1901,7 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
-    if(ok&&record)ok=reading_recent(index,q,reply->resolved?reply->text:NULL);
+    if(ok&&record)ok=reading_recent(&c->knowledge,index,doc->text,q,reply->resolved?reply->text:NULL);
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
