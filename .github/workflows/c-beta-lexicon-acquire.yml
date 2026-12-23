@@ -1,0 +1,35 @@
+name: Build pinned lexical asset (isolated branch)
+on:
+  push:
+    branches: [c-beta-lexicon-acquire-20261223]
+permissions:
+  contents: write
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and compile curated data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/c-beta-lexicon-acquire-20261223
+          d="$(mktemp -d)"
+          curl --fail --location --retry 2 'https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip' -o "$d/wordnet.zip"
+          echo "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59  $d/wordnet.zip" | sha256sum -c -
+          unzip -q "$d/wordnet.zip" -d "$d"
+          source='https://raw.githubusercontent.com/omwn/omw-data/23d8eb6f995125d4b74b7b9255275c98ffe0a887/wns/jpn'
+          curl --fail --location --retry 2 "$source/wn-data-jpn.tab" -o "$d/jpn.tab"
+          curl --fail --location --retry 2 "$source/LICENSE" -o "$d/jpn-license"
+          test "$(git hash-object "$d/jpn.tab")" = 9867949096c0b90e0820f450b749000db8872f3b
+          test "$(git hash-object "$d/jpn-license")" = df4e5545293257031f8c9c9da5af96f10873a7ab
+          cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 c-beta/tools/lexicon_compile.c -o "$d/compile"
+          "$d/compile" "$d/wordnet/data.noun" "$d/wordnet/data.verb" "$d/wordnet/data.adj" "$d/wordnet/data.adv" "$d/jpn.tab" c-beta/data/lexicon.bin | tee c-beta/data/lexicon-build.txt
+          cp "$d/wordnet/LICENSE" c-beta/data/lexicon-english-LICENSE.txt
+          cp "$d/jpn-license" c-beta/data/lexicon-japanese-LICENSE.txt
+          sha256sum c-beta/data/lexicon.bin >> c-beta/data/lexicon-build.txt
+          git add -f c-beta/data/lexicon.bin c-beta/data/lexicon-build.txt c-beta/data/lexicon-english-LICENSE.txt c-beta/data/lexicon-japanese-LICENSE.txt
+          git -c user.name='minidora asset build' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Vendor pinned curated lexicon data'
+          git ls-tree HEAD c-beta/data/
+          git push origin HEAD:refs/heads/c-beta-lexicon-acquire-20261223
