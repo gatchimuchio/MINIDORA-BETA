@@ -1445,6 +1445,7 @@ static void cross_source_read_acceptance(const MdChatConfig *config){
     check(c,"Save the draft as \"measurements\".","version 1",true);
     check_sequence(c,"Read each of reference named \"inspection\" and draft named \"measurements\": What is Object R's mass?",(const char*[]){"Reference inspection version 1","12 kg","Draft measurements version 1","12 kg"},4);
     assert(reference_current(&c->references)==a->state&&c->documents.active_valid&&c->last_document&&strstr(c->last_document,"12 kg"));
+    check(c,"Question about each of current draft and draft named \"measurements\" version 1: What is Object R's mass?","could not be established",false);
     check_sequence(c,"Write an integrated report from accepted answers from reference named \"inspection\" and accepted answers from reference named \"handover\" version 2.",(const char*[]){"inspection version 1","handover version 2","12 kg"},3);
     const char *failed="Question about each of reference named \"inspection\" and reference named \"other\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"inspection\".";
     assert(task_plan(failed,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].requires==1);task_free(&plan);
@@ -1457,6 +1458,15 @@ static void cross_source_read_acceptance(const MdChatConfig *config){
     check(c,"名前付き参照資料を登録「第一」：部品Aの質量は12 kgです。","第1版",true);
     check(c,"名前付き参照資料を登録「第二」：部品Aの質量は15 kgです。","第1版",true);
     check_sequence(c,"資料ごとの質問 参照資料「第一」と参照資料「第二」：部品Aの質量は何ですか？",(const char*[]){"第一 第1版","12 kg","第二 第1版","15 kg"},4);
+    check(c,"Reference named \"classification A\": Device W is a sensor.","version 1",true);
+    check(c,"Reference named \"classification B\": Device W is not a sensor.","version 1",true);
+    assert(md_chat_turn(c,"Question common to reference named \"classification A\" and reference named \"classification B\": Is Device W a sensor?",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"classification A version 1")&&strstr(r.text,"classification B version 1")&&strstr(r.text,"Yes")&&strstr(r.text,"No"));md_chat_reply_free(&r);cases++;
+    md_chat_close(c);
+    MdChatConfig connected={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    c=md_chat_open(&connected);assert(c);
+    check(c,"Reference named \"private A\": PrivateDevice's color is amber.","version 1",true);
+    check(c,"Reference named \"private B\": PrivateDevice's color is cyan.","version 1",true);
+    assert(md_chat_turn(c,"Question about each of reference named \"private A\" and reference named \"private B\": What is the capital of France?",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"private A version 1")&&strstr(r.text,"private B version 1"));md_chat_reply_free(&r);cases++;
     md_chat_close(c);
 }
 int main(void){
