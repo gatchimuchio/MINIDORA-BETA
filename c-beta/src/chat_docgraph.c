@@ -1493,7 +1493,7 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
         }
         bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
         bool terminal=!p[1]||isspace((unsigned char)p[1]);
-        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\\n'||
+        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||
             (((*p=='!'||*p=='?')&&terminal)||(*p=='.'&&terminal&&!lang_abbreviation_period(a,p))));
         if(boundary){
             char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
