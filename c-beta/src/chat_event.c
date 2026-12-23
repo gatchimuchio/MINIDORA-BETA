@@ -56,14 +56,14 @@ static void role_move(EventFrame *f,int from,int to){
 static bool normalize(EventFrame *f){
     /* Receive describes the same transfer as give with different participant
        perspective. No new world fact is introduced. */
-    if(same(f->predicate,"receive")){
+    if(same(f->predicate,"受け取る")){
         f->inverse=true;
         if(f->role[EV_DEST])return false;
         role_move(f,EV_AGENT,EV_DEST);role_move(f,EV_SOURCE,EV_AGENT);
-        if(!chat_text(&f->predicate,"transfer"))return false;
+        if(!chat_text(&f->predicate,"渡す"))return false;
     }
-    if(same(f->predicate,"live"))role_move(f,EV_DEST,EV_LOC);
-    if((same(f->predicate,"go")||same(f->predicate,"come")||same(f->predicate,"move")||same(f->predicate,"arrive"))&&f->ask==EV_LOC)f->ask=EV_DEST;
+    if(same(f->predicate,"住む"))role_move(f,EV_DEST,EV_LOC);
+    if((same(f->predicate,"行く")||same(f->predicate,"来る")||same(f->predicate,"移動する")||same(f->predicate,"到着する"))&&f->ask==EV_LOC)f->ask=EV_DEST;
     if(f->role[EV_DEST]&&time_word(f->role[EV_DEST]))role_move(f,EV_DEST,EV_TIME);
     if(same(f->role[EV_TIME],"明日")||same(f->role[EV_TIME],"tomorrow"))f->tense=EV_FUTURE;
     return true;
@@ -194,9 +194,9 @@ static bool parse_ja(const Knowledge *k,char *s,EventFrame *f,bool strict){
         if(p>begin)for(size_t i=0;i<sizeof(ps)/sizeof(*ps);i++)if(at(p,ps[i].text)){
             char *v=chat_slice(begin,(size_t)(p-begin));if(!v)return false;trim(v);
             int role=ps[i].role;
-            if(role==EV_AGENT&&f->role[EV_AGENT]&&same(f->predicate,"like"))role=EV_THEME;
+            if(role==EV_AGENT&&f->role[EV_AGENT]&&same(f->predicate,"好む"))role=EV_THEME;
             if(role==EV_DEST&&time_word(v))role=EV_TIME;
-            if(role==EV_LOC&&same(f->predicate,"live"))role=EV_LOC;
+            if(role==EV_LOC&&same(f->predicate,"住む"))role=EV_LOC;
             bool ok=*v&&strict_ja_bind(k,f,role,v,strict);free(v);if(!ok)return false;
             p+=strlen(ps[i].text);begin=p;matched=true;assigned++;break;
         }
@@ -265,7 +265,7 @@ static bool parse_en(const Knowledge *k,char *s,EventFrame *f){
     char *theme=z?chat_slice(tail,(size_t)(z-tail)):chat_dup(tail);
     if(!theme)ok=false;
     if(theme){trim(theme);
-        if(*theme&&same(f->predicate,"transfer")&&!z){
+        if(*theme&&same(f->predicate,"渡す")&&!z){
             const char *a=find_ci(theme," a "),*b=find_ci(theme," the "),*c=find_ci(theme," an ");const char *d=a?a:b?b:c;
             if(d){char *dest=chat_slice(theme,(size_t)(d-theme));ok=ok&&dest&&role_set(k,f,EV_DEST,dest);free(dest);memmove(theme,d+1,strlen(d+1)+1);}
             else if(f->ask==EV_THEME){ok=ok&&role_set(k,f,EV_DEST,theme);theme[0]=0;}
@@ -454,7 +454,7 @@ bool event_realize(ChatBuf *b,const Knowledge *k,const EventFrame *f,bool en){
     /* All content comes from role bindings; unspecified arguments are not
        supplied with invented people, times or places. */
     const char *v[EV_ROLES];for(size_t i=0;i<EV_ROLES;i++)v[i]=f->role[i]?kb_label(k,"entity",f->role[i],en):NULL;
-    bool inverse=f->inverse&&same(f->predicate,"transfer");const char *pred=inverse?"receive":f->predicate;
+    bool inverse=f->inverse&&same(f->predicate,"渡す");const char *pred=inverse?"受け取る":f->predicate;
     if(inverse){const char *a=v[EV_AGENT];v[EV_AGENT]=v[EV_DEST];v[EV_SOURCE]=a;v[EV_DEST]=NULL;}
     if(!en){
         if(v[EV_REASON])cb_fmt(b,"%sのため、",v[EV_REASON]);

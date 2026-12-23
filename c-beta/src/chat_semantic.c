@@ -20,7 +20,7 @@ static size_t protected_len(const Knowledge *k,const char *base,const char *s,bo
     size_t max=0;
     for(size_t i=0;i<k->alias_count;i++){
         const Alias *a=&k->aliases[i];
-        bool kind=!strncmp(a->kind,"entity",6)||(relations&&!strncmp(a->kind,"relation",8)&&!chat_equal(a->canonical,"definition"));
+        bool kind=!strncmp(a->kind,"entity",6)||(relations&&!strncmp(a->kind,"relation",8)&&!chat_equal(a->canonical,"定義"));
         size_t n=strlen(a->alias);
         if(kind&&n>max&&match_word(base,s,a->alias))max=n;
     }
@@ -289,12 +289,12 @@ static bool ja_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
         bool ref=ref_words(focus,s,&subjects,&p->ambiguous);
         if(ref){
             p->contextual=true;p->handled=true;
-            if(!p->ambiguous)for(size_t i=0;i<subjects.n&&ok;i++)ok=add(p,SEM_LOOKUP,subjects.v[i],focus->relation?focus->relation:"definition",NULL,false);
+            if(!p->ambiguous)for(size_t i=0;i<subjects.n&&ok;i++)ok=add(p,SEM_LOOKUP,subjects.v[i],focus->relation?focus->relation:"定義",NULL,false);
         }else if(ask||known_entity(k,s)){
             /* A bare known topic plus は inherits the preceding property.
                Explicit definitions never inherit another relation. */
             if((known_entity(k,s)||(lexical_form&&lexical_topic(k,s)))&&*s){
-                ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),elliptical&&focus->relation?focus->relation:"definition",NULL,false);
+                ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),elliptical&&focus->relation?focus->relation:"定義",NULL,false);
             }
         }
     }
@@ -365,9 +365,9 @@ static bool en_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
     }else if(known_rel(k,s)&&!known_entity(k,s)){
         p->contextual=true;p->handled=true;if(!focus->active_valid)p->ambiguous=true;else ok=add(p,SEM_LOOKUP,focus->subjects[focus->active],kb_alias(k,"relation",s),NULL,false);
     }else if(known_entity(k,s)||(!verify&&lexical_form&&lexical_topic(k,s))){
-        ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),"definition",NULL,false);
+        ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),"定義",NULL,false);
     }else if(ref_words(focus,s,&subs,&p->ambiguous)){
-        p->contextual=true;p->handled=true;if(!p->ambiguous)for(size_t i=0;i<subs.n&&ok;i++)ok=add(p,SEM_LOOKUP,subs.v[i],focus->relation?focus->relation:"definition",NULL,false);
+        p->contextual=true;p->handled=true;if(!p->ambiguous)for(size_t i=0;i<subs.n&&ok;i++)ok=add(p,SEM_LOOKUP,subs.v[i],focus->relation?focus->relation:"定義",NULL,false);
     }
 done:
     words_free(&subs);words_free(&rels);free(a);free(b);free(expected);return ok;
@@ -396,7 +396,7 @@ bool sem_parse(const Knowledge *k,const char *input,const SemFocus *focus,SemPla
  * recorded. Non-matches and missing facts are never proof of absence. */
 bool sem_reverse(const Knowledge *k,const SemFrame *f,bool en,Evidence *e){
     ChatBuf names={0},doc={0};char *seen[SEM_MAX*4]={0};size_t count=0;bool ok=true;
-    ChatBuf rel={0};cb_fmt(&rel,"%s_en",f->relation);char *ren=cb_take(&rel);if(!ren)return false;
+    ChatBuf rel={0};cb_fmt(&rel,"%s・英語表現",f->relation);char *ren=cb_take(&rel);if(!ren)return false;
     for(size_t i=0;i<k->count&&ok;i++){
         const Fact *x=&k->facts[i];if(!chat_equal(x->relation,f->relation)&&!chat_equal(x->relation,ren))continue;
         if(!chat_equal(kb_alias(k,"entity",x->value),kb_alias(k,"entity",f->expected)))continue;

@@ -3,6 +3,7 @@
 typedef struct {MdDecisionQuery qs[8];Evidence evidence[8];char *relations[8],*subjects[8];size_t n;} Work;
 static void work_free(Work *w){for(size_t i=0;i<w->n;i++){evidence_free(&w->evidence[i]);free(w->relations[i]);free(w->subjects[i]);}}
 static Evidence *coordinate(Work *w,const char *s,const char *r){
+    r=kb_relation_key(r);
     if(w->n==8||!s||!*s||!r||!*r)return NULL;
     size_t i=w->n++;
     w->subjects[i]=chat_dup(s);w->relations[i]=chat_dup(r);
@@ -12,13 +13,13 @@ static Evidence *coordinate(Work *w,const char *s,const char *r){
 }
 static bool fact_mode(Work *w,const Knowledge *k,const char *s,const char *r,bool english,bool lexical){
     Evidence *e=coordinate(w,s,r);if(!e)return false;
-    if(english){ChatBuf b={0};cb_fmt(&b,"%s_en",r);char *rel=cb_take(&b);bool ok=rel&&kb_collect(k,s,rel,e);free(rel);if(!ok)return false;}
+    if(english){ChatBuf b={0};cb_fmt(&b,"%s・英語表現",r);char *rel=cb_take(&b);bool ok=rel&&kb_collect(k,s,rel,e);free(rel);if(!ok)return false;}
     if(!e->n&&!kb_collect(k,s,r,e))return false;
-    if(!e->n&&!strcmp(r,"definition")&&!kb_collect(k,s,"memory",e))return false;
+    if(!e->n&&!strcmp(r,"定義")&&!kb_collect(k,s,"記憶",e))return false;
     if(!e->n&&lexical&&k->lexicon){
         char *value=NULL;bool ok=true;
-        if(!strcmp(r,"definition"))ok=lexicon_definition(k->lexicon,s,english,&value);
-        else if(!strcmp(r,"is_a"))ok=lexicon_categories(k->lexicon,s,english,&value);
+        if(!strcmp(r,"定義"))ok=lexicon_definition(k->lexicon,s,english,&value);
+        else if(!strcmp(r,"分類"))ok=lexicon_categories(k->lexicon,s,english,&value);
         if(ok&&value)ok=evidence_add(e,value,"WordNet 3.0 / Japanese WordNet (lexical observation)",value,"lexicon-v1");
         free(value);return ok;
     }
@@ -34,7 +35,7 @@ static bool render(ChatBuf *b,const Knowledge *k,const Work *w,const MdDecisionR
         if(it->kind==MD_DECISION_UNKNOWN)cb_add(b,tr(en,"確認できる根拠がありません。","I don't have sufficient evidence."));
         else{
             if(it->kind==MD_DECISION_CONFLICT)cb_add(b,tr(en,"根拠が競合しています。確定しません。候補: ","Conflicting evidence; unresolved. Candidates: "));
-            for(size_t j=0;j<it->value_count;j++){if(j)cb_add(b," / ");cb_add(b,!strcmp(w->relations[i],"is_a")?kb_label(k,"entity",it->values[j],en):it->values[j]);}
+            for(size_t j=0;j<it->value_count;j++){if(j)cb_add(b," / ");cb_add(b,!strcmp(w->relations[i],"分類")?kb_label(k,"entity",it->values[j],en):it->values[j]);}
             if(it->origin_count){cb_add(b,tr(en,"\n根拠: ","\nEvidence: "));for(size_t j=0;j<it->origin_count;j++){if(j)cb_add(b,"; ");cb_add(b,it->origins[j]);}}
         }
     }return !b->failed;
@@ -140,7 +141,7 @@ static bool public_event_scope(const MdChat *c,const char *input){
 }
 static bool private_coordinate(const MdChat *c,const char *subject,const char *relation){
     if(sessionfact_private(&c->knowledge,&c->meaning,subject,true))return true;
-    if(!subject||!*subject||!relation||chat_equal(relation,"memory")||chat_equal(subject,"私")||chat_equal(subject,"自分")||chat_equal(subject,"利用者要求")||chat_contains(subject,"逆引き"))return true;
+    if(!subject||!*subject||!relation||chat_equal(relation,"記憶")||chat_equal(subject,"私")||chat_equal(subject,"自分")||chat_equal(subject,"利用者要求")||chat_contains(subject,"逆引き"))return true;
     for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&chat_equal(c->knowledge.facts[i].subject,subject))return true;
     return false;
 }
@@ -173,7 +174,7 @@ static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf
         const char *subject=kb_label(&c->knowledge,"entity",w->subjects[i],en);
         const char *relation=kb_label(&c->knowledge,"relation",w->relations[i],en);
         ChatBuf q={0};cb_add(&q,subject);
-        if(!chat_equal(w->relations[i],"definition"))cb_fmt(&q," %s",relation);
+        if(!chat_equal(w->relations[i],"定義"))cb_fmt(&q," %s",relation);
         if(fresh)cb_add(&q,en?" latest":" 最新");
         char *query=cb_take(&q);if(!query)return false;
         if(strlen(query)>CHAT_QUERY_MAX){free(query);continue;}
@@ -272,7 +273,7 @@ void md_chat_close(MdChat *c){
 void md_chat_reply_free(MdChatReply *r){if(r){free(r->text);*r=(MdChatReply){0};}}
 static bool compare_work(MdChat *c,Work *w,const ChatQuery *q){
     if(!q->subject||!q->other||chat_equal(q->subject,q->other))return coordinate(w,"比較対象","指定")!=NULL;
-    if(!fact(w,&c->knowledge,q->subject,"definition",q->english)||!fact(w,&c->knowledge,q->other,"definition",q->english))return false;
+    if(!fact(w,&c->knowledge,q->subject,"定義",q->english)||!fact(w,&c->knowledge,q->other,"定義",q->english))return false;
     /* Only supply a lexical comparison when at least one definition is
        actually dictionary-derived; existing factual comparisons retain
        their established evidence coordinates. */
@@ -283,7 +284,7 @@ static bool compare_work(MdChat *c,Work *w,const ChatQuery *q){
     char *a[64]={0},*b[64]={0};kb_properties(&c->knowledge,q->subject,a,64);kb_properties(&c->knowledge,q->other,b,64);
     bool ok=true;
     for(size_t i=0;i<64&&a[i]&&w->n<8&&ok;i++){
-        const char *r=a[i];if(!strcmp(r,"definition")||strstr(r,"_en")||!strcmp(r,"memory"))continue;
+        const char *r=a[i];if(!strcmp(r,"定義")||strstr(r,"・英語表現")||!strcmp(r,"記憶"))continue;
         for(size_t j=0;j<64&&b[j];j++)if(!strcmp(r,b[j])){ok=fact(w,&c->knowledge,q->subject,r,q->english)&&fact(w,&c->knowledge,q->other,r,q->english);break;}
     }
     for(size_t i=0;i<64;i++){free(a[i]);free(b[i]);}
@@ -305,10 +306,10 @@ static void history_add(MdChat *c,const char *input,const char *answer){
  * proof instead of promoting a bare answer into a standalone world fact. */
 static bool retrieved_graph_reply(MdChat *c,const char *question,const char *input,const SearchResults *hits,bool fetched,Evidence *claims,const RetrievedGraph *state,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool en=chat_is_english(question);
-    Evidence *e=coordinate(&w,question,"source answer");bool ok=e!=NULL;
+    Evidence *e=coordinate(&w,question,"資料回答");bool ok=e!=NULL;
     if(ok){*e=*claims;*claims=(Evidence){0};}
     bool restricted=state->conflict||state->ambiguous||state->limited;
-    if(ok&&restricted)ok=coordinate(&w,question,"source consistency")!=NULL;
+    if(ok&&restricted)ok=coordinate(&w,question,"資料整合性")!=NULL;
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         const MdDecisionItem *it=&d.items[0];
@@ -459,7 +460,7 @@ static bool semantic_turn(MdChat *c,SemPlan *plan,const char *input,MdChatReply 
             const SemFrame *f=&plan->frames[i];focus[n++]=f->subject;
             if(!rel)rel=f->relation;else if(!chat_equal(rel,f->relation))homogeneous=false;
         }
-        if(n&&!plan->ambiguous&&(!passage||passage->session)){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"definition");}
+        if(n&&!plan->ambiguous&&(!passage||passage->session)){if(plan->contextual)sem_focus_select(&c->focus,focus,n,homogeneous?rel:NULL);else sem_focus_set(&c->focus,focus,n,homogeneous?rel:NULL);chat_text(&c->last_topic,focus[0]);chat_text(&c->last_relation,homogeneous?rel:"定義");}
         if(record)history_add(c,input,reply->text);
     }else md_chat_reply_free(reply);
     free(supp.s);work_free(&w);md_decision_result_free(&d);return ok;
@@ -516,7 +517,7 @@ static bool explain_turn(MdChat *c,ExplainPlan *p,const char *input,MdChatReply 
     free(supp.s);
     if(ok){reply->text=cb_take(&b);ok=reply->text!=NULL;}else free(b.s);
     if(ok){const char *subjects[8]={0};size_t n=0;for(size_t i=0;i<p->count;i++){bool seen=false;for(size_t j=0;j<n;j++)if(chat_equal(subjects[j],p->subject[i]))seen=true;if(!seen)subjects[n++]=p->subject[i];}
-        if(n){sem_focus_set(&c->focus,subjects,n,"definition");chat_text(&c->last_topic,subjects[0]);chat_text(&c->last_relation,"definition");}
+        if(n){sem_focus_set(&c->focus,subjects,n,"定義");chat_text(&c->last_topic,subjects[0]);chat_text(&c->last_relation,"定義");}
         if(record)history_add(c,input,reply->text);
     }else md_chat_reply_free(reply);
     work_free(&w);md_decision_result_free(&d);return ok;
@@ -960,7 +961,7 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
                 if(kb_remember(&c->knowledge,q.subject,q.relation,q.value))cb_fmt(&b,"%s: %s / %s = %s",tr(en,"記憶しました","Remembered"),q.subject,q.relation,q.value);
                 else{reply->resolved=false;cb_add(&b,tr(en,"記憶の保存に失敗しました。","Could not save memory."));}
             }else{
-                size_t removed=0;if(kb_forget(&c->knowledge,q.subject,chat_equal(q.relation,"definition")?NULL:q.relation,&removed))cb_fmt(&b,"%s: %zu",tr(en,"削除した記憶の件数","Memories removed"),removed);
+                size_t removed=0;if(kb_forget(&c->knowledge,q.subject,chat_equal(q.relation,"定義")?NULL:q.relation,&removed))cb_fmt(&b,"%s: %zu",tr(en,"削除した記憶の件数","Memories removed"),removed);
                 else{reply->resolved=false;cb_add(&b,tr(en,"削除に失敗しました。","Could not delete memory."));}
             }
         }else if(q.intent==CHAT_SOCIAL&&confirmed){cb_add(&b,(chat_contains(input,"ありがとう")||chat_contains(input,"thank"))?tr(en,"どういたしまして。","You're welcome."):tr(en,"こんにちは。質問や相談をどうぞ。","Hello. How can I help?"));}
@@ -1017,7 +1018,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
         if(!q||!language_parse(&c->knowledge,clauses[i],c->last_topic,c->last_relation,&cq)){split=false;query_free(&cq);break;}
         if(cq.intent!=CHAT_FACT&&cq.intent!=CHAT_COMPARE&&cq.intent!=CHAT_CALCULATE&&cq.intent!=CHAT_PROVE&&cq.intent!=CHAT_CLARIFY)split=false;
         independent&=independent_question(clauses[i]);
-        definitions&=cq.intent==CHAT_FACT&&cq.relation&&chat_equal(cq.relation,"definition");
+        definitions&=cq.intent==CHAT_FACT&&cq.relation&&chat_equal(cq.relation,"定義");
         if(i==0)first=cq.intent;else if(cq.intent!=first)mixed=true;
         query_free(&cq);
     }
@@ -1061,7 +1062,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     for(size_t i=0;i<n;i++)free(clauses[i]);
     if(ok&&collect&&subject_count){const char *focus[SEM_MAX]={0};for(size_t i=0;i<subject_count;i++)focus[i]=subjects[i];
         sem_focus_set(&c->focus,focus,subject_count,homogeneous?relation:NULL);
-        ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,homogeneous&&relation?relation:"definition");
+        ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,homogeneous&&relation?relation:"定義");
     }
     for(size_t i=0;i<subject_count;i++)free(subjects[i]);
     free(relation);
@@ -2039,9 +2040,9 @@ static bool writer_evidence_copy(Evidence *out,const Evidence *in){
  * is a distinct coordinate, with the original source retained. */
 static bool writer_auto_ground(MdChat *c,WritePlan *p,GroundAnswer *answer,bool *attempted){
     *attempted=false;
-    if(!c->web_enabled||!p->automatic||p->count!=1||!chat_equal(p->axes[0],"definition")||
+    if(!c->web_enabled||!p->automatic||p->count!=1||!chat_equal(p->axes[0],"定義")||
        p->session_scope||!ground_public_scope(p->topic)||sessionfact_private(&c->knowledge,&c->meaning,p->topic,false))return true;
-    Work probe={0};bool ok=fact(&probe,&c->knowledge,writeplan_subject_key(&c->knowledge,p->topic),"definition",p->english);
+    Work probe={0};bool ok=fact(&probe,&c->knowledge,writeplan_subject_key(&c->knowledge,p->topic),"定義",p->english);
     bool local=ok&&probe.n&&probe.evidence[0].n;work_free(&probe);if(!ok||local)return ok;
     GroundQuestion q={GROUND_EXPLAIN,chat_dup(p->topic),p->english};SearchResults hits={0};
     ChatBuf query={0};bool fetched=false;*attempted=true;
@@ -2128,11 +2129,11 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                     if(nsubjects>1&&axis==0)ok=cb_fmt(&candidate,p->document?"## %s\n\n":"%s:\n",writeplan_subject(p,h));
                     if(ok)ok=cb_fmt(&candidate,p->document?(nsubjects>1?"### %s\n":"## %s\n"):"%s: ",p->axes[axis]);
                     if(it->kind==MD_DECISION_CONFIRMED&&it->value_count==1){
-                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                        const char *value=!strcmp(w.relations[i],"分類")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
                         if(ok&&external[i])ok=cb_add(&candidate,tr(p->english,"資料の主張：","Source claim: "));
                         if(ok&&session[i])ok=cb_add(&candidate,tr(p->english,"会話での発言：","Speaker statement: "));
                         if(ok)ok=cb_add(&candidate,value);
-                        if(ok&&p->audience&&chat_equal(w.relations[i],"principle"))ok=cb_add(&candidate,tr(p->english,"\nこれは対象の動作を成立させる原理です。","\nThis names the principle by which it works."));
+                        if(ok&&p->audience&&chat_equal(w.relations[i],"原理"))ok=cb_add(&candidate,tr(p->english,"\nこれは対象の動作を成立させる原理です。","\nThis names the principle by which it works."));
                         if(ok&&it->origin_count){
                             ok=cb_add(&candidate,tr(p->english,"\n根拠: ","\nEvidence: "));
                             for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&candidate,"; ");if(ok)ok=cb_add(&candidate,it->origins[j]);}
@@ -2152,7 +2153,7 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                         const MdDecisionItem *it=&d.items[i];ChatBuf origin={0};
                         for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
                         if(ok){origins[i]=cb_take(&origin);ok=origins[i]!=NULL;}else free(origin.s);
-                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                        const char *value=!strcmp(w.relations[i],"分類")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
                         facts[i]=(WriteFact){writeplan_subject(p,i/p->count),p->automatic?kb_label(&c->knowledge,"relation",w.relations[i],p->english):p->axes[i%p->count],w.relations[i],value,origins[i],external[i],session[i]};
                         if(ok)ok=cb_fmt(&proof,"; subject[%zu]=%s; axis=%s; value=%s; origin=%s; retained=%d; external=%d; session=%d",i,w.subjects[i],facts[i].axis,value,origins[i],(int)retained[i],(int)external[i],(int)session[i]);
                     }
@@ -2200,7 +2201,7 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                 const MdDecisionItem *it=&d.items[i];ChatBuf ob={0};
                 for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&ob,"; ");if(ok)ok=cb_add(&ob,it->origins[j]);}
                 if(ok){
-                    const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                    const char *value=!strcmp(w.relations[i],"分類")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
                     state->n++;ok=writer_coordinate_set(&state->coords[i],w.subjects[i],w.relations[i],&w.evidence[i],value,ob.s?ob.s:"",external[i],session[i]);
                 }
                 free(ob.s);
@@ -2212,7 +2213,7 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                 if(p->kind==WP_EXPOSITION){
                     const char *focus[WRITE_SUBJECTS]={0};for(size_t i=0;i<=p->other_count;i++)focus[i]=writeplan_subject_key(&c->knowledge,writeplan_subject(p,i));
                     sem_focus_set(&c->focus,focus,p->other_count+1,NULL);
-                    ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,"definition");
+                    ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,"定義");
                 }
             }
             writer_state_free(state);reply->text=realized;realized=NULL;
@@ -2756,7 +2757,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
             }
             if(factual&&n){
                 sem_focus_set(&c->focus,subjects,n,homogeneous?relation:NULL);
-                ok=chat_text(&c->last_topic,subjects[0])&&chat_text(&c->last_relation,homogeneous?relation:"definition");
+                ok=chat_text(&c->last_topic,subjects[0])&&chat_text(&c->last_relation,homogeneous?relation:"定義");
             }
         }
     }

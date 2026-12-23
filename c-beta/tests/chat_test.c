@@ -1909,7 +1909,46 @@ static void automatic_fact_prose_acceptance(void){
     assert(contract_parse("Explain generator. It must be waterproof.",&f)&&f.handled&&f.unparsed_constraint&&strstr(f.request,"waterproof"));contract_free(&f);cases++;
     md_chat_close(c);
 }
+/* Actual semantic keys, bilingual source retention and legacy memory
+ * compatibility: not a translation of the program's identifiers. */
+static void japanese_canonical_acceptance(void){
+    const char *path="minidora-canonical-legacy-memory.tsv";
+    remove(path);FILE *file=chat_fopen(path,"wb");assert(file);
+    assert(fputs("試験装置\tmemory\t予備部品\n",file)>=0&&fclose(file)==0);
+    Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",path));
+    assert(!strcmp(kb_alias(&k,"relation","definition"),"定義"));
+    assert(!strcmp(kb_alias(&k,"relation","classification"),"分類"));
+    assert(!strcmp(kb_alias(&k,"rel-term","parent"),"親"));
+    assert(!strcmp(kb_alias(&k,"state-en","running"),kb_alias(&k,"state-ja","稼働中")));
+    assert(!strcmp(kb_alias(&k,"verb-en","buy"),"買う"));
+    Evidence e={0};
+    assert(kb_collect(&k,"試験装置","記憶",&e)&&e.n==1&&!strcmp(e.e[0].value,"予備部品"));
+    evidence_free(&e);assert(kb_remember(&k,"試験装置","記憶","予備電源"));
+    size_t removed=0;assert(kb_forget(&k,"試験装置","memory",&removed)&&removed==2);
+    assert(kb_remember(&k,"試験装置","記憶","予備装置"));
+    kb_close(&k);
+    file=chat_fopen(path,"rb");assert(file);char old[128]={0};assert(fgets(old,sizeof old,file)&&strstr(old,"\tmemory\t"));fclose(file);
+    assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",path));
+    assert(kb_collect(&k,"試験装置","記憶",&e)&&e.n==1&&!strcmp(e.e[0].value,"予備装置"));evidence_free(&e);
+    SemPlan jp={0},en={0};SemFocus context={0};
+    assert(sem_parse(&k,"日本の首都は何ですか？",&context,&jp)&&jp.count==1);
+    assert(sem_parse(&k,"What is the capital of Japan?",&context,&en)&&en.count==1);
+    assert(!strcmp(jp.frames[0].subject,en.frames[0].subject)&&!strcmp(jp.frames[0].relation,"首都")&&!strcmp(en.frames[0].relation,"首都"));
+    sem_plan_free(&jp);sem_plan_free(&en);
+    EventFrame a={0},b={0};
+    assert(event_parse(&k,"Mira bought a compass.",&a)&&event_parse(&k,"Miraはコンパスを買った。",&b));
+    assert(!strcmp(a.predicate,"買う")&&!strcmp(b.predicate,"買う"));
+    assert(a.tense==b.tense&&a.negative==b.negative&&a.document&&b.document);
+    event_frame_free(&a);event_frame_free(&b);
+    for(size_t i=0;i<k.alias_count;i++){
+        const Alias *x=&k.aliases[i];
+        if(!strncmp(x->kind,"relation",8)||!strncmp(x->kind,"verb-",5)||!strncmp(x->kind,"state-",6)||!strncmp(x->kind,"rel-term-",9))
+            assert((unsigned char)x->canonical[0]>=128u);
+    }
+    kb_close(&k);remove(path);
+}
 int main(void){
+    japanese_canonical_acceptance();
     automatic_fact_prose_acceptance();
     original_prose_acceptance();
     japanese_public_graph_acceptance();

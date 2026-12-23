@@ -36,7 +36,7 @@ static bool titled_definition(const Knowledge *k,Knowledge *out,const SearchHit 
     bool en=false;const char *value=named_predicate(h,sentence,&en);
     if(!value||!*value||uncertain(value)||truncated(value))return false;
     if(en&&strncmp(value,"a ",2)&&strncmp(value,"an ",3)&&strncmp(value,"the ",4))return false;
-    return kb_add(out,kb_alias(k,"entity",h->title),"definition",value,false,h->url,sentence);
+    return kb_add(out,kb_alias(k,"entity",h->title),"定義",value,false,h->url,sentence);
 }
 static void strip_tail(char *s){
     const char *ends[]={"。",".","である","です"};
@@ -118,7 +118,7 @@ bool retrieval_claims(const RetrievalCorpus *c,const SemFrame *f,Evidence *e){
     if(f->op==SEM_REVERSE)return true; /* cannot establish unrestricted reverse completeness */
     for(size_t i=0;i<c->facts.count;i++){
         const Fact *x=&c->facts.facts[i];
-        if(chat_equal(x->subject,f->subject)&&chat_equal(x->relation,f->relation)){
+        if(chat_equal(x->subject,f->subject)&&chat_equal(x->relation,kb_relation_key(f->relation))){
             if(e->n==CHAT_EVIDENCE_MAX){evidence_free(e);return true;} /* refuse partial competing set */
             if(!evidence_add(e,x->value,x->origin,x->document,"retrieved-explicit-relation-v1"))return false;
         }

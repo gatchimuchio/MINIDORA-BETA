@@ -181,7 +181,7 @@ bool ground_local(const Knowledge *k,const ConvPlan *p,SemPlan *checks){
                 const Fact *v=&k->facts[z];if(v->user||!chat_equal(v->subject,claim->subject))continue;
                 if(chat_equal(v->relation,claim->relation)){have=true;break;}
                 size_t n=strlen(claim->relation);
-                if(p->english&&at(v->relation,claim->relation)&&chat_equal(v->relation+n,"_en")){have=true;break;}
+                if(p->english&&at(v->relation,claim->relation)&&chat_equal(v->relation+n,"・英語表現")){have=true;break;}
             }
             if(!have)continue;
             SemFrame *fr=&checks->frames[checks->count];fr->op=SEM_VERIFY;

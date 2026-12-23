@@ -6,7 +6,7 @@ static bool has(const Knowledge *k,const char *s,const char *r){
     for(size_t i=0;i<k->count;i++){
         const Fact *f=&k->facts[i];if(!same(f->subject,s))continue;
         if(same(f->relation,r))return true;
-        size_t n=strlen(r);if(at(f->relation,r)&&same(f->relation+n,"_en"))return true;
+        size_t n=strlen(r);if(at(f->relation,r)&&same(f->relation+n,"・英語表現"))return true;
     }return false;
 }
 static const char *scope(const char *s,bool en,bool *scoped){

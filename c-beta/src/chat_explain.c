@@ -29,28 +29,28 @@ bool explain_plan(const Knowledge *k,const SemFocus *focus,const char *input,Exp
     /* Build coordinates from the actual data schema. A requested but
        unavailable property remains a required coordinate, never substituted. */
     bool ok=true;
-    for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],"definition");
-    if(requested&&!chat_equal(requested,"definition"))for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],requested);
-    const char *const examples[]={"例を","具体例","example"};if(contains(input,examples,3))for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],"example");
-    static const char *const order[]={"principle","input","output","use","cause","is_a","unit","formula","composition","location","period"};
+    for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],"定義");
+    if(requested&&!chat_equal(requested,"定義"))for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],requested);
+    const char *const examples[]={"例を","具体例","example"};if(contains(input,examples,3))for(size_t i=0;i<n&&ok;i++)ok=add(p,subjects[i],"具体例");
+    static const char *const order[]={"原理","入力","出力","用途","原因","分類","単位","式","構成","所在地","時期"};
     size_t cap=p->brief?4:8;
     for(size_t j=0;j<sizeof(order)/sizeof(*order)&&p->count<cap&&ok;j++){
         /* In a focused explanation retain mechanism-related context only. */
-        if(requested&&chat_equal(requested,"cause")&&!chat_equal(order[j],"cause")&&!chat_equal(order[j],"principle"))continue;
-        if(requested&&chat_equal(requested,"unit")&&!chat_equal(order[j],"unit")&&!chat_equal(order[j],"formula"))continue;
-        if(requested&&chat_equal(requested,"use")&&!chat_equal(order[j],"use")&&!chat_equal(order[j],"principle"))continue;
+        if(requested&&chat_equal(requested,"原因")&&!chat_equal(order[j],"原因")&&!chat_equal(order[j],"原理"))continue;
+        if(requested&&chat_equal(requested,"単位")&&!chat_equal(order[j],"単位")&&!chat_equal(order[j],"式"))continue;
+        if(requested&&chat_equal(requested,"用途")&&!chat_equal(order[j],"用途")&&!chat_equal(order[j],"原理"))continue;
         for(size_t i=0;i<n&&p->count<cap&&ok;i++)if(property(k,subjects[i],order[j]))ok=add(p,subjects[i],order[j]);
     }
     /* Data-defined properties need no new code branch. */
     if(!requested&&!p->brief)for(size_t i=0;i<n&&p->count<cap&&ok;i++){
         char *props[64]={0};kb_properties(k,subjects[i],props,64);
-        for(size_t j=0;j<64;j++){if(props[j]&&p->count<cap&&!chat_contains(props[j],"_en")&&!chat_equal(props[j],"memory"))ok=ok&&add(p,subjects[i],props[j]);free(props[j]);}
+        for(size_t j=0;j<64;j++){if(props[j]&&p->count<cap&&!chat_contains(props[j],"・英語表現")&&!chat_equal(props[j],"記憶"))ok=ok&&add(p,subjects[i],props[j]);free(props[j]);}
     }
     for(size_t i=0;i<n;i++)free(subjects[i]);
     if(!ok)explain_free(p);
     return ok;
 }
-static const char *const ja_roles[][2]={{"principle","仕組みの中心は"},{"input","入力は"},{"output","出力は"},{"use","用途は"},{"cause","原因は"},{"is_a","分類上は"},{"unit","単位は"},{"formula","式で表すと"},{"composition","構成は"},{"location","所在地は"},{"period","時期は"},{"example","具体例は"}};
+static const char *const ja_roles[][2]={{"原理","仕組みの中心は"},{"入力","入力は"},{"出力","出力は"},{"用途","用途は"},{"原因","原因は"},{"分類","分類上は"},{"単位","単位は"},{"式","式で表すと"},{"構成","構成は"},{"所在地","所在地は"},{"時期","時期は"},{"具体例","具体例は"}};
 static const char *ja_role(const Knowledge *k,const char *r,ChatBuf *scratch){
     for(size_t i=0;i<sizeof(ja_roles)/sizeof(*ja_roles);i++)if(chat_equal(ja_roles[i][0],r))return ja_roles[i][1];
     cb_fmt(scratch,"%sは",kb_label(k,"relation",r,false));return scratch->s;
@@ -71,12 +71,12 @@ bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdD
             const MdDecisionItem *it=&d->items[j];const char *r=p->relation[j];
             if(p->bullet)cb_add(b,"- ");else if(!first&&p->accessible)cb_add(b,"\n");else if(!first&&p->english)cb_add(b," ");
             if(it->kind==MD_DECISION_CONFIRMED&&it->value_count){
-                const char *v=it->values[0];if(chat_equal(r,"is_a"))v=kb_label(k,"entity",v,p->english);
-                if(chat_equal(r,"definition"))cb_fmt(b,p->english?"%s: %s":"%sは、%s",subject,v);
+                const char *v=it->values[0];if(chat_equal(r,"分類"))v=kb_label(k,"entity",v,p->english);
+                if(chat_equal(r,"定義"))cb_fmt(b,p->english?"%s: %s":"%sは、%s",subject,v);
                 else if(p->english)cb_fmt(b,"%s: %s",kb_label(k,"relation",r,true),v);
                 else{ChatBuf scratch={0};const char *lead=ja_role(k,r,&scratch);cb_fmt(b,"%s%s",lead?lead:r,v);free(scratch.s);}
                 if(p->english){if(!*v||v[strlen(v)-1]!='.')cb_add(b,".");}
-                else if(strlen(v)<3||strcmp(v+strlen(v)-3,"。"))cb_add(b,chat_equal(r,"definition")?"。":"です。");
+                else if(strlen(v)<3||strcmp(v+strlen(v)-3,"。"))cb_add(b,chat_equal(r,"定義")?"。":"です。");
             }else{
                 cb_fmt(b,p->english?"%s: ":"%sについては、",kb_label(k,"relation",r,p->english));
                 if(it->kind==MD_DECISION_CONFLICT){cb_add(b,p->english?"conflicting evidence: ":"根拠が競合しています: ");for(size_t z=0;z<it->value_count;z++){if(z)cb_add(b," / ");cb_add(b,it->values[z]);}}
@@ -88,7 +88,7 @@ bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdD
         }
     }
     if(p->compare){
-        for(size_t i=0;i<p->count;i++)for(size_t j=i+1;j<p->count;j++)if(!chat_equal(p->subject[i],p->subject[j])&&chat_equal(p->relation[i],p->relation[j])&&!chat_equal(p->relation[i],"definition")&&d->items[i].kind==MD_DECISION_CONFIRMED&&d->items[j].kind==MD_DECISION_CONFIRMED&&d->items[i].value_count&&d->items[j].value_count){
+        for(size_t i=0;i<p->count;i++)for(size_t j=i+1;j<p->count;j++)if(!chat_equal(p->subject[i],p->subject[j])&&chat_equal(p->relation[i],p->relation[j])&&!chat_equal(p->relation[i],"定義")&&d->items[i].kind==MD_DECISION_CONFIRMED&&d->items[j].kind==MD_DECISION_CONFIRMED&&d->items[i].value_count&&d->items[j].value_count){
             cb_fmt(b,p->english?"\n%s is %s.":"\n%sについては%s。",kb_label(k,"relation",p->relation[i],p->english),chat_equal(d->items[i].values[0],d->items[j].values[0])?(p->english?"the same":"同じです"):(p->english?"different":"異なります"));
         }
     }

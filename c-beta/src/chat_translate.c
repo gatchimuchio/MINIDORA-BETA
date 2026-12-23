@@ -34,12 +34,12 @@ bool sem_translate(const Knowledge *k,const SemFocus *focus,const char *input,bo
         if(en){
             if(f->op==SEM_REVERSE)cb_fmt(&b,"Which %s has %s as its %s?",subject,expected,relation);
             else if(f->op==SEM_VERIFY)cb_fmt(&b,"Is the %s of %s %s%s?",relation,subject,f->negative?"not ":"",expected);
-            else if(chat_equal(f->relation,"definition"))cb_fmt(&b,"What is %s?",subject);
+            else if(chat_equal(f->relation,"定義"))cb_fmt(&b,"What is %s?",subject);
             else cb_fmt(&b,"What is the %s of %s?",relation,subject);
         }else{
             if(f->op==SEM_REVERSE)cb_fmt(&b,"%sが%sである%sは何ですか？",relation,expected,subject);
             else if(f->op==SEM_VERIFY)cb_fmt(&b,"%sの%sは%s%s？",subject,relation,expected,f->negative?"ではないですか":"ですか");
-            else if(chat_equal(f->relation,"definition"))cb_fmt(&b,"%sとは何ですか？",subject);
+            else if(chat_equal(f->relation,"定義"))cb_fmt(&b,"%sとは何ですか？",subject);
             else cb_fmt(&b,"%sの%sは何ですか？",subject,relation);
         }
     }

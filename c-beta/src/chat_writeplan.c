@@ -243,12 +243,12 @@ const char *writeplan_relation(const Knowledge *k,const char *axis){
     const char *canonical=kb_alias(k,"relation",axis);
     if(!chat_equal(canonical,axis))return canonical;
     static const struct {const char *alias,*relation;} map[]={
-        {"what it is","definition"},{"meaning","definition"},{"定義","definition"},{"classification","is_a"},{"category","is_a"},{"broader concepts","is_a"},{"分類","is_a"},{"上位概念","is_a"},
-        {"mechanism","principle"},{"working principle","principle"},{"how it works","principle"},{"動作原理","principle"},
-        {"inputs","input"},{"outputs","output"},{"用途","use"},{"uses","use"},{"applications","use"},
-        {"example","example"},{"examples","example"},{"具体例","example"},{"benefits","benefit"},{"advantages","benefit"},{"利点","benefit"},
-        {"limitations","limitation"},{"drawbacks","limitation"},{"欠点","limitation"},{"制約","limitation"},{"risks","risk"},{"危険性","risk"},
-        {"costs","cost"},{"費用","cost"},{"history","history"},{"歴史","history"},{"components","composition"},{"構成要素","composition"}
+        {"what it is","定義"},{"meaning","定義"},{"定義","定義"},{"classification","分類"},{"category","分類"},{"broader concepts","分類"},{"分類","分類"},{"上位概念","分類"},
+        {"mechanism","原理"},{"working principle","原理"},{"how it works","原理"},{"動作原理","原理"},
+        {"inputs","入力"},{"outputs","出力"},{"用途","用途"},{"uses","用途"},{"applications","用途"},
+        {"example","具体例"},{"examples","具体例"},{"具体例","具体例"},{"benefits","利点"},{"advantages","利点"},{"利点","利点"},
+        {"limitations","制約"},{"drawbacks","制約"},{"欠点","制約"},{"制約","制約"},{"risks","リスク"},{"危険性","リスク"},
+        {"costs","費用"},{"費用","費用"},{"history","沿革"},{"歴史","沿革"},{"components","構成"},{"構成要素","構成"}
     };
     for(size_t i=0;i<sizeof map/sizeof *map;i++)if(chat_equal(axis,map[i].alias))return map[i].relation;
     return canonical; /* no assumed equivalence for arbitrary facets */
@@ -268,25 +268,25 @@ const char *writeplan_subject_key(const Knowledge *k,const char *topic){
 bool writeplan_auto_axes(const Knowledge *k,WritePlan *p){
     if(p->count||!p->topic||p->other_count)return true;
     const char *subject=writeplan_subject_key(k,p->topic);
-    static const char *const order[]={"definition","principle","input","output","use","composition","is_a","cause","example","benefit","limitation","risk","location","period","unit","formula","history","cost"};
+    static const char *const order[]={"定義","原理","入力","出力","用途","構成","分類","原因","具体例","利点","制約","リスク","所在地","時期","単位","式","沿革","費用"};
     size_t cap=p->brief?4:WRITE_AXES;
     if(p->prose_count_explicit&&p->prose_unit==OUT_PARAGRAPHS&&p->prose_units==1)cap=4;
     const char *observed[WRITE_AXES]={0};size_t n=0;
     for(size_t i=0;i<sizeof order/sizeof *order&&n<cap;i++){
         for(size_t j=0;j<k->count;j++)if(chat_equal(k->facts[j].subject,subject)){
             const char *r=k->facts[j].relation;
-            size_t z=strlen(order[i]);bool parallel=p->english&&strlen(r)==z+3&&!strncmp(r,order[i],z)&&!strcmp(r+z,"_en");
+            size_t z=strlen(order[i]);bool parallel=p->english&&strlen(r)==z+strlen("・英語表現")&&!strncmp(r,order[i],z)&&!strcmp(r+z,"・英語表現");
             if(chat_equal(r,order[i])||parallel){observed[n++]=order[i];break;}
         }
     }
     /* Include domain-specific stored relations without hardcoding each
        subject. Exclude memory and alternate-language duplicate axes. */
     for(size_t j=0;j<k->count&&n<cap;j++){
-        const Fact *f=&k->facts[j];if(!chat_equal(f->subject,subject)||ends(f->relation,"_en")||chat_equal(f->relation,"memory"))continue;
+        const Fact *f=&k->facts[j];if(!chat_equal(f->subject,subject)||ends(f->relation,"・英語表現")||chat_equal(f->relation,"記憶"))continue;
         bool seen=false;for(size_t i=0;i<n;i++)if(chat_equal(observed[i],f->relation))seen=true;
         if(!seen)observed[n++]=f->relation;
     }
-    if(!n)observed[n++]="definition"; /* evidence still required */
+    if(!n)observed[n++]="定義"; /* evidence still required */
     for(size_t i=0;i<n;i++){p->axes[p->count]=chat_dup(observed[i]);if(!p->axes[p->count])return false;p->count++;}
     return true;
 }
@@ -575,8 +575,8 @@ static bool fact_variant(const WritePlan *p,const WriteFact *f,size_t index,unsi
     if(plain_stop)len-=p->english?1u:3u;
     if(p->english){
         if(variant==0&&p->automatic&&!f->external&&!f->session){
-            bool noun_definition=chat_equal(f->relation,"definition")&&(at(value,"a ")||at(value,"an ")||at(value,"the "));
-            bool nominal_role=!chat_equal(f->relation,"definition")&&!strpbrk(value,"\r\n:;!?")&&fact_fragment(value,true);
+            bool noun_definition=chat_equal(f->relation,"定義")&&(at(value,"a ")||at(value,"an ")||at(value,"the "));
+            bool nominal_role=!chat_equal(f->relation,"定義")&&!strpbrk(value,"\r\n:;!?")&&fact_fragment(value,true);
             if(noun_definition){
                 if(at(topic,"the ")||at(topic,"a ")||at(topic,"an "))cb_fmt(b,"%s%s refers to ",at(topic,"the ")?"The term ":"The expression ",strchr(topic,' ')+1);else cb_fmt(b,"The term %s refers to ",topic);
                 /* Article capitalization is purely sentential, not a

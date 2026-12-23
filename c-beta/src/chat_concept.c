@@ -86,11 +86,11 @@ bool concept_parse(const Knowledge *k,const MeaningGraph *g,const char *text,boo
     *out=(Concept){0};out->english=en;
     if(!text||!*text||!guards(text))return true;
     bool neg=false;char *v=meaning_assertion_key(text,en,&neg);if(!v)return false;
-    const char *p=NULL,*right=NULL,*time="nonpast";
+    const char *p=NULL,*right=NULL,*time="非過去";
     if(en){
         const char *const ops[]={" is "," are "," was "," were "};
         for(size_t i=0;i<4;i++)if((p=loc(v,ops[i]))&&p>v){
-            right=p+strlen(ops[i]);if(i>=2)time="past";break;
+            right=p+strlen(ops[i]);if(i>=2)time="過去";break;
         }
     }else{
         p=loc(v,"は");if(!p)p=loc(v,"が");
@@ -103,7 +103,7 @@ bool concept_parse(const Knowledge *k,const MeaningGraph *g,const char *text,boo
        state verb is actually in the concept vocabulary. */
     if(!en&&end(state,"ていた")){
         strip(state,"ていた");ChatBuf b={0};cb_add(&b,state);cb_add(&b,"ている");
-        char *z=cb_take(&b);if(!z){free(v);free(sub);free(state);return false;}free(state);state=z;time="past";
+        char *z=cb_take(&b);if(!z){free(v);free(sub);free(state);return false;}free(state);state=z;time="過去";
     }
     const char *label=kb_alias(k,en?"state-en":"state-ja",state);
     bool known=!same(label,state),mapped=false;
@@ -114,7 +114,7 @@ bool concept_parse(const Knowledge *k,const MeaningGraph *g,const char *text,boo
     bool other=false;char *obj=known?chat_dup(label):name_key(k,g,state,en,out,&other);
     if(!obj){free(subject);free(v);free(sub);free(state);concept_free(out);return false;}
     if(!out->ambiguous&&(known||mapped||other)&&term(sub)&&term(state)){
-        out->subject=subject;out->predicate=chat_dup(known?"state":"copula");out->object=obj;
+        out->subject=subject;out->predicate=chat_dup(known?"状態":"同定");out->object=obj;
         out->time=chat_dup(time);out->negative=neg;out->structured=true;
         if(!out->predicate||!out->time){free(v);free(sub);free(state);concept_free(out);return false;}
     }else{free(subject);free(obj);out->source_count=0;}

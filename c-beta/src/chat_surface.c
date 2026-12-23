@@ -15,7 +15,7 @@ static bool values(ChatBuf *b,const Knowledge *k,const SemFrame *f,const MdDecis
     if(it->kind==MD_DECISION_CONFLICT)cb_add(b,tr(en,"根拠が競合しています。候補: ","Conflicting evidence; candidates: "));
     for(size_t j=0;j<it->value_count;j++){
         if(j)cb_add(b," / ");
-        cb_add(b,chat_equal(f->relation,"is_a")?kb_label(k,"entity",it->values[j],en):it->values[j]);
+        cb_add(b,chat_equal(f->relation,"分類")?kb_label(k,"entity",it->values[j],en):it->values[j]);
     }return !b->failed;
 }
 static bool verification(ChatBuf *b,const Knowledge *k,const SemFrame *f,const MdDecisionItem *it,bool en){
@@ -47,11 +47,11 @@ bool sem_render(ChatBuf *b,const Knowledge *k,const SemPlan *p,const MdDecisionR
             else if(f->op==SEM_VERIFY)cb_fmt(b,tr(p->english,"%sの%sについて: ","%s / %s: "),s,r);
             else if(p->style==SEM_BRIEF&&p->count==1){}
             else if(p->style==SEM_BULLETS||p->style==SEM_BRIEF||p->count>1||p->english)cb_fmt(b,"%s / %s: ",s,r);
-            else if(chat_equal(f->relation,"definition"))cb_fmt(b,"%sとは、",s);
+            else if(chat_equal(f->relation,"定義"))cb_fmt(b,"%sとは、",s);
             else if(it->kind==MD_DECISION_CONFIRMED)cb_fmt(b,"%sの%sは、",s,r);
             else cb_fmt(b,"%sの%s: ",s,r);
             cb_add(b,v);
-            if(!p->english&&it->kind==MD_DECISION_CONFIRMED&&f->op==SEM_LOOKUP&&p->style==SEM_PROSE&&p->count==1&&!chat_equal(f->relation,"definition")&&!chat_contains(v,"。")&&!chat_contains(v,"\n"))cb_add(b,"です。");
+            if(!p->english&&it->kind==MD_DECISION_CONFIRMED&&f->op==SEM_LOOKUP&&p->style==SEM_PROSE&&p->count==1&&!chat_equal(f->relation,"定義")&&!chat_contains(v,"。")&&!chat_contains(v,"\n"))cb_add(b,"です。");
             if(*o)cb_fmt(b,tr(p->english,"\n根拠: %s","\nEvidence: %s"),o);
         }free(v);free(o);
     }

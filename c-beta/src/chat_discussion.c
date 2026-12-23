@@ -154,7 +154,7 @@ static bool plan_evaluation(TextPlan *p,MeaningRelation rel,const char *a,const 
 static bool advice(const Knowledge *k,const MeaningGraph *g,const MeaningRecord *focus,TextPlan *p,ChatBuf *doc){
     const char *topic=NULL;size_t best=0;
     for(size_t i=0;i<k->count;i++){
-        const Fact *f=&k->facts[i];if(f->user||!same(f->relation,p->english?"action_first_en":"action_first"))continue;
+        const Fact *f=&k->facts[i];if(f->user||!same(f->relation,p->english?"初動・英語表現":"初動"))continue;
         const char *label=kb_label(k,"entity",f->subject,p->english);
         for(size_t j=g->count;j>0;j--){
             const MeaningRecord *r=&g->records[j-1];if(!active(r,p->english)||g->turn-r->turn>6)continue;
@@ -167,7 +167,7 @@ static bool advice(const Knowledge *k,const MeaningGraph *g,const MeaningRecord 
     if(topic){
         for(size_t i=0;i<k->count&&p->n<7;i++){
             const Fact *f=&k->facts[i];if(f->user||!same(f->subject,topic))continue;
-            bool first=same(f->relation,p->english?"action_first_en":"action_first"),prep=same(f->relation,p->english?"action_prepare_en":"action_prepare"),check=same(f->relation,p->english?"action_check_en":"action_check");
+            bool first=same(f->relation,p->english?"初動・英語表現":"初動"),prep=same(f->relation,p->english?"行動準備・英語表現":"行動準備"),check=same(f->relation,p->english?"行動確認・英語表現":"行動確認");
             if(!first&&!prep&&!check)continue;
             if(!textplan_push(p,check?TP_CHECK:TP_NEXT,f->value,NULL,false)||!document(doc,f->document))return false;
         }

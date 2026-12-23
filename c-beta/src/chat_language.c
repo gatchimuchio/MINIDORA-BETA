@@ -78,12 +78,12 @@ static bool lexical_class_request(const Knowledge*k,const char*s,ChatQuery*q){
 bool language_parse(const Knowledge *k,const char *input,const char *topic,const char *last_relation,ChatQuery *q){
     *q=(ChatQuery){0};q->english=chat_is_english(input);
     char *s=clean_question(input);if(!s)return false;
-    q->relation=chat_dup("definition");q->text=chat_dup(input);if(!q->relation||!q->text){free(s);query_free(q);return false;}
+    q->relation=chat_dup("定義");q->text=chat_dup(input);if(!q->relation||!q->text){free(s);query_free(q);return false;}
     const char *memory_prefix[]={"覚えて","記憶して","remember ","記憶：","記憶:"};
     for(size_t i=0;i<5;i++)if(starts(s,memory_prefix[i])){
         q->intent=CHAT_REMEMBER;char *t=trim_after_colon(s+strlen(memory_prefix[i]));
         if(t){parse_memory(k,t,q);free(t);}if(!q->value)q->intent=CHAT_CLARIFY;
-        if(q->relation&&chat_equal(q->relation,"definition"))chat_text(&q->relation,"memory");
+        if(q->relation&&chat_equal(q->relation,"定義"))chat_text(&q->relation,"記憶");
         free(s);return true;
     }
     const char *forget_prefix[]={"忘れて","削除して","forget "};
@@ -94,7 +94,7 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
     if(ends(s,"と覚えて")||ends(s,"と記憶して")){
         const char *suffix=ends(s,"と覚えて")?"と覚えて":"と記憶して";s[strlen(s)-strlen(suffix)]=0;
         q->intent=CHAT_REMEMBER;parse_memory(k,s,q);if(!q->value)q->intent=CHAT_CLARIFY;
-        if(q->relation&&chat_equal(q->relation,"definition"))chat_text(&q->relation,"memory");
+        if(q->relation&&chat_equal(q->relation,"定義"))chat_text(&q->relation,"記憶");
         free(s);return true;
     }
     const char *summ[]={"要約して","要約","summarize","summary of"};
@@ -161,7 +161,7 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
     const char *follow[]={"それ","その","これ","もう少し","詳しく","続き","it","that","more detail","and its"};
     if(!q->subject&&topic&&contains_any(s,follow,10)){
         q->subject=chat_dup(topic);q->lexical_definition=true;
-        if(!rel&&last_relation&&strcmp(last_relation,"definition"))chat_text(&q->relation,last_relation);
+        if(!rel&&last_relation&&strcmp(last_relation,"定義"))chat_text(&q->relation,last_relation);
     }
     if(!q->subject){
         const char *enprefix[]={"what is ","what are ","who is ","tell me about ","define ","explain ","why is ","what's ","what’s "};
@@ -175,7 +175,7 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
         }
         if(!q->subject&&*s&&strlen(s)<=CHAT_QUERY_MAX&&strchr(s,'\n')==NULL)take_subject(q,k,s);
     }
-    if(q->subject&&chat_equal(q->relation,"definition")&&chat_contains(s,"記憶"))chat_text(&q->relation,"memory");
+    if(q->subject&&chat_equal(q->relation,"定義")&&chat_contains(s,"記憶"))chat_text(&q->relation,"記憶");
     if(!q->subject||!*q->subject)q->intent=CHAT_CLARIFY;
     free(s);return true;
 }

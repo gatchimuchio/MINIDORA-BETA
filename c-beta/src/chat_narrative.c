@@ -123,20 +123,20 @@ static bool realize_step(const Knowledge *k,ChatBuf *b,const Story *s,Act act,si
     const char *verb=NULL,*theme=NULL,*dest=NULL;ChatBuf scratch={0};
     const char *object=s->en?definite(s->theme,&scratch):s->theme;
     switch(act){
-    case A_LOOK:verb="find";theme=s->en?"a clue":"手掛かり";break;
-    case A_FIND:verb="find";theme=object;break;
-    case A_INSPECT:verb="check";theme=object;break;
-    case A_TOOLS:verb="find";theme=s->en?"the necessary tools":"必要な工具";break;
-    case A_REPAIR:verb="repair";theme=object;break;
-    case A_VERIFY:verb="check";theme=s->en?"the result of the repair":"修理結果";break;
-    case A_ROUTE:verb="check";theme=s->en?"the route":"経路";break;
-    case A_GO:verb="go";dest=s->goal==N_DELIVER?s->destination:s->goal==N_EXPLORE?object:s->en?"the destination":"目的地";break;
-    case A_DELIVER:verb="deliver";theme=object;dest=s->destination;break;
-    case A_ASK:verb="ask";theme=s->en?"a question":"質問";dest=s->en?"a guide":"案内人";break;
-    case A_STUDY:verb="learn";theme=object;break;
-    case A_RECORD:verb="record";theme=s->en?"the discovery":"発見した内容";break;
-    case A_PROTECT:verb="protect";theme=object;break;
-    case A_RECHECK:verb="check";theme=s->en?"the safety of the object":"品物の安全";break;
+    case A_LOOK:verb="見つける";theme=s->en?"a clue":"手掛かり";break;
+    case A_FIND:verb="見つける";theme=object;break;
+    case A_INSPECT:verb="確認する";theme=object;break;
+    case A_TOOLS:verb="見つける";theme=s->en?"the necessary tools":"必要な工具";break;
+    case A_REPAIR:verb="修理する";theme=object;break;
+    case A_VERIFY:verb="確認する";theme=s->en?"the result of the repair":"修理結果";break;
+    case A_ROUTE:verb="確認する";theme=s->en?"the route":"経路";break;
+    case A_GO:verb="行く";dest=s->goal==N_DELIVER?s->destination:s->goal==N_EXPLORE?object:s->en?"the destination":"目的地";break;
+    case A_DELIVER:verb="届ける";theme=object;dest=s->destination;break;
+    case A_ASK:verb="質問する";theme=s->en?"a question":"質問";dest=s->en?"a guide":"案内人";break;
+    case A_STUDY:verb="学ぶ";theme=object;break;
+    case A_RECORD:verb="記録する";theme=s->en?"the discovery":"発見した内容";break;
+    case A_PROTECT:verb="守る";theme=object;break;
+    case A_RECHECK:verb="確認する";theme=s->en?"the safety of the object":"品物の安全";break;
     }
     EventFrame f={0};f.predicate=(char*)verb;f.tense=EV_PAST;f.ask=-2;
     f.role[EV_AGENT]=(!s->en&&step>0)?NULL:s->focus;f.role[EV_THEME]=(char*)theme;f.role[EV_DEST]=(char*)dest;
