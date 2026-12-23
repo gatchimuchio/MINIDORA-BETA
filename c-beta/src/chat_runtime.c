@@ -100,7 +100,7 @@ static bool scope_matches(const Knowledge *k,const char *input,const char *role)
  * private even when their requested role is not yet known. */
 static bool public_event_scope(const MdChat *c,const char *input){
     if(!c->web_enabled||!public_question(input)||!independent_question(input)||sessionfact_private(&c->knowledge,&c->meaning,input,false))return false;
-    const char *const references[]={"he","she","him","her","hers","his","them","here","there","earlier","previous","session","conversation","statement","supplied","reference","draft"};
+    const char *const references[]={"he","she","him","her","hers","his","them","you","us","yourself","ourselves","here","there","earlier","previous","session","conversation","statement","supplied","reference","draft"};
     for(size_t i=0;i<sizeof(references)/sizeof(*references);i++)if(chat_ascii_word_match(input,references[i]))return false;
     for(size_t i=0;i<c->knowledge.count;i++)if(c->knowledge.facts[i].user&&scope_matches(&c->knowledge,input,c->knowledge.facts[i].subject))return false;
     for(size_t i=0;i<c->events.count;i++)for(size_t j=0;j<EV_ROLES;j++)if(scope_matches(&c->knowledge,input,c->events.frames[i].role[j]))return false;

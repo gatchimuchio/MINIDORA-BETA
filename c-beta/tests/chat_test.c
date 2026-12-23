@@ -1080,10 +1080,13 @@ static void public_clause_acceptance(void){
     assert(md_decide(&ds,&q,1,&d)==MD_OK&&!d.closed&&d.items[0].kind==MD_DECISION_CONFLICT);
     md_decision_result_free(&d);md_decision_session_free(&ds);evidence_free(&e);cases++;
     search_results_free(&hits);hits.count=2;
-    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Neri is the technician.")};
+    hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/a"),chat_dup("Neri was the technician.")};
     hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/b"),chat_dup("The technician repaired a stand.")};
     assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&!e.n);evidence_free(&e);cases++;
+    /* A present description does not establish the past participant. */
     assert(chat_text(&hits.hits[0].snippet,"Neri is the technician. The technician repaired a stand."));
+    assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&!e.n);evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[0].snippet,"Neri was the technician. The technician repaired a stand."));
     assert(retrieval_graph_claims(&k,&hits,"What did Neri repair?",&e,&r)&&e.n==1&&strstr(e.e[0].value,"stand")&&!strcmp(e.e[0].origin,"https://example.org/a"));
     evidence_free(&e);cases++;
     assert(chat_text(&hits.hits[0].snippet,"Neri waited. Incomplete fragment. She repaired a stand."));
