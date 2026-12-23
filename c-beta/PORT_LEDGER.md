@@ -677,3 +677,8 @@ Implementation `509836a1ce4d785bc85abe66b3a8db75503f43e6`: shared source graph p
 ### Source-grounded prose and joint realization continuation
 
 Implementation `70a7053d9ce4f959c62a2e34bba82c19eaed9139`: body realization with source-scoped polarity, competing values, rhetorical role preservation and joint verified surface choice; corrected compiled-contract routing to ordinary source composition. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308437512): 1,378 requirement/regression turns; Linux/Windows/ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308437440) passed. [Independent fixed-oracle CI 51308737513](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308737513): all 23,510 inputs returned, scores and internal closure counts unchanged; maximum attainable scores unmet. Frozen systems unchanged. BETA_COMPLETE=false.
+
+
+### Compositional request and source workflows continuation
+
+Implementation `42114d597dea64ed696429573182a7e69441ccba`: quoted source admission, independent interrogative coordination, source-owner dependencies, aggregate factual focus, complete typed result transfer and calculation shell normalization. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51311602464): 1,393 requirement/regression turns; Linux/Windows/ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51311602504) passed. [Independent fixed-oracle CI 51311881328](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51311881328): all 23,510 inputs returned, scores and internal closure counts unchanged; maximum attainable scores unmet. Frozen systems unchanged. BETA_COMPLETE=false.

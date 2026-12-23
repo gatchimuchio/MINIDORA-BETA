@@ -854,3 +854,17 @@ All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport er
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. Joint source prose is a bounded functional improvement; aggregate external evaluations show no improvement. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-joint-prose). No benchmark items or answer adaptations. BETA_COMPLETE=false.
+
+
+## Follow-up — Compositional request and source workflows (2026-12-23 JST)
+
+[42114d5](https://github.com/gatchimuchio/MINIDORA-BETA/commit/42114d597dea64ed696429573182a7e69441ccba) passed 1,393 independent requirement/regression turns and actual WebRun. [Independent fixed-oracle CI 51311881328](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51311881328) used unchanged official datasets, checker code, seed, ordinary API and verified lexical digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. The integrated request and result flow is a bounded functional improvement; aggregate external evaluation scores have not improved. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-source-workflows). No benchmark items or answer adaptations. BETA_COMPLETE=false.
