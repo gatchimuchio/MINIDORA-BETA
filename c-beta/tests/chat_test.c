@@ -467,6 +467,18 @@ static void retained_form_acceptance(const MdChatConfig *config){
     exact_document(d,"Revise the draft: replace \"Calibration\" with \"Final calibration\".","Result: Final calibration completed.\n");
     check(d,"Restore draft named \"same visible form\" version 2.","Result: Calibration completed.",true);
     check(d,"Revise the draft: replace \"Calibration\" with \"Final calibration\".","retained output constraints",false);
+    exact_document(d,"Write a report: Result: Rotor ready.","Result: Rotor ready.\n");
+    exact_document(d,"Make it uppercase.","RESULT: ROTOR READY.\n");
+    exact_document(d,"Show the draft.","RESULT: ROTOR READY.\n");
+    check(d,"Also use exactly 100 words.","could not be fulfilled",false);
+    exact_document(d,"Make it lowercase.","result: rotor ready.\n");
+    exact_document(d,"Show the draft.","result: rotor ready.\n");
+    exact_document(d,"Format the draft as plain text.","Result: Rotor ready.\n");
+    exact_document(d,"Format the draft as JSON.","{\"answer\":\"Result: Rotor ready.\\n\"}");
+    check(d,"Save the draft as \"rotor form\".","version 1",true);
+    exact_document(d,"Show draft named \"rotor form\".","{\"answer\":\"Result: Rotor ready.\\n\"}");
+    exact_document(d,"Format the previous answer as plain text.","Result: Rotor ready.\n");
+    exact_document(d,"Show the draft.","{\"answer\":\"Result: Rotor ready.\\n\"}");
     md_chat_close(d);
 }
 /* Independent capability acceptance, using newly authored source material

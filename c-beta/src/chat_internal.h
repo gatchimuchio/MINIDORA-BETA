@@ -122,6 +122,7 @@ struct MdChat {
     EventGraph reading_events,reference_events;ReadIndex reading_index,reference_index;bool reading_active;
     ResultSet result,pending_result,answer_form_result;
     FormSnapshot answer_form,pending_form;
+    bool answer_form_document,pending_form_document;
     TaskArchive tasks;
     bool last_resolved;
     NamedDrafts documents;

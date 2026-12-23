@@ -18,7 +18,7 @@ typedef struct {
     OutRule rules[OUT_RULE_MAX];size_t rule_count;
     char *request,*prefix,*suffix;
     bool handled,english,json,quoted,no_comma,bullets,numbered,contradictory,unparsed_constraint;
-    bool uppercase,lowercase,additive,reset; /* revision controls, not output predicates */
+    bool uppercase,lowercase,additive,reset,deictic; /* revision controls, not output predicates */
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 bool contract_parse(const char *input,OutContract *c);

@@ -21,7 +21,7 @@ void form_snapshot_free(FormSnapshot *s){free(s->base);contract_free(&s->format)
 bool form_snapshot_set(FormSnapshot *s,const char *base,const OutContract *format){
     FormSnapshot v={0};v.base=chat_dup(base);
     if(!v.base||(format&&!contract_clone(format,&v.format))){form_snapshot_free(&v);return false;}
-    free(v.format.request);v.format.request=NULL;v.format.owner=0;v.format.additive=v.format.reset=false;
+    free(v.format.request);v.format.request=NULL;v.format.owner=0;v.format.additive=v.format.reset=v.format.deictic=false;
     v.format.english=chat_is_english(base);
     form_snapshot_free(s);*s=v;return true;
 }
@@ -88,7 +88,7 @@ bool contract_update(OutContract *c,const OutContract *change){
     for(size_t i=0;i<change->rule_count;i++)if(!rule_insert(&next,&change->rules[i],true))goto fail;
 #undef REPLACE
     adopted:
-    free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=false;contract_free(c);*c=next;return true;
+    free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=next.deictic=false;contract_free(c);*c=next;return true;
 fail:contract_free(&next);return false;
 }
 static bool range_add(OutContract *c,int unit,size_t lo,size_t hi){
@@ -340,7 +340,7 @@ static bool previous_contract(const char *input,OutContract *c){
         bool reset=pure_reset||reset_surface(body);
         OutContract tmp={0};bool ok=reset||clauses(&tmp,body,0);
         free(raw);
-        if(ok){tmp.english=c->english;tmp.handled=true;tmp.owner=forms[i].owner;tmp.additive=additive;tmp.reset=reset;*c=tmp;return true;}
+        if(ok){tmp.english=c->english;tmp.handled=true;tmp.owner=forms[i].owner;tmp.additive=additive;tmp.reset=reset;tmp.deictic=tmp.owner==1&&(find(forms[i].head," it")||at(forms[i].head,"keep it"));*c=tmp;return true;}
         contract_free(&tmp);
     }
     /* An otherwise complete standalone response-control clause does not
@@ -350,7 +350,7 @@ static bool previous_contract(const char *input,OutContract *c){
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
-        OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;*c=tmp;return true;}contract_free(&tmp);
+        OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;tmp.deictic=true;*c=tmp;return true;}contract_free(&tmp);
     }
     return false;
 }
