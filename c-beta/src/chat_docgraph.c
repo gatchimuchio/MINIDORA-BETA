@@ -2411,6 +2411,99 @@ static bool source_polar_search(const Knowledge*k,const DocGraph*g,const char*qu
     if(e->n){r->polar=true;r->handled=r->lexical_used=ok;}
     return ok;
 }
+/* A question can establish a discourse mention even when its requested
+ * fact is unavailable. This is not an accepted fact or event cursor.
+ * Keep only a single explicit source-local participant, not an answer
+ * guessed from the question or the previous unresolved response. */
+bool doc_graph_question_mention(const Knowledge*k,const DocGraph*g,const char*question,char**mention){
+    *mention=NULL;
+    if(!g||!question||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<3)return true;
+    size_t a=0;while(a<z&&a<8&&!aux(q.t[a].word))a++;
+    if(a>=z||a>=8||a+2>z)return true;
+    if(a&& !in(&q,0,"what|where|when|why|who|which|how|and"))return true;
+    size_t start=a+1;const char *chosen=NULL;size_t boundary=0;
+    for(size_t i=0;i<g->n;i++){
+        const Clause*c=g->v+i;
+        if(c->japanese||c->scope!=S_ASSERT)continue;
+        for(unsigned role=ACTOR;role<=RECIP;role++){
+            if(role!=ACTOR&&role!=THEME&&role!=RECIP)continue;
+            const char *value=c->role[role];
+            if(!value||pron(value)||object_pronoun(value)||!participant(value))continue;
+            for(size_t end=start+1;end<z;end++){
+                if(in(&q,a,"did|does|do")&&!lexical_verb_known(k,q.t[end].word,LX_BASE)&&!eq(&q,end,"not"))continue;
+                char *asked=slice(&q,start,end);if(!asked)return false;
+                bool match=same(asked,value)||explicit_name_fragment(g,value,asked,NULL)==IDREF_MATCH;
+                free(asked);if(!match)continue;
+                if(chosen&&(!same(chosen,value)||boundary!=end))return true;
+                chosen=value;boundary=end;
+            }
+        }
+    }
+    if(!chosen)return true;
+    /* A second named participant in the same question makes subsequent
+       third-person reference uncertain, even if the grammatical subject
+       was clear. */
+    for(size_t i=0;i<g->n;i++)for(unsigned r=ACTOR;r<=RECIP;r++){
+        if(r!=ACTOR&&r!=THEME&&r!=RECIP)continue;
+        const char *v=g->v[i].role[r];if(!named(v)||same(v,chosen))continue;
+        Tokens t;tokens(v,&t);if(!t.n||t.limited||t.n>z-boundary)continue;
+        for(size_t j=boundary;j+t.n<=z;j++){
+            bool match=true;for(size_t x=0;x<t.n;x++)if(!eq(&q,j+x,t.t[x].word))match=false;
+            if(match)return true;
+        }
+    }
+    *mention=chat_dup(chosen);return *mention!=NULL;
+}
+bool doc_graph_refer_question(const DocGraph*g,const char*question,const char*mention,char**out){
+    *out=NULL;if(!g||!mention||!question||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<3)return true;
+    size_t a=0;while(a<z&&a<8&&!aux(q.t[a].word))a++;
+    if(a+1>=z||a>=8||(a&&!in(&q,0,"what|where|when|why|who|which|how|and")))return true;
+    size_t p=a+1;
+    bool possessive=in(&q,p,"his|her|its|their"),human=in(&q,p,"he|she|his|her"),nonhuman=in(&q,p,"it|its");
+    if(!human&&!nonhuman)return true;
+    if(human&&!possible_person(g,mention))return true;
+    if(nonhuman&&possible_person(g,mention))return true;
+    if(possessive&&p+1>=z)return true;
+    ChatBuf b={0};bool ok=cb_addn(&b,question,(size_t)(q.t[p].a-question))&&cb_add(&b,mention);
+    if(ok&&possessive)ok=cb_add(&b,"'s");
+    if(ok)ok=cb_add(&b,q.t[p].z);
+    if(ok&&b.n<=CHAT_TEXT_MAX){*out=cb_take(&b);ok=*out!=NULL;}
+    free(b.s);return ok;
+}
+/* An explicitly repeated request with a different participant is a
+ * new question, even when the previous proposition had no answer.
+ * The template records wording only; the new subject must independently
+ * match a unique participant of the supplied source. */
+bool doc_graph_replace_question(const Knowledge*k,const DocGraph*g,const char*question,const char*prior,const char*mention,char**out){
+    *out=NULL;if(!g||!prior||!mention||!question)return true;
+    size_t a=0,z=0;int op=contextual_role_query(question,&a,&z);
+    if(op==-3)return false;
+    if(op!=-2)return true;
+    char *replacement=chat_slice(question+a,z-a);if(!replacement)return false;
+    if(!participant(replacement)||same(replacement,mention)){free(replacement);return true;}
+    Tokens t;tokens(prior,&t);size_t n=endpunct(&t,t.n),p=0;
+    while(p<n&&p<8&&!aux(t.t[p].word))p++;
+    if(t.limited||p+2>=n||p>=8){free(replacement);return true;}
+    bool ok=true;
+    for(size_t end=p+2;end<n&&ok;end++){
+        char *old=slice(&t,p+1,end);if(!old){ok=false;break;}
+        bool match=same(old,mention)||explicit_name_fragment(g,mention,old,NULL)==IDREF_MATCH;free(old);
+        if(!match)continue;
+        ChatBuf b={0};ok=cb_addn(&b,prior,(size_t)(t.t[p+1].a-prior))&&cb_add(&b,replacement)&&cb_add(&b,t.t[end-1].z);
+        if(ok&&b.n<=CHAT_TEXT_MAX){
+            char *next=cb_take(&b),*observed=NULL;
+            ok=next&&doc_graph_question_mention(k,g,next,&observed);
+            if(ok&&observed&&!same(observed,mention)){*out=next;next=NULL;}
+            free(next);free(observed);
+        }
+        free(b.s);if(*out)break;
+    }
+    free(replacement);return ok;
+}
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
     if(!g||g->observed||!question||!chat_is_english(question))return true;

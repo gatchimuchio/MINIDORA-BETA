@@ -18,7 +18,7 @@ typedef struct {
     ReadObservation *items;size_t count;
     DocGraph *graph;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
-    char *focus,*antecedent,*antecedent_source;
+    char *focus,*antecedent,*antecedent_source,*question_mention,*question_template;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
     bool limited;

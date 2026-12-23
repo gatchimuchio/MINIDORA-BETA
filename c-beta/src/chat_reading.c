@@ -25,7 +25,7 @@ static void observation_free(ReadObservation *o){free(o->subject);free(o->value)
 void reading_index_free(ReadIndex *r){
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
-    free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
+    free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);free(r->question_mention);free(r->question_template);*r=(ReadIndex){0};
 }
 void reading_result_free(ReadResult *r){free(r->focus);*r=(ReadResult){0};}
 bool reading_focus(ReadIndex *index,const char *subject){if(!subject)return true;return chat_text(&index->focus,subject);}

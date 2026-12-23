@@ -1683,6 +1683,19 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
         DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
+        if(ok&&context.handled&&context.blocked&&!e->n&&index->question_template&&index->question_mention){
+            char *bound=NULL;ok=doc_graph_replace_question(&c->knowledge,index->graph,question,index->question_template,index->question_mention,&bound);
+            if(ok&&bound){
+                DocAnswer next={0};ok=doc_graph_query(&c->knowledge,index->graph,bound,e,&next);
+                if(ok&&!e->n&&!next.blocked&&!next.conflict){free(next.focus);next=(DocAnswer){0};ok=doc_graph_paraphrase_query(&c->knowledge,index->graph,bound,e,&next);}
+                if(ok&&e->n&&!next.blocked&&!next.conflict){
+                    free(context.focus);context=next;next=(DocAnswer){0};context.handled=true;context.context_used=true;
+                    coordinate_label=bound;bound=NULL;
+                }else evidence_free(e);
+                free(next.focus);
+            }
+            free(bound);
+        }
         if(ok&&context.handled){
             rd.handled=true;rd.conflict=context.conflict;rd.blocked=context.blocked;rd.focus=context.focus;context.focus=NULL;
             polar=context.polar;typed_read=context_used=true;cursor=context.cursor;
@@ -1690,7 +1703,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 cursor_value=chat_dup(e->e[0].value);ok=cursor_value!=NULL;cursor_polar=polar;
                 for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
             }
-            if(ok)ok=doc_graph_cursor_label(index->graph,&cursor,question,&coordinate_label);
+            if(ok&&!coordinate_label)ok=doc_graph_cursor_label(index->graph,&cursor,question,&coordinate_label);
             free(context.focus);goto reading_decide;
         }
         free(context.focus);
@@ -1808,6 +1821,28 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
         free(paraphrase.focus);
     }
+    /* An explicit source-local question mention is usable even if the
+       preceding answer was unresolved. It never supplies a value; the
+       rewritten question must independently establish source evidence. */
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict&&index->question_mention){
+        char *bound=NULL;ok=doc_graph_refer_question(index->graph,question,index->question_mention,&bound);
+        if(ok&&bound&&!chat_equal(bound,q)){
+            DocAnswer m={0};ok=doc_graph_query(&c->knowledge,index->graph,bound,e,&m);
+            if(ok&&!e->n&&!m.blocked&&!m.conflict){free(m.focus);m=(DocAnswer){0};ok=doc_graph_paraphrase_query(&c->knowledge,index->graph,bound,e,&m);}
+            if(ok&&!e->n&&!m.blocked&&!m.conflict){
+                ok=reading_polar_exact(&c->knowledge,doc->text,bound,e);m.polar=e->n>0;
+                if(ok&&!e->n){free(m.focus);m.focus=NULL;ok=reading_span_query(&c->knowledge,doc->text,bound,e,&m.focus);}
+                if(ok&&!e->n){free(m.focus);m.focus=NULL;ok=reading_clause_projection(&c->knowledge,doc->text,bound,e,&m.focus,false);}
+            }
+            if(ok&&e->n&&!m.blocked&&!m.conflict){
+                typed_read=true;polar=m.polar;use_event=false;context_used=true;
+                free(rd.focus);rd.focus=m.focus;m.focus=NULL;
+                free(coordinate_label);coordinate_label=bound;bound=NULL;
+            }else evidence_free(e);
+            free(m.focus);
+        }
+        free(bound);
+    }
 reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){
@@ -1850,6 +1885,19 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
+    if(ok&&record){
+        const char *mention_question=coordinate_label&&context_used?coordinate_label:question;
+        char *mention=NULL;ok=doc_graph_question_mention(&c->knowledge,index->graph,mention_question,&mention);
+        /* A carried mention lasts only through a directly linked question;
+           a new explicit topic or ambiguous question invalidates it. */
+        if(ok&&!mention&&index->question_mention){
+            char *linked=NULL;ok=doc_graph_refer_question(index->graph,question,index->question_mention,&linked);
+            if(!linked){free(index->question_mention);index->question_mention=NULL;free(index->question_template);index->question_template=NULL;}
+            free(linked);
+        }
+        if(ok&&mention){ok=chat_text(&index->question_template,mention_question);if(ok){free(index->question_mention);index->question_mention=mention;mention=NULL;}}
+        free(mention);
+    }
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);

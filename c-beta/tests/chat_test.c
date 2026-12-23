@@ -2757,6 +2757,19 @@ int main(void){
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the shed?","Yes",true);
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener not in the shed?","No",true);
     check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the kitchen?","cannot be established",false);
+    check(extended,"Passage: Mira repaired a valve. Dario polished a rail.\nQuestion: What did Mira buy?","cannot be established",false);
+    check(extended,"What did she repair?","valve",true);
+    check(extended,"Passage: Mira repaired a valve. Dario polished a rail.\nQuestion: What did Dario buy?","cannot be established",false);
+    check(extended,"What did he polish?","rail",true);
+    check(extended,"Passage: Mira repaired a valve. Dario polished a rail.\nQuestion: What did Mira give Dario?","cannot be established",false);
+    check(extended,"What did she repair?","cannot be established",false);
+    check(extended,"Passage: Mira repaired a valve. Dario polished a rail.\nQuestion: What did Mira buy?","cannot be established",false);
+    check(extended,"What did Dario buy?","cannot be established",false);
+    check(extended,"What did he polish?","rail",true);
+    check(extended,"Passage: Mira repaired a valve. Dario bought a bicycle.\nQuestion: What did Mira buy?","cannot be established",false);
+    check(extended,"What about Dario?","bicycle",true);
+    check(extended,"Passage: Mira repaired a valve. Dario bought a bicycle.\nQuestion: What did Mira buy?","cannot be established",false);
+    check(extended,"What about Rolf?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
