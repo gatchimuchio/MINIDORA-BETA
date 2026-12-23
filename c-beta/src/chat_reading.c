@@ -215,7 +215,12 @@ static bool ja_copula(char*s,EvTense*t,bool*negative){
         {"じゃありません",EV_NONPAST,true},{"ではない",EV_NONPAST,true},{"じゃない",EV_NONPAST,true},
         {"であった",EV_PAST,false},{"だった",EV_PAST,false},{"でした",EV_PAST,false},
         {"である",EV_NONPAST,false},{"です",EV_NONPAST,false},{"だ",EV_NONPAST,false}};
-    for(size_t i=0;i<sizeof forms/sizeof *forms;i++)if(ja_cut(s,forms[i].tail)){*t=forms[i].tense;*negative=forms[i].neg;return true;}
+    for(size_t i=0;i<sizeof forms/sizeof *forms;i++){
+        /* A verbal polite negative past ends in ませんでした, not the
+           independent copula. Negative copular forms above remain valid. */
+        if(!strcmp(forms[i].tail,"でした")&&ends(s,"ませんでした"))return false;
+        if(ja_cut(s,forms[i].tail)){*t=forms[i].tense;*negative=forms[i].neg;return true;}
+    }
     return false;
 }
 static bool ja_point(const char*s){
