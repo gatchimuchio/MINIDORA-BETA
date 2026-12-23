@@ -761,6 +761,47 @@ static bool locale_output_count(OutContract*c,const char*s){
     return false;
 }
 
+/* Localized prohibitions of comma punctuation share one output
+ * predicate. Owner, operator and punctuation noun are independent.
+ * A complete directive is required; quoted examples remain content. */
+typedef struct {const char *polite,*owner,*neg,*comma,*tail;} LocaleComma;
+static const LocaleComma locale_commas[]={
+    {"veuillez |s'il vous plaît, ", "dans toute votre réponse, |dans votre réponse, |dans la réponse, ", "n'utilisez pas |n'utilise pas |ne mettez pas |évitez |évite |abstenez-vous d'utiliser ", "de virgules|les virgules|toute virgule|des virgules|aucune virgule|virgules", " dans votre réponse| dans la réponse| dans tout le texte"},
+    {"por favor, |por favor ", "en toda tu respuesta, |en toda su respuesta, |en tu respuesta, |en la respuesta, ", "no uses |no utilices |no use |no utilice |evita |evite |abstente de usar ", "ninguna coma|ningún tipo de coma|las comas|comas", " en tu respuesta| en su respuesta| en la respuesta"},
+    {"per favore, |per favore ", "in tutta la tua risposta, |nella tua risposta, |nella risposta, ", "non usare |non utilizzare |non usi |evita |evitare |astieniti dall'usare ", "alcuna virgola|le virgole|virgole", " nella risposta| nella tua risposta"},
+    {"por favor, |por favor ", "em toda a sua resposta, |na sua resposta, |na resposta, |em sua resposta, ", "não use |não utilize |não inclua |evite |abstenha-se de usar ", "nenhuma vírgula|as vírgulas|vírgulas", " na resposta| em sua resposta| na sua resposta"},
+    {"пожалуйста, |пожалуйста ", "во всём ответе, |во всем ответе, |в вашем ответе, |в ответе, ", "не используйте |не используй |не употребляйте |избегайте |воздержитесь от использования ", "никаких запятых|запятые|запятых|запятую", " в ответе| в вашем ответе"},
+    {"请|請", "在整个回答中|在整個回答中|在你的回答中|在回答中|在您的回复中|在回复中", "不要使用|不得使用|避免使用|禁止使用|请勿使用|請勿使用", "任何逗号|任何逗號|逗号|逗號", "在回答中|在回复中"},
+    {"कृपया ", "अपने पूरे उत्तर में, |अपने उत्तर में, |आपके उत्तर में, |उत्तर में, ", "उपयोग न करें |इस्तेमाल न करें |न इस्तेमाल करें |न उपयोग करें |बचें ", "अल्पविराम|कॉमा|किसी भी अल्पविराम", " अपने उत्तर में| उत्तर में"},
+};
+static bool locale_tail_equal(const char *p,const char *tails){
+    p=locale_space(p);if(!*p)return true;
+    const char *q=locale_take(p,tails);if(q&&!*q)return true;
+    /* Owner tails are stored with their leading separator. */
+    for(const char*t=tails;*t;){const char*z=strchr(t,'|');size_t n=z?(size_t)(z-t):strlen(t);while(n&&*t==' '){t++;n--;}if(strlen(p)==n&&!strncmp(p,t,n))return true;if(!z)break;t=z+1;}
+    return false;
+}
+static bool locale_comma_control(OutContract *c,const char *fold){
+    if(strlen(fold)>900||strchr(fold,'?')||find(fold,"？"))return false;
+    for(size_t l=0;l<sizeof locale_commas/sizeof *locale_commas;l++){
+        const LocaleComma *g=locale_commas+l;
+        const char*p=fold,*q=locale_take(p,g->polite);if(q)p=locale_space(q);
+        q=locale_take(p,g->owner);if(q){p=locale_space(q);if(*p==',')p=locale_space(p+1);if(at(p,"，"))p=locale_space(p+3);}
+        const char *neg=locale_take(p,g->neg);
+        if(neg){
+            q=locale_take(locale_space(neg),g->comma);
+            if(q&&locale_tail_equal(q,g->tail)){c->no_comma=c->handled=true;return true;}
+        }
+        /* Postposed prohibitions in languages with verb-final order. */
+        if(l==6&&(q=locale_take(p,g->comma))){
+            q=locale_space(q);if(at(q,"का "))q+=strlen("का ");
+            const char *z=locale_take(q,"उपयोग न करें|इस्तेमाल न करें|का प्रयोग न करें|प्रयोग न करें");
+            if(z&&!*z){c->no_comma=c->handled=true;return true;}
+        }
+    }
+    return false;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -781,7 +822,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
-    bool ok=quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
+    bool ok=locale_comma_control(c,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
         const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;
