@@ -1204,13 +1204,21 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
             }
         }
     }
+    if((p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS)&&p.valid){
+        bool ref=p.owner==ART_REFERENCE_ANSWERS;const ResultSet *answers=ref?&c->reference_index.accepted:&c->reading_index.accepted;
+        if(answers->complete&&answers->n){
+            ok=result_material(answers,p.english,&selected_material);source=selected_material;
+            typed[0]=(ContentSource){ref?tr(p.english,"参照資料の採用回答","Accepted reference answers"):tr(p.english,"提示資料の採用回答","Accepted passage answers"),NULL,NULL,answers};
+            typed_count=1;typed_semantic=semantic_result(answers);typed_facts=semantic_facts(answers);
+        }
+    }
     if(p.owner==ART_PREVIOUS&&p.op==ART_WRITE&&c->last_resolved){
         ok=result_material(&c->result,p.english,&selected_material);
         if(selected_material)source=selected_material;
         typed[0]=(ContentSource){p.english?"Previous accepted result":"直前の採用結果",c->last_answer,NULL,&c->result};
         typed_count=1;typed_semantic=semantic_result(&c->result);typed_facts=semantic_facts(&c->result);
     }
-    const char *failure=p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
+    const char *failure=(p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS)?tr(p.english,"指定資料への採用回答が存在しないか、全件を保持できていません。","No complete retained answer set is available for the selected source."):p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
     OutContract contract={0};ok=ok&&(format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract));
     /* A semantic edit of a selected draft keeps its prior accepted
        format unless the user explicitly changes those dimensions. */
@@ -1372,6 +1380,12 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
         ContentSource *src=&sources[count];
         if(r->owner==CS_INLINE){src->label=tr(p.english,"提示資料","Supplied material");src->text=p.literal;}
         else if(r->owner==CS_REFERENCE){src->label=tr(p.english,"参照資料","Retained reference");src->text=c->reference.text;}
+        else if(r->owner==CS_PASSAGE_ANSWERS||r->owner==CS_REFERENCE_ANSWERS){
+            bool ref=r->owner==CS_REFERENCE_ANSWERS;const ReadIndex *index=ref?&c->reference_index:&c->reading_index;
+            src->label=ref?tr(p.english,"参照資料の採用回答","Accepted reference answers"):tr(p.english,"提示資料の採用回答","Accepted passage answers");
+            src->result=&index->accepted;
+            if(!src->result->complete||!src->result->n){valid=false;failure=tr(p.english,"指定資料への採用回答が存在しないか、全件を保持できていません。","No complete retained answer set is available for the selected source.");}
+        }
         else if(r->owner==CS_DRAFT){src->label=tr(p.english,"選択中の下書き","Current draft");src->text=c->last_document;src->material=c->document_material;}
         else if(r->owner==CS_PREVIOUS&&c->last_resolved){src->label=tr(p.english,"直前の採用結果","Previous accepted result");src->text=c->last_answer;src->result=&c->result;}
         else if(r->owner==CS_NAMED){
@@ -1432,14 +1446,27 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply){
-    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question);
+    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
+    DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
     bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
+        DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
+        if(ok&&context.handled){
+            rd.handled=true;rd.conflict=context.conflict;rd.blocked=context.blocked;rd.focus=context.focus;context.focus=NULL;
+            polar=context.polar;typed_read=context_used=true;cursor=context.cursor;
+            if((cursor.valid||cursor.ambiguous)&&!context.blocked&&!context.conflict&&e->n){
+                cursor_value=chat_dup(e->e[0].value);ok=cursor_value!=NULL;cursor_polar=polar;
+                for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
+            }
+            if(ok)ok=doc_graph_cursor_label(index->graph,&cursor,question,&coordinate_label);
+            free(context.focus);goto reading_decide;
+        }
+        free(context.focus);
         DocAnswer discourse={0};
-        ok=doc_graph_discourse_query(&c->knowledge,index->graph,q,e,&discourse);
+        if(ok)ok=doc_graph_discourse_query(&c->knowledge,index->graph,q,e,&discourse);
         if(ok&&discourse.handled){
             rd.handled=true;rd.conflict=discourse.conflict;rd.focus=discourse.focus;discourse.focus=NULL;
             free(discourse.focus);
@@ -1452,6 +1479,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok){
             DocAnswer identity={0};Evidence ie={0};
             ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
+            if(ok&&(identity.cursor.valid||identity.cursor.ambiguous)&&!identity.blocked&&!identity.conflict&&ie.n){
+                cursor=identity.cursor;cursor_value=chat_dup(ie.e[0].value);ok=cursor_value!=NULL;cursor_polar=identity.polar;
+                for(size_t i=1;i<ie.n;i++)if(!chat_equal(ie.e[i].value,ie.e[0].value))cursor.valid=false;
+            }
             if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
@@ -1508,6 +1539,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
         if(ok&&!e->n&&!rd.conflict){
             DocAnswer da={0};ok=doc_graph_query(&c->knowledge,index->graph,q,e,&da);
+            if(ok&&(da.cursor.valid||da.cursor.ambiguous)&&!da.blocked&&!da.conflict&&e->n){
+                free(cursor_value);cursor=da.cursor;cursor_value=chat_dup(e->e[0].value);ok=cursor_value!=NULL;cursor_polar=da.polar;
+                for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
+            }
             if(ok&&(e->n||da.conflict||da.blocked)){
                 rd.conflict=da.conflict;rd.blocked=da.blocked;polar=da.polar;use_event=false;
                 free(rd.focus);rd.focus=da.focus;da.focus=NULL;
@@ -1533,8 +1568,19 @@ reading_decide:
                 const char *focus[]={sp.frames[0].subject};sem_focus_set(&doc->focus,focus,1,sp.frames[0].relation);
             }
             if(reply->text){
+                if(ok&&(cursor.valid||cursor.ambiguous)&&cursor_value&&cursor_polar==polar&&chat_equal(cursor_value,v)){
+                    doc_graph_cursor_commit(index->graph,&cursor);committed_cursor=true;
+                }
+                /* A context-dependent label keeps identical elliptical
+                   questions about different events distinct in authorship. */
+                if(context_used&&!coordinate_label){
+                    ChatBuf label={0};cb_fmt(&label,"%s (source event unresolved as a single coordinate)",question);
+                    coordinate_label=cb_take(&label);ok=ok&&coordinate_label;
+                }
+                const char *record_question=coordinate_label?coordinate_label:q;
+                if(ok){ok=reading_record(index,record_question,reply->text,v,e);recorded=true;}
                 if(typed_read){
-                    for(size_t i=0;i<e->n&&ok;i++)if(chat_equal(e->e[i].value,v))ok=result_add_source_answer(&c->pending_result,q,reply->text,e->e[i].origin,e->e[i].document);
+                    for(size_t i=0;i<e->n&&ok;i++)if(chat_equal(e->e[i].value,v))ok=result_add_source_answer(&c->pending_result,record_question,reply->text,e->e[i].origin,e->e[i].document);
                     c->pending_result.complete=ok;
                 }else{
                     ChatBuf proof={0};for(size_t i=0;i<e->n;i++){if(i)cb_add(&proof,"\n");cb_add(&proof,e->e[i].document);}
@@ -1546,6 +1592,10 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
 reading_done:
+    if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
+    else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
+    if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
+    free(cursor_value);free(coordinate_label);
     reading_result_free(&rd);free(resolved_q);sem_plan_free(&sp);event_plan_free(&ep);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;

@@ -20,7 +20,9 @@ bool request_surface_compile(const Knowledge *k,const char *input,char **surface
 bool task_plan(const char *input,TaskPlan *p);
 void task_free(TaskPlan *p);
 typedef enum {ART_NONE,ART_REPHRASE,ART_WRITE,ART_SUMMARY,ART_FORMAT} ArtifactOp;
-typedef enum {ART_NO_SOURCE,ART_INLINE,ART_PREVIOUS,ART_DRAFT,ART_REFERENCE,ART_TOPIC,ART_TASK} ArtifactSource;
+typedef enum {ART_NO_SOURCE,ART_INLINE,ART_PREVIOUS,ART_DRAFT,ART_REFERENCE,ART_TOPIC,ART_TASK,ART_PASSAGE_ANSWERS,ART_REFERENCE_ANSWERS} ArtifactSource;
+/* Bit 1: accepted passage answers; bit 2: accepted retained-reference answers. */
+unsigned task_answer_sources(const char *scope,bool exact);
 typedef struct {
     ArtifactOp op;ArtifactSource owner;RequestLayout layout;
     char *genre,*topic,*control;

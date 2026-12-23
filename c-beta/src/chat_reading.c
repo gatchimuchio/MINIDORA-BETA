@@ -25,10 +25,48 @@ static void observation_free(ReadObservation *o){free(o->subject);free(o->value)
 void reading_index_free(ReadIndex *r){
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
-    free(r->ja_edges);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
+    free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
 }
 void reading_result_free(ReadResult *r){free(r->focus);*r=(ReadResult){0};}
 bool reading_focus(ReadIndex *index,const char *subject){if(!subject)return true;return chat_text(&index->focus,subject);}
+/* Record only HDS-adopted results. Repeated questions with the same
+ * source/value are idempotent. A full archive remains visibly incomplete
+ * instead of silently evicting an earlier accepted coordinate. */
+static bool record_item(ReadIndex *index,const ResultItem *x){
+    ResultSet *r=&index->accepted;if(!r->complete)return true;
+    for(size_t i=0;i<r->n;i++){
+        const ResultItem *y=&r->items[i];
+        if(x->kind==y->kind&&x->supplied==y->supplied&&chat_equal(x->subject,y->subject)&&chat_equal(x->relation,y->relation)&&chat_equal(x->value,y->value)&&chat_equal(x->origin,y->origin)&&
+           ((!x->document&&!y->document)||(x->document&&y->document&&chat_equal(x->document,y->document))))return true;
+    }
+    const char *const fields[]={x->subject,x->relation,x->value,x->origin,x->document};size_t bytes=0;
+    for(size_t j=0;j<sizeof fields/sizeof *fields;j++){
+        size_t n=fields[j]?strlen(fields[j]):0;
+        if(n>CHAT_DOCUMENT_MAX-bytes){r->complete=false;return true;}bytes+=n;
+    }
+    if(r->n==RESULT_MAX||bytes>CHAT_DOCUMENT_MAX-index->accepted_bytes){r->complete=false;return true;}
+    bool ok=x->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(r,x->subject,x->value,x->origin,x->document):result_add(r,x->kind,x->subject,x->relation,x->value,x->origin,x->supplied);
+    if(ok)index->accepted_bytes+=bytes;
+    return ok;
+}
+bool reading_record(ReadIndex *index,const char *question,const char *answer,const char *value,const Evidence *e){
+    if(!index->accepted.complete)return true;
+    bool found=false;
+    for(size_t i=0;i<e->n;i++)if(chat_equal(e->e[i].value,value)){
+        const MdDecisionEvidence *v=&e->e[i];
+        ResultItem record={RESULT_SOURCE_ANSWER,(char*)question,"answer",(char*)answer,(char*)v->origin,true,(char*)v->document};
+        if(!v->document||!*v->document){index->accepted.complete=false;return true;}
+        if(!record_item(index,&record))return false;
+        found=true;
+    }
+    if(!found)index->accepted.complete=false;
+    return true;
+}
+bool reading_record_results(ReadIndex *index,const ResultSet *result){
+    if(!result||!result->complete||!result->n){index->accepted.complete=false;return true;}
+    for(size_t i=0;i<result->n;i++)if(!record_item(index,&result->items[i]))return false;
+    return true;
+}
 static bool add(ReadIndex *r,ReadKind kind,const char *subject,const char *relation,const char *value,EvTense tense,bool negative,const char *source){
     if(!subject||!*subject||!value||!*value||!source||!*source)return true;
     if(r->count==READ_OBSERVATIONS){r->limited=true;return true;}
@@ -363,7 +401,7 @@ static bool coordinate_sentence(const Knowledge *k,ReadIndex *r,EventGraph *even
     free(subject);free(left);return ok;
 }
 bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,EventGraph *events){
-    *index=(ReadIndex){0};index->items=calloc(READ_OBSERVATIONS,sizeof(*index->items));if(!index->items)return false;
+    *index=(ReadIndex){0};index->accepted.complete=true;index->items=calloc(READ_OBSERVATIONS,sizeof(*index->items));if(!index->items)return false;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){reading_index_free(index);return false;}
     size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
     if(n>=CHAT_DOCUMENT_SEGMENTS)index->limited=true;

@@ -28,7 +28,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count,epoch;bool limited,observed,bridge;Lexicon *lexicon;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count,epoch;bool limited,observed,bridge;Lexicon *lexicon;DocCursor cursor;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -1049,8 +1049,33 @@ static bool set_evidence(Evidence *dest,const Evidence *members){
     if(ok&&distinct)ok=evidence_add(dest,values.s,"提示資料（複数の明示的参与者）",proof.s,"docgraph-set-v1");
     free(values.s);free(proof.s);return ok;
 }
+/* The candidate stores the source frame and only the query's explicitly
+ * constrained roles. A role accepted as an answer is not retrospectively
+ * treated as a condition of the original question. */
+static bool cursor_equal(const DocCursor *a,const DocCursor *b){
+    return a->valid&&b->valid&&!a->ambiguous&&!b->ambiguous&&a->frame==b->frame&&a->mask==b->mask&&a->ask==b->ask&&
+        a->tense==b->tense&&a->aspect==b->aspect&&a->scope==b->scope&&a->complement==b->complement&&
+        a->polar==b->polar&&a->open==b->open&&a->passive==b->passive&&a->negative==b->negative&&a->count==b->count&&a->person==b->person&&
+        !strcmp(a->lemma,b->lemma)&&!strcmp(a->modal_word,b->modal_word)&&!strcmp(a->class_name,b->class_name);
+}
+static void cursor_note(DocAnswer *r,const Clause *c,const DQuery *q,size_t index){
+    if(r->cursor.ambiguous)return;
+    if(c->unresolved_roles||(q->class_name&&strlen(q->class_name)>=sizeof(r->cursor.class_name))){r->cursor.valid=false;r->cursor.ambiguous=true;return;}
+    DocCursor x={0};x.frame=index;x.valid=true;x.ask=q->ask;x.tense=q->c.tense;x.aspect=q->c.aspect;x.scope=q->c.scope;x.complement=q->c.complement;
+    x.negative=q->c.negative;x.polar=q->polar;x.open=q->open;x.passive=q->passive;x.count=q->count;x.person=q->person;
+    strcpy(x.lemma,q->c.lemma);strcpy(x.modal_word,q->c.modal_word);if(q->class_name)strcpy(x.class_name,q->class_name);
+    for(unsigned i=0;i<ROLE_N;i++)if(q->c.role[i])x.mask|=1u<<i;
+    if(!r->cursor.valid)r->cursor=x;
+    else if(!cursor_equal(&r->cursor,&x)){r->cursor.valid=false;r->cursor.ambiguous=true;}
+}
+void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
+    if(!g)return;
+    g->cursor=(DocCursor){0};
+    if(cursor&&cursor->ambiguous)g->cursor.ambiguous=true;
+    else if(cursor&&cursor->valid&&cursor->frame<g->n)g->cursor=*cursor;
+}
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false,plural=plural_request(q),limited=false,uncertain=false,reference_scope=false;
+    bool possible=false,exact=false,plural=q->open||plural_request(q),limited=false,uncertain=false,reference_scope=false;
     Evidence members={0};
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
@@ -1086,7 +1111,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(q->count&&!qty)continue;
         if(qty)val=qty;
         if(!q->polar)for(size_t j=0;j<g->n;j++)if(g->v[j].scope==S_ASSERT&&g->v[j].negative!=c->negative&&same_fact(g,c,&g->v[j])){r->conflict=true;break;}
-        exact=true;r->handled=true;r->polar=q->polar;
+        exact=true;r->handled=true;r->polar=q->polar;cursor_note(r,c,q,i);
         const char *shown=q->polar||q->ask!=THEME||q->open||c->speech?val:bare(val);
         char *literal=NULL;
         if(!q->polar&&c->role[COMP]&&val==c->role[COMP]){
@@ -1116,6 +1141,94 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     if(r->conflict||r->identity_blocked){evidence_free(e);free(r->focus);r->focus=NULL;}
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
     return true;
+}
+/* Context is a request transformation over an already adopted proposition,
+ * never a new literal source or a guess from the last noun in a transcript. */
+static int contextual_role_query(const char *raw,size_t *replacement_start,size_t *replacement_end){
+    *replacement_start=*replacement_end=0;
+    char *trim=chat_trim(raw);if(!trim)return -3;
+    size_t n=strlen(trim);
+    while(n&&(trim[n-1]=='?'||trim[n-1]=='.'||isspace((unsigned char)trim[n-1])))trim[--n]=0;
+    if(n>=3&&(!strcmp(trim+n-3,"？")||!strcmp(trim+n-3,"。")))trim[n-=3]=0;
+    struct {const char *word;int role;} const ja[]={{"いつ",TIME},{"どこで",PLACE},{"どこ",PLACE},{"なぜ",CAUSE},{"どうやって",TOOL},{"誰が",ACTOR}};
+    const char *ja_question=!strncmp(trim,"それは",strlen("それは"))?trim+strlen("それは"):trim;
+    for(size_t i=0;i<sizeof ja/sizeof *ja;i++)if(chat_equal(ja_question,ja[i].word)){int result=ja[i].role;free(trim);return result;}
+    free(trim);
+    Tokens t;tokens(raw,&t);size_t z=endpunct(&t,t.n),a=eq(&t,0,"and")?1:0;
+    if(t.limited||a>=z)return -1;
+    int ask=eq(&t,a,"where")?PLACE:eq(&t,a,"when")?TIME:eq(&t,a,"why")?CAUSE:eq(&t,a,"how")?MANNER:eq(&t,a,"who")?ACTOR:-1;
+    if(ask>=0){
+        if(z==a+1)return ask;
+        /* The demonstrative governs an event, not a nominal subject. */
+        if(z==a+4&&in(&t,a+1,"did|does")&&in(&t,a+2,"that|this|it")&&in(&t,a+3,"happen|occur"))return ask;
+        return -1;
+    }
+    if(z>a+2&&eq(&t,a,"what")&&eq(&t,a+1,"about"))a+=2;
+    else if(a!=1)return -1;
+    if(a>=z||!np(&t,a,z))return -1;
+    for(size_t i=a;i<z;i++)if(in(&t,i,"what|where|when|how|why|who|which|it|that|this|he|she|they|them|him|her"))return -1;
+    *replacement_start=(size_t)(t.t[a].a-raw);*replacement_end=(size_t)(t.t[z-1].z-raw);return -2;
+}
+static unsigned requested_roles(int ask){
+    unsigned mask=ask>=0&&ask<ROLE_N?1u<<(unsigned)ask:0;
+    if(ask==PLACE)mask|=(1u<<DEST)|(1u<<ORIGIN);
+    if(ask==MANNER)mask|=1u<<TOOL;
+    if(ask==CAUSE)mask|=1u<<PURPOSE;
+    return mask;
+}
+bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
+    *r=(DocAnswer){0};size_t start=0,end=0;int ask=contextual_role_query(question,&start,&end);
+    if(ask==-3)return false;
+    if(ask==-1)return true;
+    /* With no cursor, defer to the existing explicit contextual routes
+       (notably the independent Japanese event-focus path). */
+    if(g&&g->cursor.ambiguous){r->handled=r->context_used=r->semantic_used=r->blocked=true;return true;}
+    if(!g||!g->cursor.valid||g->cursor.frame>=g->n)return true;
+    const DocCursor *p=&g->cursor;const Clause *c=&g->v[p->frame];
+    if(c->japanese!=!chat_is_english(question)&&ask!=-2)return true;
+    r->handled=r->context_used=r->semantic_used=true;
+    DQuery q={0};q.c.japanese=c->japanese;q.c.speech=c->speech;char *replacement=NULL;
+    if(ask>=0){
+        /* A role-only follow-up binds all other observed coordinates of
+         * the accepted event; a different occurrence is never selected
+         * merely because its predicate is the same. */
+        q.ask=ask;q.c.tense=c->tense;q.c.aspect=c->aspect;q.c.scope=c->scope;q.c.negative=c->negative;
+        strcpy(q.c.lemma,c->lemma);strcpy(q.c.modal_word,c->modal_word);
+        unsigned excluded=requested_roles(ask);
+        for(unsigned i=0;i<ROLE_N;i++)if(!(excluded&(1u<<i)))q.c.role[i]=c->role[i];
+    }else{
+        unsigned slot=ROLE_N;
+        for(unsigned i=0;i<ROLE_N;i++)if((p->mask&(1u<<i))&&participant_role(i)){
+            if(slot!=ROLE_N){r->blocked=true;return true;}slot=i;
+        }
+        if(slot==ROLE_N||c->japanese){r->blocked=true;return true;}
+        replacement=chat_slice(question+start,end-start);if(!replacement)return false;
+        if(!participant(replacement)||pron(replacement)){free(replacement);r->blocked=true;return true;}
+        q.ask=p->ask;q.polar=p->polar;q.open=p->open;q.passive=p->passive;q.count=p->count;q.person=p->person;
+        q.c.tense=p->tense;q.c.aspect=p->aspect;q.c.scope=p->scope;q.c.complement=p->complement;q.c.negative=p->negative;
+        strcpy(q.c.lemma,p->lemma);strcpy(q.c.modal_word,p->modal_word);
+        if(p->class_name[0])q.class_name=(char*)p->class_name;
+        for(unsigned i=0;i<ROLE_N;i++)if(p->mask&(1u<<i))q.c.role[i]=i==slot?replacement:c->role[i];
+    }
+    bool ok=collect(g,&q,e,r);free(replacement);
+    r->handled=r->context_used=r->semantic_used=true;
+    if(!e->n)r->blocked=true;
+    return ok;
+}
+/* Disambiguate abbreviated questions when storing them as document
+ * coordinates. Use the actual adopted proposition's constraints, never
+ * a transcript guess or a new factual assertion. */
+bool doc_graph_cursor_label(const DocGraph *g,const DocCursor *cursor,const char *question,char **out){
+    *out=NULL;
+    if(!g)return true;
+    if(!cursor||!cursor->valid)cursor=&g->cursor;
+    if(!cursor->valid||cursor->frame>=g->n)return true;
+    const Clause *c=&g->v[cursor->frame];
+    const char *const labels[ROLE_N]={"actor","object","place","time","destination","origin","recipient","cause","manner","instrument","complement","purpose","topic"};
+    ChatBuf b={0};bool ok=cb_fmt(&b,"%s (%s",question,cursor->lemma);
+    for(unsigned i=0;i<ROLE_N&&ok;i++)if((cursor->mask&(1u<<i))&&c->role[i])ok=cb_fmt(&b,"; %s: %s",labels[i],c->role[i]);
+    if(ok)ok=cb_add(&b,")");
+    if(ok&&b.n<=CHAT_TEXT_MAX){*out=cb_take(&b);ok=*out!=NULL;}free(b.s);return ok;
 }
 /* The anchor is parsed as a proposition, then bound to explicit edges.
  * Missing constraints do not manufacture an ordering; contradictory source
@@ -1265,6 +1378,7 @@ static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer 
                         ok=evidence_add(e,v->value,v->origin,v->document,"docgraph-v2");
                     }
                     r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                    if(!cursor_equal(&r->cursor,&next.cursor)){r->cursor.valid=false;r->cursor.ambiguous=true;}
                     if(next.focus_ambiguous){free(r->focus);r->focus=NULL;r->focus_ambiguous=true;}
                     else if(ok&&next.focus)ok=set_focus(r,next.focus);
                 }

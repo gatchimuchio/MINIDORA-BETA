@@ -525,6 +525,27 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: Neri may polish a compass. It cracked. Question: What cracked?","cannot be established",false);
     exact_document(d,"Passage: Neri polished a compass. She did not inspect it. Question: Did Neri inspect the compass?","No");
     check(d,"Passage: Neri repaired a compass. She polishes it. Question: Did Neri polish the compass?","cannot be established",false);
+    /* Source-bound query snapshots: change the requested coordinate or
+       the unique constrained participant without copying a transcript. */
+    exact_document(d,"Passage: Neri calibrated the compass at noon in the workshop. Dario calibrated the lens on Tuesday in the laboratory. Question: What did Neri calibrate?","compass");
+    exact_document(d,"Where?","in the workshop");
+    exact_document(d,"When?","at noon");
+    check_sequence(d,"Write an integrated report from the passage answers.",(const char*[]){"compass","in the workshop","at noon","Accepted passage answers"},4);
+    exact_document(d,"Passage: Neri calibrated the compass. Dario calibrated the lens. Question: What did Neri calibrate?","compass");
+    exact_document(d,"What about Dario?","lens");
+    check(d,"When?","cannot be established",false);
+    check_sequence(d,"Write a report from the passage answers.",(const char*[]){"compass","lens"},2);
+    exact_document(d,"Passage: Neri calibrated a compass on Tuesday. Neri calibrated a compass on Friday. Question: What did Neri calibrate?","compass");
+    check(d,"When?","cannot be established",false);
+    exact_document(d,"Passage: Neri calibrated a compass. Neri polished a hinge. Question: What did Neri do?","calibrated a compass; polished a hinge");
+    check(d,"Reference: Dario inspected a lens in the laboratory on Tuesday.","Dario inspected a lens",true);
+    exact_document(d,"Question about the reference: What did Dario inspect?","lens");
+    exact_document(d,"Question about the reference: Where?","in the laboratory");
+    check_sequence(d,"Write an integrated report from the reference answers.",(const char*[]){"lens","in the laboratory","Accepted reference answers"},3);
+    check(d,"Reference: The new reference contains no preceding answers.","The new reference",true);
+    check(d,"Write an integrated report from the reference answers.","No complete retained answer set",false);
+    check(d,"Write a report from the passage answers.","calibrated a compass; polished a hinge",true);
+
 
     check(d,"Passage: The package is in Leeds. Question: Is the package at Leeds?","cannot be established",false);
     check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);

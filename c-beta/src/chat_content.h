@@ -6,7 +6,7 @@
 #define CONTENT_SOURCES 8
 #define CONTENT_TARGETS 16
 typedef enum {CONTENT_NONE,CONTENT_COMPARE,CONTENT_ANALYZE,CONTENT_SYNTHESIZE} ContentMode;
-typedef enum {CS_INLINE,CS_REFERENCE,CS_DRAFT,CS_PREVIOUS,CS_NAMED,CS_TASK} ContentOwner;
+typedef enum {CS_INLINE,CS_REFERENCE,CS_DRAFT,CS_PREVIOUS,CS_NAMED,CS_TASK,CS_PASSAGE_ANSWERS,CS_REFERENCE_ANSWERS} ContentOwner;
 typedef struct {ContentOwner owner;char *name;size_t revision;TaskSelection selection;} ContentRef;
 typedef struct {
     ContentMode mode;ContentRef sources[CONTENT_SOURCES];size_t count;

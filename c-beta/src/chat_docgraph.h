@@ -2,7 +2,17 @@
 #ifndef MD_CHAT_DOCGRAPH_H
 #define MD_CHAT_DOCGRAPH_H
 typedef struct DocGraph DocGraph;
-typedef struct {bool handled,polar,conflict,blocked,focus_ambiguous,identity_used,identity_blocked,lexical_used,semantic_used;char *focus;} DocAnswer;
+/* A cursor denotes one accepted source proposition plus the coordinates
+ * requested by the original question. It has no independent factual authority. */
+typedef struct {
+    size_t frame;unsigned mask,tense,aspect,scope,complement;
+    int ask;bool valid,ambiguous,polar,open,passive,count,person,negative;
+    char lemma[80],modal_word[16],class_name[80];
+} DocCursor;
+typedef struct {bool handled,polar,conflict,blocked,focus_ambiguous,identity_used,identity_blocked,lexical_used,semantic_used,context_used;char *focus;DocCursor cursor;} DocAnswer;
+void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor);
+bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
+bool doc_graph_cursor_label(const DocGraph *g,const DocCursor *cursor,const char *question,char **out);
 bool doc_question_surface(const char *question,char **out);
 bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out);
 /* External snippets admit only complete, fully accounted source propositions. */
