@@ -288,6 +288,11 @@ static bool contract_merge(OutContract *c,OutContract *v){
     for(size_t i=0;i<v->rule_count;i++)if(!rule_insert(c,&v->rules[i],false))return false;
     c->contradictory|=c->bullets&&c->numbered;return true;
 }
+bool contract_intersect(OutContract *c,const OutContract *other){
+    OutContract delta={0};if(!contract_clone(other,&delta))return false;
+    bool ok=contract_merge(c,&delta);c->unparsed_constraint|=other->unparsed_constraint;
+    contract_free(&delta);return ok;
+}
 static bool clauses(OutContract *c,const char *raw,unsigned depth){
     if(depth>12)return false;
     OutContract temp={0};
@@ -311,6 +316,11 @@ static bool clauses(OutContract *c,const char *raw,unsigned depth){
         p++;
     }
     return false;
+}
+bool contract_controls(const char *input,OutContract *c){
+    *c=(OutContract){0};c->english=chat_is_english(input);
+    if(!clauses(c,input,0)){contract_free(c);c->english=chat_is_english(input);c->handled=true;c->unparsed_constraint=true;}
+    return true;
 }
 /* Pure format changes bind to a previous accepted output, not to the
  * input prompt or an arbitrary earlier topic. An additive operation
@@ -368,9 +378,9 @@ static bool eligible(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(outer_colon(input)||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
-    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
+    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
-    const char *const ja[]={"書いて","作って","生成して","説明して","教えて","答えて","とは","何ですか","？"};
+    const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
     return false;
 }

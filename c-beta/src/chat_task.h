@@ -13,7 +13,10 @@ typedef struct {char *request;TaskMask requires,optional_requires;TaskGuard guar
 /* Parse an exact, explicitly owned step-result selection, never prose. */
 bool task_selection(const char *scope,TaskSelection *out);
 bool task_selection_mask(const TaskSelection *s,size_t available,TaskMask *out);
-typedef struct {TaskStep steps[TASK_MAX];size_t n;bool handled,valid,english;} TaskPlan;
+typedef struct {TaskStep steps[TASK_MAX];size_t n;bool handled,valid,english;OutContract aggregate,each;} TaskPlan;
+/* Compile the outer speech act without changing its literal operands.
+ * A NULL surface means no licensed transformation; no execution here. */
+bool request_surface_compile(const Knowledge *k,const char *input,char **surface);
 bool task_plan(const char *input,TaskPlan *p);
 void task_free(TaskPlan *p);
 typedef enum {ART_NONE,ART_REPHRASE,ART_WRITE,ART_SUMMARY,ART_FORMAT} ArtifactOp;

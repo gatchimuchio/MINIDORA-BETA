@@ -1644,28 +1644,41 @@ static bool publish_answer_form(MdChat *c,const MdChatReply *reply,bool retain){
     form_snapshot_free(&c->answer_form);c->answer_form=c->pending_form;c->pending_form=(FormSnapshot){0};
     result_free(&c->answer_form_result);c->answer_form_result=result;c->answer_form_document=c->document_candidate||c->pending_form_document;return true;
 }
-static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
+static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *each,MdChatReply *reply){
     result_free(&c->pending_result);form_snapshot_free(&c->pending_form);c->pending_form_document=false;
     OutContract format={0};bool validated=false;
-    bool ok=contract_parse(input,&format);
+    char *surface=NULL;size_t compilation_actions=0;
+    bool ok=request_surface_compile(&c->knowledge,input,&surface);
+    if(ok&&surface){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence *e=coordinate(&w,"利用者要求","外側の依頼形式の同値変換");
+        ok=e&&document_evidence(e,input,input,surface,ticket)&&decide(c,&w,&d);
+        if(ok){compilation_actions=d.actions;if(!document_selected(&d,ticket)){free(surface);surface=NULL;}}
+        work_free(&w);md_decision_result_free(&d);
+    }
+    const char *normalized=surface?surface:input;
+    if(ok)ok=contract_parse(normalized,&format);
+    if(ok&&each&&each->handled){format.english=chat_is_english(normalized);ok=contract_intersect(&format,each);}
     if(ok&&format.deictic&&format.owner==1&&c->answer_form_document)format.owner=2;
-    const char *control=ok&&format.handled&&format.request?format.request:input;
-    if(ok)ok=chat_turn_unit_impl(c,control,input,&format,reply,&validated);
+    const char *control=ok&&format.handled&&format.request?format.request:normalized;
+    if(ok)ok=chat_turn_unit_impl(c,control,normalized,&format,reply,&validated);
+    if(ok)reply->decision_actions+=compilation_actions;
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
-    if(ok&&format.handled){
+    if(ok&&(format.handled||surface)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
     }
-    bool prior_literal=false;RevisionScope edit=revision_scope(input,&prior_literal);
+    bool prior_literal=false;RevisionScope edit=revision_scope(normalized,&prior_literal);
     if(ok)ok=publish_answer_form(c,reply,format.owner==1||(format.deictic&&format.owner==2&&c->answer_form_document)||(edit==REV_LITERAL&&prior_literal));
     contract_free(&format);form_snapshot_free(&c->pending_form);
     if(ok){
         result_free(&c->result);c->last_resolved=reply->resolved;
         if(reply->resolved){c->result=c->pending_result;c->pending_result=(ResultSet){0};}
     }else md_chat_reply_free(reply);
-    result_free(&c->pending_result);return ok;
+    result_free(&c->pending_result);free(surface);return ok;
 }
+static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){return chat_turn_unit_with(c,input,NULL,reply);}
 /* Execute an adopted dependency plan through ordinary unit dispatch. Each
  * result retains its identity and each successful document is committed
  * independently; a failed prerequisite cannot become a content source. */
@@ -1685,14 +1698,49 @@ static bool workflow_guard(MdChat *c,const TaskGuard *guard,bool *applies,size_t
     free(proof.s);work_free(&w);md_decision_result_free(&d);return ok;
 }
 
+/* Realize an aggregate format independently of the step contracts.
+ * No alternative may discard or rewrite an adopted step body. */
+static bool workflow_format(MdChat *c,const TaskPlan *p,const char *input,ChatBuf *b,char *const shown[],bool *resolved,size_t *actions,char **base){
+    if(!p->aggregate.handled||!p->valid)return true;
+    char *candidate=NULL,*observation=NULL;bool pass=false;
+    bool ok=contract_realize(&p->aggregate,b->s,&candidate,&pass,&observation);
+    if(ok&&pass){*base=chat_dup(b->s);ok=*base!=NULL;}
+    if(ok&&!pass){
+        SurfacePlan sp={0};char *alts[TASK_MAX][2]={{0}};
+        for(size_t i=0;i<p->n&&ok;i++){
+            ChatBuf a={0},d={0};ok=shown[i]&&cb_fmt(&a,tr(p->english,"工程 %zu: %s","Step %zu: %s"),i+1,shown[i])
+                &&cb_fmt(&d,"%zu. %s",i+1,shown[i]);
+            if(ok){alts[i][0]=cb_take(&a);alts[i][1]=cb_take(&d);ok=alts[i][0]&&alts[i][1];}
+            free(a.s);free(d.s);
+            if(ok){SurfaceUnit *u=&sp.units[sp.n++];u->alt[0]=alts[i][0];u->alt[1]=alts[i][1];u->count=2;u->join=i?"\n":"";if(p->n==1)u->alt[u->count++]=shown[i];}
+        }
+        if(ok){
+            char *alt_base=NULL,*alt_result=NULL,*alt_obs=NULL;bool alt_pass=false;
+            ok=contract_compose(&p->aggregate,&sp,&alt_base,&alt_result,&alt_pass,&alt_obs);
+            if(ok&&alt_pass){free(candidate);free(observation);candidate=alt_result;observation=alt_obs;*base=alt_base;pass=true;}
+            else{free(alt_base);free(alt_result);free(alt_obs);}
+        }
+        for(size_t i=0;i<p->n;i++){free(alts[i][0]);free(alts[i][1]);}
+    }
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=ok?coordinate(&w,"複合工程","回答全体の出力条件の検証"):NULL;
+    if(ok)ok=e&&document_evidence(e,input,observation,pass?candidate:NULL,ticket)&&decide(c,&w,&d);
+    if(ok){
+        *actions+=d.actions;
+        if(pass&&document_selected(&d,ticket)){free(b->s);*b=(ChatBuf){0};ok=cb_add(b,candidate);}
+        else{*resolved=false;ok=cb_add(b,tr(p->english,"\n\n回答全体の指定条件を満たせませんでした。","\n\nThe aggregate output constraints could not be satisfied."));}
+    }
+    work_free(&w);md_decision_result_free(&d);free(candidate);free(observation);return ok;
+}
+
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};
     if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
     TaskPlan p={0};if(!task_plan(input,&p))return false;
     if(!p.handled){task_free(&p);return chat_turn_unit(c,input,reply);}
-    Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};
-    bool ok=true;
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};char *shown[TASK_MAX]={0},*aggregate_base=NULL;
+    bool ok=cb_fmt(&plan,"each-scope=%d; aggregate-scope=%d\n",(int)p.each.handled,(int)p.aggregate.handled);
     for(size_t i=0;i<p.n&&ok;i++){
         const TaskStep *s=&p.steps[i];
         ok=cb_fmt(&plan,"%zu requires-mask=%lu optional-mask=%lu guard-active=%d guard-step=%zu state=%d negative=%d %s\n",i+1,(unsigned long)s->requires,(unsigned long)s->optional_requires,(int)s->guard.active,s->guard.index+1,(int)s->guard.state,(int)s->guard.negative,s->request);
@@ -1713,6 +1761,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
                 const char *notice=tr(p.english,"指定条件が成立しないため、この工程は非該当です。","Not applicable: the specified step-state condition does not hold.");
                 ok=cb_add(&b,notice)&&task_archive_record(&c->tasks,TASK_NOT_APPLICABLE,NULL,NULL,NULL,false);
                 not_applicable|=UINT32_C(1)<<i;c->last_resolved=false;result_free(&c->result);
+                if(ok&&p.aggregate.handled){shown[i]=chat_dup(notice);ok=shown[i]!=NULL;}
                 if(ok)history_add(c,p.steps[i].request,notice);
                 continue;
             }
@@ -1723,15 +1772,17 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
                     tr(p.english,"指定された依存工程が未確定のため、実行していません。","Not executed: a specified prerequisite step is unresolved.");
                 ok=cb_add(&b,notice)&&task_archive_record(&c->tasks,TASK_BLOCKED,NULL,NULL,NULL,false);
                 resolved=false;c->last_resolved=false;result_free(&c->result);
+                if(ok&&p.aggregate.handled){shown[i]=chat_dup(notice);ok=shown[i]!=NULL;}
                 if(ok)history_add(c,p.steps[i].request,notice);
                 continue;
             }
             c->document_candidate=false;c->document_update_selected=false;
-            MdChatReply part={0};ok=chat_turn_unit(c,p.steps[i].request,&part);
+            MdChatReply part={0};ok=chat_turn_unit_with(c,p.steps[i].request,&p.each,&part);
             if(ok){
                 actions+=part.decision_actions;resolved&=part.resolved;
                 bool document=part.resolved&&c->document_candidate;
                 ok=cb_add(&b,part.text);
+                if(ok&&p.aggregate.handled){shown[i]=chat_dup(part.text);ok=shown[i]!=NULL;}
                 if(ok&&document)ok=named_draft_commit(&c->documents,&c->last_document,&c->document_material,part.text,c->document_update_selected,&c->pending_material);
                 if(ok)ok=task_archive_record(&c->tasks,part.resolved?TASK_DONE:TASK_UNRESOLVED,part.text,&c->result,document?c->document_material:NULL,document);
                 if(part.resolved)completed|=UINT32_C(1)<<i;
@@ -1739,6 +1790,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
             c->document_candidate=false;c->document_update_selected=false;content_material_free(c->pending_material);c->pending_material=NULL;md_chat_reply_free(&part);
         }
     }
+    if(ok&&p.valid&&document_selected(&d,ticket)&&p.aggregate.handled)ok=workflow_format(c,&p,input,&b,shown,&resolved,&actions,&aggregate_base);
     result_free(&c->result);
     /* If the *whole* previous answer is a completed set of typed
      * results, preserve its values for a subsequent ordinary document
@@ -1759,8 +1811,8 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok){history_add(c,input,reply->text);c->last_resolved=resolved;}}
     /* The aggregate response supersedes intermediate step surfaces. */
     form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);c->answer_form_document=false;
-    if(ok&&resolved)ok=form_snapshot_set(&c->answer_form,reply->text,NULL)&&result_copy(&c->answer_form_result,&c->result);
-    free(b.s);free(plan.s);work_free(&w);md_decision_result_free(&d);task_free(&p);
+    if(ok&&resolved)ok=form_snapshot_set(&c->answer_form,aggregate_base?aggregate_base:reply->text,p.aggregate.handled?&p.aggregate:NULL)&&result_copy(&c->answer_form_result,&c->result);
+    free(b.s);free(plan.s);free(aggregate_base);for(size_t i=0;i<TASK_MAX;i++)free(shown[i]);work_free(&w);md_decision_result_free(&d);task_free(&p);
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }

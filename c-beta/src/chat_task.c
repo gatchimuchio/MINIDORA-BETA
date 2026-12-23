@@ -6,9 +6,33 @@ static bool at(const char *s,const char *p){
 static const char *find(const char *s,const char *p){for(;*s;s++)if(at(s,p))return s;return NULL;}
 static bool any(const char *s,const char *const *v,size_t n){for(size_t i=0;i<n;i++)if(find(s,v[i]))return true;return false;}
 static bool head(const char *s,const char *const *v,size_t n){for(size_t i=0;i<n;i++)if(at(s,v[i]))return true;return false;}
+/* One outer-action grammar is shared by single-unit compilation and
+ * workflow segmentation. Operands, quoted text and source payloads
+ * remain exactly as supplied. Classes distinguish an operation from
+ * a content-bearing authoring/memory shell that can contain other verbs. */
+typedef enum {RA_NONE,RA_QUERY,RA_COMPUTE,RA_RETRIEVE,RA_READ,RA_AUTHOR,RA_EDIT,RA_STATE} RequestAction;
+typedef struct {const char *head,*gerund;RequestAction kind;} ActionWord;
+static const ActionWord actions[]={
+    {"calculate","calculating",RA_COMPUTE},{"compute","computing",RA_COMPUTE},{"convert","converting",RA_COMPUTE},{"evaluate","evaluating",RA_COMPUTE},
+    {"explain","explaining",RA_READ},{"describe","describing",RA_READ},{"compare","comparing",RA_READ},{"define","defining",RA_READ},{"list","listing",RA_READ},{"check","checking",RA_READ},{"verify","verifying",RA_READ},
+    {"find","finding",RA_RETRIEVE},{"search","searching",RA_RETRIEVE},{"look up","looking up",RA_RETRIEVE},
+    {"write","writing",RA_AUTHOR},{"draft","drafting",RA_AUTHOR},{"compose","composing",RA_AUTHOR},{"prepare","preparing",RA_AUTHOR},{"generate","generating",RA_AUTHOR},{"create","creating",RA_AUTHOR},{"produce","producing",RA_AUTHOR},
+    {"summarize","summarizing",RA_EDIT},{"paraphrase","paraphrasing",RA_EDIT},{"rephrase","rephrasing",RA_EDIT},{"rewrite","rewriting",RA_EDIT},{"turn","turning",RA_EDIT},{"format","formatting",RA_EDIT},{"organize","organizing",RA_EDIT},{"revise","revising",RA_EDIT},{"edit","editing",RA_EDIT},
+    {"show","showing",RA_STATE},{"save","saving",RA_STATE},{"select","selecting",RA_STATE},{"open","opening",RA_STATE},{"restore","restoring",RA_STATE},{"delete","deleting",RA_STATE},{"remember","remembering",RA_STATE},{"forget","forgetting",RA_STATE},
+    {"tell me",NULL,RA_QUERY},{"give me",NULL,RA_QUERY}
+};
+static const struct {const char *suffix;RequestAction kind;} ja_actions[]={
+    {"計算して",RA_COMPUTE},{"換算して",RA_COMPUTE},{"教えて",RA_READ},{"説明して",RA_READ},{"比較して",RA_READ},{"確認して",RA_READ},{"列挙して",RA_READ},{"調べて",RA_RETRIEVE},{"検索して",RA_RETRIEVE},
+    {"書いて",RA_AUTHOR},{"作成して",RA_AUTHOR},{"作って",RA_AUTHOR},{"執筆して",RA_AUTHOR},{"生成して",RA_AUTHOR},{"起草して",RA_AUTHOR},
+    {"要約して",RA_EDIT},{"言い換えて",RA_EDIT},{"にして",RA_EDIT},{"修正して",RA_EDIT},{"書き直して",RA_EDIT},{"まとめて",RA_EDIT},
+    {"表示して",RA_STATE},{"保存して",RA_STATE},{"選択して",RA_STATE},{"復元して",RA_STATE},{"覚えて",RA_STATE},{"忘れて",RA_STATE}
+};
 static const char *polite(const char *s){
-    const char *const p[]={"please ","could you ","can you ","would you "};
-    for(size_t i=0;i<sizeof(p)/sizeof(*p);i++)if(at(s,p[i]))return s+strlen(p[i]);
+    const char *const p[]={"please ","could you ","can you ","would you ","will you ","would you please ","i would like you to ","i'd like you to ","i need you to ","i want you to "};
+    for(unsigned pass=0;pass<4;pass++){
+        bool changed=false;for(size_t i=0;i<sizeof p/sizeof *p;i++)if(at(s,p[i])){s+=strlen(p[i]);changed=true;break;}
+        if(!changed)break;
+    }
     return s;
 }
 static void finish(char *s){
@@ -16,13 +40,108 @@ static void finish(char *s){
     while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'||s[n-1]==';'))s[--n]=0;
     if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")||!strcmp(s+n-3,"；")))s[n-3]=0;
 }
-static bool action(const char *s){
-    s=polite(s);
-    const char *const en[]={"calculate ","compute ","convert ","what ","who ","when ","where ","which ","why ","how ","explain ","describe ","compare ","find ","search ","write ","draft ","compose ","prepare ","generate ","create ","summarize ","paraphrase ","rephrase ","rewrite ","turn ","format ","organize ","show ","revise ","edit ","check ","verify ","list ","give me ","tell me ","save ","select ","open ","restore ","delete ","list named "};
-    const char *const ja[]={"計算して","計算してください","換算して","教えて","説明して","調べて","比較して","書いて","作成して","作って","要約して","言い換えて","にして","表示して","修正して","確認して","検索して","保存して","選択して","復元して","？"};
-    return head(s,en,sizeof(en)/sizeof(*en))||any(s,ja,sizeof(ja)/sizeof(*ja))||strchr(s,'?')!=NULL;
+static bool word_head(const char *s,const char *p){
+    size_t n=strlen(p);return at(s,p)&&isspace((unsigned char)s[n])&&s[n+1];
 }
-void task_free(TaskPlan *p){for(size_t i=0;i<p->n;i++)free(p->steps[i].request);*p=(TaskPlan){0};}
+static const ActionWord *english_action(const char *s,bool gerund){
+    for(size_t i=0;i<sizeof actions/sizeof *actions;i++){
+        const char *v=gerund?actions[i].gerund:actions[i].head;
+        if(v&&word_head(s,v))return &actions[i];
+    }return NULL;
+}
+static const char *wh_head(const char *s){
+    const char *const heads[]={"what ","who ","where ","when ","why ","which ","how ","is ","are ","was ","were ","did ","does ","do "};
+    for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(s,heads[i]))return heads[i];
+    return NULL;
+}
+static const char *ja_politeness[]={"もらえませんか","いただけませんか","もらえますか","いただけますか","もらえるかな","いただきたい","もらいたい","ほしいです","くださいませんか","ください","いただける","もらえる","ほしい","下さい"};
+static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
+    while(n&&((unsigned char)s[n-1]<128&&(isspace((unsigned char)s[n-1])||strchr(".!?;",s[n-1]))))n--;
+    while(n>=3&&(!memcmp(s+n-3,"。",3)||!memcmp(s+n-3,"？",3)||!memcmp(s+n-3,"！",3)||!memcmp(s+n-3,"；",3)))n-=3;
+    size_t a=n;
+    for(size_t j=0;j<sizeof ja_politeness/sizeof *ja_politeness;j++){
+        size_t q=strlen(ja_politeness[j]);if(a>=q&&!memcmp(s+a-q,ja_politeness[j],q)){a-=q;break;}
+    }
+    for(size_t j=0;j<sizeof ja_actions/sizeof *ja_actions;j++){
+        size_t q=strlen(ja_actions[j].suffix);if(a>q&&!memcmp(s+a-q,ja_actions[j].suffix,q)){
+            if(plain)*plain=a;
+            return ja_actions[j].kind;
+        }
+    }
+    return RA_NONE;
+}
+static RequestAction strict_action(const char *s){
+    const char *a=polite(s);
+    const ActionWord *v=english_action(a,false);
+    if(v)return v->kind;
+    if(at(s,"would you mind ")){v=english_action(s+15,true);if(v)return v->kind;}
+    if(wh_head(a)||at(a,"i would like to know ")||at(a,"i'd like to know "))return RA_QUERY;
+    RequestAction k=ja_end_action(a,strlen(a),NULL);if(k)return k;
+    size_t n=strlen(a);if(n>=3&&!memcmp(a+n-3,"？",3))return RA_QUERY;
+    return RA_NONE;
+}
+static bool action(const char *s){
+    if(strict_action(s)!=RA_NONE)return true;
+    const char *const ja[]={"計算して","換算して","教えて","説明して","調べて","比較して","書いて","作成して","作って","要約して","言い換えて","にして","表示して","修正して","確認して","検索して","保存して","選択して","復元して","？"};
+    return any(s,ja,sizeof ja/sizeof *ja)||strchr(s,'?')!=NULL;
+}
+/* Only a grammatically licensed request wrapper is removed, never
+ * a first-person assertion, negation or a statement inside a payload.
+ * For indirect wh-questions, a terminal copula can move to its
+ * interrogative position when the entire target span is retained. */
+static bool indirect_question(const char *s,char **out){
+    *out=NULL;const char *const wrappers[]={"tell me ","i would like to know ","i'd like to know ","i want to know ","i need to know "};
+    const char *a=NULL;for(size_t i=0;i<sizeof wrappers/sizeof *wrappers;i++)if(at(s,wrappers[i])){a=s+strlen(wrappers[i]);break;}
+    if(!a)return true;
+    const char *wh=wh_head(a);if(!wh||!(at(a,"what ")||at(a,"who ")||at(a,"where ")||at(a,"when ")))return true;
+    char *raw=chat_trim(a+strlen(wh));if(!raw)return false;finish(raw);
+    size_t n=strlen(raw);const char *const copula[]={" is"," are"," was"," were"};
+    for(size_t i=0;i<sizeof copula/sizeof *copula;i++){
+        size_t z=strlen(copula[i]);if(n<=z||!at(raw+n-z,copula[i]))continue;
+        raw[n-z]=0;
+        /* The operand is a nominal phrase, not a nested quoted
+           proposition or a separate control clause. */
+        const char *const bad[]={" and "," or "," that "," which "," who "," because "," if "," not "," must "," may "," might "," should "," will "," is "," are "," was "," were "};
+        if(strpbrk(raw,"\r\n;:\"?!.,")||any(raw,bad,sizeof bad/sizeof *bad))break;
+        ChatBuf b={0};cb_fmt(&b,"%s%s %s?",wh,copula[i]+1,raw);*out=cb_take(&b);free(raw);return *out!=NULL;
+    }free(raw);return true;
+}
+bool request_surface_compile(const Knowledge *k,const char *input,char **surface){
+    (void)k;*surface=NULL;
+    if(!input||!*input||strlen(input)>CHAT_INPUT_MAX)return true;
+    const char *a=polite(input);const ActionWord *v=english_action(a,false);
+    if(at(input,"would you mind ")){
+        const char *body=input+15;v=english_action(body,true);
+        if(v&&v->kind!=RA_STATE){ChatBuf b={0};cb_fmt(&b,"%s%s",v->head,body+strlen(v->gerund));*surface=cb_take(&b);return *surface!=NULL;}
+        return true;
+    }
+    /* Strip positive request wrappers only from a licensed action.
+       The prefix is the only edited span, even for a literal payload. */
+    char *indirect=NULL;
+    if(!indirect_question(a,&indirect))return false;
+    if(indirect){*surface=indirect;return true;}
+    if(a!=input&&v&&v->kind!=RA_STATE){
+        /* Keep plain "please" alone where legacy semantics already
+           depend on it; stacked or indirect wrappers use one surface. */
+        if(a!=input+7||!at(input,"please ")){
+            *surface=chat_dup(a);return *surface!=NULL;
+        }
+    }
+    /* Japanese polite suffix is rewritten only for a single, outer
+       command and never through a colon or quoted source boundary. */
+    if(!chat_is_english(input)&&!strpbrk(input,"\r\n:\"")&&!chat_contains(input,"：")&&!chat_contains(input,"「")&&!chat_contains(input,"『")&&!chat_contains(input,"、")){
+        size_t plain=0;RequestAction kind=ja_end_action(input,strlen(input),&plain);
+        if(kind&&kind!=RA_STATE){
+            const char *tail=input+plain;
+            const char *stop=find(input,"。");if(stop&&stop<tail)return true;
+            for(size_t j=0;j<sizeof ja_politeness/sizeof *ja_politeness;j++)if(at(tail,ja_politeness[j])){
+                *surface=chat_slice(input,plain);return *surface!=NULL;
+            }
+        }
+    }
+    return true;
+}
+void task_free(TaskPlan *p){for(size_t i=0;i<p->n;i++)free(p->steps[i].request);contract_free(&p->aggregate);contract_free(&p->each);*p=(TaskPlan){0};}
 static TaskMask preceding(size_t n){return n?(UINT32_C(1)<<n)-1:0;}
 bool task_selection_mask(const TaskSelection *s,size_t available,TaskMask *out){
     *out=0;if(!s||!s->handled||!s->valid||available>TASK_MAX)return false;
@@ -123,7 +242,7 @@ static const char *first_action(const char *s){
 }
 static bool narrative_request(const char *s){
     const char *const stories[]={"write a story","write a short story","write a scene","write a novel","compose a story","物語","小説","短編"};
-    return any(s,stories,sizeof stories/sizeof *stories);
+    return strict_action(s)==RA_AUTHOR&&any(s,stories,sizeof stories/sizeof *stories);
 }
 /* The quote-aware scanner has the same delimiter ownership as the
  * ordinary sentence splitter, with no splitting inside literal payloads. */
@@ -144,12 +263,13 @@ static bool control_payload(const char *s){
     }
     return depth!=0;
 }
-static const char *inline_transition(const char *s,const char **after,bool *dependent){
+static const char *inline_transition(const char *s,const char **after,bool *dependent,bool implicit){
     static const struct {const char *mark;bool dep,retain;} m[]={
         {", and then ",true,false},{" and then ",true,false},{", then ",true,false},{" and finally ",true,false},{", finally ",true,false},
         {" and separately ",false,false},{" and independently ",false,false},{" and also ",false,false},
         {"、次に、",true,false},{"、続けて、",true,false},{"、最後に、",true,false},{"、その後、",true,false},{"、その結果を",true,true},{"、別途、",false,false}
     };
+    if(narrative_request(s))return NULL;
     const char *stack[16];size_t depth=0;
     for(const char *p=s;*p;){
         if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
@@ -158,6 +278,23 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
         if(!depth&&p>s)for(size_t i=0;i<sizeof m/sizeof *m;i++)if(at(p,m[i].mark)){
             const char *tail=p+(m[i].retain?strlen("、"):strlen(m[i].mark));
             if(action(tail)){*after=tail;*dependent=m[i].dep;return p;}
+        }
+        if(implicit&&!depth&&p>s){
+            const char *const marks[]={", and "," and ","、"};
+            for(size_t j=0;j<sizeof marks/sizeof *marks;j++)if(at(p,marks[j])){
+                const char *tail=p+strlen(marks[j]);RequestAction right=strict_action(tail);
+                if(right==RA_NONE)continue;
+                char *left=chat_slice(s,(size_t)(p-s));if(!left)return NULL;
+                RequestAction lk=strict_action(left);
+                bool safe=(lk==RA_COMPUTE||lk==RA_RETRIEVE||lk==RA_READ||lk==RA_QUERY)&&
+                    !(lk==RA_QUERY&&right==RA_QUERY)&&
+                    !chat_contains(left," if ")&&!chat_contains(left," whether ")&&!chat_contains(left," if:")&&!chat_contains(left,"なら")&&!chat_contains(left,"場合");
+                /* A Japanese comma is a boundary only when the left
+                   side ends in an independently complete operation. */
+                if(j==2&&ja_end_action(left,strlen(left),NULL)==RA_NONE)safe=false;
+                free(left);
+                if(safe){*after=tail;*dependent=false;return p;}
+            }
         }
         p++;
     }
@@ -183,70 +320,122 @@ static bool step_constraint(TaskPlan *p,const char *part,bool *attached){
     free(b.s);contract_free(&before);contract_free(&after);return ok;
 }
 
+/* Explicit scope markers bind conditions to the whole output or
+ * to every action's individual output. The same independent predicate
+ * parser is used; an unparsed condition is retained as an open gate. */
+static const char *workflow_control(const char *s,bool *each){
+    static const char *const all[]={"for the whole response, ","for the entire response, ","for the whole answer, ","for the complete response, ","for the combined response, ","across all steps, ","回答全体を","応答全体を","全体の回答を","回答全体は"};
+    static const char *const per[]={"for each step, ","for every step, ","for each answer, ","for every answer, ","各工程の回答を","各工程の回答は","各回答を","各回答は"};
+    for(size_t i=0;i<sizeof all/sizeof *all;i++)if(at(s,all[i])){*each=false;return s+strlen(all[i]);}
+    for(size_t i=0;i<sizeof per/sizeof *per;i++)if(at(s,per[i])){*each=true;return s+strlen(per[i]);}
+    return NULL;
+}
+static bool workflow_add_control(TaskPlan *p,const char *s,bool each){
+    OutContract c={0};if(!contract_controls(s,&c))return false;
+    OutContract *target=each?&p->each:&p->aggregate;target->english=p->english;
+    bool ok=contract_intersect(target,&c);contract_free(&c);return ok;
+}
 /* Selection is shared by authoring and source comparison. Explicit
  * earlier owners replace the implicit immediately-preceding dependency;
- * other previous-answer operands still retain their actual edge. */
+ * an edit of the active draft depends on a preceding creator in the
+ * same request, not on an older unrelated document after failure. */
 static bool bind_edges(TaskPlan *p){
     for(size_t i=0;i<p->n&&p->valid;i++){
-        ArtifactPlan a={0};ContentRequest c={0};OutContract contract={0};
-        bool ok=contract_parse(p->steps[i].request,&contract);
-        const char *control=ok&&contract.handled&&contract.request?contract.request:p->steps[i].request;
+        ArtifactPlan a={0};ContentRequest c={0};OutContract contract={0};char *canonical=NULL;
+        bool ok=request_surface_compile(NULL,p->steps[i].request,&canonical);
+        const char *raw=canonical?canonical:p->steps[i].request;
+        if(ok)ok=contract_parse(raw,&contract);
+        const char *control=ok&&contract.handled&&contract.request?contract.request:raw;
         if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
-        if(!ok){artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
-        TaskMask mask=0,optional=0;bool selected=false,prior=false;
+        if(!ok){free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
+        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false;
         if(c.handled){
             for(size_t j=0;j<c.count;j++){
                 const ContentRef *r=&c.sources[j];
                 if(r->owner==CS_PREVIOUS)prior=true;
+                if(r->owner==CS_DRAFT)draft=true;
                 if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;if(r->selection.all)optional|=found;}
             }
         }else if(a.handled&&a.owner==ART_TASK){
             selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;if(a.selection.all)optional=mask;
         }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
-        const char *request=polite(p->steps[i].request);
-        const char *const contextual[]={"what is its ","what was its ","what about it","what about that","その","それ","前者","後者"};
-        if(!selected&&head(request,contextual,sizeof contextual/sizeof *contextual))prior=true;
+        else if(a.handled&&a.owner==ART_DRAFT)draft=true;
+        const char *request=polite(control);
+        const char *const contextual[]={"what is its ","what was its ","what about it","what about that","compare it ","explain it","describe it","summarize it","rewrite it","format it","make it ","その","それ","前者","後者"};
+        const char *const contextual_tail[]={" from the previous answer"," from the last answer"," from the result"," using the previous answer"," based on the result"," using that result"," using it"," about it"};
+        if(!selected&&(head(request,contextual,sizeof contextual/sizeof *contextual)||any(request,contextual_tail,sizeof contextual_tail/sizeof *contextual_tail)))prior=true;
         TaskMask previous=prior&&i?(UINT32_C(1)<<(i-1)):0;
         if(selected){p->steps[i].requires=mask|previous;p->steps[i].optional_requires=optional&~previous;}
         else p->steps[i].requires|=previous;
         if(contract.owner==1&&i){TaskMask bit=UINT32_C(1)<<(i-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;}
-        artifact_free(&a);content_request_free(&c);contract_free(&contract);
+        if(contract.owner==2)draft=true;
+        if(strict_action(request)==RA_EDIT&&(find(request,"the draft")||find(request,"下書き")))draft=true;
+        if(draft)for(size_t j=i;j>0;j--){
+            RequestAction k=strict_action(p->steps[j-1].request);
+            if(k==RA_AUTHOR||k==RA_EDIT){
+                TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;
+            }
+        }
+        free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);
     }
     return true;
 }
 bool task_plan(const char *input,TaskPlan *p){
     *p=(TaskPlan){0};p->english=chat_is_english(input);p->valid=true;
-    /* A colon-delimited source has ownership over the rest of that unit.
-     * Complex payload workflows must specify the material in a separate
-     * turn; never interpret commands embedded in source material. */
-    if(strlen(input)>CHAT_TEXT_MAX||control_payload(input)||narrative_request(input))return true;
+    /* Colon-delimited source content is not a request sequence; likewise
+       a narrative's embedded action chain belongs to its plot planner. */
+    if(strlen(input)>CHAT_TEXT_MAX||control_payload(input))return true;
     char *parts[TASK_MAX+1]={0};size_t n=lang_notes(input,parts,TASK_MAX+1);
-    if(!n){const char *after=NULL;bool dep=false;if(inline_transition(input,&after,&dep)){p->handled=true;p->valid=false;}return true;}
-    const char *initial=first_action(parts[0]);bool saw=false,dep=false;
-    if(!action(initial))goto done;
-    for(size_t i=0;i<n;i++){
-        if(i&&(transition(parts[i],&dep)||guard_start(parts[i])))saw=true;
-        const char *after=NULL;if(inline_transition(i?parts[i]:initial,&after,&dep))saw=true;
+    if(!n){const char *after=NULL;bool dep=false;if(inline_transition(input,&after,&dep,false)){p->handled=true;p->valid=false;}return true;}
+    size_t begin=0;bool scoped=false;
+    for(;begin<n;begin++){bool each=false;if(!workflow_control(parts[begin],&each))break;scoped=true;}
+    if(begin==n)goto done;
+    const char *initial=first_action(parts[begin]);bool explicit_sequence=false,implicit_sequence=false,dep=false;
+    if(!action(initial)||narrative_request(initial))goto done;
+    RequestAction first=strict_action(initial);
+    for(size_t i=begin;i<n;i++){
+        bool each=false;if(workflow_control(parts[i],&each)){scoped=true;continue;}
+        if(i>begin&&(transition(parts[i],&dep)||guard_start(parts[i])))explicit_sequence=true;
+        const char *after=NULL;const char *s=i==begin?initial:parts[i];
+        if(inline_transition(s,&after,&dep,false))explicit_sequence=true;
+        else if(inline_transition(s,&after,&dep,true))implicit_sequence=true;
+        if(i>begin&&first!=RA_NONE){
+            RequestAction k=strict_action(s);
+            if(k!=RA_NONE&&(k!=RA_QUERY||first!=RA_QUERY))implicit_sequence=true;
+        }
     }
-    if(!saw)goto done;
+    if(!explicit_sequence&&!implicit_sequence&&!scoped)goto done;
     p->handled=true;
     if(n>TASK_MAX){p->valid=false;goto done;}
     for(size_t i=0;i<n&&p->valid;i++){
-        bool dependent=false;TaskGuard guard={0};const char *a=i?transition(parts[i],&dependent):initial;
-        if(i&&!a&&guard_start(parts[i])){
+        bool each=false;const char *scope=workflow_control(parts[i],&each);
+        if(scope){if(!workflow_add_control(p,scope,each)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}continue;}
+        bool dependent=false;TaskGuard guard={0};const char *a=i==begin?initial:transition(parts[i],&dependent);
+        if(i!=begin&&!a&&guard_start(parts[i])){
             a=guarded_transition(parts[i],p,&guard);
             if(!a){p->valid=false;break;}
         }
-        if(!a){bool attached=false;if(!step_constraint(p,parts[i],&attached)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}if(!attached)p->valid=false;continue;}
+        if(!a){
+            bool attached=false;
+            if(!step_constraint(p,parts[i],&attached)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
+            if(attached)continue;
+            if(strict_action(parts[i])!=RA_NONE)a=parts[i];
+            else {p->valid=false;continue;}
+        }
         for(;;){
             const char *after=NULL;bool next_dep=false;
-            const char *z=inline_transition(a,&after,&next_dep);
+            const char *z=inline_transition(a,&after,&next_dep,true);
             if(!step_add(p,a,z?z:a+strlen(a),dependent,guard)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
             if(!z||!p->valid)break;
             a=after;dependent=next_dep;
         }
     }
-    if(p->n<2)p->valid=false;
+    if(p->n<2&&!scoped)p->valid=false;
+    if(!p->n)p->valid=false;
+    /* A speculative implicit split cannot consume a declarative source
+       clause or an unrecognized nested operand. Keep original parser
+       ownership unless the user explicitly declared a workflow/scope. */
+    if(!p->valid&&!explicit_sequence&&!scoped){task_free(p);goto done;}
     if(p->valid&&!bind_edges(p)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
 done:
     for(size_t i=0;i<n;i++)free(parts[i]);

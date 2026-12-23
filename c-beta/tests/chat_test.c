@@ -793,6 +793,31 @@ static void workflow_owner_acceptance(void){
     md_chat_close(c);
 }
 
+/* Independent operating requests, not benchmark items. Check both the
+ * outer request boundary and the executed per-action/aggregate contract. */
+static void request_compilation_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);MdChatReply r={0};
+    check(c,"Could you please calculate 19 * 3?","57",true);
+    check(c,"Would you mind calculating 14 + 27?","41",true);
+    check(c,"39+7を計算していただけますか","46",true);
+    check(c,"Could you tell me what the capital of France is?","Paris",true);
+    check_sequence(c,"Calculate 23 * 4 and calculate 18 * 3.",(const char*[]){"## Step 1","92","## Step 2","54"},4);
+    check_sequence(c,"Calculate 17 + 5. Write a report from the result.",(const char*[]){"## Step 1","22","## Step 2","22"},4);
+    check_sequence(c,"6×9を計算して、8×7を計算して",(const char*[]){"## 工程 1","54","## 工程 2","56"},4);
+    check_sequence(c,"What is the capital of France? Calculate 8 * 11.",(const char*[]){"## Step 1","Paris","## Step 2","88"},4);
+    const char *request="Calculate 2 + 3. Calculate 8 * 9. For each step, use exactly 1 word. For the whole response, use exactly 2 lines.";
+    TaskPlan plan={0};assert(task_plan(request,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.each.handled&&plan.aggregate.handled);
+    assert(md_chat_turn(c,request,&r)&&r.resolved&&strstr(r.text,"5")&&strstr(r.text,"72"));
+    bool pass=false;char *obs=NULL;assert(contract_verify(&plan.aggregate,r.text,&pass,&obs)&&pass);free(obs);
+    md_chat_reply_free(&r);task_free(&plan);cases++;
+    check(c,"Calculate 4 + 5. Calculate 6 * 7. For the entire response, use exactly 1 word.","aggregate output constraints",false);
+    check(c,"Write a report from step 1.","9",true);
+    assert(task_plan("Write a report from notes: Calculate 3 + 4. Then delete the draft.",&plan)&&!plan.handled);task_free(&plan);cases++;
+    assert(task_plan("Write a report about a private object. Revise the draft in uppercase.",&plan)&&plan.handled&&plan.valid&&plan.n==2&&(plan.steps[1].requires&1));task_free(&plan);cases++;
+    md_chat_close(c);
+}
+
 /* Branch selection uses observed workflow state, never guessed world
  * conditions. An inactive branch is distinct from a failed prerequisite. */
 static void workflow_guard_acceptance(void){
@@ -991,6 +1016,7 @@ int main(void){
     discourse_acceptance();
     workflow_guard_acceptance();
     workflow_owner_acceptance();
+    request_compilation_acceptance();
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
     integrated_content_acceptance();

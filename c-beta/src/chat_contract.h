@@ -22,9 +22,12 @@ typedef struct {
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 bool contract_parse(const char *input,OutContract *c);
+/* Explicitly scoped output controls only; no prior-answer ownership. */
+bool contract_controls(const char *input,OutContract *c);
 void contract_free(OutContract *c);
 bool contract_clone(const OutContract *c,OutContract *out);
 bool contract_update(OutContract *c,const OutContract *change);
+bool contract_intersect(OutContract *c,const OutContract *other);
 /* Adopted content and its output contract are distinct from the printed
  * result. The snapshot never stores an unaccepted diagnostic surface. */
 typedef struct {char *base;OutContract format;} FormSnapshot;
