@@ -672,3 +672,8 @@ Implementation `86fe345332b6f48b3163868b79c502042858b1bf`: direct result-to-cont
 ### Japanese source-evidence continuation
 
 Implementation `509836a1ce4d785bc85abe66b3a8db75503f43e6`: shared source graph projection for explicit Japanese role/predicate/time/polarity coordinates, inverse transfer perspective, strict source admission and private-scope guard, typed source evidence and integrated report composition; empty-alias-table memory safety correction. 1,372 ordinary-entry requirement/regression turns and Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Public scores unchanged; BETA_COMPLETE=false.
+
+
+### Source-grounded prose and joint realization continuation
+
+Implementation `70a7053d9ce4f959c62a2e34bba82c19eaed9139`: body realization with source-scoped polarity, competing values, rhetorical role preservation and joint verified surface choice; corrected compiled-contract routing to ordinary source composition. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308437512): 1,378 requirement/regression turns; Linux/Windows/ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308437440) passed. [Independent fixed-oracle CI 51308737513](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308737513): all 23,510 inputs returned, scores and internal closure counts unchanged; maximum attainable scores unmet. Frozen systems unchanged. BETA_COMPLETE=false.

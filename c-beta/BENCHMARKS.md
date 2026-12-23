@@ -840,3 +840,17 @@ All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport er
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. The expanded Japanese public-source path requires WebRun, not exercised by the fixed offline evaluation. Maximum attainable scores unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-japanese-source-evidence). No benchmark items or answer adaptations. BETA_COMPLETE=false.
+
+
+## Follow-up — Source-grounded prose and joint realization (2026-12-23 JST)
+
+[70a7053](https://github.com/gatchimuchio/MINIDORA-BETA/commit/70a7053d9ce4f959c62a2e34bba82c19eaed9139) passed 1,378 independent requirement/regression turns and actual WebRun. [Independent fixed-oracle CI 51308737513](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51308737513) used unchanged official datasets, checker code, seed, ordinary API and verified lexical digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. Joint source prose is a bounded functional improvement; aggregate external evaluations show no improvement. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-joint-prose). No benchmark items or answer adaptations. BETA_COMPLETE=false.
