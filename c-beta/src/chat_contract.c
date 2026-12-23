@@ -3,7 +3,7 @@
 static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*q++))return false;}return true;}
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool end(const char *s,const char *q){size_t a=strlen(s),b=strlen(q);return a>=b&&at(s+a-b,q);}
-static void clean(char *s){size_t n=strlen(s);while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'))s[--n]=0;if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")))s[n-3]=0;}
+static void clean(char *s){size_t n=strlen(s);while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'))s[--n]=0;if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")||!strcmp(s+n-3,"।")||!strcmp(s+n-3,"॥")))s[n-3]=0;}
 void contract_free(OutContract *c){free(c->request);free(c->prefix);free(c->suffix);for(size_t i=0;i<c->rule_count;i++)free(c->rules[i].literal);*c=(OutContract){0};}
 /* Retained author plans store the actual parsed contract rather than the
  * old formatted output. A new explicitly edited dimension replaces only
@@ -563,6 +563,48 @@ static bool localized_clause(OutContract *c,const char *raw){
     for(size_t j=0;j<sizeof lower/sizeof *lower&&!ok;j++)if(chat_equal(fold,lower[j]))c->lowercase=c->handled=ok=true;
     free(fold);return ok;
 }
+/* Output representation is an independently scoped requirement.
+ * Match requestative grammar, response ownership and serialization
+ * together, not a bare occurrence of the file-format name. */
+static bool json_control(OutContract*c,const char*raw){
+    char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    clean(fold);const char *s=fold;
+    if(at(s,"please "))s+=7;
+    bool yes=false;
+    static const struct{const char*intent,*owner,*format;} req[]={
+        {"i want ","response","json"},{"i want ","output","json"},{"i want ","answer","json"},
+        {"wrap ","response","json"},{"wrap ","answer","json"},{"return ","response","json"},
+        {"je veux ","réponse","json"},{"je veux ","sortie","json"},{"veuillez ","réponse","json"},
+        {"quiero ","respuesta","json"},{"quiero ","salida","json"},{"envuelve ","respuesta","json"},
+        {"voglio ","risposta","json"},{"voglio ","output","json"},
+        {"eu quero ","resposta","json"},{"eu quero ","saída","json"},{"quero ","resposta","json"},
+        {"я хочу ","ответ","json"},{"я хочу ","вывод","json"},
+        {"我希望","回答","json"},{"我希望","输出","json"},{"我想","回答","json"},{"请","回答","json"},
+        {"मैं ","उत्तर","json"},{"मुझे ","उत्तर","json"},{"मैं ","आउटपुट","json"},
+        {"回答","形式","json"},{"出力","形式","json"}
+    };
+    for(size_t j=0;j<sizeof req/sizeof *req&&!yes;j++){
+        if(!at(s,req[j].intent)||!find(s,req[j].owner)||!find(s,req[j].format))continue;
+        /* Format terminology or a serialization verb must accompany
+           both intent and the owned output. Reject embedded questions,
+           quoted material and explanatory clauses. */
+        const char *const terms[]={"format","формат","formato","format","格式","形式","प्रारूप","wrapped","encapsul","envuel","racchius","envolv","обернут","заключен","包装","包裹","लपेट","लिपट"};
+        for(size_t k=0;k<sizeof terms/sizeof *terms;k++)if(find(s,terms[k]))yes=true;
+        if(strpbrk(s,"\"?:;")||find(s," if ")||find(s," because ")||find(s," why ")||find(s," example "))yes=false;
+    }
+    /* An explicit prohibition on text outside the serialized object
+       is itself a complete envelope requirement. */
+    static const struct{const char*neg,*outside;} noextra[]={
+        {"do not add ","outside"},{"don't add ","outside"},{"no text ","outside"},
+        {"ne ajoutez ","extérieur"},{"n'ajoutez ","extérieur"},{"ne mettez ","extérieur"},
+        {"no añadas ","fuera"},{"no agregues ","fuera"},{"no añada ","fuera"},
+        {"non aggiungere ","fuori"},{"não adicione ","fora"},{"не добавляйте ","вне"},
+        {"不要","外"},{"json ","बाहर"}
+    };
+    for(size_t j=0;j<sizeof noextra/sizeof *noextra&&!yes;j++)if(at(s,noextra[j].neg)&&find(s,noextra[j].outside)&&find(s,"json")&&!strpbrk(s,"\"?:;"))yes=true;
+    if(yes)c->json=c->handled=true;
+    free(fold);return yes;
+}
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
@@ -577,7 +619,7 @@ static bool parse_clause(OutContract *c,const char *raw){
     if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
     else if(at(predicate,"should ")&&!at(predicate,"should not "))predicate+=7;
     else if(at(predicate,"shall ")&&!at(predicate,"shall not "))predicate+=6;
-    if(localized_clause(c,a)||rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
+    if(json_control(c,a)||localized_clause(c,a)||rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
     else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(predicate,"be in JSON format")||chat_equal(predicate,"be valid JSON")||chat_equal(predicate,"be formatted as JSON")||chat_equal(predicate,"be wrapped in JSON")||chat_equal(predicate,"be returned as JSON")||chat_equal(a,"return valid JSON")||chat_equal(a,"return the answer as JSON")||chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
@@ -746,7 +788,7 @@ static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし")||at(input,"send ")||at(input,"delete "))return false;
-    const char *const head[]={ "compare ", "also cover ","also discuss ","also explain ","add coverage of ","include a section on ","add a section about ","remove the section about ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","produce ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ", "explain ","describe ","define ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
+    const char *const head[]={ "given ", "based on ", "using ", "imagine ", "suppose ", "answer ", "provide ", "identify ", "find ", "name ", "recommend ", "suggest ", "translate ", "compare ", "also cover ","also discuss ","also explain ","add coverage of ","include a section on ","add a section about ","remove the section about ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","produce ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ", "explain ","describe ","define ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","比較して","観点に追加して","節を追加して","節を削除して","同じ形式で","同じように","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
@@ -762,7 +804,18 @@ const char *contract_continuation_body(const char *input){
     return NULL;
 }
 static bool eligible(const char *input){
-    if(!request_head(input))return false;
+    if(!request_head(input)){
+        /* An independently stated, response-owned serialization
+           directive can accompany an otherwise unknown content request.
+           No such inference is made across explicit source ownership. */
+        if(outer_colon(input)||at(input,"remember ")||at(input,"forget ")||at(input,"send ")||at(input,"delete ")||at(input,"if ")||at(input,"覚えて")||at(input,"忘れて")||at(input,"もし"))return false;
+        char *parts[64]={0};size_t n=lang_sentences(input,parts,64);bool found=false;
+        for(size_t j=0;j<n;j++){
+            OutContract f={0};if(j&&json_control(&f,parts[j]))found=true;
+            contract_free(&f);free(parts[j]);
+        }
+        return found;
+    }
     if(!outer_colon(input))return true;
     const char *quote=NULL,*segment=input;
     for(const char*p=input;*p;){

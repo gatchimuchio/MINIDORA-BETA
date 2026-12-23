@@ -810,6 +810,8 @@ static void form_acceptance(const MdChatConfig *config){
         assert(contract_verify(&c,"{\"answer\":\"bad\"text\"}",&pass,&o)&&!pass);
         free(o);contract_free(&c);
     }
+    form_case("Write a note. I want the response in JSON format. Do not add text outside the JSON object.","Check the panel.","{\"answer\":\"Check the panel.\"}",true);
+    form_case("Rédigez une note. Je veux une réponse au format JSON.","Vérifiez le relais.","{\"answer\":\"Vérifiez le relais.\"}",true);
     MdChat *d=md_chat_open(config);assert(d);
     exact_document(d,"Write a message to Kira asking her to inspect a panel. Use exactly six words.","Hi Kira,\n\nPlease inspect a panel.");
     check(d,"Save the draft as \"inspection\".","version 1",true);
@@ -2924,6 +2926,12 @@ int main(void){
     check(extended,"Passage: Mira repaired a valve.\nQuestion: Who is the person who repaired a valve?","Mira",true);
     check(extended,"Passage: Mira repaired a valve.\nQuestion: What is the name of the person who repaired a valve?","Mira",true);
     check(extended,"Passage: A courier repaired a valve.\nQuestion: What is the name of the person who repaired a valve?","cannot be established",false);
+    check(extended,"Passage: Mira and Dario traveled to Paris.\nQuestion: Where did Mira travel?","Paris",true);
+    check(extended,"Passage: Mira and Dario built a house.\nQuestion: What did Mira build?","cannot be established",false);
+    check(extended,"Passage: The sister of Mira worked at the station.\nQuestion: Where did Mira's sister work?","station",true);
+    check(extended,"Passage: The sister of Mira worked at the station.\nQuestion: Where did Dario's sister work?","cannot be established",false);
+    check(extended,"Passage: Mira bought a red lamp and a blue lamp.\nQuestion: How many lamps did Mira buy?","2",true);
+    check(extended,"Passage: Mira bought red lamps and blue lamps.\nQuestion: How many lamps did Mira buy?","cannot be established",false);
     /* Inspect the alternative role composer separately from the earlier
        runtime routes, including noninterchangeable agent and recipient. */
     {Knowledge k={0};DocGraph *g=NULL;Evidence ev={0};
