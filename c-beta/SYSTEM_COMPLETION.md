@@ -232,3 +232,38 @@ control all passed in [CI 51234533156](https://github.com/gatchimuchio/MINIDORA-
 Actual HTTPS, general-index and Windows loopback WebRun jobs all passed in
 [CI 51234533814](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51234533814).
 The portable Windows artifact is [17620823706](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51234533814/artifacts/17620823706).
+
+### Unified output adoption and constraint realization (2026-12-23 JST)
+
+R01, R02, R09–R12 gain a common unit-level control compilation and
+verification boundary instead of leaving earlier content handlers outside
+the output contract. Explicit source scopes supersede implicit reading
+focus. The output contract is now a conjunction of typed whole/scoped
+predicates; independent count constraints, lexical identities, layout
+and counts are maintained through authored document edits. Ordered
+span partitioning and plan-bound equivalent grammatical surfaces provide
+constructive realization under bounded search. Unicode properties and
+case folding are native static data with a recorded data notice.
+
+Independent acceptance adds 18 normal dialogue turns (1,044 total), plus
+separately checked form realizations and invalid-candidate cases.
+All local regressions and native core tests passed for 033336949.
+No R01–R13 domain is closed. Whole-language comprehension, a general
+clause/role and discourse representation including quoted and qualified
+claims, arbitrary subject content construction, multilingual grammar,
+full productive semantic realization and the remaining contract search
+space remain substantial gaps. Exact word counts are not asserted
+for unsupported segmentation, and per-scalar Unicode properties are
+not a language-understanding system.
+
+All official benchmark scores remain unchanged (CoQA EM 0.1%, F1 0.5%,
+Multi-IF 17.0042% pooled average, COLLIE 4.9038%). This is a failed maximum
+score gate despite additional product-function acceptance. See BENCHMARKS.md
+for the unchanged evaluation records and scoring ceiling.
+
+Linux, Windows and leak-enabled sanitizers (including leak-control test)
+passed in [CI 51238248677](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248677).
+Actual HTTPS, general-index and Windows local WebRun jobs passed in
+[CI 51238248662](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662).
+The portable Windows build and installed Unicode data notice are available
+in [artifact 17621784838](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662/artifacts/17621784838).

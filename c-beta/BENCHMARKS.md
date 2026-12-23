@@ -331,3 +331,33 @@ The product remains in progress.
 [Aggregate reproducibility records](evidence/oracle-observation-20261223-author-reading)
 contain the data, driver and output hashes, execution counts and exact scores.
 No evaluation content or answer keys were incorporated into implementation.
+
+## Follow-up — unified output adoption and form realization (2026-12-23 JST)
+
+Implementation [033336949](https://github.com/gatchimuchio/MINIDORA-BETA/commit/0333369492e290cd9eed6237ab08b98559877d62)
+has the exact content tree `504c147631522bc5388a02c881db29610f9f228e`
+used by measurement revision `f24db63e61fd2356740f9e34849f6c51a4d25646`.
+The unchanged checkers evaluated the exact public native API replies, with
+no external AI, WebRun, answer repair, or benchmark-specific implementation.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.1% | 0.1% |
+| CoQA F1 | 0.5% | 0.5% |
+| Multi-IF pooled four-metric mean | 17.0042% | 17.0042% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned replies without transport errors. Internal decision
+closures also remain 52/7,983, 1,231/13,447 and 0/2,080 respectively.
+These are not scores. The changes address output-contract propagation,
+source ownership, constrained partitioning, selection among equivalent
+author surfaces and Unicode measurement. Independent dialogue acceptance
+increased from 1,026 to 1,044 cases, all passing locally, with additional
+pure-form checks. The unchanged official metrics show that expanding
+realization alone does not solve the substantive content/meaning gap.
+No target is achieved. Do not redefine the task, replace the evaluators,
+or encode benchmark material; retain the requirements-led completion gate.
+
+[Aggregate evidence and hashes](evidence/oracle-observation-20261223-form-realization)
+include all counts and official scores; the CoQA reference-agreement
+ceiling is unchanged. Evaluation text and references are not committed.

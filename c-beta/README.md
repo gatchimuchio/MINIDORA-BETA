@@ -957,3 +957,47 @@ absence of evidence does not establish negation. Reference replacement
 and clearing discard the corresponding index. This does not establish
 unrestricted syntax, anaphora, narrative inference, multilingual or
 open-domain authorship. Unsupported content remains a functional gap.
+
+### Unified output adoption and constraint realization
+
+Every ordinary unit now compiles a common output contract once. Source
+owners and explicit authoring/document operations take precedence over
+implicit reading continuation. A question's outer controls can be parsed
+separately from a retained reference or passage; document-generation
+headers can carry recognized constraints without treating the source
+payload as executable instructions. A nonconforming candidate does not
+replace the selected draft or close a dependent action.
+
+The contract supports independent exact/minimum/maximum/range counts
+for sentences, paragraphs, words, Unicode scalars, lines, bullet or
+numbered items, letters, digits, and uppercase/lowercase words. Literal
+word/phrase/character/substring cardinalities and explicit boundary
+conditions can be combined, including scoped conditions for each sentence,
+paragraph, line or item. Multiple independent predicates remain separate;
+conflicts and unparsed explicit controls remain unresolved.
+
+The native form realizer searches bounded, ordered partitions of complete
+text spans, structured list realization and alternative grammatical
+surfaces of the retained communication plan, then checks the actual output
+before HDS adoption. It does not drop substantive units, duplicate content
+or invent claims to hit a numerical constraint. Specified literal boundary
+additions are explicit user content. Pure formatting preserves relevant
+source material; literal modifications that add new content invalidate
+conditioning snapshots where they could otherwise be stale.
+
+Unicode 15.0.0 character properties, default per-scalar case mappings and
+case folding are compiled from deterministic static tables. There is no
+runtime Python, locale dependency or learned model. The generated data
+is reproducible via `python3 tests/generate_unicode_data.py --check` using a
+Python installation with UCD 15.0.0; see [UNICODE-NOTICE.txt](UNICODE-NOTICE.txt)
+for the separate Unicode data notice, also installed with portable builds.
+The finite script/token segmentation does not establish linguistic word
+counts for unsegmented scripts, full locale-specific special casing,
+multilingual language identification, grammar or unrestricted natural
+language production. Sentence units are punctuation-delimited spans
+including residual fragments, not a syntactic sentence oracle.
+
+Example: `Write a message to Kira asking her to inspect a panel. Use exactly
+six words.` selects a shorter grammatical realization without losing the
+recipient or request. `Format the draft in exactly two numbered items`
+can use the authored acts as list elements where the plan supports it.
