@@ -2494,6 +2494,26 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
     if(!ok||!reply->resolved){c->document_candidate=false;c->document_update_selected=false;}
     free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);return ok;
 }
+/* Failure status is content too. A machine-readable contract must not
+ * append free text after a JSON object when some other requirement is
+ * unresolved. Keep the diagnostic and the unresolved state, and adopt
+ * only the independently verified representation through HDS. */
+static bool preserve_json_envelope(MdChat*c,const char*input,const OutContract*format,MdChatReply*reply){
+    if(!format->json||!reply->text||reply->resolved)return true;
+    OutContract envelope={0};envelope.handled=envelope.json=true;envelope.english=format->english;
+    bool pass=false;char *obs=NULL,*surface=NULL;
+    bool ok=contract_verify(&envelope,reply->text,&pass,&obs);free(obs);obs=NULL;
+    if(!ok||pass)return ok;
+    ok=contract_realize(&envelope,reply->text,&surface,&pass,&obs);
+    if(ok&&pass&&surface){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence *e=coordinate(&w,"利用者要求","未解決状態のJSON表現");
+        ok=e&&document_evidence(e,input,obs,surface,ticket)&&decide(c,&w,&d);
+        if(ok){reply->decision_actions+=d.actions;if(document_selected(&d,ticket)){free(reply->text);reply->text=surface;surface=NULL;}}
+        work_free(&w);md_decision_result_free(&d);
+    }
+    free(surface);free(obs);return ok;
+}
 /* Publish only an accepted content surface and the exact contract used.
  * A rejected format revision retains its selected preceding owner so
  * a correction can retry without treating the diagnostic as content. */
@@ -2660,6 +2680,7 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     if(ok)reply->decision_actions+=compilation_actions;
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
+    if(ok&&format.handled)ok=preserve_json_envelope(c,input,&format,reply);
     if(ok&&reply->resolved){form_snapshot_free(&c->status_form);retry_form_clear(c);}
     if(ok&&(format.handled||surface||inherited_body)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
