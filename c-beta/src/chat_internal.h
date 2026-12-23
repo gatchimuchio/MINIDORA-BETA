@@ -49,10 +49,13 @@ const char *kb_alias(const Knowledge *k,const char *kind,const char *text);
 const char *kb_label(const Knowledge *k,const char *kind,const char *canonical,bool english);
 size_t kb_entities(const Knowledge *k,const char *text,char **out,size_t cap);
 const char *kb_relation_key(const char *relation);
+bool kb_english_surface(const char *relation);
+bool kb_english_relation(const char *base,const char *candidate);
 const char *kb_relation(const Knowledge *k,const char *text);
 typedef struct {MdDecisionEvidence e[CHAT_EVIDENCE_MAX];size_t n;char *owned[CHAT_EVIDENCE_MAX*4];size_t allocated;} Evidence;
 bool evidence_add(Evidence *ev,const char *val,const char *source,const char *doc,const char *version);
 void evidence_free(Evidence *ev);
+bool kb_collect_english(const Knowledge *k,const char *subject,const char *relation,Evidence *ev);
 bool kb_collect(const Knowledge *k,const char *subject,const char *relation,Evidence *e);
 bool kb_is_a(const Knowledge *k,const char *subject,const char *class_name,Evidence *e);
 bool kb_related(const Knowledge *k,const char *query,Evidence *ev); /* lexical retrieval, not truth */

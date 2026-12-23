@@ -13,7 +13,7 @@ static Evidence *coordinate(Work *w,const char *s,const char *r){
 }
 static bool fact_mode(Work *w,const Knowledge *k,const char *s,const char *r,bool english,bool lexical){
     Evidence *e=coordinate(w,s,r);if(!e)return false;
-    if(english){ChatBuf b={0};cb_fmt(&b,"%s・英語表現",r);char *rel=cb_take(&b);bool ok=rel&&kb_collect(k,s,rel,e);free(rel);if(!ok)return false;}
+    if(english&&!kb_collect_english(k,s,r,e))return false;
     if(!e->n&&!kb_collect(k,s,r,e))return false;
     if(!e->n&&!strcmp(r,"定義")&&!kb_collect(k,s,"記憶",e))return false;
     if(!e->n&&lexical&&k->lexicon){
@@ -284,7 +284,7 @@ static bool compare_work(MdChat *c,Work *w,const ChatQuery *q){
     char *a[64]={0},*b[64]={0};kb_properties(&c->knowledge,q->subject,a,64);kb_properties(&c->knowledge,q->other,b,64);
     bool ok=true;
     for(size_t i=0;i<64&&a[i]&&w->n<8&&ok;i++){
-        const char *r=a[i];if(!strcmp(r,"定義")||strstr(r,"・英語表現")||!strcmp(r,"記憶"))continue;
+        const char *r=a[i];if(!strcmp(r,"定義")||kb_english_surface(r)||!strcmp(r,"記憶"))continue;
         for(size_t j=0;j<64&&b[j];j++)if(!strcmp(r,b[j])){ok=fact(w,&c->knowledge,q->subject,r,q->english)&&fact(w,&c->knowledge,q->other,r,q->english);break;}
     }
     for(size_t i=0;i<64;i++){free(a[i]);free(b[i]);}

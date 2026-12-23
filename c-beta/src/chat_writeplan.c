@@ -275,14 +275,14 @@ bool writeplan_auto_axes(const Knowledge *k,WritePlan *p){
     for(size_t i=0;i<sizeof order/sizeof *order&&n<cap;i++){
         for(size_t j=0;j<k->count;j++)if(chat_equal(k->facts[j].subject,subject)){
             const char *r=k->facts[j].relation;
-            size_t z=strlen(order[i]);bool parallel=p->english&&strlen(r)==z+strlen("・英語表現")&&!strncmp(r,order[i],z)&&!strcmp(r+z,"・英語表現");
+            bool parallel=p->english&&kb_english_relation(order[i],r);
             if(chat_equal(r,order[i])||parallel){observed[n++]=order[i];break;}
         }
     }
     /* Include domain-specific stored relations without hardcoding each
        subject. Exclude memory and alternate-language duplicate axes. */
     for(size_t j=0;j<k->count&&n<cap;j++){
-        const Fact *f=&k->facts[j];if(!chat_equal(f->subject,subject)||ends(f->relation,"・英語表現")||chat_equal(f->relation,"記憶"))continue;
+        const Fact *f=&k->facts[j];if(!chat_equal(f->subject,subject)||kb_english_surface(f->relation)||chat_equal(f->relation,"記憶"))continue;
         bool seen=false;for(size_t i=0;i<n;i++)if(chat_equal(observed[i],f->relation))seen=true;
         if(!seen)observed[n++]=f->relation;
     }

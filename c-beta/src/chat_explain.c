@@ -44,7 +44,7 @@ bool explain_plan(const Knowledge *k,const SemFocus *focus,const char *input,Exp
     /* Data-defined properties need no new code branch. */
     if(!requested&&!p->brief)for(size_t i=0;i<n&&p->count<cap&&ok;i++){
         char *props[64]={0};kb_properties(k,subjects[i],props,64);
-        for(size_t j=0;j<64;j++){if(props[j]&&p->count<cap&&!chat_contains(props[j],"・英語表現")&&!chat_equal(props[j],"記憶"))ok=ok&&add(p,subjects[i],props[j]);free(props[j]);}
+        for(size_t j=0;j<64;j++){if(props[j]&&p->count<cap&&!kb_english_surface(props[j])&&!chat_equal(props[j],"記憶"))ok=ok&&add(p,subjects[i],props[j]);free(props[j]);}
     }
     for(size_t i=0;i<n;i++)free(subjects[i]);
     if(!ok)explain_free(p);

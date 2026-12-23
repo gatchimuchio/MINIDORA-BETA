@@ -396,9 +396,8 @@ bool sem_parse(const Knowledge *k,const char *input,const SemFocus *focus,SemPla
  * recorded. Non-matches and missing facts are never proof of absence. */
 bool sem_reverse(const Knowledge *k,const SemFrame *f,bool en,Evidence *e){
     ChatBuf names={0},doc={0};char *seen[SEM_MAX*4]={0};size_t count=0;bool ok=true;
-    ChatBuf rel={0};cb_fmt(&rel,"%s・英語表現",f->relation);char *ren=cb_take(&rel);if(!ren)return false;
     for(size_t i=0;i<k->count&&ok;i++){
-        const Fact *x=&k->facts[i];if(!chat_equal(x->relation,f->relation)&&!chat_equal(x->relation,ren))continue;
+        const Fact *x=&k->facts[i];if(!chat_equal(x->relation,f->relation)&&!kb_english_relation(f->relation,x->relation))continue;
         if(!chat_equal(kb_alias(k,"entity",x->value),kb_alias(k,"entity",f->expected)))continue;
         bool duplicate=false;for(size_t j=0;j<count;j++)if(chat_equal(seen[j],x->subject))duplicate=true;
         if(duplicate)continue;
@@ -421,5 +420,5 @@ bool sem_reverse(const Knowledge *k,const SemFrame *f,bool en,Evidence *e){
     if(ok&&count){char *v=cb_take(&names),*d=cb_take(&doc);ok=v&&d&&strlen(d)<=CHAT_TEXT_MAX&&evidence_add(e,v,"内蔵知識の条件一致検索（非網羅）",d,"semantic-v1");free(v);free(d);}
     else{free(names.s);free(doc.s);}
     for(size_t i=0;i<count;i++)free(seen[i]);
-    free(ren);return ok;
+    return ok;
 }

@@ -330,6 +330,30 @@ bool kb_collect(const Knowledge *k,const char *subject,const char *relation,Evid
         }
     }return true;
 }
+/* The old external TSV accepted arbitrary relation keys with an _en
+ * companion. Keep that format readable for unregistered user relations;
+ * the curated aliases use Japanese semantic keys and Japanese labels. */
+bool kb_english_surface(const char *r){
+    if(!r)return false;
+    size_t n=strlen(r),m=strlen("・英語表現");
+    return (n>=3&&!strcmp(r+n-3,"_en"))||(n>=m&&!strcmp(r+n-m,"・英語表現"));
+}
+bool kb_english_relation(const char *base,const char *candidate){
+    if(!base||!candidate)return false;
+    base=kb_relation_key(base);candidate=kb_relation_key(candidate);
+    size_t n=strlen(base),m=strlen(candidate);
+    return m>n&&!strncmp(base,candidate,n)&&
+        (!strcmp(candidate+n,"・英語表現")||!strcmp(candidate+n,"_en"));
+}
+bool kb_collect_english(const Knowledge *k,const char *subject,const char *relation,Evidence *ev){
+    for(size_t i=0;i<k->count;i++){
+        const Fact *x=&k->facts[i];
+        if(chat_equal(x->subject,subject)&&kb_english_relation(relation,x->relation)){
+            if(ev->n>=CHAT_EVIDENCE_MAX||!evidence_add(ev,x->value,x->origin,x->document,"v1"))return false;
+        }
+    }
+    return true;
+}
 bool kb_properties(const Knowledge *k,const char *subject,char **out,size_t max){
     size_t n=0;
     for(size_t i=0;i<k->count&&n<max;i++)if(chat_equal(k->facts[i].subject,subject)&&!seen(out,n,k->facts[i].relation)){
