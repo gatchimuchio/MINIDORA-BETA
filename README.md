@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`e632a4c`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e632a4c5468b09ea3825686b0ee4d3a88a1c0f0c) adds [source pronoun coordinates and quoted dialogue roles](c-beta/README.md#follow-up--source-pronoun-coordinates-and-quoted-dialogue-roles-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`4f65355`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4f65355a661efe3e64c69a1b4d77997711f94de5) adds [source role composition and lexical predicates](c-beta/README.md#follow-up--source-role-composition-and-lexical-predicates-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51412404706/artifacts/17696802659) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51412404678): 1,917 requirement/regression dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51412404706): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-pronoun-coordinates-and-quoted-dialogue-roles-2026-12-24-jst): 23,510 inputs; CoQA EM 1.4%, F1 2.2% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.2116% (unchanged), COLLIE **99.9038%** (2,078/2,080; unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51412440037). Targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51414120369/artifacts/17697363126) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51414120319): 1,924 requirement/regression dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51414120369): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-role-composition-and-lexical-predicates-2026-12-24-jst): 23,510 inputs; CoQA EM 1.4%, F1 2.2% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.2116% (unchanged), COLLIE **99.9038%** (2,078/2,080; unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51414161550). Targets not yet met.
 
 ### Broader source capability inventory
 
