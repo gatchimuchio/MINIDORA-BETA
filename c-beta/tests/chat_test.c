@@ -888,6 +888,22 @@ static void compositional_lexical_acceptance(const MdChatConfig *config){
     md_chat_close(c);
 }
 
+static void japanese_source_acceptance(const MdChatConfig *config){
+    MdChat *c=md_chat_open(config);assert(c);
+    check(c,"資料：青木は鏡を磨いた。森田は木板を削った。\n質問：青木は何を磨きましたか？","鏡",true);
+    check(c,"資料：昨日、青木は工場で鏡を磨いた。\n質問：誰が鏡を磨きましたか？","青木",true);
+    check(c,"その人はどこで磨きましたか？","工場",true);
+    check(c,"資料：青木は鏡を磨かなかった。森田は鏡を磨いた。\n質問：誰が鏡を磨きませんでしたか？","青木",true);
+    check(c,"資料：青木は鏡を磨いた。青木は鏡を磨かなかった。\n質問：青木は何を磨いた？","競合",false);
+    check(c,"資料：装置Qの状態は停止中だった。装置Qの状態は稼働中です。\n質問：装置Qの状態は何でしたか？","停止中",true);
+    check(c,"装置Qの状態は何ですか？","稼働中",true);
+    check(c,"資料：装置Qの状態は停止中です。装置Qの状態は停止中ではありません。\n質問：装置Qの状態は何ですか？","競合",false);
+    check(c,"資料：青木が鏡を磨いた後、森田が木板を削った。\n質問：青木が鏡を磨いた後に何が起きた？","森田が木板を削った",true);
+    check(c,"森田が木板を削る前に何が起きた？","青木が鏡を磨いた",true);
+    check(c,"資料：森田が木板を削る前に、青木が鏡を磨いた。\n質問：森田が木板を削る前に何が起きた？","青木が鏡を磨いた",true);
+    check(c,"資料：青木が鏡を磨いたので、森田が木板を削った。\n質問：なぜ森田が木板を削った？","青木が鏡を磨いた",true);
+    md_chat_close(c);
+}
 int main(void){
     productive_rewrite_acceptance();
     source_identity_acceptance();
@@ -907,6 +923,7 @@ int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     lexical_resource_acceptance(&config);
     compositional_lexical_acceptance(&config);
+    japanese_source_acceptance(&config);
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     retained_form_acceptance(&config);

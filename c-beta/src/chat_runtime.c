@@ -1270,6 +1270,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
         if(ok)ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
         if(ok&&e->n)polar=rd.polar;
+        if(ok&&rd.blocked)goto reading_decide;
         if(ok&&!e->n&&!rd.conflict)ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count>1){
             /* Multiple coordinates retain the established structured
@@ -1330,6 +1331,7 @@ reading_decide:
             const char *v=d.items[0].values[0];
             reply->text=chat_dup(polar?(chat_equal(v,"一致")?tr(en,"はい","Yes"):tr(en,"いいえ","No")):v);
             if(rd.focus)ok=reading_focus(index,rd.focus);
+            if(rd.event_focus_valid&&rd.event_focus<events->count){events->focus=rd.event_focus;events->focus_valid=true;events->used=true;}
             if(use_event){
                 event_focus_query(events,&ep.frames[0]);
                 const EventFrame *f=&ep.frames[0];const char *focus=f->ask==EV_AGENT?v:f->role[EV_AGENT];

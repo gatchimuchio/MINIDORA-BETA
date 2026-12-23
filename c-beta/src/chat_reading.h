@@ -11,13 +11,17 @@ typedef struct {
     bool negative;
 } ReadObservation;
 #define READ_OBSERVATIONS 1024
+typedef enum {JA_EDGE_BEFORE,JA_EDGE_CAUSE} JaEdgeKind;
+typedef struct {EventFrame from,to;char *source;JaEdgeKind kind;bool from_asserted,to_asserted;} JaEdge;
+#define JA_EDGE_CAP 512u
 typedef struct {
     ReadObservation *items;size_t count;
     DocGraph *graph;
+    JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
     bool limited;
 } ReadIndex;
-typedef struct {bool handled,polar,conflict,focus_ambiguous,blocked;char *focus;} ReadResult;
+typedef struct {bool handled,polar,conflict,focus_ambiguous,blocked,event_focus_valid;size_t event_focus;char *focus;} ReadResult;
 void reading_index_free(ReadIndex *r);
 void reading_result_free(ReadResult *r);
 bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,EventGraph *events);

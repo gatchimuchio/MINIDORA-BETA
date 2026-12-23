@@ -25,6 +25,12 @@ bool passage_fact(const Knowledge *k,Knowledge *out,const char *raw){
             free(left);
         }
     }else{
+        /* A clause in reported/conditional scope or an actual event is
+           not a timeless affirmative property just because it has の/は. */
+        const char*blocked[]={"もし","なら","場合","ので","と述べ","と言っ","と報告","かもしれ","と思","予定"};
+        for(size_t i=0;i<sizeof blocked/sizeof *blocked;i++)if(chat_contains(s,blocked[i]))goto done;
+        EventFrame event={0};bool event_found=event_parse(k,raw,&event)&&event.ask==-2;
+        event_frame_free(&event);if(event_found)goto done;
         const char *wa=strstr(s,"は");if(!wa)wa=strstr(s,"が");
         if(wa){
             char *left=chat_slice(s,(size_t)(wa-s));v=chat_trim(wa+3);

@@ -75,6 +75,23 @@ static size_t protected_noun(const Knowledge *k,const char *p){
         if(n>max&&at(p,a->alias))max=n;
     }return max;
 }
+/* Protect a complete dictionary noun only at an argument boundary.
+ * Internal kana that look like particles are not structural delimiters. */
+static size_t ja_noun_span(const Knowledge*k,const char*p){
+    if(!k->lexicon||!*p)return 0;
+    char word[128];size_t best=0,n=0;
+    while(p[n]&&n+4<sizeof word){
+        unsigned char c=(unsigned char)p[n];size_t w=c<128?1u:c<224?2u:c<240?3u:4u;
+        if(w==1&&(!isalnum(c)&&c!='-'))break;
+        if(strlen(p+n)<w)break;
+        n+=w;
+        if(!p[n]||at(p+n,"は")||at(p+n,"が")||at(p+n,"を")||at(p+n,"に")||at(p+n,"へ")||at(p+n,"で")||at(p+n,"から")||at(p+n,"まで")||at(p+n,"を使って")){
+            memcpy(word,p,n);word[n]=0;LexSenses x;
+            if(lexicon_senses(k->lexicon,word,LEX_JA,LEX_NOUN,&x)&&x.n&&!x.limited)best=n;
+        }
+    }
+    return best;
+}
 static bool parse_ja(const Knowledge *k,char *s,EventFrame *f){
     bool interrogative=false;
     if(cut(s,"？")||cut(s,"?"))interrogative=true;
@@ -106,7 +123,8 @@ static bool parse_ja(const Knowledge *k,char *s,EventFrame *f){
     static const Particle ps[]={{"から",EV_SOURCE},{"まで",EV_DEST},{"によって",EV_TOOL},{"を使って",EV_TOOL},{"へ",EV_DEST},{"に",EV_DEST},{"で",EV_LOC},{"を",EV_THEME},{"は",EV_AGENT},{"が",EV_AGENT}};
     const char *begin=p;size_t assigned=0;
     while(*p){
-        size_t protected=protected_noun(k,p);if(protected){p+=protected;continue;}
+        size_t protected=protected_noun(k,p);if(p==begin){size_t lex=ja_noun_span(k,p);if(lex>protected)protected=lex;}
+        if(protected){p+=protected;continue;}
         bool matched=false;
         if(p>begin)for(size_t i=0;i<sizeof(ps)/sizeof(*ps);i++)if(at(p,ps[i].text)){
             char *v=chat_slice(begin,(size_t)(p-begin));if(!v)return false;trim(v);
@@ -194,12 +212,55 @@ static bool parse_en(const Knowledge *k,char *s,EventFrame *f){
     if(!question&&!f->role[EV_AGENT])ok=false;
     return ok&&normalize(f);
 }
+/* Try every explicit argument/predicate boundary. An ambiguous set of
+ * complete analyses is not silently resolved by longest suffix. Only an
+ * entire role parse with a forward-checked dictionary lemma qualifies. */
+static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*out){
+    if(!k->lexicon||strlen(input)>CHAT_QUERY_MAX)return false;
+    const char*bad[]={"もし","なら","場合","かもしれ","と思","と考え","予定","べき","ので","ために","後に","前に","「","『"};
+    for(size_t i=0;i<sizeof bad/sizeof *bad;i++)if(chat_contains(input,bad[i]))return false;
+    char*s=chat_trim(input);if(!s)return false;
+    cut(s,"？");cut(s,"?");cut(s,"。");cut(s,"！");cut(s,"!");cut(s,"か");trim(s);
+    const char*particles[]={"を使って","によって","から","まで","は","が","を","に","へ","で","いつ","なぜ"};
+    bool found=false,ambiguous=false;
+    for(const char*p=s;*p&&!ambiguous;){
+        unsigned char c=(unsigned char)*p;size_t step=c<128?1u:c<224?2u:c<240?3u:4u;
+        for(size_t i=0;i<sizeof particles/sizeof *particles&&!ambiguous;i++){
+            if(p==s||!at(p,particles[i]))continue;
+            const char*verb=p+strlen(particles[i]);if(!*verb)continue;
+            JaVerbs cand;if(!morph_ja_dictionary(k,verb,&cand)){ambiguous=true;break;}
+            if(cand.limited){ambiguous=true;break;}
+            for(size_t j=0;j<cand.n;j++){
+                JaVerb*v=&cand.v[j];ChatBuf id={0};cb_fmt(&id,"@ov:ja-lex:%s",v->lemma);
+                char*key=cb_take(&id);if(!key){ambiguous=true;break;}
+                Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
+                if(!temp.aliases){free(key);ambiguous=true;break;}
+                memcpy(temp.aliases,k->aliases,k->alias_count*sizeof(Alias));
+                temp.aliases[k->alias_count]=(Alias){(char*)v->kind,v->lemma,key};temp.alias_count++;
+                char*raw=chat_trim(input);EventFrame f={0};f.english=false;
+                bool ok=raw&&parse_ja(&temp,raw,&f)&&chat_equal(f.predicate,key)&&(f.tense==v->tense||(f.tense==EV_FUTURE&&v->tense==EV_NONPAST))&&f.negative==v->negative;
+                free(raw);free(temp.aliases);free(key);
+                if(ok){
+                    if(found){
+                        bool sameframe=openverb_identity(out->predicate,f.predicate)&&out->ask==f.ask&&out->tense==f.tense&&out->negative==f.negative;
+                        for(size_t z=0;z<EV_ROLES;z++)if((out->role[z]||f.role[z])&&!same(out->role[z],f.role[z]))sameframe=false;
+                        if(!sameframe)ambiguous=true;
+                    }else{*out=f;f=(EventFrame){0};found=true;}
+                }
+                event_frame_free(&f);
+            }
+        }
+        p+=step;
+    }
+    free(s);if(ambiguous){event_frame_free(out);return false;}return found;
+}
 bool event_parse(const Knowledge *k,const char *input,EventFrame *f){
     *f=(EventFrame){0};char *s=chat_trim(input);if(!s)return false;
     f->english=chat_is_english(s);bool ok=f->english?parse_en(k,s,f):parse_ja(k,s,f);
     if(!ok){
         bool en=f->english;event_frame_free(f);OpenVerb v={0};
-        if(openverb_candidate(input,en,&v)){
+        if(!en)ok=dictionary_ja_event(k,input,f);
+        if(!ok&&openverb_candidate(input,en,&v)){
             /* The inferred lexical form lives for this parse only. Reuse the
                existing role parser, not a second event/reasoning engine. */
             Knowledge temp=*k;temp.aliases=malloc((k->alias_count+1)*sizeof(Alias));
@@ -246,10 +307,15 @@ bool event_plan(const Knowledge *k,const char *text,const EventGraph *g,EventPla
     if(!p->handled)event_plan_free(p);
     return true;
 }
-static bool matches(const EventFrame *f,const EventFrame *q){
+bool event_frame_matches(const EventFrame *f,const EventFrame *q,bool relative){
     if(!openverb_identity(f->predicate,q->predicate)||f->modal||q->modal)return false;
-    if(q->tense!=EV_UNSPEC&&f->tense!=EV_UNSPEC&&q->tense!=f->tense)return false;
+    if(!relative&&q->tense!=EV_UNSPEC&&f->tense!=EV_UNSPEC&&q->tense!=f->tense)return false;
     for(size_t i=0;i<EV_ROLES;i++)if(q->role[i]&&!same(f->role[i],q->role[i]))return false;
+    return true;
+}
+static bool matches(const EventFrame*f,const EventFrame*q){return event_frame_matches(f,q,false);}
+bool event_frame_same(const EventFrame*a,const EventFrame*b){
+    if(!event_frame_matches(a,b,false)||!event_frame_matches(b,a,false))return false;
     return true;
 }
 void event_focus_query(EventGraph *g,const EventFrame *q){

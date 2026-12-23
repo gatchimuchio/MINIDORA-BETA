@@ -28,6 +28,14 @@ bool event_realize(ChatBuf *b,const Knowledge *k,const EventFrame *f,bool en);
 bool event_translate(const Knowledge *k,const char *input,bool en,Evidence *e);
 /* Conjugation and lexical analysis are independent of dialogue and evidence. */
 typedef struct {const char *predicate;EvTense tense;bool negative;size_t offset,bytes;} VerbMatch;
+/* Inverse Japanese morphology returns only dictionary-licensed,
+ * forward-round-tripped readings of a complete predicate surface. */
+typedef struct {char lemma[128];const char *kind;EvTense tense;bool negative,polite;} JaVerb;
+#define JA_VERB_MAX 16
+typedef struct {JaVerb v[JA_VERB_MAX];size_t n;bool limited;} JaVerbs;
+bool morph_ja_dictionary(const Knowledge *k,const char *surface,JaVerbs *out);
+bool event_frame_matches(const EventFrame *source,const EventFrame *query,bool relative);
+bool event_frame_same(const EventFrame *a,const EventFrame *b);
 bool morph_verb_ja(const Knowledge *k,const char *text,VerbMatch *m);
 bool morph_verb_en(const Knowledge *k,const char *text,VerbMatch *m);
 bool morph_register_ja(const Knowledge *k,const char *s,char **out);

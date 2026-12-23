@@ -28,6 +28,59 @@ static char *form(const Alias *a,EvTense tense,bool neg,bool polite){
     }else return NULL;
     return cb_take(&b);
 }
+/* Invert only productive conjugation classes, then run the very same
+ * forward morphology over a dictionary-attested Japanese verb. The
+ * observation is a lemma/form, not a selected world meaning. */
+static bool ja_candidate(const Knowledge*k,const char*surface,const char*prefix,size_t n,const char*tail,const char*kind,JaVerbs*out){
+    char lemma[128];size_t t=strlen(tail);
+    if(n+t==0||n+t>=sizeof lemma)return true;
+    memcpy(lemma,prefix,n);memcpy(lemma+n,tail,t+1);
+    LexSenses senses;
+    if(!lexicon_senses(k->lexicon,lemma,LEX_JA,LEX_VERB,&senses))return false;
+    if(!senses.n||senses.limited)return true;
+    Alias a={(char*)kind,lemma,lemma};
+    for(int tense=EV_NONPAST;tense<=EV_PAST;tense++)for(int neg=0;neg<2;neg++)for(int p=0;p<2;p++){
+        char*v=form(&a,(EvTense)tense,neg!=0,p!=0);
+        bool same=v&&!strcmp(v,surface);free(v);if(!same)continue;
+        bool duplicate=false;
+        for(size_t i=0;i<out->n;i++)if(!strcmp(out->v[i].lemma,lemma)&&out->v[i].tense==(EvTense)tense&&out->v[i].negative==(neg!=0)&&out->v[i].polite==(p!=0)&&!strcmp(out->v[i].kind,kind))duplicate=true;
+        if(duplicate)continue;
+        if(out->n==JA_VERB_MAX){out->limited=true;continue;}
+        JaVerb *j=&out->v[out->n++];strcpy(j->lemma,lemma);j->kind=kind;j->tense=(EvTense)tense;j->negative=neg!=0;j->polite=p!=0;
+    }
+    return true;
+}
+static bool ja_replace(const Knowledge*k,const char*s,const char*ending,const char*base,const char*kind,JaVerbs*out){
+    size_t n=strlen(s),z=strlen(ending);
+    return !endmatch(s,ending)||n<z||ja_candidate(k,s,s,n-z,base,kind,out);
+}
+bool morph_ja_dictionary(const Knowledge*k,const char*s,JaVerbs*out){
+    *out=(JaVerbs){0};if(!k->lexicon||!s||!*s||strlen(s)>120||!chat_utf8(s))return true;
+    size_t n=strlen(s);
+    if(strpbrk(s," \t\r\n:;,.!?\"")||chat_contains(s,"、")||chat_contains(s,"。"))return true;
+    const char *classes[]={"verb-ja-vs","verb-ja-vk","verb-ja-v1","verb-ja-v5"};
+    for(size_t i=0;i<sizeof classes/sizeof *classes;i++)if(!ja_candidate(k,s,s,n,"",classes[i],out))return false;
+    const char *tail[]={"ませんでした","なかった","ました","ません","ます","ない","た"};
+    for(size_t i=0;i<sizeof tail/sizeof *tail;i++)if(!ja_replace(k,s,tail[i],"る","verb-ja-v1",out))return false;
+    const char *suru[]={"しませんでした","しなかった","しました","しません","します","しない","した"};
+    for(size_t i=0;i<sizeof suru/sizeof *suru;i++)if(!ja_replace(k,s,suru[i],"する","verb-ja-vs",out))return false;
+    const char *kuru_kanji[]={"来ませんでした","来なかった","来ました","来ません","来ます","来ない","来た"};
+    const char *kuru_kana[]={"きませんでした","こなかった","きました","きません","きます","こない","きた"};
+    for(size_t i=0;i<sizeof kuru_kanji/sizeof *kuru_kanji;i++){
+        if(!ja_replace(k,s,kuru_kanji[i],"来る","verb-ja-vk",out)||!ja_replace(k,s,kuru_kana[i],"くる","verb-ja-vk",out))return false;
+    }
+    const struct{const char *u,*a,*i,*past;} rows[]={{"う","わ","い","った"},{"く","か","き","いた"},{"ぐ","が","ぎ","いだ"},{"す","さ","し","した"},{"つ","た","ち","った"},{"ぬ","な","に","んだ"},{"ぶ","ば","び","んだ"},{"む","ま","み","んだ"},{"る","ら","り","った"}};
+    for(size_t j=0;j<sizeof rows/sizeof *rows;j++){
+        char ending[64];
+        if(!ja_replace(k,s,rows[j].past,rows[j].u,"verb-ja-v5",out))return false;
+        const char*negative[]={"なかった","ない"};
+        const char*polite[]={"ませんでした","ました","ません","ます"};
+        for(size_t i=0;i<sizeof negative/sizeof *negative;i++){snprintf(ending,sizeof ending,"%s%s",rows[j].a,negative[i]);if(!ja_replace(k,s,ending,rows[j].u,"verb-ja-v5",out))return false;}
+        for(size_t i=0;i<sizeof polite/sizeof *polite;i++){snprintf(ending,sizeof ending,"%s%s",rows[j].i,polite[i]);if(!ja_replace(k,s,ending,rows[j].u,"verb-ja-v5",out))return false;}
+    }
+    if(!ja_replace(k,s,"行った","行く","verb-ja-v5",out))return false;
+    return true;
+}
 bool morph_verb_ja(const Knowledge *k,const char *s,VerbMatch *m){
     *m=(VerbMatch){0};size_t n=strlen(s);
     for(size_t i=0;i<k->alias_count;i++){
@@ -83,11 +136,42 @@ bool morph_realize(const Knowledge *k,const char *pred,bool en,EvTense tense,boo
 /* A register change preserves the exact preceding clause, tense and
  * polarity. Ordered suffix recognition covers productive Japanese
  * aspect / suru / s-row constructions without requiring topic entries. */
+/* A new lexical predicate can be rewritten in the other register only
+ * if the whole sentence round-trips to identical event coordinates. */
+static bool register_dictionary(const Knowledge*k,const char*raw,char**out){
+    *out=NULL;EventFrame original={0};
+    if(!event_parse(k,raw,&original)||original.ask!=-2||original.modal||strncmp(original.predicate,"@ov:ja-lex:",11)){
+        event_frame_free(&original);return true;
+    }
+    const char*lemma=original.predicate+11;size_t n=strlen(raw);bool ambiguity=false;
+    for(size_t offset=0;offset<n;){
+        const unsigned char*c=(const unsigned char*)raw+offset;size_t step=*c<128?1u:*c<224?2u:*c<240?3u:4u;
+        if(offset>0){
+            JaVerbs candidates;if(!morph_ja_dictionary(k,raw+offset,&candidates)){event_frame_free(&original);free(*out);*out=NULL;return false;}
+            for(size_t i=0;i<candidates.n;i++){
+                JaVerb*v=&candidates.v[i];if(strcmp(v->lemma,lemma)||v->negative!=original.negative)continue;
+                Alias a={(char*)v->kind,v->lemma,v->lemma};
+                char*alt=form(&a,v->tense,v->negative,!v->polite);if(!alt)continue;
+                ChatBuf b={0};cb_addn(&b,raw,offset);cb_add(&b,alt);cb_add(&b,"。");free(alt);
+                char*text=cb_take(&b);if(!text){event_frame_free(&original);free(*out);*out=NULL;return false;}
+                EventFrame check={0};
+                bool ok=event_parse(k,text,&check)&&check.ask==-2&&check.negative==original.negative&&event_frame_same(&original,&check);
+                event_frame_free(&check);
+                if(ok){if(*out&&strcmp(*out,text))ambiguity=true;if(!*out){*out=text;text=NULL;}}
+                free(text);
+            }
+        }
+        offset+=step;
+    }
+    event_frame_free(&original);if(ambiguity){free(*out);*out=NULL;}return true;
+}
 bool morph_register_ja(const Knowledge *k,const char *s,char **out){
     *out=NULL;
     if(!s||chat_is_english(s)||strpbrk(s,"\r\n!?\"")||strstr(s,"「")||strstr(s,"『")||strstr(s,"？")||strstr(s,"！"))return true;
     size_t n=strlen(s),end=n;bool period=end>=3&&!strcmp(s+end-3,"。");if(period)end-=3;
     char *raw=chat_slice(s,end);if(!raw)return false;
+    if(!register_dictionary(k,raw,out)){free(raw);return false;}
+    if(*out){free(raw);return true;}
     const struct{const char *plain,*polite;} pairs[]={
         {"ていなかった","ていませんでした"},{"でいなかった","でいませんでした"},{"しなかった","しませんでした"},
         {"ではなかった","ではありませんでした"},{"ていない","ていません"},{"でいない","でいません"},{"しない","しません"},

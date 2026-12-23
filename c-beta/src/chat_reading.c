@@ -16,7 +16,7 @@ static bool safe_subject(const char *s){
     return !at(s,"if ")&&!at(s,"when ")&&!at(s,"because ")&&!at(s,"there ")&&!at(s,"whether ");
 }
 static bool safe_clause(const char *s){
-    const char *const blocked[]={"if ","unless ","although ","whether "," said "," says "," told "," claimed "," claims "," might "," may "," could "," would "," supposed "," reportedly "," probably "," possibly "," allegedly "," hypothetical ","もし","なら","場合","と述べ","と言っ"};
+    const char *const blocked[]={"if ","unless ","although ","whether "," said "," says "," told "," claimed "," claims "," might "," may "," could "," would "," supposed "," reportedly "," probably "," possibly "," allegedly "," hypothetical ","もし","なら","場合","と述べ","と言っ","と報告","と思う","と考える","かもしれ","だろう","べき","仮に","予定","とのこと"};
     if(strpbrk(s,"[]#*\"?\r\n")||chat_contains(s,"？")||chat_contains(s,"「")||chat_contains(s,"『")||chat_contains(s,"“"))return false;
     for(size_t i=0;i<sizeof(blocked)/sizeof(*blocked);i++)if(chat_ascii_word_match(s,blocked[i])||find(s,blocked[i]))return false;
     return true;
@@ -24,7 +24,8 @@ static bool safe_clause(const char *s){
 static void observation_free(ReadObservation *o){free(o->subject);free(o->value);free(o->relation);free(o->source);*o=(ReadObservation){0};}
 void reading_index_free(ReadIndex *r){
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
-    doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
+    for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
+    free(r->ja_edges);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);*r=(ReadIndex){0};
 }
 void reading_result_free(ReadResult *r){free(r->focus);*r=(ReadResult){0};}
 bool reading_focus(ReadIndex *index,const char *subject){if(!subject)return true;return chat_text(&index->focus,subject);}
@@ -204,6 +205,124 @@ static bool read_have(ReadIndex *r,const char *clause,const char *original,bool 
     if(ok)ok=add(r,RD_HAVE,subject,NULL,value,tense,neg,doc)&&(resolved&&!proper(value)?true:antecedent(r,subject,original,!proper(value)));
     free(doc);free(subject);free(value);*handled=true;return ok;
 }
+/* Japanese property coordinates: terminal copula is a temporal/polarity
+ * operator. No quoted or conditional clause is promoted to a fact. */
+static bool ja_cut(char*s,const char*tail){if(!ends(s,tail))return false;s[strlen(s)-strlen(tail)]=0;return true;}
+static bool ja_copula(char*s,EvTense*t,bool*negative){
+    const struct{const char*tail;EvTense tense;bool neg;} forms[]={
+        {"ではありませんでした",EV_PAST,true},{"じゃありませんでした",EV_PAST,true},{"ではなかった",EV_PAST,true},
+        {"じゃなかった",EV_PAST,true},{"でなかった",EV_PAST,true},{"ではありません",EV_NONPAST,true},
+        {"じゃありません",EV_NONPAST,true},{"ではない",EV_NONPAST,true},{"じゃない",EV_NONPAST,true},
+        {"であった",EV_PAST,false},{"だった",EV_PAST,false},{"でした",EV_PAST,false},
+        {"である",EV_NONPAST,false},{"です",EV_NONPAST,false},{"だ",EV_NONPAST,false}};
+    for(size_t i=0;i<sizeof forms/sizeof *forms;i++)if(ja_cut(s,forms[i].tail)){*t=forms[i].tense;*negative=forms[i].neg;return true;}
+    return false;
+}
+static bool ja_point(const char*s){
+    if(!s||!*s||strlen(s)>CHAT_QUERY_MAX||strpbrk(s,"[]()\";:\r\n!?")||chat_contains(s,"、")||chat_contains(s,"。")||chat_contains(s,"？"))return false;
+    const char*words[]={"もし","なら","場合","ので","けれど","と述べ","と言っ","かもしれ","と思","と考え"};
+    for(size_t i=0;i<sizeof words/sizeof *words;i++)if(chat_contains(s,words[i]))return false;
+    return true;
+}
+/* Candidate topic particles in a complete nominal relation. If there
+ * are competing separators, only a lexically attested whole noun on
+ * one side licenses a split; otherwise the clause is left unresolved. */
+static bool ja_nominal(const Knowledge*k,const char*s){
+    LexSenses x;
+    return lexicon_nominal_senses(k->lexicon,s,LEX_JA,&x)&&x.n&&!x.limited;
+}
+static bool ja_slots(const Knowledge*k,const char*s,char**subject,char**relation,char**value){
+    *subject=*relation=*value=NULL;const char*pick=NULL;unsigned best=0;bool tied=false;
+    for(const char*p=s;*p;){
+        unsigned char c=(unsigned char)*p;size_t step=c<128?1u:c<224?2u:c<240?3u:4u;
+        if(p>s&&(at(p,"は")||at(p,"が"))&&p[3]){
+            char*a=span(s,p),*b=chat_trim(p+3);if(!a||!b){free(a);free(b);return false;}
+            if(ja_point(a)&&ja_point(b)){
+                unsigned score=1u+(ja_nominal(k,b)?2u:0u)+(ja_nominal(k,a)?2u:0u);
+                if(!pick||score>best){pick=p;best=score;tied=false;}else if(score==best)tied=true;
+            }
+            free(a);free(b);
+        }
+        p+=step;
+    }
+    if(!pick||tied)return true;
+    char *left=span(s,pick),*right=chat_trim(pick+3);
+    if(!left||!right){free(left);free(right);return false;}
+    /* Last genitive binds the property; retain any nested subject phrase.
+       A complete lexical noun never loses its internal の. */
+    const char*no=NULL;
+    if(!ja_nominal(k,left)){
+        const char*p=left;while((p=strstr(p,"の"))){if(p>left&&p[3])no=p;p+=3;}
+    }
+    if(no&&no==left+3&&(at(left,"その")||at(left,"この")||at(left,"あの")||at(left,"どの")))no=NULL;
+    if(no){*subject=span(left,no);*relation=chat_dup(kb_alias(k,"relation",no+3));free(left);}
+    else *subject=left;
+    *value=right;
+    if(!*subject||(no&&!*relation)){free(*subject);free(*relation);free(*value);*subject=*relation=*value=NULL;return false;}
+    const char*canonical=kb_alias(k,"entity",*subject);if(!chat_equal(canonical,*subject)&&!chat_text(subject,canonical))return false;
+    return true;
+}
+static bool read_ja_state(const Knowledge*k,ReadIndex*r,const char*clause,const char*original,bool*used){
+    *used=false;char*s=chat_trim(clause);if(!s)return false;finish(s);
+    EvTense t=EV_UNSPEC;bool negative=false;
+    if(!ja_copula(s,&t,&negative)){free(s);return true;}
+    char*a=NULL,*rel=NULL,*v=NULL;bool ok=ja_slots(k,s,&a,&rel,&v);free(s);
+    if(ok&&a&&v&&*v&&ja_point(a)&&ja_point(v)){
+        /* A full event embedded under a reporting/copular shell is not
+           reinterpreted as an atomic state. */
+        EventFrame f={0};
+        if(event_parse(k,v,&f)){event_frame_free(&f);}
+        else {ok=add(r,rel?RD_PROPERTY:RD_STATE,a,rel,v,t,negative,original);*used=ok;}
+    }
+    free(a);free(rel);free(v);return ok;
+}
+static bool ja_edge_append(ReadIndex*r,JaEdge*x){
+    if(r->ja_count==JA_EDGE_CAP){r->limited=true;return true;}
+    if(r->ja_count==r->ja_capacity){
+        size_t n=r->ja_capacity?r->ja_capacity*2:16;if(n>JA_EDGE_CAP)n=JA_EDGE_CAP;
+        JaEdge*v=realloc(r->ja_edges,n*sizeof(*v));if(!v)return false;r->ja_edges=v;r->ja_capacity=n;
+    }
+    r->ja_edges[r->ja_count++]=*x;*x=(JaEdge){0};return true;
+}
+static void ja_edge_free(JaEdge*x){event_frame_free(&x->from);event_frame_free(&x->to);free(x->source);*x=(JaEdge){0};}
+typedef struct {const char*mark;JaEdgeKind kind;bool reverse;} JaConnector;
+static const JaConnector ja_connectors[]={
+    {"後に、",JA_EDGE_BEFORE,false},{"後、",JA_EDGE_BEFORE,false},{"後で、",JA_EDGE_BEFORE,false},
+    {"前に、",JA_EDGE_BEFORE,true},{"前に",JA_EDGE_BEFORE,true},
+    {"ので、",JA_EDGE_CAUSE,false},{"ので",JA_EDGE_CAUSE,false},{"ため、",JA_EDGE_CAUSE,false},
+    {"後に",JA_EDGE_BEFORE,false},{"後で",JA_EDGE_BEFORE,false}
+};
+static bool ja_connect(const Knowledge*k,ReadIndex*r,EventGraph*events,const char*raw,bool*used){
+    *used=false;const char*split=NULL;const JaConnector*c=NULL;
+    for(size_t i=0;i<sizeof ja_connectors/sizeof *ja_connectors;i++){
+        const char*p=find(raw,ja_connectors[i].mark);
+        if(p&&p>raw&&(!split||p<split||(p==split&&strlen(ja_connectors[i].mark)>strlen(c->mark)))){split=p;c=&ja_connectors[i];}
+    }
+    if(!split)return true;
+    *used=true; /* never reinterpret a failed two-clause parse as one */
+    char*a=span(raw,split),*b=chat_trim(split+strlen(c->mark));
+    if(!a||!b){free(a);free(b);return false;}
+    EventFrame left={0},right={0};bool left_parsed=event_parse(k,a,&left);
+    if(!left_parsed&&!strstr(c->mark,"、")&&c->kind==JA_EDGE_BEFORE){*used=false;free(a);free(b);return true;} /* nonverbal location/adjunct */
+    bool parsed=left_parsed&&event_parse(k,b,&right)&&
+        left.ask==-2&&right.ask==-2&&!left.modal&&!right.modal&&left.role[EV_AGENT]&&right.role[EV_AGENT];
+    free(a);free(b);
+    if(!parsed){event_frame_free(&left);event_frame_free(&right);return true;}
+    JaEdge x={0};x.kind=c->kind;
+    if(c->reverse){x.from=right;x.to=left;x.from_asserted=true;x.to_asserted=left.tense==EV_PAST;}
+    else{x.from=left;x.to=right;x.from_asserted=c->kind==JA_EDGE_CAUSE||left.tense==EV_PAST;x.to_asserted=true;}
+    x.source=chat_dup(raw);bool ok=x.source!=NULL;
+    if(ok&&x.from_asserted&&events->count<EVENT_CAP){
+        /* The frame's literal clause is useful as answer text; the
+           joined original is the actual source for event evidence. */
+        char*clause=x.from.document;x.from.document=x.source;ok=event_store(events,&x.from);x.from.document=clause;
+    }
+    if(ok&&x.to_asserted&&events->count<EVENT_CAP){
+        char*clause=x.to.document;x.to.document=x.source;ok=event_store(events,&x.to);x.to.document=clause;
+    }
+    if(ok)ok=ja_edge_append(r,&x);
+    ja_edge_free(&x);return ok;
+}
 static bool parse_clause(const Knowledge *k,ReadIndex *r,EventGraph *events,const char *clause,const char *source,bool *recognized){
     *recognized=false;bool ok=true,used=false;
     if(!safe_clause(clause))return true;
@@ -213,6 +332,10 @@ static bool parse_clause(const Knowledge *k,ReadIndex *r,EventGraph *events,cons
             ok=add_event(k,r,events,main,source,*reason?reason:NULL,false,recognized);free(main);free(reason);return ok;}
         ok=read_have(r,clause,source,&used);
         if(ok&&!used)ok=read_state(k,r,events,clause,source,&used);
+        if(!ok||used){*recognized=used;return ok;}
+    }else{
+        ok=ja_connect(k,r,events,clause,&used);
+        if(ok&&!used)ok=read_ja_state(k,r,clause,source,&used);
         if(!ok||used){*recognized=used;return ok;}
     }
     return add_event(k,r,events,clause,source,NULL,false,recognized);
@@ -337,8 +460,129 @@ static bool count_event(const Knowledge *k,const EventGraph *events,const char *
     }
     event_plan_free(&p);free(noun);free(b.s);return ok;
 }
+/* Compare against the actual event set, not against a guessed timeline.
+ * A contradictory fully matching frame blocks adoption. */
+static bool ja_opposed(const EventGraph*g,const EventFrame*f){
+    for(size_t i=0;i<g->count;i++)if(g->frames[i].negative!=f->negative&&event_frame_same(&g->frames[i],f))return true;
+    return false;
+}
+static bool ja_event_answer(const Knowledge*k,const EventGraph*g,const char*q,Evidence*e,ReadResult*r){
+    EventFrame query={0};EventPlan follow={0};
+    bool parsed=event_parse(k,q,&query)&&query.ask!=-2;
+    if(!parsed){
+        event_frame_free(&query);
+        if(!event_followup(g,q,&follow))return false;
+        if(follow.handled&&follow.count==1){query=follow.frames[0];follow.frames[0]=(EventFrame){0};parsed=true;}
+        event_plan_free(&follow);
+    }
+    if(!parsed||query.modal){event_frame_free(&query);return true;}
+    r->handled=true;r->polar=query.ask==-1;bool ok=true;size_t candidate_count=0;
+    ChatBuf values={0},docs={0};const char*seen[EVENT_CAP];size_t n=0;
+    for(size_t i=0;i<g->count&&ok;i++){
+        const EventFrame*f=&g->frames[i];if(!event_frame_matches(f,&query,false))continue;
+        if(query.ask==-1){
+            if(f->negative!=query.negative){
+                bool extra=false;for(size_t z=0;z<EV_ROLES;z++)if(f->role[z]&&!query.role[z])extra=true;
+                if(extra)continue;
+            }
+            ok=evidence_add(e,f->negative==query.negative?"一致":"反証","提示資料（事象）",f->document,"ja-event-v2");
+            if(ok){r->event_focus=i;candidate_count++;ok=focus_result(r,f->role[EV_AGENT]);}
+        }else if(f->negative==query.negative&&f->role[query.ask]){
+            if(ja_opposed(g,f)){r->conflict=true;continue;}
+            r->event_focus=i;candidate_count++;
+            const char*v=kb_label(k,"entity",f->role[query.ask],false);bool dup=false;
+            for(size_t j=0;j<n;j++)if(chat_equal(seen[j],v))dup=true;
+            if(!dup){if(n)cb_add(&values,"、");cb_add(&values,v);seen[n++]=v;}
+            if(docs.n)cb_add(&docs,"\n");
+            cb_add(&docs,f->document);
+            if(ok)ok=focus_result(r,query.ask==EV_AGENT?f->role[EV_AGENT]:query.role[EV_AGENT]?query.role[EV_AGENT]:f->role[EV_AGENT]);
+        }
+    }
+    if(ok&&n&&!r->conflict){
+        ok=!values.failed&&!docs.failed&&values.n<=CHAT_TEXT_MAX&&docs.n<=CHAT_TEXT_MAX&&evidence_add(e,values.s,"提示資料（事象の集合）",docs.s,"ja-event-v2");
+    }
+    if(r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;}
+    if(!e->n)r->blocked=true;
+    r->event_focus_valid=candidate_count==1&&!r->conflict&&e->n>0;
+    free(values.s);free(docs.s);event_frame_free(&query);return ok;
+}
+static bool ja_state_answer(const Knowledge*k,ReadIndex*index,const char*question,Evidence*e,ReadResult*r){
+    char*s=chat_trim(question);if(!s)return false;bool interrogation=ends(s,"？")||ends(s,"?")||ends(s,"か");finish(s);
+    if(ja_cut(s,"か"))interrogation=true;
+    EvTense tense=EV_UNSPEC;bool neg=false;bool copula=ja_copula(s,&tense,&neg);
+    char*a=NULL,*rel=NULL,*v=NULL;bool ok=ja_slots(k,s,&a,&rel,&v);free(s);
+    if(!ok||!a||!v){free(a);free(rel);free(v);return ok;}
+    bool wh=chat_equal(v,"何")||chat_equal(v,"なに")||chat_equal(v,"誰")||chat_equal(v,"どれ");
+    if(!(wh||(interrogation&&copula))){free(a);free(rel);free(v);return true;}
+    r->handled=true;r->polar=!wh;
+    for(size_t i=0;i<index->count&&ok;i++){
+        ReadObservation*o=&index->items[i];
+        if(!chat_equal(o->subject,a)||!same_tense(o->tense,tense)||(rel?!o->relation||!chat_equal(o->relation,rel):o->relation!=NULL))continue;
+        if(!wh){
+            if(chat_equal(o->value,v))ok=evidence_add(e,o->negative==neg?"一致":"反証","提示資料（状態記述）",o->source,"ja-state-v1");
+        }else if(!o->negative){
+            for(size_t j=0;j<index->count;j++){
+                ReadObservation*p=&index->items[j];
+                if(p->negative&&chat_equal(o->subject,p->subject)&&chat_equal(o->value,p->value)&&same_tense(o->tense,p->tense)&&
+                   ((!o->relation&&!p->relation)||(o->relation&&p->relation&&chat_equal(o->relation,p->relation))))r->conflict=true;
+            }
+            if(!r->conflict)ok=evidence_add(e,o->value,"提示資料（状態記述）",o->source,"ja-state-v1");
+        }
+        if(ok&&e->n)ok=focus_result(r,o->subject);
+    }
+    if(r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;r->blocked=true;}
+    /* Absence in this index is not a negative proposition; other
+       source-local explicit-relation observations may still apply. */
+    free(a);free(rel);free(v);return ok;
+}
+static bool ja_discourse_answer(const Knowledge*k,ReadIndex*r,const EventGraph*g,const char*question,Evidence*e,ReadResult*result){
+    char*s=chat_trim(question);if(!s)return false;finish(s);ja_cut(s,"か");
+    const char*anchor=s;char*owned=NULL;bool before=false,cause=false,recognized=false;
+    const char*reason[]={"なぜ","どうして","何故"};
+    for(size_t i=0;i<sizeof reason/sizeof *reason;i++)if(at(s,reason[i])){anchor=s+strlen(reason[i]);cause=true;recognized=true;break;}
+    const char*reason_tail[]={"理由は何です","理由は何","理由は"};
+    if(!recognized)for(size_t i=0;i<sizeof reason_tail/sizeof *reason_tail;i++)if(ja_cut(s,reason_tail[i])){cause=true;recognized=true;break;}
+    const struct{const char*sep;bool before;} marks[]={{"前に",true},{"前、",true},{"後に",false},{"後、",false},{"後で",false}};
+    const char*ask[]={"何が起きた","何があった","何をした","何が発生した","何が行われた","何が起きました","何をしました"};
+    if(!recognized)for(size_t i=0;i<sizeof marks/sizeof *marks;i++){
+        const char*p=find(s,marks[i].sep);if(!p||p==s)continue;
+        const char*z=p+strlen(marks[i].sep);if(at(z,"、"))z+=3;
+        for(size_t j=0;j<sizeof ask/sizeof *ask;j++)if(chat_equal(z,ask[j])){
+            owned=span(s,p);anchor=owned;before=marks[i].before;recognized=true;break;
+        }
+        if(recognized)break;
+    }
+    if(!recognized){free(s);free(owned);return true;}
+    if(!anchor){free(s);return false;}
+    EventFrame q={0};bool parsed=event_parse(k,anchor,&q)&&q.ask==-2;
+    if(!parsed){event_frame_free(&q);free(s);free(owned);return true;}
+    bool ok=true;result->handled=true;
+    for(size_t i=0;i<r->ja_count&&ok;i++){
+        JaEdge*x=&r->ja_edges[i];if((cause&&x->kind!=JA_EDGE_CAUSE)||(!cause&&x->kind!=JA_EDGE_BEFORE))continue;
+        const EventFrame*ref=(before||cause)?&x->to:&x->from,*answer=(before||cause)?&x->from:&x->to;
+        bool asserted=(before||cause)?x->from_asserted:x->to_asserted;
+        /* Relative nonpast anchors are a constituent, not a new event
+           assertion. Past anchors retain their explicit tense. */
+        bool relative=q.tense==EV_NONPAST&&!cause;
+        if(!asserted||ref->negative!=q.negative||!event_frame_matches(ref,&q,relative))continue;
+        if(ja_opposed(g,ref)||ja_opposed(g,answer)){result->conflict=true;continue;}
+        char*value=chat_trim(answer->document);if(!value){ok=false;break;}finish(value);
+        ok=evidence_add(e,value,"提示資料（明示時間・因果関係）",x->source,"ja-discourse-v1");free(value);
+        if(ok)ok=focus_result(result,answer->role[EV_AGENT]);
+    }
+    if(result->conflict){evidence_free(e);free(result->focus);result->focus=NULL;}
+    /* Why-questions may also use an independently stated reason role. */
+    if(!e->n&&!cause)result->blocked=true;
+    event_frame_free(&q);free(s);free(owned);return ok;
+}
+static bool ja_reading_query(const Knowledge*k,ReadIndex*r,const EventGraph*g,const char*q,Evidence*e,ReadResult*out){
+    bool ok=ja_discourse_answer(k,r,g,q,e,out);
+    if(ok&&!e->n&&!out->blocked&&!out->conflict)ok=ja_state_answer(k,r,q,e,out);
+    if(ok&&!e->n&&!out->blocked&&!out->conflict&&!out->polar)ok=ja_event_answer(k,g,q,e,out);
+    return ok;
+}
 bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *events,const char *question,Evidence *e,ReadResult *r){
-    *r=(ReadResult){0};if(!chat_is_english(question))return true;
+    *r=(ReadResult){0};if(!chat_is_english(question))return ja_reading_query(k,index,events,question,e,r);
     Query q={0};if(!query_parse(k,question,&q))return false;
     r->handled=q.handled;r->polar=q.polar;bool ok=true;
     for(size_t i=0;i<index->count&&ok&&q.handled;i++){
@@ -363,7 +607,17 @@ char *reading_resolve_question(const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal
        entity. Substitute at a word boundary in a subject slot immediately
        following an interrogative auxiliary. */
-    if(!index->focus||!chat_is_english(question))return chat_dup(question);
+    if(!index->focus)return chat_dup(question);
+    if(!chat_is_english(question)){
+        const char*refs[]={"その人","その人物","その対象","それ"};
+        for(size_t i=0;i<sizeof refs/sizeof *refs;i++)if(at(question,refs[i])){
+            const char*tail=question+strlen(refs[i]);
+            if(at(tail,"は")||at(tail,"が")||at(tail,"の")||at(tail,"を")){
+                ChatBuf b={0};cb_add(&b,index->focus);cb_add(&b,tail);return cb_take(&b);
+            }
+        }
+        return chat_dup(question);
+    }
     const char *const aux[]={" is "," are "," was "," were "," did "," does "," do "};
     for(size_t i=0;i<sizeof(aux)/sizeof(*aux);i++){
         const char *z=find(question,aux[i]);if(!z)continue;const char *a=z+strlen(aux[i]);
