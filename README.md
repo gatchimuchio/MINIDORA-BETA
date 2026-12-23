@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [a0981a1](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a0981a10435c763edcca8604355b3445ddea7692) integrates [retained semantic authoring tasks and scoped conversation material](c-beta/README.md#retained-semantic-authoring-tasks-and-scoped-conversation-material). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [dbe6a1a](https://github.com/gatchimuchio/MINIDORA-BETA/commit/dbe6a1a8b09fd43aca4ed9f23b45e8690c9a2171) integrates [source-local discourse roles and relation projections](c-beta/README.md#source-local-discourse-roles-and-relation-projections). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51359592208/artifacts/17674051621) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51359592280): 1,676 requirement/regression turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51359592208): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--retained-semantic-authoring-tasks-and-scoped-conversation-material-2026-12-23-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0292%, COLLIE 4.9038% (all unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51359623334). Benchmarks diagnose capability gaps; the product requirement remains the purpose.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51362925999/artifacts/17674987339) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51362926006): 1,709 requirement/regression turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51362925999): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-local-discourse-roles-and-relation-projections-2026-12-24-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0292%, COLLIE 4.9038% (all unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51362968703). Benchmarks diagnose capability gaps; the product requirement remains the purpose.
 
 ### Broader source capability inventory
 

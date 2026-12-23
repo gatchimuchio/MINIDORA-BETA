@@ -1,0 +1,69 @@
+
+DOC: Leona opened the cabinet. She found a faded map inside. Leona carried the map to the office.
+OK | Who opened the cabinet? | Leona | Leona
+OK | What did she find? | faded map inside | faded map
+OK | Where did Leona carry the map? | to the office | office
+
+DOC: A tool called a vernier measures small distances. Its primary use is accurate measurement. The instrument has a sliding scale.
+OK | What measures small distances? | a vernier | vernier
+MISS | What is it used for? | The answer cannot be established from the passage. | measurement
+OK | What does the instrument have? | a sliding scale | sliding scale
+
+DOC: Marco, a skilled technician, repaired the boiler in the basement. He finished the work on Tuesday. The original fault was a damaged valve.
+OK | Who repaired the boiler? | Marco | Marco
+OK | Where did the technician repair it? | in the basement | basement
+OK | When did he finish the work? | on Tuesday | Tuesday
+OK | What was the fault? | damaged valve | damaged valve
+
+DOC: The meeting began at noon. It continued for two hours. The engineers rejected the old proposal and accepted a revised plan.
+OK | When did the meeting begin? | at noon | noon
+OK | How long did it continue? | two hours | two hours
+OK | What did the engineers accept? | revised plan | revised plan
+OK | Did they reject the old proposal? | Yes | Yes
+
+DOC: Nina bought three notebooks and two pens. She paid $12 for the supplies. The shopkeeper gave her a receipt.
+OK | How many notebooks did Nina buy? | three | three
+OK | How much did she pay? | $12 | 12
+OK | What did the shopkeeper give Nina? | receipt | receipt
+
+DOC: The copper pipe was replaced by an electrician. The valve was left open because the tank was empty. The pipe was 20 centimeters long.
+OK | Who replaced the copper pipe? | an electrician | electrician
+OK | Why was the valve left open? | the tank was empty | tank was empty
+OK | How long was the pipe? | 20 centimeters | 20 centimeters
+
+DOC: The local clinic is named Cedar House. Its director is Elena Ruiz. The clinic opened in 1985. It is located in Bristol.
+OK | What is the name of the clinic? | Cedar House | Cedar House
+OK | Who is its director? | Elena Ruiz | Elena Ruiz
+MISS | When did it open? | The answer cannot be established from the passage. | 1985
+MISS | Where is it located? | The answer cannot be established from the passage. | Bristol
+
+DOC: Taro said, "The inspection is complete." Mei asked him to close the gate. He closed the gate after the alarm sounded.
+OK | What did Taro say? | The inspection is complete. | inspection is complete
+OK | What did Mei ask him to do? | to close the gate | close the gate
+MISS | What happened before he closed the gate? | The answer cannot be established from the passage. | alarm sounded
+
+DOC: Lina is 29 years old. She works in a bakery. Her favorite color is green. She lives with her sister.
+OK | How old is Lina? | 29 years | 29
+OK | Where does she work? | bakery | bakery
+MISS | What color does she like best? | The answer cannot be established from the passage. | green
+MISS | Who does she live with? | The answer cannot be established from the passage. | sister
+
+DOC: Mira was tired, but she finished the work. She went home because it was late. She slept until dawn.
+OK | Why did Mira go home? | it was late | late
+OK | Was she tired? | Yes | Yes
+MISS | When did she sleep until? | The answer cannot be established from the passage. | dawn
+
+DOC: The test station records voltage, current, and temperature. The voltage was 24 V. The temperature rose after the fan stopped.
+OK | What does the station record? | voltage, current, and temperature | voltage, current, and temperature
+OK | What was the voltage? | 24 V | 24 V
+OK | What happened before the temperature rose? | the fan stopped | fan stopped
+
+DOC: A blue jay sat on the branch. The bird sang loudly. It flew away when a dog approached.
+OK | What kind of bird sat on the branch? | A blue jay | blue jay
+OK | How did the bird sing? | loudly | loudly
+OK | Why did it fly away? | The answer cannot be established from the passage. | 
+
+DOC: 部品Aの質量は12 kgです。作業員甲が工具を倉庫へ運んだ。点検は火曜日に終わった。
+OK | 部品Aの質量は何ですか？ | 12 kg | 12 kg
+OK | 誰が工具を運んだ？ | 作業員甲 | 作業員甲
+MISS | 点検はいつ終わった？ | 資料から回答を確定できません。 | 火曜日

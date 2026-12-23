@@ -1,0 +1,177 @@
+{
+  "kind": "Repeated development diagnostic; not official or held out",
+  "previous": 8,
+  "current": 11,
+  "total": 24,
+  "source_fixture": "evidence/oracle-observation-20261223-composed-source/development-long-passage-diagnostic.json",
+  "results": [
+    {
+      "question": "Where did the maintenance team arrive?",
+      "expected_substring": "pumping station",
+      "answer": "at the pumping station",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "When did they arrive?",
+      "expected_substring": "Friday",
+      "answer": "On Friday\nshortly after sunrise",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Why was the restart postponed?",
+      "expected_substring": "pressure gauge",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What did they replace?",
+      "expected_substring": "gauge",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "Where did the replacement come from?",
+      "expected_substring": "workshop",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "Was the pump damaged?",
+      "expected_substring": "No",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What happened to the isolation valve?",
+      "expected_substring": "stiff",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What happened before the restart was approved?",
+      "expected_substring": "lubricated",
+      "answer": "the valve was lubricated",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Where did Sofia go?",
+      "expected_substring": "community garden",
+      "answer": "to the community garden",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "What was she carrying?",
+      "expected_substring": "seedlings",
+      "answer": "basket of seedlings",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Who did she meet?",
+      "expected_substring": "Daniel",
+      "answer": "Daniel",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "What had Daniel already done?",
+      "expected_substring": "watered",
+      "answer": "had already watered the vegetable beds",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Where were the tomatoes planted?",
+      "expected_substring": "fence",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What had Sofia forgotten?",
+      "expected_substring": "seeds",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What did Daniel offer to do?",
+      "expected_substring": "bring",
+      "answer": "to bring some from his house the following day",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Why did she write the note?",
+      "expected_substring": "thank",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "Where is the museum?",
+      "expected_substring": "River Street",
+      "answer": "on River Street",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "When was it established?",
+      "expected_substring": "1978",
+      "answer": "in 1978",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Who established it?",
+      "expected_substring": "volunteers",
+      "answer": "a group of local volunteers who wanted to preserve the region's industrial heritage",
+      "resolved": true,
+      "hit": true
+    },
+    {
+      "question": "Why was it established?",
+      "expected_substring": "industrial heritage",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "What is in its collection?",
+      "expected_substring": "photographs",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "Is admission free?",
+      "expected_substring": "Yes",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "How much does a guided tour cost?",
+      "expected_substring": "eight dollars",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    },
+    {
+      "question": "When is it normally closed?",
+      "expected_substring": "Monday",
+      "answer": "The answer cannot be established from the passage.",
+      "resolved": false,
+      "hit": false
+    }
+  ]
+}
