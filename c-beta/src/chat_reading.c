@@ -3953,7 +3953,7 @@ static bool reading_local_polar(const Knowledge*k,const char*body,const char*que
                             if(!word||!asked){free(word);free(asked);ok=false;break;}
                             LexVerbs forms={0};bool finite=false;
                             if(lexical_verbs(k,word,&forms)&&!forms.limited)
-                                for(size_t i=0;i<forms.count;i++)if(forms.candidates[i].known&&(forms.candidates[i].forms&actual)&&local_event_subtype(asked,forms.candidates[i].lemma))finite=true;
+                                for(size_t i=0;i<forms.count;i++)if(forms.candidates[i].known&&(forms.candidates[i].forms&actual)&&doc_verb_event_entails(asked,forms.candidates[i].lemma))finite=true;
                             free(word);free(asked);if(!finite)continue;
                         }
                     }
