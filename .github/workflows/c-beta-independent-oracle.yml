@@ -204,6 +204,57 @@ jobs:
                   b=out["source_structure"];b["passages"]+=1;b["contains_double_quote"]+=int('"' in row["story"]);b["contains_smart_quote"]+=int(any(q in row["story"] for q in '“”‘’'));b["odd_ascii_quotes"]+=int(row["story"].count('"')%2)
           print(json.dumps({"capability_diagnostics":out},ensure_ascii=True))
           PY
+      - name: Score aggregate CoQA groups by question head and turn position
+        if: matrix.kind == 'coqa'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess, sys, tempfile
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          data=json.loads((root/"external"/"data.json").read_text(encoding="utf-8"))
+          records=[json.loads(s) for s in (root/"observation"/"responses.jsonl").read_text(encoding="utf-8").splitlines()]
+          predictions={}
+          for r in records:
+              for turn,reply in zip(r["turn_ids"],r["replies"],strict=True):
+                  predictions[(str(r["id"]),str(turn))]=reply["answer"]
+          heads={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and"}
+          def labels(question,ordinal):
+              words=question["input_text"].lower().strip().split()
+              head=words[0] if words and words[0] in heads else "other"
+              position="1" if ordinal==1 else "2" if ordinal==2 else "3-5" if ordinal<=5 else "6+"
+              return (f"head/{head}",f"position/{position}")
+          all_groups=sorted({label for row in data["data"] for i,q in enumerate(row["questions"],1) for label in labels(q,i)})
+          checker=root/"external"/"evaluate-v1.0.py"
+          result={}
+          with tempfile.TemporaryDirectory(prefix="coqa-groups-") as td:
+              td=pathlib.Path(td)
+              for group in all_groups:
+                  subset=[];subset_predictions=[]
+                  for row in data["data"]:
+                      answer_by_turn={str(a["turn_id"]):a for a in row["answers"]}
+                      questions=[];answers=[]
+                      for i,q in enumerate(row["questions"],1):
+                          if group not in labels(q,i):continue
+                          turn=str(q["turn_id"]);key=(str(row["id"]),turn)
+                          if key not in predictions or turn not in answer_by_turn:
+                              raise SystemExit("CoQA aggregate inputs are incomplete")
+                          questions.append(q);answers.append(answer_by_turn[turn])
+                          subset_predictions.append({"id":row["id"],"turn_id":q["turn_id"],"answer":predictions[key]})
+                      if questions:
+                          copy=dict(row);copy["questions"]=questions;copy["answers"]=answers;subset.append(copy)
+                  if not subset_predictions:continue
+                  data_path=td/"data.json";pred_path=td/"predictions.json"
+                  data_path.write_text(json.dumps({"data":subset},ensure_ascii=True),encoding="utf-8")
+                  pred_path.write_text(json.dumps(subset_predictions,ensure_ascii=True),encoding="utf-8")
+                  proc=subprocess.run([sys.executable,str(checker),"--data-file",str(data_path),"--pred-file",str(pred_path)],capture_output=True,text=True)
+                  if proc.returncode:
+                      raise SystemExit("Official CoQA aggregate-group scoring failed")
+                  scored=json.loads(proc.stdout)
+                  groups=scored.get("groups",scored)
+                  overall=groups.get("overall",groups.get("in_domain",groups))
+                  result[group]={"turns":len(subset_predictions),"em":overall["em"],"f1":overall["f1"]}
+          print(json.dumps({"question_group_scores":result},ensure_ascii=True,sort_keys=True))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: oracle-${{ matrix.kind }}
