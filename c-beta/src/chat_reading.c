@@ -431,9 +431,20 @@ static bool coordinate_sentence(const Knowledge *k,ReadIndex *r,EventGraph *even
     bool shared=(morph_verb_en(k,tail,&m)&&m.offset==0)||at(tail,"is ")||at(tail,"was ")||at(tail,"has ")||at(tail,"had ");
     if(!shared)return true;
     char *left=span(raw,z);if(!left)return false;bool first=false;
-    size_t old_observations=r->count,old_events=events->count;bool ok=parse_clause(k,r,events,left,raw,&first);
-    char *subject=NULL;
-    if(first){if(events->count>old_events)subject=chat_dup(events->frames[events->count-1].role[EV_AGENT]);else if(r->count>old_observations)subject=chat_dup(r->items[r->count-1].subject);}
+    /* A copular/passive first conjunct has its own grammatical
+       subject. The event index may have inverted its agent and
+       patient for retrieval; never inherit that inverted agent. */
+    EvTense tense=EV_UNSPEC;size_t width=0;const char *be=copula(left,&tense,&width);
+    char *subject=be?span(left,be):NULL;
+    bool ok=!be||subject!=NULL;
+    if(ok&&subject){
+        bool resolved=false;ok=resolve_subject(r,&subject,&resolved);
+        if(ok&&(!safe_subject(subject)||pronoun(subject))){free(subject);subject=NULL;}
+    }
+    size_t old_observations=r->count,old_events=events->count;
+    if(ok)ok=parse_clause(k,r,events,left,raw,&first);
+    if(!first){free(subject);subject=NULL;}
+    if(first&&!be){if(events->count>old_events)subject=chat_dup(events->frames[events->count-1].role[EV_AGENT]);else if(r->count>old_observations)subject=chat_dup(r->items[r->count-1].subject);}
     if(ok&&subject){
         ChatBuf b={0};cb_fmt(&b,"%s %s",subject,tail);bool second=false;ok=!b.failed&&parse_clause(k,r,events,b.s,raw,&second);free(b.s);
         *used=true;if(!second)r->limited=true;

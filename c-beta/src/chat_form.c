@@ -507,7 +507,11 @@ static char *structural_surface(const OutContract *c,const char *surface){
             ok=cb_addn(&b,before.a,(size_t)(before.z-before.a))&&cb_fmt(&b,"\n\n%s %.*s",r->literal,(int)(last.z-last.a),last.a);
         }else if(!i.limited&&r->measure==OM_PARA_START&&r->unit>0&&(size_t)r->unit<=para->n){
             Span p=para->v[r->unit-1];changed=true;
-            ok=cb_addn(&b,full.a,(size_t)(p.a-full.a))&&cb_fmt(&b,"%s: ",r->literal)&&cb_add(&b,p.a);
+            /* A requested first word is a complete whitespace-delimited
+             * word. A colon attached to it is a heading token, not the
+             * standalone operand. Use a separate typographical marker
+             * and retain every original content byte. */
+            ok=cb_addn(&b,full.a,(size_t)(p.a-full.a))&&cb_fmt(&b,"%s — ",r->literal)&&cb_add(&b,p.a);
         }
         index_free(&i);
         if(!ok){free(v);free(b.s);return NULL;}

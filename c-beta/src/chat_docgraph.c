@@ -683,8 +683,13 @@ static bool chain_parse(const Knowledge *k,const Tokens *t,size_t a,size_t z,con
            no independent subject marker, preserve the enumeration. */
         if(eq(t,i,"and")&&left.role[THEME]&&nominal_coordinator_tail(k,t,i+1,z)){clause_free(&left);continue;}
         bool ok=chain_parse(k,t,i+1,z,NULL,source,&right,depth+1,budget);
-        if(!ok&&!left.negative&&left.role[ACTOR]&&!eq(t,i,";"))
-            ok=chain_parse(k,t,i+1,z,left.role[ACTOR],source,&right,depth+1,budget);
+        /* Coordination inherits the grammatical subject, not the
+           semantic agent. A passive patient can be the subject of
+           the next active finite predicate, without attributing that
+           action to the optional by-phrase participant. */
+        const char *subject=left.role[(left.aspect&A_PASSIVE)?THEME:ACTOR];
+        if(!ok&&!left.negative&&subject&&!eq(t,i,";"))
+            ok=chain_parse(k,t,i+1,z,subject,source,&right,depth+1,budget);
         if(ok&&right.n<DG_CHAIN){
             out->clauses[0]=left;
             for(size_t j=0;j<right.n;j++)out->clauses[j+1]=right.clauses[j];

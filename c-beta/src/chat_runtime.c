@@ -266,7 +266,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->status_form);form_snapshot_free(&c->retry_form);result_free(&c->retry_result);form_snapshot_free(&c->pending_form);writer_state_free(c->answer_writer);writer_state_free(c->pending_writer);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->status_form);form_snapshot_free(&c->retry_form);result_free(&c->retry_result);form_snapshot_free(&c->pending_form);writer_state_free(c->answer_writer);writer_state_free(c->pending_writer);writeplan_free(&c->retry_write_plan);contract_free(&c->retry_write_contract);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -2144,6 +2144,18 @@ static bool writer_auto_ground(MdChat *c,WritePlan *p,GroundAnswer *answer,bool 
     }
     free(query.s);ground_question_free(&q);search_results_free(&hits);return ok;
 }
+/* Retain an understood but unfulfilled creative intent, not its rejected
+ * surface. It is owned by the current task and never publishes a draft. */
+static void retry_write_clear(MdChat *c){
+    writeplan_free(&c->retry_write_plan);contract_free(&c->retry_write_contract);
+}
+static bool retry_write_set(MdChat *c,const WritePlan *p,const OutContract *f){
+    WritePlan plan={0};OutContract contract={0};
+    bool ok=writeplan_clone(p,&plan)&&contract_clone(f,&contract);
+    if(ok){retry_write_clear(c);c->retry_write_plan=plan;c->retry_write_contract=contract;}
+    else{writeplan_free(&plan);contract_free(&contract);}
+    return ok;
+}
 static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const WriterState *prior,const OutContract *format,bool editing,MdChatReply *reply){
     Work w={0},accept={0};MdDecisionResult d={0},ad={0};
     ChatBuf candidate={0},proof={0},supp={0};size_t actions=0;bool complete=false,ok=true,fresh=false;
@@ -2348,13 +2360,29 @@ static bool writer_turn(MdChat *c,const char *input,const OutContract *format,Md
         shape.range[p.prose_unit]=(OutRange){p.prose_units,p.prose_units,true};
         ok=contract_clone(format,&adopted)&&contract_intersect(&adopted,&shape);adopted.english=p.english;effective=&adopted;
     }
-    if(ok&&*handled)ok=writer_execute(c,input,&p,prior,effective,editing,reply);
+    if(ok&&*handled){
+        ok=writer_execute(c,input,&p,prior,effective,editing,reply);
+        if(ok&&!reply->resolved&&!prior&&p.valid&&
+           (p.kind==WP_PROSE||p.kind==WP_POEM||p.kind==WP_DIALOGUE))
+            ok=retry_write_set(c,&p,effective);
+    }
     contract_free(&adopted);writefollow_free(&follow);writeplan_free(&p);return ok;
 }
 static bool writer_format_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
     bool draft=format->owner==2;
     const WriterState *prior=draft?content_material_writer(c->document_material):c->answer_writer;
-    *handled=prior!=NULL;if(!prior)return true;
+    *handled=prior!=NULL;
+    if(!prior&&!draft&&!c->answer_form.base&&c->retry_write_plan.valid){
+        WritePlan retry={0};OutContract next={0};
+        *handled=true;
+        bool ok=writeplan_clone(&c->retry_write_plan,&retry)&&
+            contract_clone(&c->retry_write_contract,&next)&&contract_update(&next,format);
+        next.english=retry.english;
+        if(ok)ok=writer_execute(c,input,&retry,NULL,&next,false,reply);
+        if(ok&&!reply->resolved)ok=retry_write_set(c,&retry,&next);
+        writeplan_free(&retry);contract_free(&next);return ok;
+    }
+    if(!prior)return true;
     WritePlan p={0};OutContract adopted={0};const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
     bool ok=writeplan_clone(&prior->plan,&p)&&(!saved||contract_clone(&saved->format,&adopted))&&contract_update(&adopted,format);
     p.document=draft;adopted.english=p.english;c->writer_followup=!draft;
@@ -2682,7 +2710,7 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
         contract_free(&format);free(surface);return ok;
     }
     if(ok&&format.deictic&&format.owner==1&&c->answer_form_document)format.owner=2;
-    if(ok&&!format.owner){form_snapshot_free(&c->status_form);retry_form_clear(c);}
+    if(ok&&!format.owner){form_snapshot_free(&c->status_form);retry_form_clear(c);retry_write_clear(c);}
     const char *control=ok&&format.handled&&format.request?format.request:normalized;
     /* Explicit free-content constraints may use the compositional spelling /
        grammar planner. A fully verified candidate competes at the same HDS
@@ -2713,7 +2741,7 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
     if(ok&&format.handled)ok=preserve_json_envelope(c,input,&format,reply);
-    if(ok&&reply->resolved){form_snapshot_free(&c->status_form);retry_form_clear(c);}
+    if(ok&&reply->resolved){form_snapshot_free(&c->status_form);retry_form_clear(c);retry_write_clear(c);}
     if(ok&&(format.handled||surface||inherited_body)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}

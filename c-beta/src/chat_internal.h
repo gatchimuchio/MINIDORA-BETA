@@ -132,6 +132,7 @@ struct MdChat {
     FormSnapshot answer_form,pending_form,status_form,retry_form;
     bool retry_document;
     WriterState *answer_writer,*pending_writer;
+    WritePlan retry_write_plan; OutContract retry_write_contract;
     OutContract session_format,session_temporary;char *session_format_source,*session_temporary_source;size_t session_format_revision,session_remaining;
     bool answer_form_document,pending_form_document,writer_followup;
     TaskArchive tasks;

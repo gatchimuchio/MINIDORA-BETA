@@ -802,17 +802,17 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("Write a report. Separate paragraphs with a divider: ***. Separate paragraphs with a divider: ---",
         "The relay closed.\n\nThe lamp lit.",NULL,false);
     form_case("Write a report. There should be 2 paragraphs. Paragraphs and only paragraphs are separated with each other by two new lines as if it was '\\n\\n' in python. Paragraph 2 must start with word reserve.",
-              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve — The spare is in storage.",true);
     form_case("Write a report. There should be 2 paragraphs. Paragraph 2 must start with word reserve.",
               "The relay passed inspection.",NULL,false);
     form_case("Write a report. The second paragraph must begin with the word reserve.",
-              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve — The spare is in storage.",true);
     form_case("Write a report. Make sure that the first word of the second paragraph is reserve.",
-              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve — The spare is in storage.",true);
     form_case("Write a report. The first word in paragraph 2 must be 'reserve'.",
-              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve — The spare is in storage.",true);
     form_case("Write a report. The 3rd paragraph should start with the word reserve.",
-              "The relay passed inspection. The lamp lit. The spare is in storage.","The relay passed inspection.\n\nThe lamp lit.\n\nreserve: The spare is in storage.",true);
+              "The relay passed inspection. The lamp lit. The spare is in storage.","The relay passed inspection.\n\nThe lamp lit.\n\nreserve — The spare is in storage.",true);
     form_case("Write a report. Use exactly one paragraph. The second paragraph must begin with the word reserve.",
               "The relay passed inspection. The spare is in storage.",NULL,false);
     form_case("Write a report. Use exactly two paragraphs. Each paragraph must contain exactly two sentences.",
@@ -1093,6 +1093,14 @@ static void coordinated_reading_acceptance(void){
     MdChat *c=md_chat_open(&config);assert(c);
     check(c,"Passage: Neri, who calibrated a compass, polished a brass case.\nQuestion: What did Neri calibrate?","compass",true);
     check(c,"What did Neri polish?","brass case",true);
+    /* A passive patient's grammatical subject, not its by-agent,
+       controls a coordinated active finite predicate. */
+    check(c,"Passage: The cart was repaired by Mira and carried a parcel.\nQuestion: What did the cart carry?","parcel",true);
+    check(c,"What did Mira carry?","cannot be established",false);
+    check(c,"Who repaired the cart?","Mira",true);
+    exact_document(c,"Passage: The reservoir, a large artificial lake, was built in 1952 and provides drinking water to several nearby towns.\nQuestion: When was the reservoir built?","in 1952");
+    exact_document(c,"What does the reservoir provide?","drinking water");
+
     /* Open noun-phrase roles: both subject- and object-gap relatives
        share their precise referent with the matrix. A competing head
        must not select an arbitrary individual. */
@@ -1960,6 +1968,19 @@ static void original_prose_acceptance(void){
     MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&cfg);assert(c);
     check(c,"Write a sentence. Use exactly two words. Include the words \"harbor\", \"rock\" and \"river\".","Incomplete",false);
+    /* An unsuccessful creative request retains its semantic target,
+       not the diagnostic or any previously accepted answer. */
+    check(c,"Write a sentence about a lantern. Use exactly two words.","Incomplete",false);
+    exact_document(c,"Make it exactly five words.","I thought about a lantern.");
+    exact_document(c,"Make it uppercase.","I THOUGHT ABOUT A LANTERN.");
+    check(c,"Write a poem about a fern. Use exactly 1000 lines.","Incomplete",false);
+    {MdChatReply retry={0};OutContract form={0};bool pass=false;char *obs=NULL;
+     assert(md_chat_turn(c,"Format the previous answer in exactly four lines.",&retry)&&retry.resolved&&strstr(retry.text,"fern"));
+     form.range[OUT_LINES]=(OutRange){4,4,true};assert(contract_verify(&form,retry.text,&pass,&obs)&&pass);
+     free(obs);md_chat_reply_free(&retry);cases++;}
+    check(c,"Write a sentence about a lantern. Use exactly two words.","Incomplete",false);
+    check(c,"What is the capital of my private unregistered Thira?","",false);
+    check(c,"Make it uppercase.","could not be fulfilled",false);
     exact_document(c,"Write a sentence about a lighthouse.","I noticed a lighthouse.");
     exact_document(c,"Make it uppercase.","I NOTICED A LIGHTHOUSE.");
     check(c,"Keep the previous requirements and add exactly eight words.","could not be fulfilled",false);
