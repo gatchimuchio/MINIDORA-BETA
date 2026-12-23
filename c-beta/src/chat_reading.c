@@ -2880,9 +2880,9 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
         }
     }
     SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
-    if(n<4||n==96||m<3||m==96)return NULL;
+    if(n<3||n==96||m<3||m==96)return NULL;
     size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;
-    if(aux+2>=n||aux>3)return NULL;
+    if(aux+1>=n||aux>3)return NULL;
     size_t a=aux+1,z=a;bool definite=span_raw_is(old+a,"the"),common_human=false;
     if(definite){
         /* A definite human noun phrase can be the discourse referent
@@ -2903,7 +2903,11 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
         if(!isupper((unsigned char)*old[a].a))return NULL;
         while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
     }
-    if(z>=n||z<a+1||z-a>5)return NULL;
+    /* A name at the end of a copular identity question is a
+       discourse referent even without a second predicate. This does
+       not supply an answer to that question. */
+    bool identity=aux==1&&read_aux_be(old+aux)&&(span_raw_is(old,"who")||span_raw_is(old,"what"));
+    if(z>n||(!identity&&z==n)||z<a+1||z-a>5)return NULL;
     if(!read_aux_be(old+aux)&&!span_finite_action(k,old+z,false))return NULL;
     for(size_t i=z+1;i<n;i++){
         if(isupper((unsigned char)*old[i].a)||pronoun(old[i].stem))return NULL;

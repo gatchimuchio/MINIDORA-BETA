@@ -494,6 +494,42 @@ static bool plural_ref(const char *s){
     if(!s)return false;
     Tokens t;tokens(s,&t);return t.n&&(lexical_nominal_plural(t.t[t.n-1].word)||strstr(s," and "));
 }
+/* Resolve human reference by compatible nominal senses rather than
+ * treating every human participant as interchangeable. Unknown gender
+ * remains compatible with both and therefore blocks a competing candidate.
+ * Never infer gender from spelling of a proper name. */
+static unsigned human_gender(const DocGraph *g,const char *s){
+    if(!s||named(s)||pron(s)||strstr(s,"'s "))return 0;
+    Tokens t;tokens(s,&t);if(!t.n||t.limited)return 0;
+    const char *term=bare(s);LexSenses human={0},male={0},female={0};
+    if(!lexicon_narrow(g->lexicon,term,"person",&human))return 0;
+    if(!human.n){term=t.t[t.n-1].word;if(!lexicon_narrow(g->lexicon,term,"person",&human))return 0;}
+    if(!human.n||human.limited||
+       !lexicon_narrow(g->lexicon,term,"male person",&male)||
+       !lexicon_narrow(g->lexicon,term,"female person",&female)||male.limited||female.limited)return 0;
+    bool m=true,f=true;
+    for(size_t i=0;i<human.n;i++){
+        bool mm=false,ff=false;
+        for(size_t j=0;j<male.n;j++)if(human.id[i]==male.id[j])mm=true;
+        for(size_t j=0;j<female.n;j++)if(human.id[i]==female.id[j])ff=true;
+        m=m&&mm;f=f&&ff;
+    }
+    return m!=f?(m?1u:2u):0u;
+}
+static const char *human_reference(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude){
+    unsigned want=(chat_equal(pronoun,"he")||chat_equal(pronoun,"him")||chat_equal(pronoun,"his"))?1u:2u;
+    const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,DEST,TOOL};
+    for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
+        const char *candidate=p->role[roles[j]];
+        if(!candidate||pron(candidate)||object_pronoun(candidate)||plural_ref(candidate)||
+           (exclude&&same(candidate,exclude))||!possible_person(g,candidate))continue;
+        unsigned gender=human_gender(g,candidate);
+        if(gender&&gender!=want)continue;
+        if(unique&&!same(unique,candidate))return NULL;
+        unique=candidate;
+    }
+    return unique;
+}
 static const char *object_reference(const DocGraph *g,const Clause *p,const Clause *c,const char *pronoun){
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,TOOL};
     if(!c->role[ACTOR]||pron(c->role[ACTOR]))return NULL;
@@ -502,6 +538,7 @@ static const char *object_reference(const DocGraph *g,const Clause *p,const Clau
         if(!candidate||pron(candidate)||object_pronoun(candidate)||same(candidate,c->role[ACTOR]))continue;
         bool plural=plural_ref(candidate),human=possible_person(g,candidate);
         bool match=chat_equal(pronoun,"them")?plural:chat_equal(pronoun,"it")?!plural&&!human:!plural&&human;
+        if(match&&one(pronoun,"him|her")){unsigned gender=human_gender(g,candidate);if(gender&&gender!=(chat_equal(pronoun,"him")?1u:2u))match=false;}
         if(!match)continue;
         if(unique&&!same(unique,candidate))return NULL;
         unique=candidate;
@@ -536,6 +573,7 @@ static bool resolve(DocGraph *g,Clause *c){
         }else if(chat_equal(a,"they")){
             if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
         }else if(person_antecedent(g,p))prior=p->role[ACTOR];
+        if(!prior&&!g->observed&&(chat_equal(a,"he")||chat_equal(a,"she")))prior=human_reference(g,p,a,NULL);
         char *owner=NULL;
         if(!prior&&(chat_equal(a,"he")||chat_equal(a,"she"))&&p->role[ACTOR]&&!p->role[RECIP]&&!p->role[DEST]&&!possible_person(g,p->role[THEME])){
             const char *poss=strstr(p->role[ACTOR],"'s ");
@@ -549,11 +587,16 @@ static bool resolve(DocGraph *g,Clause *c){
     }
     /* An explicit possessed attribute retains its owner as part of its
        subject. It does not become the person in the next sentence. */
-    if(!changed&&subject_role==ACTOR&&a&&person_antecedent(g,p)){
+    if(!changed&&subject_role==ACTOR&&a){
         Tokens t;tokens(a,&t);
+        const char *possessor=NULL;
         if(t.n>1&&in(&t,0,"his|her")&&!possible_person(g,t.t[1].a)){
+            if(person_antecedent(g,p))possessor=p->role[ACTOR];
+            else if(!g->observed)possessor=human_reference(g,p,t.t[0].word,NULL);
+        }
+        if(possessor){
             ChatBuf b={0};
-            if(!cb_add(&b,p->role[ACTOR])||!cb_add(&b,"'s ")||!cb_add(&b,t.t[1].a)){free(b.s);return false;}
+            if(!cb_add(&b,possessor)||!cb_add(&b,"'s ")||!cb_add(&b,t.t[1].a)){free(b.s);return false;}
             char *owned=cb_take(&b);if(!owned)return false;
             free(c->role[ACTOR]);c->role[ACTOR]=owned;changed=true;
         }
@@ -1720,6 +1763,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const char *val=dimension?dimension:q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!g->observed&&!q->polar&&!q->open&&val&&q->ask>=0&&participant_role((size_t)q->ask)&&
            (pron(val)||object_pronoun(val))&&!c->speech){possible=true;r->semantic_used=true;free(dimension);continue;}
+        if(!g->observed&&!q->polar&&q->person&&q->ask==DEST&&!c->role[RECIP]){free(dimension);continue;}
         bool frame_class=false;
         if(projected&&val&&q->class_name&&base->complement==C_RESULTATIVE&&
            one(base->lemma,"paint|dye|color|colour")&&one(q->class_name,"color|colour")){
@@ -2676,6 +2720,174 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
     }
 done_anchor:
     free(req.classification);return ok;
+}
+/* Auxiliary-aware extraction. Treat the surface subject of a passive
+ * as the theme, independently of the requested role. Retain aspect and
+ * tense rather than replacing a perfect or ongoing event by a completed
+ * simple event. Both inverted and subject-gap questions use the same
+ * observed role coordinates. */
+bool doc_graph_auxiliary_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*out){
+    if(!g||g->observed||!question||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    SlotRequest req={0};
+    if(!slot_request(&q,z,&req)||req.subject_gap||req.aux>=z){free(req.classification);return true;}
+    unsigned tense_req=tense(q.t[req.aux].word),aspect=0,form=0;
+    if(in(&q,req.aux,"has|have|had")){aspect=A_PERFECT;form=LX_PART;}
+    else if(!in(&q,req.aux,"is|are|was|were")){free(req.classification);return true;}
+    for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){
+        free(req.classification);return true;
+    }
+    DocGraph view=*g;view.reading_semantic=true;const DocGraph *vg=&view;
+    bool ok=true;unsigned best=0;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=&g->v[i];
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->predicate_qualifier||opposed(g,c)||c->tense!=tense_req)continue;
+        unsigned vform=form;
+        if(aspect){if(c->aspect!=aspect)continue;}
+        else if(c->aspect==A_PROGRESS)vform=LX_ING;
+        else if(c->aspect==A_PASSIVE)vform=LX_PART;
+        else continue;
+        unsigned subject=(c->aspect&A_PASSIVE)?THEME:ACTOR;
+        for(size_t v=req.aux+1;v<z&&ok;v++){
+            bool subject_gap=v==req.aux+1;
+            if(subject_gap&&!in(&q,0,"who|what|which"))continue;
+            if(subject_gap&&!c->role[subject])continue;
+            bool exact=false;if(!slot_predicate(k,vg,c,q.t+v,vform,&exact))continue;
+            if(!subject_gap&&!anchor_actor_match(vg,c,&q,req.aux+1,v,(int)subject))continue;
+            int role=anchor_answer_role(c,&req,&q,v+1,z,subject_gap);
+            if(role==(int)subject&&!subject_gap)continue;
+            if(req.person&&role==DEST)continue;
+            if(c->speech&&(!exact||subject_gap||req.role!=THEME||req.classification))continue;
+            unsigned budget=128;
+            if(!anchor_tail_search(vg,c,&q,v+1,z,role,subject_gap?0u:1u<<subject,0,&budget,NULL))continue;
+            char *owned=NULL;const char *answer=slot_value(vg,c,&req,role,&owned);
+            if(answer&&*answer){
+                unsigned score=exact?2u:1u;
+                if(score>=best){
+                    if(score>best){evidence_free(out);best=score;}
+                    if(out->n==CHAT_EVIDENCE_MAX){evidence_free(out);free(owned);goto done_auxiliary;}
+                    ok=evidence_add(out,answer,"提示資料（時制・相・態を保持した役割照合）",c->source,"reading-auxiliary-roles-v1");
+                }
+            }
+            free(owned);
+        }
+    }
+done_auxiliary:
+    free(req.classification);return ok;
+}
+/* A relative defining description is an interrogative constraint over
+ * the source event, not a new event. Preserve its class and role. */
+bool doc_graph_relative_question(const Knowledge*k,const DocGraph*g,const char*question,Evidence*out){
+    if(!g||g->observed||!question)return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<6||!in(&q,0,"who|what|which")||!in(&q,1,"is|are|was|were"))return true;
+    size_t a=2;if(in(&q,a,"the|a|an"))a++;
+    bool name=a+2<z&&eq(&q,a,"name")&&eq(&q,a+1,"of");
+    if(name){a+=2;if(in(&q,a,"the|a|an"))a++;}
+    size_t rel=a+1;while(rel<z&&!in(&q,rel,"who|that|which"))rel++;
+    if(rel+1>=z||!np(&q,a,rel))return true;
+    for(size_t i=a;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|other|another|only|first|last"))return true;
+    char *category=slice(&q,a,rel);if(!category)return false;
+    bool person=eq(&q,0,"who")||name||one(category,"person|man|woman|people");
+    ChatBuf b={0};bool ok=cb_add(&b,person?"Who ":"What ");
+    if(ok&&!person)ok=cb_add(&b,category)&&cb_add(&b," ");
+    if(ok)ok=cb_addn(&b,q.t[rel+1].a,(size_t)(q.t[z-1].z-q.t[rel+1].a))&&cb_add(&b,"?");
+    Evidence local={0};DocAnswer da={0};
+    if(ok)ok=doc_graph_query(k,g,b.s,&local,&da);
+    if(ok&&!local.n&&!da.blocked&&!da.conflict)ok=doc_graph_semantic_roles(k,g,b.s,&local);
+    if(ok&&!local.n&&!da.blocked&&!da.conflict)ok=doc_graph_auxiliary_roles(k,g,b.s,&local);
+    for(size_t i=0;i<local.n&&ok&&!da.blocked&&!da.conflict;i++){
+        const MdDecisionEvidence *e=&local.e[i];
+        if(name&&!named(e->value))continue;
+        if(person&&!possible_person(g,e->value))continue;
+        /* A generic person descriptor adds no restriction beyond WHO.
+         * More specific classes still require the source's own identity
+         * or lexical classification. */
+        if(person&&!one(category,"person|people")&&!class_matches(g,e->value,category,NULL))continue;
+        ok=evidence_add(out,e->value,e->origin,e->document,e->version);
+    }
+    free(da.focus);evidence_free(&local);free(b.s);free(category);return ok;
+}
+/* 名詞で表現された関係を、所有者・関係名・値として観測する。
+ * 所有格と of の表記差、同格、明示的なコピュラを同じ座標に
+ * 射影する。関係名自体を固定の属性一覧に限定しない。 */
+typedef struct {char *owner,*relation;} NominalRelation;
+static void nominal_relation_free(NominalRelation*r){free(r->owner);free(r->relation);*r=(NominalRelation){0};}
+static bool nominal_relation(const char*s,NominalRelation*r){
+    *r=(NominalRelation){0};if(!s)return false;
+    Tokens t;tokens(bare(s),&t);if(t.limited||t.n<2||t.n>24)return false;
+    size_t split=SIZE_MAX;bool possessive=false;
+    for(size_t i=0;i<t.n;i++){
+        if(t.t[i].quote||punct(&t,i)||in(&t,i,"not|no|former|fake|alleged|other|another|or|and|who|which|that"))return false;
+        size_t n=strlen(t.t[i].word);
+        bool pos=n>2&&t.t[i].word[n-2]=='\''&&t.t[i].word[n-1]=='s';
+        if(pos||eq(&t,i,"of")){
+            if(split!=SIZE_MAX)return false;
+            split=i;possessive=pos;
+        }
+    }
+    if(split==SIZE_MAX||split+1==t.n||(!possessive&&split==0))return false;
+    if(possessive){
+        r->owner=chat_slice(t.t[0].a,(size_t)(t.t[split].z-t.t[0].a)-2);
+        r->relation=slice(&t,split+1,t.n);
+    }else{
+        r->owner=slice(&t,split+1,t.n);
+        r->relation=slice(&t,0,split);
+    }
+    if(!r->owner||!r->relation||!*r->owner||!*r->relation||pron(r->owner)||object_pronoun(r->owner)){
+        nominal_relation_free(r);return false;
+    }
+    return true;
+}
+static bool relation_label_same(const DocGraph*g,const char*a,const char*b){
+    return same(a,b)||lexicon_equivalent(g->lexicon,bare(a),bare(b),LEX_EN,LEX_NOUN);
+}
+static bool relation_binding(const DocGraph*g,const NominalRelation*request,const char*value_query,bool owner_gap,bool person,const char*description,const char*value,const Clause*c,Evidence*out){
+    if(!description||!value||pron(value)||object_pronoun(value))return true;
+    NominalRelation rel={0};if(!nominal_relation(description,&rel))return true;
+    bool match=relation_label_same(g,request->relation,rel.relation);
+    if(match&&owner_gap)match=identity_match(g,value,value_query,c->tense,NULL)==IDREF_MATCH;
+    if(match&&!owner_gap)match=identity_match(g,rel.owner,request->owner,c->tense,NULL)==IDREF_MATCH;
+    const char*answer=owner_gap?rel.owner:value;
+    if(match&&person&&!possible_person(g,answer))match=false;
+    bool ok=!match||(out->n<CHAT_EVIDENCE_MAX&&evidence_add(out,bare(answer),"提示資料（名詞関係の所有者・関係名・値）",c->source,"reading-nominal-relation-v1"));
+    nominal_relation_free(&rel);return ok;
+}
+bool doc_graph_nominal_relation_query(const DocGraph*g,const char*question,Evidence*out){
+    if(!g||g->observed)return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<3)return true;
+    bool owner_gap=eq(&q,0,"whose"),person=eq(&q,0,"who")||eq(&q,0,"who's");
+    if(!owner_gap&&!person&&!in(&q,0,"what|what's"))return true;
+    size_t aux=1,begin=2;bool contraction=in(&q,0,"what's|who's");
+    if(owner_gap){while(aux<z&&!in(&q,aux,"is|was|are|were"))aux++;if(aux==z||aux<2||aux+1>=z)return true;}
+    else if(contraction){aux=0;begin=1;}
+    else if(!in(&q,aux,"is|was|are|were"))return true;
+    NominalRelation request={0};char *value_query=NULL,*desc=NULL;
+    if(owner_gap){request.relation=slice(&q,1,aux);value_query=slice(&q,aux+1,z);if(!request.relation||!value_query)goto done_relation;}
+    else {desc=slice(&q,begin,z);if(!desc||!nominal_relation(desc,&request))goto done_relation;}
+    unsigned time=contraction?T_PRESENT:tense(q.t[aux].word);bool ok=true,negative=false;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=&g->v[i];
+        if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->tense!=time||c->predicate_qualifier)continue;
+        Evidence local={0};
+        if(c->alias&&c->role[ACTOR])ok=relation_binding(g,&request,value_query,owner_gap,person,c->alias,c->role[ACTOR],c,&local);
+        if(ok&&!strcmp(c->lemma,"be")&&c->role[ACTOR]&&c->role[THEME]&&!c->role[PLACE]&&!c->role[COMP]&&!c->role[PURPOSE]){
+            ok=relation_binding(g,&request,value_query,owner_gap,person,c->role[ACTOR],c->role[THEME],c,&local);
+            if(ok)ok=relation_binding(g,&request,value_query,owner_gap,person,c->role[THEME],c->role[ACTOR],c,&local);
+        }
+        if(local.n&&(c->negative||opposed(g,c)))negative=true;
+        else for(size_t j=0;j<local.n&&ok;j++){
+            const MdDecisionEvidence *e=&local.e[j];
+            if(out->n==CHAT_EVIDENCE_MAX){negative=true;break;}
+            ok=evidence_add(out,e->value,e->origin,e->document,e->version);
+        }
+        evidence_free(&local);
+    }
+    if(negative)evidence_free(out);
+    free(desc);free(value_query);nominal_relation_free(&request);return ok;
+done_relation:
+    free(desc);free(value_query);nominal_relation_free(&request);return true;
 }
 bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
     if(!g||g->observed)return true;

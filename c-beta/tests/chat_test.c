@@ -2911,6 +2911,19 @@ int main(void){
     check(extended,"Passage: The gardener gave the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a mammal?","on Tuesday",true);
     check(extended,"Passage: The gardener gave the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a plant?","cannot be established",false);
     check(extended,"Passage: The gardener did not give the child a narwhal on Tuesday.\nQuestion: When did the gardener give the child a mammal?","cannot be established",false);
+    check(extended,"Passage: A boy greeted a girl. She purchased a lantern.\nQuestion: What did the girl purchase?","lantern",true);
+    check(extended,"Passage: A boy arrived. He purchased a compass.\nQuestion: What did the boy purchase?","compass",true);
+    check(extended,"Passage: A boy greeted a girl. He purchased a lantern.\nQuestion: What did the girl purchase?","cannot be established",false);
+    check(extended,"Passage: A girl greeted a woman. She purchased a lantern.\nQuestion: What did the girl purchase?","cannot be established",false);
+    check(extended,"Passage: The courier was carrying a lantern to the station.\nQuestion: What was the courier carrying to the station?","lantern",true);
+    check(extended,"Passage: The courier had carried a lantern to the station.\nQuestion: What had the courier carried to the station?","lantern",true);
+    check(extended,"Passage: The lantern was carried by the courier to the station.\nQuestion: Who was the lantern carried by?","courier",true);
+    check(extended,"Passage: The courier was carrying a lantern to the station.\nQuestion: Who was carrying a lantern to the station?","courier",true);
+    check(extended,"Passage: The courier was carrying a lantern to the station.\nQuestion: What had the courier carried to the station?","cannot be established",false);
+    check(extended,"Passage: The lantern was carried by the courier to the station.\nQuestion: Who was the lantern carried to?","cannot be established",false);
+    check(extended,"Passage: Mira repaired a valve.\nQuestion: Who is the person who repaired a valve?","Mira",true);
+    check(extended,"Passage: Mira repaired a valve.\nQuestion: What is the name of the person who repaired a valve?","Mira",true);
+    check(extended,"Passage: A courier repaired a valve.\nQuestion: What is the name of the person who repaired a valve?","cannot be established",false);
     /* Inspect the alternative role composer separately from the earlier
        runtime routes, including noninterchangeable agent and recipient. */
     {Knowledge k={0};DocGraph *g=NULL;Evidence ev={0};
@@ -2923,6 +2936,13 @@ int main(void){
      assert(doc_graph_role_polar(&k,g,"Did Mira transport a parcel to the market from the farm?",&ev)&&ev.n==1&&chat_equal(ev.e[0].value,"一致"));
      evidence_free(&ev);
      assert(doc_graph_role_polar(&k,g,"Did Mira transport a parcel to the farm from the market?",&ev)&&!ev.n);
+     evidence_free(&ev);doc_graph_free(g);
+     assert(doc_graph_build(&k,"Mira's sister was Nora.",&g));
+     assert(doc_graph_nominal_relation_query(g,"Who was the sister of Mira?",&ev)&&ev.n==1&&chat_equal(ev.e[0].value,"Nora"));
+     evidence_free(&ev);
+     assert(doc_graph_nominal_relation_query(g,"Whose sister was Nora?",&ev)&&ev.n==1&&chat_equal(ev.e[0].value,"Mira"));
+     evidence_free(&ev);
+     assert(doc_graph_nominal_relation_query(g,"Who was the sister of Dario?",&ev)&&!ev.n);
      evidence_free(&ev);doc_graph_free(g);
      assert(doc_graph_build(&k,"A courier gave Dario a parcel on Tuesday.",&g));
      assert(doc_graph_anchor_query(&k,g,"When did the courier give a parcel to Dario?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"Tuesday"));
