@@ -741,11 +741,40 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    {const char *const controls[]={
+        "The whole output should be surrounded by double quotation marks.",
+        "Veuillez encadrer toute la réponse de guillemets doubles.",
+        "Coloque la respuesta completa entre comillas dobles.",
+        "La risposta deve essere avvolta tra virgolette doppie.",
+        "Envolva todo o texto em aspas duplas.",
+        "Ответ должен быть окружен двойными кавычками.",
+        "请把整个回复用双引号包裹。",
+        "अपने पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें।"
+    };
+    for(size_t j=0;j<sizeof controls/sizeof *controls;j++){
+        OutContract c={0};char *output=NULL,*obs=NULL;bool pass=false;
+        assert(contract_parse(controls[j],&c)&&c.quoted&&contract_realize(&c,"Check the switch.",&output,&pass,&obs)&&pass&&!strcmp(output,"\"Check the switch.\""));
+        free(output);free(obs);contract_free(&c);
+    }
+    OutContract c={0};
+    assert(contract_parse("Explain why the output is enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("The answer should not be enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("Please describe how to wrap the answer in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    }
+
     {OutContract c={0};char *obs=NULL;bool pass=true;
      assert(contract_parse("Write a note. Use exactly three words. Do not use commas.",&c)&&c.no_comma);
      assert(contract_verify(&c,"Check, please.",&pass,&obs)&&!pass&&obs&&!strchr(obs,',')&&strstr(obs,"[3..3]"));
      free(obs);contract_free(&c);}
 
+    form_case("Utilisez exactement 2 paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
+    form_case("La respuesta debe tener al menos 2 oraciones.","El relé funciona. El motor gira.",NULL,true);
+    form_case("La risposta deve includere 2 frasi.","Il relè funziona. Il motore gira.",NULL,true);
+    form_case("A resposta deve ter no máximo 2 frases.","O relé funciona.",NULL,true);
+    form_case("В ответе должно быть ровно 2 предложения.","Реле работает. Двигатель вращается.",NULL,true);
+    form_case("请使用恰好2句话。","继电器工作。电机旋转。",NULL,true);
+    form_case("उत्तर में ठीक 2 वाक्य हों।","रिले काम करता है। मोटर चलती है।",NULL,true);
+    {OutContract a={0};assert(contract_parse("Expliquez pourquoi la réponse doit comporter 2 paragraphes.",&a)&&!a.handled);contract_free(&a);}
     form_case("Votre réponse doit contenir exactement 2 paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
     form_case("Tu respuesta debe contener al menos 2 oraciones.","El relé funciona. El motor gira.",NULL,true);
     form_case("La tua risposta deve contenere esattamente 2 frasi.","Il relè funziona.",NULL,false);
@@ -819,6 +848,11 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("Rédigez une note. Je veux une réponse au format JSON.","Vérifiez le relais.","{\"answer\":\"Vérifiez le relais.\"}",true);
     form_case("Write a note. The result must have exactly three words.","Inspect the relay.",NULL,true);
     form_case("Write a note. Your output should be in uppercase.","Inspect the relay.","INSPECT THE RELAY.",true);
+    form_case("Write a note. The entire output should conclude with the phrase \"Checked!\".","Inspect the relay.","Inspect the relay. Checked!",true);
+    form_case("Rédigez une note. Terminez le texte avec les mots \"Bon travail\".","Vérifiez le relais.","Vérifiez le relais. Bon travail",true);
+    form_case("Scrivi una nota. La risposta deve concludersi con \"Fine.\".","Controlla il relè.","Controlla il relè. Fine.",true);
+    form_case("Write a note. Begin the result with the words \"Report:\".","Inspect the relay.","Report: Inspect the relay.",true);
+
     MdChat *d=md_chat_open(config);assert(d);
     exact_document(d,"Write a message to Kira asking her to inspect a panel. Use exactly six words.","Hi Kira,\n\nPlease inspect a panel.");
     check(d,"Save the draft as \"inspection\".","version 1",true);
@@ -2959,6 +2993,17 @@ int main(void){
     check(extended,"Passage: Nora did not repair the relay on Monday.\nQuestion: Did Nora repair the relay on Tuesday?","cannot be established",false);
     check(extended,"Passage: Nora did not repair the copper relay.\nQuestion: Did Nora repair the copper relay?","No",true);
     check(extended,"Passage: Nora hoped to repair the copper relay.\nQuestion: Did Nora repair the copper relay?","cannot be established",false);
+    check(extended,"Passage: Mira met the daughter of the gardener (Nia) at the station.\nQuestion: Who is the daughter of the gardener?","Nia",true);
+    check(extended,"Passage: Mira met Nia, the daughter of the gardener, at the station.\nQuestion: Who is the daughter of the gardener?","Nia",true);
+    check(extended,"Passage: Mira visited the North Valley Observatory (NVO).\nQuestion: What does NVO stand for?","North Valley Observatory",true);
+    check(extended,"Passage: NVO (North Valley Observatory) opened in May.\nQuestion: What is NVO short for?","North Valley Observatory",true);
+    check(extended,"Passage: Mira visited the North Valley Observatory (ABC).\nQuestion: What does ABC stand for?","cannot be established",false);
+    check(extended,"Passage: Because the relay failed, Mira stopped the pump.\nQuestion: Why did Mira stop the pump?","relay failed",true);
+    check(extended,"Passage: Mira stopped the pump owing to a faulty relay.\nQuestion: Why did Mira stop the pump?","faulty relay",true);
+    check(extended,"Passage: The relay failed. Therefore, Mira stopped the pump.\nQuestion: Why did Mira stop the pump?","relay failed",true);
+    check(extended,"Passage: The relay failed. Mira stopped the pump.\nQuestion: Why did Mira stop the pump?","cannot be established",false);
+
+
 
 
 

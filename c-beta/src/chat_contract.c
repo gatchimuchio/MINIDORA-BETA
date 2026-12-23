@@ -516,6 +516,156 @@ static bool rich_format(OutContract *c,const char *a){
 /* Language-specific surface grammar maps only complete, explicit
  * formatting directives to the same language-neutral predicates.
  * The content is never translated or inferred by this table. */
+/* An output-envelope request is composed from a response owner, a
+ * grammatical control operator and a wrapping operation, independently
+ * of the subject matter. Locale lexemes are input adapters to the same
+ * predicate, not separate realization paths or complete request strings. */
+static bool control_lexeme(const char*s,const char*alternatives,bool leading){
+    for(const char*p=alternatives;*p;){
+        const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        if(n&&n<128){
+            char term[128];memcpy(term,p,n);term[n]=0;
+            if(leading?at(s,term):find(s,term)!=NULL)return true;
+        }
+        if(!z)break;
+        p=z+1;
+    }
+    return false;
+}
+static bool quotation_control_folded(OutContract*c,const char*s){
+    /* A separate quote-bearing source, an explanation about quotes or
+       an instruction with a conditional/negative scope is not a request
+       to serialize the entire output. */
+    if(strlen(s)>320||strpbrk(s,"\"?:;!\r\n")||find(s,"“")||find(s,"”")||find(s,"？")||find(s,"："))return false;
+    static const char *const polite[]={"please ","veuillez ","por favor ","per favore ","пожалуйста ","пожалуйста, ","请","請","कृपया "};
+    for(size_t j=0;j<sizeof polite/sizeof *polite;j++)if(at(s,polite[j])){s+=strlen(polite[j]);break;}
+        typedef struct {const char*imperative,*declarative,*modal,*owner,*wrapper,*quotes,*excluded;} QuoteGrammar;
+    static const QuoteGrammar rules[]={
+        {"wrap |enclose |put |surround |place ","your |the |this |all of |entire |whole "," must | should | shall | needs to | has to ","response|answer|output|result|text","wrap|enclos|surround|put |place ","double quotes|double quotation marks"," not | without | if | unless | because | why | example | single quotes"},
+        {"entour|encadr|mettez |mets |placez |enveloppez ","votre |ta |la |l'ensemble |le "," doit | devrait | faut ","réponse|texte|résultat|sortie","entour|encadr|mett|plac|envelopp","guillemets doubles|doubles guillemets"," pas | sans | si | parce que | exemple"},
+        {"envuelv|encierra|encierre|pon |ponga |coloca|coloque ","tu |su |la |toda |todo |el "," debe | debería | deberá | tiene que ","respuesta|texto|resultado|salida","envuelv|envolv|encerr|encierra|pon |ponga|coloc|coloqu","comillas dobles|dobles comillas"," no | sin | si | porque | ejemplo"},
+        {"racchiud|racchiudi |avvolg|metti |metta |includi ","la |l'intera |tutta |il |la tua "," deve | dovrebbe | dovrà ","risposta|testo|risultato|output","racchiud|racchius|avvolg|avvolt|mett|includ","virgolette doppie|doppie virgolette"," non | senza | se | perché | esempio"},
+        {"coloque |ponha |envolva |enquadre |cerque ","sua |a |toda |todo |o "," deve | deverá | deveria | precisa ","resposta|texto|resultado|saída","coloc|ponha|envolv|enquadr|cerqu","aspas duplas|duplas aspas"," não | sem | se | porque | exemplo"},
+        {"заключ|оберн|помест|возьм|окруж","ваш |весь |вся |ответ |всю |полный |результат "," должен | должна | должно | следует | необходимо ","ответ|текст|результат","заключ|оберн|обёрн|помест|возьм|взят|окруж","двойные кавычки|двойных кавычек|двойными кавычками"," не | без | если | потому что | пример"},
+        {"将|將|用|把","整个|整個|你的|您的|回答|回复|回覆|答案|输出|輸出","必须|必須|应该|應該|需要|应当|應當|要","回答|回复|回覆|答案|输出|輸出|响应|響應","括|包裹|围|圍|封闭|封閉","双引号|雙引號","不要|不得|不应|不應|无需|無需|不必|禁止|例如|如果"},
+        {"अपने|अपना|पूरे|पूरा","उत्तर|प्रतिक्रिया|जवाब|आपका|आपके","चाहिए|ज़रूरी|आवश्यक|अनिवार्य","उत्तर|प्रतिक्रिया|जवाब|आउटपुट","रखें|रखा|बंद|घेर|लपेट|संलग्न|करें","दोहरे उद्धरण|दोहरा उद्धरण|डबल कोट|दोहरे कोट","नहीं|मत |बिना|यदि|उदाहरण"}
+    };
+    for(size_t j=0;j<sizeof rules/sizeof *rules;j++){
+        const QuoteGrammar*r=rules+j;
+        bool directive=control_lexeme(s,r->imperative,true)||(control_lexeme(s,r->declarative,true)&&control_lexeme(s,r->modal,false));
+        if(directive&&control_lexeme(s,r->owner,false)&&control_lexeme(s,r->wrapper,false)&&control_lexeme(s,r->quotes,false)&&!control_lexeme(s,r->excluded,false)){
+            c->quoted=c->handled=true;return true;
+        }
+    }
+    return false;
+}
+
+/* Prefix/suffix controls bind the exact user-supplied literal to an
+ * output boundary. The operation, response owner and delimiter are
+ * parsed independently, and the literal is never case-folded. */
+static bool multilingual_boundary(OutContract*c,const char*raw){
+    typedef struct {const char*imperative,*subject,*modal,*owner,*start,*end,*bind,*excluded;} BoundaryGrammar;
+    static const BoundaryGrammar rules[]={
+        {"start |begin |finish |end |conclude |close ","your |the |this |whole |entire "," must | should | shall | needs to | has to ","response|answer|output|result|text","start|begin","finish|end|conclude|close"," with | using | by writing | by saying "," not | without | if | unless | why | because | example"},
+        {"commenc|début|termin|finiss|conclu|achev","votre |ta |la |le "," doit | devrait | faut ","réponse|texte|résultat","commenc|début","termin|finiss|conclu|achev"," par | avec | en disant "," pas | sans | si | parce que | exemple"},
+        {"comienz|comienc|empiez|empiec|inicia|termin|finaliz|conclu","tu |su |la |el |toda "," debe | debería | deberá | tiene que ","respuesta|texto|resultado|salida","comienz|comienc|empiez|empiec|inicia","termin|finaliz|conclu"," con | usando | por "," no | sin | si | porque | ejemplo"},
+        {"inizia|comincia|termin|conclud|finisci","la |l'intera |tutta |il "," deve | dovrebbe | dovrà ","risposta|testo|risultato","inizia|comincia","termin|conclud|finisc"," con | usando "," non | senza | se | perché | esempio"},
+        {"começ|comec|inici|termin|finaliz|conclu","sua |a |toda |o "," deve | deverá | deveria | precisa ","resposta|texto|resultado","começ|comec|inici","termin|finaliz|conclu"," com | usando "," não | sem | se | porque | exemplo"},
+        {"начн|начина|заверш|законч|оконч","ваш |весь |ответ |текст |результат "," должен | должна | следует | необходимо ","ответ|текст|результат","начн|начина|начат","заверш|законч|оконч","фраз|слов|выражен|предложен"," не | без | если | потому что | пример"},
+        {"用|以|将|將|在|让|讓","整个|整個|你的|您的|回答|回复|回覆|答案|输出|輸出","必须|必須|应该|應該|需要|要","回答|回复|回覆|答案|输出|輸出","开头|開頭|开始|開始|开端|開端","结尾|結尾|结束|結束|末尾","用|以|短语|短語|文字|词语|詞語","不要|不得|不应|不應|无需|不必|禁止|例如|如果"},
+        {"अपने|अपना|पूरे|पूरा|इस|निम्न","उत्तर|प्रतिक्रिया|जवाब|आपका|आपके","चाहिए|ज़रूरी|आवश्यक|अनिवार्य","उत्तर|प्रतिक्रिया|जवाब|आउटपुट","शुरू|आरंभ|प्रारंभ","समाप्त|अंत|खत्म","वाक्यांश|शब्द|से|साथ","नहीं|मत |बिना|यदि|उदाहरण"}
+    };
+    if(strlen(raw)>1200)return false;
+    const char*open=NULL,*after=NULL;char*value=NULL;bool colon=false;
+    /* Do not treat an apostrophe in a word as an opening quote. */
+    for(const char*p=raw;*p;p++){
+        if((*p=='\''&&p>raw&&isalnum((unsigned char)p[-1]))||
+           (!at(p,"\"")&&!at(p,"“")&&!at(p,"‘")&&!at(p,"«")&&!at(p,"「")&&!at(p,"『")&&*p!='\''))continue;
+        char*v=NULL;const char*tail=NULL;
+        if(!extract_literal(p,&v,&tail)){free(v);continue;}
+        if(open){free(v);free(value);return false;}
+        open=p;after=tail;value=v;p=tail-1;
+    }
+    if(!open){
+        /* An unquoted literal requires the explicit phrase delimiter
+           and a colon. No trailing topic prose is guessed as a value. */
+        const char*p=strchr(raw,':');size_t width=1;
+        if(!p){p=strstr(raw,"：");width=3;}
+        if(!p)return false;
+        open=p;after=raw+strlen(raw);value=chat_trim(p+width);colon=true;
+    }
+    if(!value||!*value||strlen(value)>512){free(value);return false;}
+    ChatBuf skeleton={0};bool ok=cb_addn(&skeleton,raw,(size_t)(open-raw))&&cb_add(&skeleton," ")&&cb_add(&skeleton,after);
+    char*fold=ok?chat_uc_map(skeleton.s,skeleton.n,UC_TO_FOLD):NULL;free(skeleton.s);if(!fold){free(value);return false;}
+    clean(fold);size_t len=strlen(fold);char *padded=realloc(fold,len+2);if(!padded){free(fold);free(value);return false;}fold=padded;fold[len]=' ';fold[len+1]=0;const char*s=fold;
+    static const char*const polite[]={"please ","veuillez ","por favor ","per favore ","пожалуйста, ","пожалуйста ","请","請","कृपया "};
+    for(size_t j=0;j<sizeof polite/sizeof *polite;j++)if(at(s,polite[j])){s+=strlen(polite[j]);break;}
+    bool result=false;
+    /* A colon alone does not identify a boundary literal. */
+    bool phrase=control_lexeme(s,"phrase|words|word |expression|frase|parole|frase|фраз|слов|выражен|短语|短語|文字|词语|詞語|वाक्यांश|शब्द",false);
+    if((!colon||phrase)&&strlen(s)<320&&!strpbrk(s,"?\";!\r\n")&&!find(s,"？")&&!find(s,"；")){
+        for(size_t j=0;j<sizeof rules/sizeof *rules&&!result;j++){
+            const BoundaryGrammar*g=rules+j;
+            bool directive=control_lexeme(s,g->imperative,true)||(control_lexeme(s,g->subject,true)&&control_lexeme(s,g->modal,false));
+            bool first=control_lexeme(s,g->start,false),last=control_lexeme(s,g->end,false);
+            if(!directive||first==last||!control_lexeme(s,g->owner,false)||!control_lexeme(s,g->bind,false)||control_lexeme(s,g->excluded,false))continue;
+            /* In the six European languages the quoted payload ends
+               the control clause. Chinese and Hindi also permit a
+               grammatical operator after the quoted operand. */
+            const char*tail=after;while(isspace((unsigned char)*tail))tail++;
+            if(j<6&&*tail&&strcmp(tail,".")&&strcmp(tail,"。")&&strcmp(tail,"।"))continue;
+            if(j>=6&&*tail&&(find(tail,"。")&&strlen(tail)>strlen("。")&&strstr(tail,"。")!=tail+strlen(tail)-strlen("。")))continue;
+            char**slot=first?&c->prefix:&c->suffix;
+            if(*slot&&strcmp(*slot,value))c->contradictory=true;
+            else if(!*slot&&!chat_text(slot,value))break;
+            c->handled=result=true;
+        }
+    }
+    free(fold);free(value);return result;
+}
+
+/* Cardinality is a quantity, comparison and counted semantic unit.
+ * The localized lead must identify an explicit output construction;
+ * the trailing noun and qualifiers must consume the entire clause.
+ * Numeric content in the task itself is not a formatting contract. */
+static bool localized_cardinality(OutContract*c,const char*s){
+    typedef struct {const char *lead,*exact,*min,*max,*less,*more;
+        const char *units[7];} CountGrammar;
+    static const CountGrammar g[]={
+        {"utilisez |utilise |écrivez |rédigez |la réponse doit comporter |votre réponse doit comporter |votre réponse doit comprendre |il doit y avoir ","exactement ","au moins ","au plus |pas plus de ","moins de ","plus de ",{"phrase|phrases","paragraphe|paragraphes","mot|mots","caractère|caractères","puce|puces|points à puces","ligne|lignes","élément numéroté|éléments numérotés"}},
+        {"usa |use |utiliza |utilice |escribe |escriba |tu respuesta debe incluir |la respuesta debe tener |la respuesta debe consistir en |debe haber ","exactamente ","al menos |como mínimo ","como máximo |a lo sumo |no más de ","menos de ","más de ",{"oración|oraciones|frase|frases","párrafo|párrafos","palabra|palabras","carácter|caracteres","viñeta|viñetas|puntos de viñeta","línea|líneas","elementos numerados|puntos numerados"}},
+        {"usa |utilizza |scrivi |la risposta deve contenere |la risposta deve includere |la risposta deve avere |ci devono essere ","esattamente ","almeno ","al massimo |non più di ","meno di ","più di ",{"frase|frasi","paragrafo|paragrafi","parola|parole","carattere|caratteri","punti elenco|punti elenco puntati","riga|righe","punti numerati|elementi numerati"}},
+        {"use |utilize |escreva |sua resposta deve incluir |a resposta deve incluir |a resposta deve ter |deve haver ","exatamente ","pelo menos |no mínimo ","no máximo |não mais de ","menos de ","mais de ",{"frase|frases","parágrafo|parágrafos","palavra|palavras","caractere|caracteres","marcadores|pontos de marcadores","linha|linhas","itens numerados|pontos numerados"}},
+        {"используйте |напишите |в ответе должно быть |в ответе должны быть |ответ должен состоять из |ответ должен включать ","ровно |точно ","не менее |как минимум ","не более |максимум ","меньше |менее ","больше |более ",{"предложение|предложения|предложений","абзац|абзаца|абзацев","слово|слова|слов","символ|символа|символов","маркированных пункта|маркированных пунктов","строка|строки|строк","нумерованных пункта|нумерованных пунктов"}},
+        {"请使用|使用|请写|回答应包含|回答必须包含|回复应包含|你的回答必须包含|您的回复必须包含|答案应包含","恰好|正好|刚好","至少|不少于","至多|最多|不超过","少于","多于|超过",{"句话|个句子|句","个段落|段落|段","个词|个单词|词","个字符|字符|字","个项目符号|个要点","行|个行","个编号项|个编号列表项"}},
+        {"उत्तर में |आपके उत्तर में |अपने उत्तर में |जवाब में ","ठीक |बिल्कुल ","कम से कम ","अधिकतम |ज़्यादा से ज़्यादा ","से कम ","से अधिक ",{"वाक्य होने चाहिए|वाक्य हों|वाक्य लिखें","अनुच्छेद होने चाहिए|अनुच्छेद हों|पैराग्राफ होने चाहिए","शब्द होने चाहिए|शब्द हों","अक्षर होने चाहिए|अक्षर हों","बुलेट पॉइंट होने चाहिए","पंक्तियाँ होनी चाहिए|पंक्तियाँ हों","क्रमांकित बिंदु होने चाहिए"}}
+    };
+    static const int ids[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,OUT_LINES,OUT_NUMBERED};
+    if(strlen(s)>300||strpbrk(s,"\"?;!\r\n"))return false;
+    for(size_t j=0;j<sizeof g/sizeof *g;j++){
+        const char *q=NULL;
+        for(const char*p=g[j].lead;*p;){const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);if(!strncmp(s,p,n)){q=s+n;break;}if(!z)break;p=z+1;}
+        if(!q)continue;
+        const char*ops[]={g[j].exact,g[j].min,g[j].max,g[j].less,g[j].more};int mode=-1;
+        for(int m=0;m<5&&mode<0;m++)for(const char*p=ops[m];*p;){const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);if(!strncmp(q,p,n)){q+=n;mode=m;break;}if(!z)break;p=z+1;}
+        size_t n=0;if(!quantity(&q,&n))continue;
+        while(*q==' ')q++;
+        for(size_t u=0;u<sizeof ids/sizeof *ids;u++)for(const char*p=g[j].units[u];*p;){
+            const char*z=strchr(p,'|');size_t k=z?(size_t)(z-p):strlen(p);
+            if(!strncmp(q,p,k)&&!q[k]){
+                size_t lo=n,hi=n;
+                if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=n?0:1;hi=n?n-1:0;}else if(mode==4){lo=n+1;hi=SIZE_MAX;}
+                if(lo&&ids[u]==OUT_BULLETS)c->bullets=true;
+                if(lo&&ids[u]==OUT_NUMBERED)c->numbered=true;
+                return range_add(c,ids[u],lo,hi);
+            }
+            if(!z)break;
+            p=z+1;
+        }
+    }
+    return false;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -536,7 +686,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
-    bool ok=false;
+    bool ok=quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
         const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;

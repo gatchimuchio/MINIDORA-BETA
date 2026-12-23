@@ -3575,6 +3575,119 @@ static bool reading_nominal_coordinate(const Knowledge*k,const char*body,const c
     free(parts);
     nominal_coordinate_free(&req);if(limited)evidence_free(e);return ok;
 }
+/* A delimited nominal apposition names a participant even when it is
+ * an object or adjunct of the matrix. The queried noun phrase must
+ * occupy the complete left or right coordinate, and the other side
+ * must be a name/description, not a list of names. */
+static bool nominal_name_span(const SpanWord*w,size_t a,size_t z){
+    if(a>=z||z-a>8)return false;
+    for(size_t j=a;j<z;j++)if(!isupper((unsigned char)*w[j].a)||span_article(w+j)||pronoun(w[j].stem))return false;
+    return true;
+}
+static bool embedded_nominal_query(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<3||n==96||(!span_raw_is(q,"who")&&!span_raw_is(q,"what")&&!span_raw_is(q,"which"))||!read_aux_be(q+1))return true;
+    NominalCoordinate req={0};bool relation=nominal_coordinate(q,2,n,&req);
+    req.person=span_raw_is(q,"who");bool ok=true,limited=false;
+    char*target=span(q[2].a,q[n-1].z);if(!target){nominal_coordinate_free(&req);return false;}
+    bool valid=safe_subject(target)&&!pronoun(target)&&(relation||proper(target)||span_article(q+2));
+    free(target);if(!valid){nominal_coordinate_free(&req);return true;}
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){nominal_coordinate_free(&req);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        for(size_t i=1;i<nw&&ok&&!limited;i++){
+            char delim=*nominal_separator(w,i);if(delim!=','&&delim!='(')continue;
+            size_t end=i+1;
+            while(end<nw&&!read_clause_boundary(w[end-1].z,w[end].a))end++;
+            const char*close=w[end-1].z;
+            while(isspace((unsigned char)*close))close++;
+            if(*close!=(delim=='('?')':','))continue;
+            bool right_name=nominal_name_span(w,i,end);
+            bool right_desc=span_article(w+i);
+            if(!right_name&&!right_desc&&!relation)continue;
+            /* A noun-phrase left boundary may follows a finite verb,
+               preposition, or a determiner. Do not find a name hidden
+               in an unrelated earlier lexical sequence. */
+            for(size_t a=i>18?i-18:0;a<i&&ok&&!limited;a++){
+                if(a&&!span_article(w+a)&&!nominal_name_span(w,a,i)&&!local_prep(w+a-1)&&!local_finite(k,w+a-1))continue;
+                if(a&&isupper((unsigned char)*w[a-1].a)&&nominal_name_span(w,a-1,i))continue;
+                if(read_clause_boundary(w[a].a,w[i-1].z))continue;
+                bool left_name=nominal_name_span(w,a,i),left_desc=span_article(w+a);
+                if(relation){
+                    if(right_name&&nominal_coordinate_match(k,&req,w,a,i))
+                        ok=nominal_value(k,&req,e,w,i,end,s);
+                    if(ok&&left_name&&nominal_coordinate_match(k,&req,w,i,end))
+                        ok=nominal_value(k,&req,e,w,a,i,s);
+                }else if(left_name&&right_desc){
+                    if(local_same_np(k,q+2,n-2,w+a,i-a))ok=nominal_value(k,&req,e,w,i,end,s);
+                    else if(local_same_np(k,q+2,n-2,w+i,end-i))ok=nominal_value(k,&req,e,w,a,i,s);
+                }else if(left_desc&&right_name){
+                    if(local_same_np(k,q+2,n-2,w+a,i-a))ok=nominal_value(k,&req,e,w,i,end,s);
+                    else if(local_same_np(k,q+2,n-2,w+i,end-i))ok=nominal_value(k,&req,e,w,a,i,s);
+                }
+                if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+            }
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);nominal_coordinate_free(&req);if(limited)evidence_free(e);return ok;
+}
+static bool acronym_word(const SpanWord*w){
+    size_t n=(size_t)(w->z-w->a);if(n<2||n>12)return false;
+    for(const char*p=w->a;p<w->z;p++)if(!isupper((unsigned char)*p))return false;
+    return true;
+}
+static bool acronym_initials(const SpanWord*abbr,const SpanWord*w,size_t a,size_t z,bool skip_functions){
+    size_t n=(size_t)(abbr->z-abbr->a),i=0;
+    if(z-a<2||z-a>18)return false;
+    for(size_t j=a;j<z;j++){
+        if(skip_functions&&(span_article(w+j)||span_raw_is(w+j,"of")||span_raw_is(w+j,"for")||span_raw_is(w+j,"and")||span_raw_is(w+j,"the")||span_raw_is(w+j,"in")||span_raw_is(w+j,"on")))continue;
+        if(i>=n||toupper((unsigned char)*w[j].a)!=abbr->a[i++])return false;
+    }
+    return i==n;
+}
+/* The initials are a reversible lexical relation only where the source
+ * explicitly pairs the acronym and expanded name in parentheses. */
+static bool reading_acronym_query(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    (void)k;SpanWord q[96];size_t n=span_words(question,q,96),name=SIZE_MAX;
+    if(n<3||n==96||!span_raw_is(q,"what"))return true;
+    if(n==5&&span_raw_is(q+1,"does")&&span_raw_is(q+3,"stand")&&span_raw_is(q+4,"for"))name=2;
+    else if(n==5&&read_aux_be(q+1)&&span_raw_is(q+3,"short")&&span_raw_is(q+4,"for"))name=2;
+    else if(n==7&&read_aux_be(q+1)&&span_raw_is(q+2,"the")&&span_raw_is(q+3,"full")&&span_raw_is(q+4,"name")&&span_raw_is(q+5,"of"))name=6;
+    else if(n==4&&span_raw_is(q+1,"does")&&span_raw_is(q+3,"mean"))name=2;
+    if(name==SIZE_MAX||!acronym_word(q+name))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        for(size_t i=1;i<nw&&ok&&!limited;i++){
+            if(*nominal_separator(w,i)!='(')continue;
+            size_t end=i+1;while(end<nw&&!read_clause_boundary(w[end-1].z,w[end].a))end++;
+            const char*close=w[end-1].z;while(isspace((unsigned char)*close))close++;
+            if(*close!=')')continue;
+            if(end==i+1&&span_raw_equal(q+name,w+i)){
+                for(size_t a=i>18?i-18:0;a+1<i&&ok;a++){
+                    if(span_article(w+a)&&a+1<i)continue;
+                    if(read_clause_boundary(w[a].a,w[i-1].z))continue;
+                    if(acronym_initials(q+name,w,a,i,false)||acronym_initials(q+name,w,a,i,true)){
+                        if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                        ok=local_add(e,w,a,i,s,LOCAL_DESC);
+                    }
+                }
+            }else if(span_raw_equal(q+name,w+i-1)&&
+                 (acronym_initials(q+name,w,i,end,false)||acronym_initials(q+name,w,i,end,true))){
+                if(e->n==CHAT_EVIDENCE_MAX)limited=true;
+                else ok=local_add(e,w,i,end,s,LOCAL_DESC);
+            }
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+
 /* Measurement questions have a missing quantity and dimension, not
  * a generic manner slot. Keep units and explicit bound qualifiers as
  * source text. The subject and event are matched before the quantity
@@ -3812,6 +3925,76 @@ static bool reading_local_polar(const Knowledge*k,const char*body,const char*que
     free(parts);if(limited)evidence_free(e);return ok;
 }
 
+/* A causal edge is not an adjacency heuristic. Match the question's
+ * effect proposition independently, then project the explicitly linked
+ * reason or purpose. Fronted, postposed and intersentential causal
+ * operators all retain the source document and scope. */
+static bool causal_effect(const Knowledge*k,const char*effect,const char*probe,bool*matched){
+    *matched=false;Evidence local={0};bool ok=reading_polar_exact(k,effect,probe,&local);
+    if(ok&&!local.n)ok=reading_local_polar(k,effect,probe,&local);
+    if(ok&&local.n){*matched=true;for(size_t i=0;i<local.n;i++)if(!chat_equal(local.e[i].value,"一致"))*matched=false;}
+    evidence_free(&local);return ok;
+}
+static bool causal_pair(const Knowledge*k,const char*effect_a,const char*effect_z,const char*cause_a,const char*cause_z,const char*source,const char*probe,Evidence*e){
+    char*effect=span_clean(effect_a,effect_z),*cause=span_clean(cause_a,cause_z);
+    if(!effect||!cause){free(effect);free(cause);return false;}
+    bool matched=false,ok=true;
+    if(*effect&&*cause&&safe_clause(effect)&&safe_clause(cause)&&!at(cause,"if ")&&!at(cause,"unless ")&&!at(cause,"whether ")){
+        ok=causal_effect(k,effect,probe,&matched);
+        if(ok&&matched&&e->n<CHAT_EVIDENCE_MAX)ok=evidence_add(e,cause,"提示資料（明示因果・目的関係の作用照合）",source,"reading-causal-edge-v1");
+    }
+    free(effect);free(cause);return ok;
+}
+static bool reading_causal_edge(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<4||n==96||!span_raw_is(q,"why")||(!read_aux_do(q+1)&&!read_aux_be(q+1)))return true;
+    char*probe=span(q[1].a,question+strlen(question));if(!probe)return false;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(probe);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    static const struct {const char*marker;bool front,reverse;} markers[]={
+        {"because of ",true,false},{"because ",true,false},{"due to ",true,false},{"owing to ",true,false},{"as a result of ",true,false},{"in order to ",false,false},{"so as to ",false,false},{"so that ",false,false},{"therefore, ",false,true},{"therefore ",false,true},{"consequently, ",false,true},{"consequently ",false,true},{"as a consequence, ",false,true},{"as a consequence ",false,true},{"as a result, ",false,true},{"as a result ",false,true}
+    };
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j],*end=s+strlen(s);if(!safe_clause(s))continue;
+        for(size_t m=0;m<sizeof markers/sizeof *markers&&ok&&!limited;m++){
+            const char*marker=markers[m].marker;size_t len=strlen(marker);
+            if(markers[m].front&&at(s,marker)){
+                const char*comma=strchr(s+len,',');
+                if(comma&&comma>s+len)ok=causal_pair(k,comma+1,end,s+len,comma,s,probe,e);
+            }else if(markers[m].reverse){
+                if(j&&at(s,marker)&&local_proposition(parts[j-1])){
+                    ChatBuf source={0};ok=cb_fmt(&source,"%s\n%s",parts[j-1],s);
+                    if(ok)ok=causal_pair(k,s+len,end,parts[j-1],parts[j-1]+strlen(parts[j-1]),source.s,probe,e);
+                    free(source.s);
+                }
+                const char*p=find(s,marker);
+                if(ok&&p&&p>s&&isspace((unsigned char)p[-1])){
+                    const char*cut=p;while(cut>s&&isspace((unsigned char)cut[-1]))cut--;
+                    if(cut>s&&(cut[-1]==','||cut[-1]==';'))ok=causal_pair(k,p+len,end,s,cut-1,s,probe,e);
+                }
+            }else{
+                const char*p=find(s,marker);
+                if(p&&p>s&&isspace((unsigned char)p[-1])){
+                    /* "because of" owns its entire preposition, not
+                       the nested shorter "because" spelling. */
+                    if(!strcmp(marker,"because ")&&at(p,"because of "))continue;
+                    const char*cut=p;while(cut>s&&isspace((unsigned char)cut[-1]))cut--;
+                    if(cut>s&&cut[-1]==',')cut--;
+                    ok=causal_pair(k,s,cut,p+len,end,s,probe,e);
+                }
+            }
+            if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+        }
+        if(ok&&!limited){
+            const char*p=find(s,", so ");
+            if(p)ok=causal_pair(k,p+5,end,s,p,s,probe,e);
+            if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);free(probe);if(limited)evidence_free(e);return ok;
+}
+
 /* Split only independently asserted matrices at explicit grammatical
  * boundaries. In particular, a sentence containing reported speech or
  * a conjecture may still contain another independently asserted
@@ -3887,8 +4070,11 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_anchored_role_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_clause_gap_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_nominal_coordinate(k,body,q,e);
+    if(ok&&!e->n)ok=embedded_nominal_query(k,body,q,e);
+    if(ok&&!e->n)ok=reading_acronym_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_chain_query(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     r->handled=e->n>0;
     return ok;
 }
