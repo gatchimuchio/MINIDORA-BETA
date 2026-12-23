@@ -156,6 +156,43 @@ bool web_parse_general_html(const char *body,SearchResults *r){
     /* Empty/challenge/markup drift is not a successful web search. */
     return r->count>0;
 }
+/* 一般検索の別提供元が返すRSSの明示的な結果だけを採用する。
+ * XML外部実体・DTD・リダイレクト・実行可能内容を処理しない。
+ * 各結果の出典URLは提供元の実際の値を保持する。 */
+static char *rss_field(const char *a,const char *z,const char *name){
+    char open[40],close[40];snprintf(open,sizeof open,"<%s>",name);snprintf(close,sizeof close,"</%s>",name);
+    const char *p=strstr(a,open);if(!p||p>=z)return NULL;
+    p+=strlen(open);const char *end=strstr(p,close);if(!end||end>z)return NULL;
+    const char *again=strstr(end+strlen(close),open);if(again&&again<z)return NULL;
+    if(end-p>=12&&!memcmp(p,"<![CDATA[",9)&&!memcmp(end-3,"]]>",3)){p+=9;end-=3;}
+    char *raw=chat_slice(p,(size_t)(end-p));if(!raw)return NULL;
+    char *v=clean_text(raw,true);free(raw);
+    return v;
+}
+bool web_parse_general_rss(const char *body,SearchResults *r){
+    if(!body||!chat_utf8(body)||strstr(body,"<!DOCTYPE")||strstr(body,"<!ENTITY"))return false;
+    const char *root=strstr(body,"<rss"),*root_end=strstr(body,"</rss>"),*channel=strstr(body,"<channel>"),*end=strstr(body,"</channel>");
+    if(!root||!root_end||!channel||!end||!(root<channel&&channel<end&&end<root_end))return false;
+    SearchResults candidate={0};bool ok=true;
+    const char *p=channel;
+    while(candidate.count<5&&(p=strstr(p,"<item>"))&&p<end){
+        p+=6;const char *z=strstr(p,"</item>"),*nested=strstr(p,"<item>");
+        if(!z||z>end||(nested&&nested<z)){ok=false;break;}
+        char *title=rss_field(p,z,"title"),*snippet=rss_field(p,z,"description"),*url=rss_field(p,z,"link");
+        if(title&&*title&&strlen(title)<1024&&snippet&&*snippet&&url){
+            char *clean=destination(url);
+            if(clean){
+                bool repeated=false;
+                for(size_t j=0;j<candidate.count;j++)if(!strcmp(candidate.hits[j].url,clean))repeated=true;
+                if(!repeated){candidate.hits[candidate.count++]=(SearchHit){title,clean,snippet};title=snippet=NULL;clean=NULL;}
+                free(clean);
+            }
+        }
+        free(title);free(snippet);free(url);p=z+7;
+    }
+    if(!ok||!candidate.count){search_results_free(&candidate);return false;}
+    *r=candidate;return true;
+}
 static char *query_escape(const char *query){
     static const char digits[]="0123456789ABCDEF";ChatBuf b={0};
     for(const unsigned char *p=(const unsigned char*)query;*p;p++){
@@ -177,11 +214,27 @@ bool web_search(const char *query,const char *endpoint,MdWebProvider provider,Se
         else if(general)cb_fmt(&u,"https://html.duckduckgo.com/html/?q=%s",encoded);
         else cb_fmt(&u,"%s%cformat=json&q=%s",endpoint,strchr(endpoint,'?')?'&':'?',encoded);
     }
-    free(encoded);char *url=cb_take(&u);bool ok=false;long status=0;char error[160]="could not construct request";
+    char *url=cb_take(&u);bool ok=false;long status=0;char error[160]="could not construct request";
     if(url&&*url&&web_http_get(url,&body,&status,error,sizeof(error))){
         ok=body.s&&(general?web_parse_general_html(body.s,r):web_parse_response(body.s,wiki,eng,r));
         if(!ok)snprintf(error,sizeof(error),"HTTP %ld; %s",status,general?"general search response unavailable or unsupported":"invalid search response");
     }
+    /* 一般検索要求を百科事典の検索で置換しない。第一提供元が
+       不可用なら、別提供元の公開RSS検索を一度だけ問い合わせる。
+       HTTP拒否・チャレンジへの再送や回避操作は行わない。 */
+    if(!ok&&general&&encoded){
+        char first[160];snprintf(first,sizeof first,"%s",error);
+        search_results_free(r);free(body.s);body=(ChatBuf){0};free(url);url=NULL;u=(ChatBuf){0};
+        if(cb_fmt(&u,"https://www.bing.com/search?q=%s&format=rss",encoded)){
+            url=cb_take(&u);char second[160]="could not construct RSS request";
+            if(url&&web_http_get(url,&body,&status,second,sizeof second)){
+                ok=body.s&&web_parse_general_rss(body.s,r);
+                if(!ok)snprintf(second,sizeof second,"HTTP %ld; RSS search response unavailable or unsupported",status);
+            }
+            if(!ok)snprintf(error,sizeof error,"general providers: %.62s; %.72s",first,second);
+        }else free(u.s);
+    }
+    free(encoded);
     if(!ok){search_results_free(r);snprintf(r->error,sizeof(r->error),"%s",error);}
     free(url);free(body.s);return ok;
 }

@@ -5,7 +5,7 @@
  * or duplicate those spans to manufacture a numerical score. */
 typedef struct {const char *a,*z;} Span;
 typedef struct {Span *v;size_t n,cap;} Spans;
-typedef struct {Spans scope[OS_ITEM+1];size_t bullets,numbered;bool limited;} FormIndex;
+typedef struct {Spans scope[OS_ITEM+1];size_t bullets,numbered,dividers;bool limited;} FormIndex;
 #define FORM_SPANS 4096
 #define FORM_ATOMS 128
 #define FORM_GROUPS 64
@@ -80,6 +80,9 @@ static bool sentence_spans(Span full,Spans *out,bool *limited){
     }
     return push(out,(Span){a,full.z},limited);
 }
+static bool divider_line(Span s){
+    return s.z-s.a==3&&(starts(s,"***")||starts(s,"---")||starts(s,"___"));
+}
 static bool index_build(Span full,FormIndex *i){
     *i=(FormIndex){0};bool ok=push(&i->scope[OS_ALL],full,&i->limited);
     const char *paragraph=NULL,*last=NULL;
@@ -88,7 +91,11 @@ static bool index_build(Span full,FormIndex *i){
         while(z<full.z){after=z;uint32_t cp=chat_uc_next(&after,full.z);if(cp=='\n'||cp=='\r'||cp==0x2028||cp==0x2029)break;z=after;}
         if(z==full.z)after=z;else if(*z=='\r'&&after<full.z&&*after=='\n')after++;
         Span line=trim((Span){a,z});
-        if(line.a==line.z){
+        if(divider_line(line)){
+            i->dividers++;
+            if(paragraph){ok=push(&i->scope[OS_PARAGRAPH],(Span){paragraph,last},&i->limited);paragraph=last=NULL;}
+            ok=ok&&push(&i->scope[OS_LINE],line,&i->limited);
+        }else if(line.a==line.z){
             if(paragraph){ok=push(&i->scope[OS_PARAGRAPH],(Span){paragraph,last},&i->limited);paragraph=last=NULL;}
         }else{
             if(!paragraph)paragraph=line.a;
@@ -104,6 +111,8 @@ static bool index_build(Span full,FormIndex *i){
        all original text is retained for the subsequent structural checks. */
     if(ok&&i->scope[OS_ITEM].n&&i->scope[OS_ITEM].n==i->scope[OS_LINE].n){
         for(size_t j=0;j<i->scope[OS_ITEM].n&&ok;j++)ok=sentence_spans(i->scope[OS_ITEM].v[j],&i->scope[OS_SENTENCE],&i->limited);
+    }else if(ok&&i->dividers){
+        for(size_t j=0;j<i->scope[OS_PARAGRAPH].n&&ok;j++)ok=sentence_spans(i->scope[OS_PARAGRAPH].v[j],&i->scope[OS_SENTENCE],&i->limited);
     }else if(ok)ok=sentence_spans(full,&i->scope[OS_SENTENCE],&i->limited);
     if(!ok)index_free(i);
     return ok;
@@ -149,7 +158,7 @@ static void metrics(Span s,const FormIndex *i,size_t v[OUT_UNITS],bool *words_ok
 static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
 static const char *const names[OUT_UNITS]={"sentences","paragraphs","words","characters","bullets","lines","numbered-items","items","uppercase-words","lowercase-words","letters","digits","titles","highlighted-sections","placeholders"};
 static const char *const scopes[]={"whole text","each sentence","each paragraph","each line","each item"};
-static const char *const matches[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start"};
+static const char *const matches[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider"};
 static bool word_cp(uint32_t c){return (chat_uc_flags(c)&(UC_LETTER|UC_NUMBER|UC_MARK))||c=='_'||c=='\''||c==0x2019;}
 static bool word_before(Span s,const char *p){
     if(p==s.a)return false;
@@ -203,6 +212,16 @@ static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
     }else if(r->measure==OM_PREFIX)*actual=starts(s,r->literal);
     else if(r->measure==OM_SUFFIX)*actual=ends(s,r->literal);
     else if(r->measure==OM_SECTION)*actual=section_count(s,r->literal);
+    else if(r->measure==OM_PARA_DIVIDER){
+        FormIndex i={0};if(!index_build(s,&i))return false;
+        const Spans *p=&i.scope[OS_PARAGRAPH];Span full=trim(s);
+        bool ok=p->n&&i.dividers==p->n-1&&full.a==p->v[0].a&&full.z==p->v[p->n-1].z;
+        for(size_t j=1;j<p->n&&ok;j++){
+            Span gap=trim((Span){p->v[j-1].z,p->v[j].a});
+            ok=gap.z-gap.a==(ptrdiff_t)strlen(r->literal)&&starts(gap,r->literal);
+        }
+        *actual=ok;*supported=!i.limited;index_free(&i);
+    }
     else if(r->measure==OM_POSTSCRIPT||r->measure==OM_PARA_START){
         FormIndex i={0};if(!index_build(s,&i))return false;
         const Spans *p=&i.scope[OS_PARAGRAPH];*supported=!i.limited;
@@ -473,6 +492,12 @@ static char *structural_surface(const OutContract *c,const char *surface){
                 size_t a=k*sent->n/n,z=(k+1)*sent->n/n;
                 char *part=join_atoms(sent,a,z,c->english);if(!part){ok=false;break;}
                 ok=cb_fmt(&b,"%s%s %zu\n%s",k?"\n\n":"",r->literal,k+1,part);free(part);
+            }
+        }else if(!i.limited&&r->measure==OM_PARA_DIVIDER&&para->n>=2){
+            changed=true;
+            for(size_t k=0;k<para->n&&ok;k++){
+                if(k)ok=cb_fmt(&b,"\n\n%s\n\n",r->literal);
+                ok=ok&&cb_addn(&b,para->v[k].a,(size_t)(para->v[k].z-para->v[k].a));
             }
         }else if(!i.limited&&r->measure==OM_POSTSCRIPT&&sent->n>=2&&!strstr(v,r->literal)){
             Span last=sent->v[sent->n-1],before=trim((Span){full.a,last.a});changed=true;

@@ -511,6 +511,8 @@ static void retained_form_acceptance(const MdChatConfig *config){
     check(d,"Make it uppercase.","PARIS",true);
     check(d,"What is the capital of Japan?","Tokyo",true);
     check(d,"Make it lowercase.","tokyo",true);
+    check(d,"What is the capital of France? Answer in exactly 100 words.","output constraints",false);
+    check(d,"Remove all formatting from the previous answer.","Paris",true);
     check(d,"What is the capital of my private unregistered Thira?","",false);
     check(d,"Make it uppercase.","could not be fulfilled",false);
     exact_document(d,"Write a report: Result: Calibration confirmed.","Result: Calibration confirmed.\n");
@@ -612,6 +614,21 @@ static void integrated_author_reading(const MdChatConfig *config){
 
 
 
+    check(d,"Passage: Celia repaired a sensor in the workshop. Question: Why did Celia repair the sensor?","cannot be established",false);
+    check(d,"Where?","workshop",true);
+    check(d,"Passage: Celia repaired a sensor on Monday. Question: Why did Celia repair the sensor?","cannot be established",false);
+    check(d,"When?","Monday",true);
+    check(d,"Passage: Celia was cheerful. Question: Was Celia cheerful or angry?","cheerful",true);
+    check(d,"Passage: Celia repaired a radio. Question: Did Celia repair a sensor or a radio?","radio",true);
+    check(d,"Passage: Celia repaired a sensor. Question: Did Celia repair the sensor?","Yes",true);
+    check(d,"Passage: On Monday, Celia repaired a sensor. Question: Did Celia repair the sensor?","Yes",true);
+    check(d,"Passage: Celia could repair the sensor. Question: Could Celia repair the sensor?","Yes",true);
+    check(d,"Passage: Celia could repair the sensor. Question: Did Celia repair the sensor?","cannot be established",false);
+    check(d,"Passage: Celia, who repaired the sensor, visited the laboratory. Question: Who repaired the sensor?","Celia",true);
+    check(d,"Passage: Celia, who repaired the sensor, visited the laboratory. Question: What did Celia visit?","laboratory",true);
+    check(d,"Passage: Celia, a geologist, visited the laboratory. Question: What did Celia visit?","laboratory",true);
+    check(d,"Passage: The factory hired five skilled workers. Question: How many workers did the factory hire?","five",true);
+    check(d,"Passage: On Monday Celia repaired a radio. Question: When did Celia repair a radio?","Monday",true);
     check(d,"Passage: The package is in Leeds. Question: Is the package at Leeds?","cannot be established",false);
     check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);
     check(d,"Passage: If Ren was a doctor, he would work here. Question: Was Ren a doctor?","cannot be established",false);
@@ -741,10 +758,25 @@ static void form_acceptance(const MdChatConfig *config){
               "Part 1\nMina inspected the relay. The alarm was silent.\n\nPart 2\nInez reset the switch. The lamp turned green.",true);
     form_case("Write a report. Add a postscript starting with NOTE",
               "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nNOTE The spare is in storage.",true);
+    form_case("Write a report. There should be 3 paragraphs. Separate paragraphs with the Markdown divider: ***",
+        "The relay closed. The lamp lit. The motor turned.",
+        "The relay closed.\n\n***\n\nThe lamp lit.\n\n***\n\nThe motor turned.",true);
+    form_case("Write a report. There should be 2 paragraphs. Paragraphs must be separated by the horizontal rule: ---",
+        "The relay closed. The lamp lit.","The relay closed.\n\n---\n\nThe lamp lit.",true);
+    form_case("Write a report. There should be 3 paragraphs. Paragraphs are separated with the markdown divider: ***",
+        "The relay closed. The lamp lit.",NULL,false);
+    form_case("Write a report. Separate paragraphs with a divider: ***. Separate paragraphs with a divider: ---",
+        "The relay closed.\n\nThe lamp lit.",NULL,false);
     form_case("Write a report. There should be 2 paragraphs. Paragraphs and only paragraphs are separated with each other by two new lines as if it was '\\n\\n' in python. Paragraph 2 must start with word reserve.",
               "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
     form_case("Write a report. There should be 2 paragraphs. Paragraph 2 must start with word reserve.",
               "The relay passed inspection.",NULL,false);
+    form_case("Write a report. The second paragraph must begin with the word reserve.",
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+    form_case("Write a report. The 3rd paragraph should start with the word reserve.",
+              "The relay passed inspection. The lamp lit. The spare is in storage.","The relay passed inspection.\n\nThe lamp lit.\n\nreserve: The spare is in storage.",true);
+    form_case("Write a report. Use exactly one paragraph. The second paragraph must begin with the word reserve.",
+              "The relay passed inspection. The spare is in storage.",NULL,false);
     form_case("Write a report. Use exactly two paragraphs. Each paragraph must contain exactly two sentences.",
         "Mina inspected the relay. The alarm was silent. Inez reset the switch. The lamp turned green.",
         "Mina inspected the relay. The alarm was silent.\n\nInez reset the switch. The lamp turned green.",true);
@@ -2678,6 +2710,10 @@ int main(void){
     assert(r.count==2&&!strcmp(r.hits[0].url,"https://example.org/page?a=2")&&!strcmp(r.hits[0].title,"A source")&&!strcmp(r.hits[1].snippet,"Second fact."));search_results_free(&r);
     assert(!web_parse_general_html("<html><form id=\"challenge-form\">Please verify</form></html>",&r));
     search_results_free(&r);
+    assert(web_parse_general_rss("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><item><title>A &amp; B</title><link>https://example.org/page?a=2&amp;b=3</link><description>Public result.</description></item><item><title>Unsafe</title><link>javascript:alert(1)</link><description>Invalid.</description></item></channel></rss>",&r));
+    assert(r.count==1&&!strcmp(r.hits[0].title,"A & B")&&!strcmp(r.hits[0].url,"https://example.org/page?a=2&b=3")&&!strcmp(r.hits[0].snippet,"Public result."));search_results_free(&r);
+    assert(!web_parse_general_rss("<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///tmp/x'>]><rss><channel><item><title>&x;</title><link>https://example.org</link><description>Bad.</description></item></channel></rss>",&r));
+    assert(!web_parse_general_rss("<rss><channel><item><title>A</title><link>https://example.org</link><description>Missing end</description></channel></rss>",&r));search_results_free(&r);
     /* Retrieval semantics: source identity, independent conflict, partial
        source rejection, relevance extraction and no persistence. */
     Knowledge vocab={0};assert(kb_open(&vocab,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
@@ -2770,6 +2806,21 @@ int main(void){
      }
      md_chat_reply_free(&r);cases++;}
     check_sequence(extended,"Generate a passage with paragraphs having the last sentence to be \"She said \"Wait.\", \"The sun rose.\", \"He went.\", respectively; with all paragraphs having at least 2 sentences.",(const char*[]){"She said \"Wait.\n\n","The sun rose.\n\n","He went."},3);
+    /* Output-format control recognizes response owner, boundary
+       operation and the user literal in different surface languages. */
+    {OutContract f={0};
+     assert(contract_parse("Explain generator. End your answer with the following phrase: All done",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"All done"));contract_free(&f);cases++;
+     assert(contract_parse("Explique el motor. Tu respuesta debe terminar con \"Listo\".",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"Listo"));contract_free(&f);cases++;
+     assert(contract_parse("Объясните принцип работы мотора. Заключите весь ответ в двойные кавычки.",&f)&&f.handled&&f.quoted);contract_free(&f);cases++;
+     assert(contract_parse("Explain: End your answer with \"All done\".",&f)&&!f.handled);contract_free(&f);cases++;}
+    check(extended,"Explain generator. Your response must end with \"All done\".","All done",true);
+    check(extended,"Explain generator. End your answer with the following phrase: All done","All done",true);
+    check(extended,"Explain generator. Put your entire response in double quotes.","\"generator:",true);
+    check(extended,"Passage: Mina opened the valve on Monday.\nQuestion: Did Mina open the valve?","Yes",true);
+    check(extended,"Passage: Inez did not open the valve on Monday.\nQuestion: Did Inez open the valve on Monday?","No",true);
+    check(extended,"Passage: Toby arrived.\nQuestion: Who arrived?","Toby",true);
+    check(extended,"Passage: The sailor repaired the engine. The sailor carried a lantern.\nQuestion: Did the sailor buy a jacket?","The answer cannot be established",false);
+    check(extended,"What did he carry?","lantern",true);
     /* Source-local attributes, attribution boundaries, and ambiguous
        referents. These are independently authored language fixtures. */
     check(extended,"Passage: A red bicycle was parked next to a green mailbox in front of a blue house.\nQuestion: What color was the bicycle?","red",true);
@@ -2888,6 +2939,29 @@ int main(void){
     check(extended,"Where did she work?","cannot be established",false);
     check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira purchase?","cannot be established",false);
     check(extended,"Where did she sleep?","cannot be established",false);
+    check(extended,"Passage: A red bicycle was parked next to the shop.\nQuestion: What's the color of the bicycle?","red",true);
+    check(extended,"Passage: Dario is a carpenter.\nQuestion: Who’s the carpenter?","Dario",true);
+    check(extended,"Passage: Dario is a carpenter. Emilia is a carpenter.\nQuestion: Who's the carpenter?","cannot be established",false);
+    check(extended,"Passage: Mira carried a basket. She opened the cabinet. She repaired the latch.\nQuestion: What did Mira repair?","latch",true);
+    check(extended,"Passage: Mira carried a basket. She met Dario. She repaired the latch.\nQuestion: What did Mira repair?","cannot be established",false);
+    check(extended,"Passage: Dario Mercer repaired a copper valve.\nQuestion: What did Dario repair?","copper valve",true);
+    check(extended,"Passage: Dario Mercer repaired a copper valve. Dario Selby repaired a glass panel.\nQuestion: What did Dario repair?","cannot be established",false);
+    check(extended,"Passage: A narwhal reached the buoy.\nQuestion: Which mammal reached the buoy?","narwhal",true);
+    check(extended,"Passage: A narwhal reached the buoy.\nQuestion: Which insect reached the buoy?","cannot be established",false);
+    check(extended,"Passage: The young violinist carried a case.\nQuestion: What did the young musician carry?","case",true);
+    check(extended,"Passage: The young violinist carried a case.\nQuestion: What did the elderly musician carry?","cannot be established",false);
+    check(extended,"Passage: The young violinist carried a case.\nQuestion: What did the young physician carry?","cannot be established",false);
+    check(extended,"Passage: A mechanic repaired the damaged copper valve.\nQuestion: Who repaired the copper valve?","mechanic",true);
+    check(extended,"Passage: A mechanic repaired the damaged copper valve.\nQuestion: Who repaired the glass valve?","cannot be established",false);
+    check(extended,"Passage: The courier from the station delivered a parcel.\nQuestion: What did the courier deliver?","parcel",true);
+    check(extended,"Passage: The courier from the station delivered a parcel.\nQuestion: What did the station deliver?","cannot be established",false);
+    check(extended,"Passage: Nora was the supervisor of the workshop.\nQuestion: Who was the supervisor?","Nora",true);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: Did Mira work at the clinic?","Yes",true);
+    check(extended,"When?","Tuesday",true);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: Where did Mira work?","clinic",true);
+    check(extended,"When?","Tuesday",true);
+    check(extended,"Passage: Mira did not work at the school. Mira worked at the clinic on Tuesday.\nQuestion: Did Mira work at the school?","No",true);
+    check(extended,"When?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

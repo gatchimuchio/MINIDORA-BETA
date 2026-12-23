@@ -10,7 +10,7 @@ typedef struct {size_t min,max;bool active;} OutRange;
  * Text and character matches preserve case; words match ASCII case
  * insensitively at token boundaries. No rule invents domain content. */
 typedef enum { OS_ALL,OS_SENTENCE,OS_PARAGRAPH,OS_LINE,OS_ITEM } OutScope;
-typedef enum { OM_UNIT,OM_WORD,OM_TEXT,OM_CHAR,OM_PREFIX,OM_SUFFIX,OM_SECTION,OM_POSTSCRIPT,OM_PARA_START } OutMeasure;
+typedef enum { OM_UNIT,OM_WORD,OM_TEXT,OM_CHAR,OM_PREFIX,OM_SUFFIX,OM_SECTION,OM_POSTSCRIPT,OM_PARA_START,OM_PARA_DIVIDER } OutMeasure;
 typedef struct {OutScope scope;OutMeasure measure;int unit;char *literal;OutRange range;} OutRule;
 #define OUT_RULE_MAX 48
 typedef struct {
