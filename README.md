@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`de87231`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/de87231dcb74641aa71ab21a24af5e49a09660e5) adds [multilingual lexical maps and stable sentence boundaries](c-beta/README.md#follow-up--multilingual-lexical-maps-and-stable-sentence-boundaries-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`143cc1a`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/143cc1a185054da9be4a1c661f8c691129d90853) adds [typed nested sentences and independent response representation](c-beta/README.md#follow-up--typed-nested-sentences-and-independent-response-representation-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51398492751/artifacts/17691026694) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51398492780): 1,836 requirement/regression dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51398492751): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--multilingual-lexical-maps-and-stable-sentence-boundaries-2026-12-24-jst): 23,510 inputs; CoQA EM 1.0%, F1 1.7% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.0526%, COLLIE **99.9038%** (2,078/2,080; previous 99.8558%). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51398566180). Targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51400061041/artifacts/17691161570) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51400060942): 1,843 requirement/regression dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51400061041): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--typed-nested-sentences-and-independent-response-representation-2026-12-24-jst): 23,510 inputs; CoQA EM 1.0%, F1 1.7% (theoretical ceilings 98.4373% and 99.5703%), Multi-IF pooled average 17.1821% (previous 17.0526%), COLLIE **99.9038%** (2,078/2,080; unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51400106717). Targets not yet met.
 
 ### Broader source capability inventory
 
