@@ -462,11 +462,85 @@ static bool ml_translation(Lexicon *l,const char *s,char **out,bool *handled){
     if(ok)*handled=true;
     free(b.s);free(word);return ok;
 }
+/* Localized lexical questions share the concept graph rather than
+ * translating a query to an English string and guessing a sense.
+ * Surface grammar selects a noun and language; labels and immediate
+ * hypernyms are retrieved for each source sense independently. */
+static bool ml_broader(Lexicon*l,uint32_t id,unsigned lang,ChatBuf*b){
+    if(!lexicon_parents(l,id,lang,b))return false;
+    if(b->n)return true;
+    TaxGraph g;if(!taxonomy(l,id,&g))return false;
+    unsigned depth=0;size_t found=0;
+    for(size_t j=1;j<g.n&&found<4;j++){
+        if(g.v[j].depth>5||(depth&&g.v[j].depth>depth))break;
+        ChatBuf labels={0};bool ok=lexicon_labels(l,g.v[j].id,lang,&labels);
+        if(ok&&labels.n){if(found++)ok=cb_add(b,"; ");if(ok)ok=cb_add(b,labels.s);depth=g.v[j].depth;}
+        free(labels.s);if(!ok)return false;
+    }
+    return true;
+}
+typedef struct {unsigned lang;const char *head,*tail;} MlQuestion;
+static bool ml_concept_request(Lexicon*l,const char*input,char**out,bool*handled){
+    static const MlQuestion patterns[]={
+        {LEX_FR,"que signifie ",""},{LEX_FR,"qu'est-ce qu'un ",""},{LEX_FR,"qu'est-ce qu'une ",""},{LEX_FR,"qu'est-ce que ",""},{LEX_FR,"définis le mot ",""},{LEX_FR,"définissez le mot ",""},
+        {LEX_IT,"che cosa significa ",""},{LEX_IT,"cosa significa ",""},{LEX_IT,"che cos'è ",""},{LEX_IT,"definisci la parola ",""},
+        {LEX_PT,"o que significa ",""},{LEX_PT,"o que é ",""},{LEX_PT,"defina a palavra ",""},
+        {LEX_ES,"¿qué significa ",""},{LEX_ES,"qué significa ",""},{LEX_ES,"¿qué es ",""},{LEX_ES,"qué es ",""},{LEX_ES,"define la palabra ",""},
+        {LEX_RU,"что означает ",""},{LEX_RU,"что такое ",""},{LEX_RU,"определите слово ",""},
+        {LEX_HI,""," का अर्थ क्या है"},{LEX_HI,""," क्या है"},{LEX_HI,""," की परिभाषा क्या है"},
+        {LEX_ZH,"","是什么意思"},{LEX_ZH,"什么是",""},{LEX_ZH,"","是什么"},{LEX_ZH,"请解释词语",""}
+    };
+    static const char *const articles[][8]={
+        {0},{0},{"un ","une ","le ","la ","les ","l'","des "},{"un ","una ","il ","la ","lo ","l'"},
+        {"um ","uma ","o ","a ","os ","as"},{"un ","una ","el ","la ","los ","las"},{0},{0},{0}
+    };
+    static const char *const headings[]={
+        "","","Sens lexicaux de %s :","Significati lessicali di %s:","Sentidos lexicais de %s:","Sentidos léxicos de %s:","Словарные значения: %s.","%s के शब्दार्थ:","%s 的词义："
+    };
+    static const char *const parent[]={
+        "","","Catégorie : ","Categoria: ","Categoria: ","Categoría: ","Категория: ","श्रेणी: ","上位概念："
+    };
+    static const char *const incomplete[]={
+       "","","Certaines relations ne sont pas disponibles dans le dictionnaire.","Alcune relazioni non sono disponibili nel dizionario.","Algumas relações não estão disponíveis no dicionário.","Algunas relaciones no están disponibles en el diccionario.","Некоторые связи отсутствуют в словаре.","कुछ संबंध शब्दकोश में उपलब्ध नहीं हैं।","词典中缺少部分语义关系。"
+    };
+    char *s=chat_uc_map(input,strlen(input),UC_TO_FOLD);if(!s)return false;
+    size_t n=strlen(s);while(n&&isspace((unsigned char)s[n-1]))s[--n]=0;
+    while(n&&strchr(".?!",s[n-1]))s[--n]=0;
+    const char *const endmarks[]={"？","。","！","।"};for(size_t i=0;i<sizeof endmarks/sizeof *endmarks;i++)if(n>=strlen(endmarks[i])&&!strcmp(s+n-strlen(endmarks[i]),endmarks[i])){n-=strlen(endmarks[i]);s[n]=0;break;}
+    bool ok=true;
+    for(size_t j=0;j<sizeof patterns/sizeof *patterns&&ok;j++){
+        const MlQuestion *p=patterns+j;size_t h=strlen(p->head),t=strlen(p->tail);
+        if(n<=h+t||memcmp(s,p->head,h)||memcmp(s+n-t,p->tail,t))continue;
+        char *word=span(s+h,n-h-t);if(!word){ok=false;break;}
+        char *term=word;
+        for(size_t z=0;z<8&&articles[p->lang][z];z++)if(prefix(term,articles[p->lang][z])){term+=strlen(articles[p->lang][z]);break;}
+        if(!*term||strlen(term)>160||strpbrk(term,"\r\n;:?!")||strstr(term,"？")||strstr(term,"。")){free(word);continue;}
+        LexSenses senses={0};ok=lexicon_senses(l,term,p->lang,LEX_NOUN,&senses);
+        if(!ok){free(word);break;}
+        if(!senses.n||senses.limited){free(word);continue;}
+        ChatBuf b={0};ok=cb_fmt(&b,headings[p->lang],term);
+        size_t shown=0;bool partial=false;
+        for(size_t i=0;i<senses.n&&ok;i++){
+            ChatBuf labels={0},parents={0};
+            ok=lexicon_labels(l,senses.id[i],p->lang,&labels)&&ml_broader(l,senses.id[i],p->lang,&parents);
+            if(ok&&labels.n&&parents.n&&b.n+labels.n+parents.n<2800){
+                ok=cb_fmt(&b,"\n- %s. %s%s.",labels.s,parent[p->lang],parents.s);shown++;
+            }else partial=true;
+            free(labels.s);free(parents.s);
+        }
+        /* A synonym list alone cannot establish a definition. */
+        if(ok&&shown){if(partial)ok=cb_fmt(&b,"\n%s",incomplete[p->lang]);if(ok){*out=cb_take(&b);ok=*out!=NULL;*handled=ok;}}
+        free(b.s);free(word);if(*handled)break;
+    }
+    free(s);return ok;
+}
 bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
     *out=NULL;*handled=false;
     if(!input||strlen(input)>512||strpbrk(input,"\r\n;"))return true;
     const char*s=input;while(*s==' ')s++;
     if(!ml_translation(l,s,out,handled))return false;
+    if(*handled)return true;
+    if(!ml_concept_request(l,s,out,handled))return false;
     if(*handled)return true;
     const char*start=NULL,*end=NULL;bool en=chat_is_english(input);int target=-1;
     const char*defs[]={"define the word ","definition of the word ","meaning of the word ","what is the meaning of the word "};

@@ -265,7 +265,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);writer_state_free(c->answer_writer);writer_state_free(c->pending_writer);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->status_form);form_snapshot_free(&c->pending_form);writer_state_free(c->answer_writer);writer_state_free(c->pending_writer);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -1892,6 +1892,8 @@ static char *localized_result_surface(const ResultSet *r,const OutContract *cont
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
     const bool draft=contract->owner==2;
     const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
+    bool status=!draft&&(!saved||!saved->base)&&c->status_form.base&&contract->additive;
+    if(status)saved=&c->status_form;
     const char *source=saved&&saved->base?saved->base:draft?c->last_document:NULL;
     OutContract adopted={0};char *candidate=NULL,*observation=NULL;bool fulfilled=false;
     bool ok=(!saved||!saved->base||contract_clone(&saved->format,&adopted))&&contract_update(&adopted,contract);
@@ -1908,8 +1910,15 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     Evidence *e=ok?coordinate(&w,"利用者要求","既存出力の形式変更"):NULL;
     ok=ok&&e&&document_evidence(e,input,source,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
-        reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
-        if(reply->resolved){
+        reply->decision_actions=d.actions;bool format_selected=document_selected(&d,ticket);
+        reply->resolved=format_selected&&!status;
+        if(format_selected&&status){
+            /* A presentation-only edit never establishes the missing
+               content. Keep its raw diagnostic and selected predicates
+               separate from the accepted content and provenance. */
+            ok=form_snapshot_set(&c->status_form,source,&adopted);
+            reply->text=candidate;candidate=NULL;
+        }else if(reply->resolved){
             ok=form_snapshot_set(&c->pending_form,source,&adopted);
             if(ok&&draft){
                 c->document_candidate=true;c->document_update_selected=true;
@@ -2327,6 +2336,7 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
        Do not promote a diagnostic to accepted source or document content. */
     if(!reply->resolved){
         if(!reply->text||contract->owner||contract->contradictory||contract->unparsed_constraint)return true;
+        if(!form_snapshot_set(&c->status_form,reply->text,contract))return false;
         char *surface=NULL,*obs=NULL;bool pass=false;
         bool ok=contract_realize(contract,reply->text,&surface,&pass,&obs);
         if(ok&&pass&&surface&&strcmp(surface,reply->text)){
@@ -2520,6 +2530,7 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
         contract_free(&format);free(surface);return ok;
     }
     if(ok&&format.deictic&&format.owner==1&&c->answer_form_document)format.owner=2;
+    if(ok&&!format.owner)form_snapshot_free(&c->status_form);
     const char *control=ok&&format.handled&&format.request?format.request:normalized;
     /* Explicit free-content constraints may use the compositional spelling /
        grammar planner. A fully verified candidate competes at the same HDS
@@ -2549,6 +2560,7 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     if(ok)reply->decision_actions+=compilation_actions;
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
+    if(ok&&reply->resolved)form_snapshot_free(&c->status_form);
     if(ok&&(format.handled||surface||inherited_body)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
