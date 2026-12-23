@@ -12,6 +12,7 @@ bool lexicon_senses(Lexicon *l,const char *text,unsigned lang,unsigned pos,LexSe
 /* True only for complete, identical, nonempty sense sets. No entity identity
  * or matching of an ambiguous overlapping subset is inferred. */
 bool lexicon_equivalent(Lexicon *l,const char *a,const char *b,unsigned lang,unsigned pos);
+bool lexicon_verb_entails(Lexicon*l,const char*actual,const char*requested);
 bool lexicon_gloss(Lexicon *l,uint32_t id,char *out,size_t cap);
 bool lexicon_labels(Lexicon *l,uint32_t id,unsigned lang,ChatBuf *b);
 bool lexicon_parents(Lexicon *l,uint32_t id,unsigned lang,ChatBuf *b);

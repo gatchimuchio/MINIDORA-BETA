@@ -1826,6 +1826,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     }
 
     if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        ok=doc_graph_semantic_roles(&c->knowledge,index->graph,q,e);
+        if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
+    }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
         ok=doc_graph_role_polar(&c->knowledge,index->graph,q,e);
         if(ok&&e->n){typed_read=true;polar=true;use_event=false;}
     }

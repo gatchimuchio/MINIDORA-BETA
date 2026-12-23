@@ -22,6 +22,7 @@ bool doc_question_event(const Knowledge *k,const char *question,bool *recognized
 void doc_graph_free(DocGraph *g);
 bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
+bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);
 bool doc_graph_role_polar(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);
 bool doc_graph_reparse_query(const Knowledge*k,const char*body,const char*question,Evidence*out);
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);

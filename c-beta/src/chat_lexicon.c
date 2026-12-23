@@ -222,6 +222,24 @@ static bool taxonomy(Lexicon*l,uint32_t start,TaxGraph*g){
         }
     }return true;
 }
+/* 動詞の明示的な上位概念。資料の動詞の全語義が同じ
+ * 要求概念へ到達する場合だけ、方向を保った含意を返す。
+ * 一般的すぎる遠い上位概念や逆方向の推定は扱わない。 */
+bool lexicon_verb_entails(Lexicon*l,const char*actual,const char*requested){
+    LexSenses x={0},y={0};
+    if(!lexicon_senses(l,actual,LEX_EN,LEX_VERB,&x)||!lexicon_senses(l,requested,LEX_EN,LEX_VERB,&y)||
+       !x.n||!y.n||x.limited||y.limited)return false;
+    size_t matches[LEX_SENSE_MAX]={0};
+    for(size_t i=0;i<x.n;i++){
+        TaxGraph tax={0};if(!taxonomy(l,x.id[i],&tax)||tax.limited)return false;
+        for(size_t j=0;j<y.n;j++){
+            size_t at=tax_find(&tax,y.id[j]);
+            if(at!=SIZE_MAX&&tax.v[at].depth<=3)matches[j]++;
+        }
+    }
+    size_t complete=0;for(size_t j=0;j<y.n;j++)if(matches[j]==x.n)complete++;
+    return complete==1;
+}
 static unsigned word_lang(const char*s){return chat_is_english(s)?LEX_EN:LEX_JA;}
 static const char *nominal_text(const char*s,unsigned lang){
     if(lang==LEX_EN){

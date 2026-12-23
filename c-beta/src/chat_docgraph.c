@@ -27,7 +27,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge,reading_paraphrase;Lexicon *lexicon;DocCursor cursor;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge,reading_paraphrase,reading_semantic;Lexicon *lexicon;DocCursor cursor;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -2269,7 +2269,10 @@ static bool slot_predicate(const Knowledge*k,const DocGraph*g,const Clause*c,con
     if(!lexical_verbs(k,w->word,&v)||v.limited)return false;
     for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&form)&&chat_equal(v.candidates[i].lemma,c->lemma)){*exact=true;return true;}
     size_t compatible=0;
-    for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&form)&&shared_verb_sense(g,v.candidates[i].lemma,c->lemma))compatible++;
+    for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&form)&&
+        (shared_verb_sense(g,v.candidates[i].lemma,c->lemma)||
+         (g->reading_semantic&&!one(v.candidates[i].lemma,"be|do|have|act|make|get|take|go|cause")&&
+          lexicon_verb_entails(g->lexicon,c->lemma,v.candidates[i].lemma))))compatible++;
     return compatible==1;
 }
 /* Bind each suffix constituent to one actual non-answer role. A
@@ -2481,10 +2484,87 @@ static bool source_polar_search(const Knowledge*k,const DocGraph*g,const char*qu
  * clause remains the unit of evidence: every requested argument must
  * match a source role, and every role is used at most once. This admits
  * dative/adjunct alternations without ranking arbitrary nearby words. */
+/* 名詞句の中心語・修飾語・付加句を別々に照合する。
+ * 資料側だけの限定を保持し、中心語と付加句内の語を混同しない。
+ * 語彙概念は一つの共有語義を独立した述語・役割照合で限定する。 */
+static bool semantic_noun_word(const DocGraph*g,const char*a,const char*b){
+    if(lexical_noun_equal(a,b)||chat_equal(a,b))return true;
+    LexSenses x={0},y={0};size_t shared=0;
+    if(!lexicon_nominal_senses(g->lexicon,a,LEX_EN,&x)||!lexicon_nominal_senses(g->lexicon,b,LEX_EN,&y)||x.limited||y.limited)return false;
+    for(size_t i=0;i<x.n;i++)for(size_t j=0;j<y.n;j++)if(x.id[i]==y.id[j])shared++;
+    return shared==1;
+}
+static bool semantic_forbidden_modifier(const char*w){
+    return one(w,"not|no|other|another|former|future|fake|toy|alleged|possible|imaginary|virtual|would-be|counterfeit|pseudo|only|non");
+}
+static bool semantic_pp(const Tokens*t,size_t i){
+    return in(t,i,"of|in|at|on|from|to|with|without|by|near|beside|under|over|behind|inside|outside|for|among|between|through");
+}
+static bool semantic_name_part(const char*whole,const char*part){
+    if(!whole||!part||!named(whole)||!named(part))return false;
+    Tokens a,b;tokens(whole,&a);tokens(part,&b);
+    if(a.limited||b.limited||!b.n||b.n>=a.n||a.n>8)return false;
+    for(size_t i=0;i<a.n;i++)if(!isupper((unsigned char)*a.t[i].a)||punct(&a,i)||strchr(a.t[i].word,'\''))return false;
+    for(size_t i=0;i<b.n;i++)if(!isupper((unsigned char)*b.t[i].a)||punct(&b,i)||strlen(b.t[i].word)<2)return false;
+    for(size_t i=0;i+b.n<=a.n;i++){
+        bool same_=true;for(size_t j=0;j<b.n;j++)if(strcmp(a.t[i+j].word,b.t[j].word))same_=false;
+        if(same_)return true;
+    }
+    return false;
+}
+static bool semantic_np_match(const DocGraph*g,const char*source,const char*target){
+    if(!source||!target||pron(source)||pron(target)||object_pronoun(source)||object_pronoun(target))return false;
+    if(same(source,target))return true;
+    if(named(source)||named(target)){
+        if(!semantic_name_part(source,target))return false;
+        for(size_t i=0;i<g->n;i++)for(size_t r=0;r<ROLE_N;r++)if(participant_role(r)){
+            const char *other=g->v[i].role[r];
+            if(other&&semantic_name_part(other,target)&&!same(other,source))return false;
+        }
+        return true;
+    }
+    Tokens a,b;tokens(bare(source),&a);tokens(bare(target),&b);
+    if(a.limited||b.limited||!a.n||!b.n||a.n>24||b.n>16)return false;
+    size_t as=0,bs=0;
+    /* 役割前置詞を構造上区別する。双方に指定があれば同一であること。 */
+    if(semantic_pp(&a,0))as=1;
+    if(semantic_pp(&b,0)){if(!as||strcmp(a.t[0].word,b.t[0].word))return false;bs=1;}
+    if(as<a.n&&in(&a,as,"the|a|an"))as++;
+    if(bs<b.n&&in(&b,bs,"the|a|an"))bs++;
+    if(as>=a.n||bs>=b.n)return false;
+    size_t ah=a.n,bh=b.n;
+    for(size_t i=as+1;i<a.n;i++)if(semantic_pp(&a,i)){ah=i;break;}
+    for(size_t i=bs+1;i<b.n;i++)if(semantic_pp(&b,i)){bh=i;break;}
+    if(ah<=as||bh<=bs||!semantic_noun_word(g,a.t[ah-1].word,b.t[bh-1].word))return false;
+    /* 固有名の一部を普通名詞として解釈しない。 */
+    if((isupper((unsigned char)*a.t[ah-1].a)&&ah-1!=as)||(isupper((unsigned char)*b.t[bh-1].a)&&bh-1!=bs))
+        if(strcmp(a.t[ah-1].word,b.t[bh-1].word))return false;
+    size_t j=bs;
+    for(size_t i=as;i+1<ah;i++){
+        if(semantic_forbidden_modifier(a.t[i].word)||punct(&a,i)||a.t[i].quote||strchr(a.t[i].word,'\'')||in(&a,i,"and|or|but|who|which|that"))return false;
+        if(j+1<bh&&(chat_equal(a.t[i].word,b.t[j].word)||
+            lexicon_equivalent(g->lexicon,a.t[i].word,b.t[j].word,LEX_EN,LEX_ADJ)||
+            lexicon_equivalent(g->lexicon,a.t[i].word,b.t[j].word,LEX_EN,LEX_NOUN))){j++;continue;}
+        /* 複合名詞の非中心語と肯定的修飾語は資料側に残す。
+           未知の機能語・数量・固有名には置換を適用しない。 */
+        LexSenses noun={0},adj={0};
+        if(isupper((unsigned char)*a.t[i].a)||isdigit((unsigned char)a.t[i].word[0])||
+           ((!lexicon_nominal_senses(g->lexicon,a.t[i].word,LEX_EN,&noun)||!noun.n)&&
+            (!lexicon_senses(g->lexicon,a.t[i].word,LEX_EN,LEX_ADJ,&adj)||!adj.n)))return false;
+    }
+    if(j+1!=bh)return false;
+    if(bh<b.n){
+        /* 要求された付加句は削除できない。語順と前置詞を保持する。 */
+        if(a.n-ah!=b.n-bh)return false;
+        for(size_t i=0;i<b.n-bh;i++)if(!slot_token_equal(g,a.t[ah+i].word,b.t[bh+i].word))return false;
+    }
+    return true;
+}
 static bool anchor_role_match(const DocGraph*g,const char*source,const Tokens*q,size_t a,size_t z){
     if(!source||a>=z)return false;
     if(slot_role_contains(g,source,q,a,z,true))return true;
     char *target=slice(q,a,z);if(!target)return false;
+    if(g->reading_semantic&&semantic_np_match(g,source,target)){free(target);return true;}
     bool result=false;
     if(!named(source)&&!named(target)&&!pron(source)&&!pron(target)&&!object_pronoun(source)&&!object_pronoun(target)){
         LexClassResult cls=LEX_UNOBSERVED;
@@ -2494,7 +2574,15 @@ static bool anchor_role_match(const DocGraph*g,const char*source,const Tokens*q,
 }
 static bool anchor_actor_match(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int role){
     if(a>=z||!c->role[role])return false;
-    if(anchor_role_match(g,c->role[role],q,a,z))return true;
+    if(anchor_role_match(g,c->role[role],q,a,z)){
+        if(g->reading_semantic&&role==ACTOR){
+            for(size_t i=0;i<g->n;i++){
+                const char *other=g->v[i].role[ACTOR];
+                if(other&&!same(other,c->role[role])&&anchor_role_match(g,other,q,a,z))return false;
+            }
+        }
+        return true;
+    }
     if(role==ACTOR&&c->alias&&anchor_role_match(g,c->alias,q,a,z))return true;
     char *target=slice(q,a,z);if(!target)return false;
     bool match=identity_match(g,c->role[role],target,c->tense,NULL)==IDREF_MATCH;
@@ -2588,6 +2676,11 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
     }
 done_anchor:
     free(req.classification);return ok;
+}
+bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
+    if(!g||g->observed)return true;
+    DocGraph view=*g;view.reading_semantic=true;
+    return doc_graph_anchor_query(k,&view,question,e);
 }
 /* 肯否質問も抽出質問と同じ役割束縛で照合する。
  * 肯定の具体的事象は要求された部分命題を支持するが、否定は

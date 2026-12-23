@@ -2167,7 +2167,46 @@ static bool read_temporal_projection(const Knowledge*k,const char*body,const cha
  * outside that role; do not require their order to be identical to
  * inverted question syntax. Quantity heads and modifiers are independently
  * aligned to the noun phrase governed by the observed quantity. */
-static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*question,Evidence*out){
+/* 意味照合を表記上の語幹一致から分離する。規則活用・不規則活用、
+ * 名詞の数、語義IDを独立辞書で確かめる。名称は表記一致のみ。 */
+static bool read_semantic_word_equal(const Knowledge*k,const SpanWord*a,const SpanWord*b){
+    if(span_raw_equal(a,b))return true;
+    if(isupper((unsigned char)*a->a)&&isupper((unsigned char)*b->a))return false;
+    char *x=span(a->a,a->z),*y=span(b->a,b->z);
+    if(!x||!y){free(x);free(y);return false;}
+    bool match=lexical_noun_equal(x,y);
+    LexVerbs v={0},w={0};
+    if(!match&&lexical_verbs(k,x,&v)&&lexical_verbs(k,y,&w)&&!v.limited&&!w.limited){
+        size_t related=0;
+        for(size_t i=0;i<v.count;i++)for(size_t j=0;j<w.count;j++)if(v.candidates[i].known&&w.candidates[j].known&&
+           (chat_equal(v.candidates[i].lemma,w.candidates[j].lemma)||lexicon_equivalent(k->lexicon,v.candidates[i].lemma,w.candidates[j].lemma,LEX_EN,LEX_VERB)))related++;
+        match=related==1;
+    }
+    if(!match)match=lexicon_equivalent(k->lexicon,x,y,LEX_EN,LEX_NOUN)||lexicon_equivalent(k->lexicon,x,y,LEX_EN,LEX_ADJ);
+    free(x);free(y);return match;
+}
+/* 名詞・動詞兼用の語を、名詞句の位置だけで動詞にしない。
+ * 冠詞に続く中心名詞と複合名称を保存する。 */
+static bool read_nominal_token(const Knowledge*k,const SpanWord*w){
+    if(span_article(w)||isdigit((unsigned char)*w->a)||isupper((unsigned char)*w->a))return true;
+    char *word=span(w->a,w->z);if(!word)return false;
+    LexSenses n={0},adj={0};
+    bool ok=(lexicon_nominal_senses(k->lexicon,word,LEX_EN,&n)&&n.n&&!n.limited)||
+        (lexicon_senses(k->lexicon,word,LEX_EN,LEX_ADJ,&adj)&&adj.n&&!adj.limited);
+    free(word);return ok;
+}
+static size_t read_nominal_end(const Knowledge*k,const SpanWord*w,size_t a,size_t n){
+    size_t z=a+1;
+    while(z<n&&z<a+9&&!read_clause_boundary(w[z-1].z,w[z].a)&&!span_preposition(w+z)&&
+          !read_aux_do(w+z)&&!read_aux_be(w+z)&&!span_raw_is(w+z,"who")&&!span_raw_is(w+z,"which")&&!span_raw_is(w+z,"that")&&
+          !span_raw_is(w+z,"has")&&!span_raw_is(w+z,"had")&&!span_raw_is(w+z,"have")){
+        if(!read_nominal_token(k,w+z))break;
+        if(span_raw_is(w+z,"not")||span_raw_is(w+z,"never")||span_raw_is(w+z,"only"))break;
+        z++;
+    }
+    return z;
+}
+static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*question,Evidence*out,bool semantic){
     SpanWord q[96];size_t nq=span_words(question,q,96);
     if(nq<3||nq==96)return true;
     bool count=span_raw_is(q,"how")&&span_raw_is(q+1,"many");
@@ -2207,8 +2246,14 @@ static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*q
                 if(!v&&where&&(span_raw_is(w+i,"to")||span_raw_is(w+i,"into")||span_raw_is(w+i,"onto"))&&i+1<nw&&!span_finite_action(k,w+i+1,false)){
                     v=w[i+1].a;type=RD_PLACE;width=(size_t)(v-w[i].a);
                 }
+                if(semantic&&when&&(!v||type!=RD_TIME)&&i+1<nw&&
+                   (span_raw_is(w+i,"on")||span_raw_is(w+i,"in")||span_raw_is(w+i,"at"))&&
+                   isdigit((unsigned char)*w[i+1].a)){
+                    size_t number_len=(size_t)(w[i+1].z-w[i+1].a);
+                    if(number_len==4||(i+2<nw&&time_value(w[i+2].a))){v=w[i+1].a;type=RD_TIME;width=(size_t)(v-w[i].a);}
+                }
                 if(!v||(when&&type!=RD_TIME)||(where&&(type!=RD_PLACE||!width)))continue;
-                if(when&&!time_value(v))continue;
+                if(when&&!time_value(v)&&!(semantic&&i+2<nw&&isdigit((unsigned char)*v)&&time_value(w[i+2].a)))continue;
                 a=i;size_t first=i;while(first<nw&&w[first].a<v)first++;
                 if(first>=nw)continue;
                 z=first+1;
@@ -2217,15 +2262,24 @@ static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*q
                        unless followed by an explicit date number.
                        Do not absorb the following proper-noun subject. */
                     while(z<nw&&z<first+4&&
-                          (isdigit((unsigned char)*w[z].a)||span_raw_is(w+z,"am")||span_raw_is(w+z,"pm")||
+                          (isdigit((unsigned char)*w[z].a)||(semantic&&z==first+1&&isdigit((unsigned char)*w[first].a)&&time_value(w[z].a))||span_raw_is(w+z,"am")||span_raw_is(w+z,"pm")||
                            ((span_raw_is(w+first,"last")||span_raw_is(w+first,"next"))&&z==first+1)))z++;
-                }else while(z<nw&&z<first+6&&!read_clause_boundary(w[z-1].z,w[z].a)&&!span_preposition(w+z)&&
+                }else if(semantic)z=read_nominal_end(k,w,first,nw);
+                else while(z<nw&&z<first+6&&!read_clause_boundary(w[z-1].z,w[z].a)&&!span_preposition(w+z)&&
                       !span_finite_action(k,w+z,true)&&!span_finite_action(k,w+z,false))z++;
                 /* An exact temporal/locative preposition is the role
                    marker; retain its actual bounded operand. */
                 if(where){
+                    if(semantic&&nq>1&&(span_raw_is(q+nq-1,"from")||span_raw_is(q+nq-1,"to")||span_raw_is(q+nq-1,"in")||span_raw_is(q+nq-1,"at"))&&
+                       !span_raw_equal(q+nq-1,w+i))continue;
                     char *noun=span(w[z-1].a,w[z-1].z);LexSenses location={0};
                     bool loc=isupper((unsigned char)*w[first].a)||(noun&&lexicon_narrow(k->lexicon,noun,"location",&location)&&location.n&&!location.limited);
+                    if(!loc&&semantic&&noun){
+                        LexClassResult category=LEX_UNOBSERVED;
+                        loc=(lexicon_classify(k->lexicon,noun,"structure",&category,NULL)&&category==LEX_CONFIRMED)||
+                            (lexicon_classify(k->lexicon,noun,"geographical area",&category,NULL)&&category==LEX_CONFIRMED);
+                        if(!loc&&first+1<z&&span_article(w+first)&&isupper((unsigned char)*w[first+1].a))loc=true;
+                    }
                     free(noun);if(!loc)continue;
                 }
                 value=span(v,w[z-1].z);if(calendar)value=read_calendar_part(value,q+1);
@@ -2235,7 +2289,7 @@ static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*q
             for(size_t x=count?head+1:calendar?2:1;x<nq;x++){
                 if(span_stop(q[x].stem))continue;
                 bool hit=false;
-                for(size_t y=0;y<nw;y++)if(y<a||y>=z){if(span_eq(q+x,w+y)){hit=true;break;}}
+                for(size_t y=0;y<nw;y++)if(y<a||y>=z){if(span_eq(q+x,w+y)||(semantic&&read_semantic_word_equal(k,q+x,w+y))){hit=true;break;}}
                 if(!hit){all=false;break;}anchors++;
             }
             if(all&&anchors>=(count?1u:2u)){
@@ -2735,13 +2789,14 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     if(ok&&!e->n){ok=read_appositive_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n&&!is_polar)ok=reading_dialogue_quote(k,body,question,e);
     if(ok&&!e->n&&!is_polar)ok=read_lexical_projection(k,body,question,e);
-    if(ok&&!e->n&&!is_polar)ok=read_grounded_adjunct(k,body,question,e);
+    if(ok&&!e->n&&!is_polar)ok=read_grounded_adjunct(k,body,question,e,false);
     if(ok&&!e->n)ok=read_pronoun_coordinate(k,body,question,e,polar);
     if(ok&&!e->n){ok=read_actor_chain(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n){ok=read_name_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n&&!is_polar)ok=read_typed_subject(k,body,question,e);
     if(ok&&!e->n){ok=read_nominal_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n&&!is_polar)ok=read_role_alignment(k,body,question,e);
+    if(ok&&!e->n&&!is_polar)ok=read_grounded_adjunct(k,body,question,e,true);
     return ok;
 }
 

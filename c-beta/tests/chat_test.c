@@ -2971,6 +2971,10 @@ int main(void){
     check(extended,"When?","Tuesday",true);
     check(extended,"Passage: Mira did not work at the school. Mira worked at the clinic on Tuesday.\nQuestion: Did Mira work at the school?","No",true);
     check(extended,"When?","cannot be established",false);
+    check(extended,"Passage: Mira went to the old stone warehouse.\nQuestion: Where did Mira go?","warehouse",true);
+    check(extended,"Passage: Mira went to the old stone warehouse.\nQuestion: Where did Mira go from?","cannot be established",false);
+    check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
+    check(extended,"Passage: The train arrived in the mountain village.\nQuestion: Where did the train arrive?","village",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
