@@ -477,6 +477,36 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Because the bearing overheated, Neri lubricated the shaft. Question: Why did Neri lubricate the shaft?","the bearing overheated");
     exact_document(d,"Passage: The apprentice transported the panel from the warehouse to the shed. Question: Where did the apprentice transport the panel from?","from the warehouse");
     exact_document(d,"Passage: The mechanic assembled three gauges and four brackets. Question: How many brackets did the mechanic assemble?","four");
+    /* Independently designed bidirectional clause/authoring requirements. */
+    exact_document(d,"Paraphrase the following: The mechanic calibrated the spectrometer on Tuesday.","The spectrometer was calibrated by the mechanic on Tuesday.");
+    exact_document(d,"Paraphrase the following: The spectrometer was calibrated by the mechanic.","The mechanic calibrated the spectrometer.");
+    exact_document(d,"Paraphrase the following: Neri is stopping the machine.","The machine is being stopped by Neri.");
+    exact_document(d,"Paraphrase the following: The machine was stopped by Neri.","Neri stopped the machine.");
+    exact_document(d,"Paraphrase the following: Neri has lacquered the enclosure.","The enclosure has been lacquered by Neri.");
+    exact_document(d,"Paraphrase the following: The cabinet was being polished by Neri.","Neri was polishing the cabinet.");
+    exact_document(d,"Paraphrase the following: Neri has been polishing the cabinet.","The cabinet has been being polished by Neri.");
+    exact_document(d,"Paraphrase the following: Neri might recalibrate the instrument.","The instrument might be recalibrated by Neri.");
+    exact_document(d,"Paraphrase the following: Neri will varnish the cabinet.","The cabinet will be varnished by Neri.");
+    exact_document(d,"Paraphrase the following: Neri did not lubricate the shaft.","The shaft was not lubricated by Neri.");
+    check(d,"Paraphrase the following: Neri did not lubricate a shaft.","No meaning-preserving",false);
+    check(d,"Paraphrase the following: Neri never polished the cabinet.","No meaning-preserving",false);
+    check(d,"Paraphrase the following: Neri might calibrate a spectrometer.","No meaning-preserving",false);
+    exact_document(d,"Passage: The machine has been stopped by Neri. Question: Who has stopped the machine?","Neri");
+    exact_document(d,"Passage: The cabinet is being polished by Neri. Question: Who is polishing the cabinet?","Neri");
+    exact_document(d,"Passage: Neri might have lacquered the enclosure. Question: Might Neri have lacquered the enclosure?","Yes");
+    check(d,"Passage: Neri may have lacquered the enclosure. Question: Must Neri have lacquered the enclosure?","cannot be established",false);
+    exact_document(d,"次の文章を言い換えて：作業員は筐体を組み立てました。","作業員は筐体を組み立てた。");
+    exact_document(d,"次の文章を言い換えて：担当者は資料を確認しなかった。","担当者は資料を確認しませんでした。");
+    exact_document(d,"次の文章を言い換えて：装置は停止していません。","装置は停止していない。");
+    check(d,"次の文章を言い換えて：この部品は赤いです。","意味関係",false);
+    exact_document(d,"Write a note to Neri: Tell her that the review is tomorrow. Ask her to bring the drawings.","Hi Neri,\n\nI wanted to let you know that the review is tomorrow.\n\nCould you bring the drawings?");
+    const char *new_acts[]={"Dear Leon","inspect a weld","thank you for your patience"};
+    check_sequence(d,"I need a formal email for Leon to ask him to inspect a weld and thank him for his patience.",new_acts,3);
+    exact_document(d,"Write a message to Neri to ask her not to touch the panel.","Hi Neri,\n\nPlease do not touch the panel.");
+    check(d,"Analyze the following material: Neri polished the cabinet. The cabinet was not polished by Neri.","opposing polarity",false);
+    const char *new_events[]={"Recorded events and actions","The cabinet was polished by Neri","The enclosure was lacquered by Neri","Source statements"};
+    check_sequence(d,"Write a report based on the following notes: Neri polished the cabinet. Neri lacquered the enclosure.",new_events,4);
+
 
     check(d,"Reference: The cabinet is beside the door. Kira had four bolts. Kira repaired a switch.","Reference retained",true);
     exact_document(d,"Question about the reference: Where is the cabinet?","beside the door");

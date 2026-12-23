@@ -4,16 +4,20 @@ typedef struct {const char *stem;unsigned flags;} LexStem;
 #include "chat_lexical_data.h"
 static bool ends(const char *s,const char *tail){size_t n=strlen(s),m=strlen(tail);return n>=m&&!strcmp(s+n-m,tail);}
 static bool vowel(char c){return strchr("aeiou",c)!=NULL;}
-static unsigned stem_flags(const char *s){
+static unsigned direct_flags(const char *s){
     size_t a=0,z=sizeof(lex_stems)/sizeof(*lex_stems);
     while(a<z){size_t m=a+(z-a)/2;int cmp=strcmp(s,lex_stems[m].stem);if(cmp<0)z=m;else if(cmp>0)a=m+1;else return lex_stems[m].flags;}
-    /* Productive, explicitly enumerated derivational prefixes preserve
-       grammatical candidacy; they do not imply a semantic synonym. */
+    return 0;
+}
+static bool doubled(const char *s){
+    size_t a=0,z=sizeof(lex_doubled)/sizeof(*lex_doubled);
+    while(a<z){size_t m=a+(z-a)/2;int cmp=strcmp(s,lex_doubled[m]);if(cmp<0)z=m;else if(cmp>0)a=m+1;else return true;}return false;
+}
+static unsigned stem_flags(const char *s){
+    unsigned flags=direct_flags(s);
     const char *const prefixes[]={"re","un","de","mis","over","under","pre","dis"};
-    for(size_t i=0;i<sizeof(prefixes)/sizeof(*prefixes);i++){size_t n=strlen(prefixes[i]);if(!strncmp(s,prefixes[i],n)&&strlen(s)>n+2){
-        a=0;z=sizeof(lex_stems)/sizeof(*lex_stems);
-        while(a<z){size_t m=a+(z-a)/2;int cmp=strcmp(s+n,lex_stems[m].stem);if(cmp<0)z=m;else if(cmp>0)a=m+1;else return lex_stems[m].flags;}
-    }}return 0;
+    for(size_t i=0;i<sizeof(prefixes)/sizeof(*prefixes);i++){size_t n=strlen(prefixes[i]);if(!strncmp(s,prefixes[i],n)&&strlen(s)>n+2)flags|=direct_flags(s+n);}
+    return flags;
 }
 typedef struct {const char *base,*past,*part,*ing;} Irregular;
 /* General English conjugation primitives. The alternative spelling is
@@ -73,7 +77,7 @@ static const Irregular irregular[]={
 };
 static bool irregular_base(const char *s){for(size_t i=0;i<sizeof(irregular)/sizeof(*irregular);i++)if(!strcmp(s,irregular[i].base))return true;return false;}
 static bool known_base(const Knowledge *k,const char *s){
-    if(stem_flags(s)||irregular_base(s))return true;
+    if(stem_flags(s)||irregular_base(s)||doubled(s))return true;
     for(size_t i=0;i<k->alias_count;i++)if(!strcmp(k->aliases[i].kind,"verb-en")&&chat_equal(k->aliases[i].alias,s))return true;
     return false;
 }
@@ -85,6 +89,7 @@ static void candidate(LexVerbs *v,const char *lemma,unsigned form,bool known){
 }
 static void regular(const Knowledge *k,LexVerbs *v,const char *lemma,unsigned form){
     unsigned flags=stem_flags(lemma);
+    if(doubled(lemma)&&(form&(LX_PAST|LX_PART|LX_ING|LX_THIRD))){candidate(v,lemma,form,true);return;}
     if((form&(LX_PAST|LX_PART))&&(flags&1u))candidate(v,lemma,form,true);
     else if((form&LX_ING)&&(flags&2u))candidate(v,lemma,form,true);
     else if((form&LX_THIRD)&&((flags&4u)||known_base(k,lemma)))candidate(v,lemma,form,true);
@@ -95,8 +100,8 @@ static void regular(const Knowledge *k,LexVerbs *v,const char *lemma,unsigned fo
 }
 static void reverse_suffix(const Knowledge *k,LexVerbs *v,const char *s,size_t strip,unsigned form){
     size_t n=strlen(s);if(n<=strip+1)return;char b[80];size_t m=n-strip;
-    memcpy(b,s,m);b[m]=0;regular(k,v,b,form);
-    if(m+1<sizeof(b)){b[m]='e';b[m+1]=0;regular(k,v,b,form);b[m]=0;}
+    memcpy(b,s,m);b[m]=0;if(!doubled(b))regular(k,v,b,form);
+    if(m+1<sizeof(b)){b[m]='e';b[m+1]=0;if(!doubled(b))regular(k,v,b,form);b[m]=0;}
     if(m>=3&&b[m-1]==b[m-2]&&!vowel(b[m-1])&&vowel(b[m-3])){b[m-1]=0;regular(k,v,b,form);}
 }
 bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
@@ -132,6 +137,40 @@ bool lexical_select(const LexVerbs *v,unsigned allowed,const char *expected,LexV
         if(found&&strcmp(out->lemma,c->lemma))return false;
         *out=*c;out->forms&=allowed;found=true;
     }return found;
+}
+bool lexical_realize(const Knowledge *k,const char *lemma,unsigned form,char **surface){
+    *surface=NULL;
+    if(!lemma||!*lemma||!known_base(k,lemma))return true;
+    char candidate_text[80]={0};size_t n=strlen(lemma);if(n+5>=sizeof(candidate_text))return true;
+    if(form==LX_BASE)strcpy(candidate_text,lemma);
+    else if(form==LX_THIRD){
+        if(!strcmp(lemma,"be"))strcpy(candidate_text,"is");
+        else if(!strcmp(lemma,"have"))strcpy(candidate_text,"has");
+        else if(!strcmp(lemma,"do"))strcpy(candidate_text,"does");
+    }
+    if(!*candidate_text)for(size_t i=0;i<sizeof(irregular)/sizeof(*irregular);i++){
+        const Irregular *r=&irregular[i];if(strcmp(r->base,lemma))continue;
+        const char *x=form==LX_PAST?r->past:form==LX_PART?r->part:form==LX_ING?r->ing:NULL;
+        if(x){strcpy(candidate_text,x);break;}
+    }
+    if(!*candidate_text){
+        unsigned flags=stem_flags(lemma);strcpy(candidate_text,lemma);
+        if(doubled(lemma)&&(form==LX_PAST||form==LX_PART||form==LX_ING)){candidate_text[n]=lemma[n-1];strcpy(candidate_text+n+1,form==LX_ING?"ing":"ed");}
+        else if((form==LX_PAST||form==LX_PART)&&(flags&1u)){
+            if(lemma[n-1]=='e')strcat(candidate_text,"d");
+            else if(n>1&&lemma[n-1]=='y'&&!vowel(lemma[n-2]))strcpy(candidate_text+n-1,"ied");
+            else strcat(candidate_text,"ed");
+        }else if(form==LX_ING&&(flags&2u)){
+            if(lemma[n-1]=='e')strcpy(candidate_text+n-1,"ing");else strcat(candidate_text,"ing");
+        }else if(form==LX_THIRD&&((flags&4u)||irregular_base(lemma)||doubled(lemma))){
+            if(n>1&&lemma[n-1]=='y'&&!vowel(lemma[n-2]))strcpy(candidate_text+n-1,"ies");
+            else if(ends(lemma,"s")||ends(lemma,"sh")||ends(lemma,"ch")||ends(lemma,"x")||ends(lemma,"z")||ends(lemma,"o"))strcat(candidate_text,"es");
+            else strcat(candidate_text,"s");
+        }else return true;
+    }
+    LexVerbs v={0};LexVerb x={0};
+    if(!lexical_verbs(k,candidate_text,&v)||!lexical_select(&v,form,lemma,&x))return true;
+    *surface=chat_dup(candidate_text);return *surface!=NULL;
 }
 bool lexical_verb_known(const Knowledge *k,const char *surface,unsigned allowed){LexVerbs v={0};LexVerb x={0};return lexical_verbs(k,surface,&v)&&lexical_select(&v,allowed,NULL,&x);}
 static const struct{const char *single,*plural;} nouns[]={{"person","people"},{"man","men"},{"woman","women"},{"child","children"},{"mouse","mice"},{"goose","geese"},{"foot","feet"},{"tooth","teeth"},{"ox","oxen"},{"knife","knives"},{"life","lives"},{"leaf","leaves"},{"wolf","wolves"},{"shelf","shelves"},{"analysis","analyses"},{"crisis","crises"},{"thesis","theses"},{"criterion","criteria"},{"phenomenon","phenomena"},{"datum","data"},{"index","indices"},{"axis","axes"},{"medium","media"}};

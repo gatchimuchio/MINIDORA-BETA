@@ -29,6 +29,7 @@ bool passage_fact(const Knowledge *k,Knowledge *out,const char *raw){
             char *left=chat_slice(s,(size_t)(wa-s));v=chat_trim(wa+3);
             if(!left)goto done;
             const char *n=NULL,*p=left;while((p=strstr(p,"の"))){n=p;p+=3;}
+            if(n&&n==left+3&&(!strncmp(left,"この",6)||!strncmp(left,"その",6)||!strncmp(left,"あの",6)||!strncmp(left,"どの",6)))n=NULL;
             if(n){a=chat_slice(left,(size_t)(n-left));r=chat_trim(n+3);}
             free(left);
             if(v){const char *const endings[]={"である","です","でした"};for(size_t i=0;i<3;i++)if(suffix(v,endings[i]))break;}

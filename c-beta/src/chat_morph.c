@@ -79,3 +79,48 @@ bool morph_realize(const Knowledge *k,const char *pred,bool en,EvTense tense,boo
     if(third){char *v=en_third(base->alias);bool ok=v&&cb_add(b,v);free(v);return ok;}
     return cb_add(b,base->alias);
 }
+
+/* A register change preserves the exact preceding clause, tense and
+ * polarity. Ordered suffix recognition covers productive Japanese
+ * aspect / suru / s-row constructions without requiring topic entries. */
+bool morph_register_ja(const Knowledge *k,const char *s,char **out){
+    *out=NULL;
+    if(!s||chat_is_english(s)||strpbrk(s,"\r\n!?\"")||strstr(s,"「")||strstr(s,"『")||strstr(s,"？")||strstr(s,"！"))return true;
+    size_t n=strlen(s),end=n;bool period=end>=3&&!strcmp(s+end-3,"。");if(period)end-=3;
+    char *raw=chat_slice(s,end);if(!raw)return false;
+    const struct{const char *plain,*polite;} pairs[]={
+        {"ていなかった","ていませんでした"},{"でいなかった","でいませんでした"},{"しなかった","しませんでした"},
+        {"ではなかった","ではありませんでした"},{"ていない","ていません"},{"でいない","でいません"},{"しない","しません"},
+        {"ていた","ていました"},{"でいた","でいました"},{"ている","ています"},{"でいる","でいます"},
+        {"ではない","ではありません"},{"だった","でした"},
+        {"した","しました"},{"する","します"}
+    };
+    const char *new_end=NULL;size_t matched=0;
+    for(size_t i=0;i<sizeof(pairs)/sizeof(*pairs);i++){
+        const char *forms[]={pairs[i].plain,pairs[i].polite};
+        for(size_t j=0;j<2;j++){size_t z=strlen(forms[j]);if(z>matched&&end>z&&endmatch(raw,forms[j])){matched=z;new_end=forms[1-j];}}
+    }
+    char *owned=NULL;bool ambiguous=false;
+    for(size_t i=0;i<k->alias_count;i++){
+        const Alias *a=&k->aliases[i];if(strncmp(a->kind,"verb-ja-",8))continue;
+        for(int t=EV_NONPAST;t<=EV_PAST;t++)for(int neg=0;neg<2;neg++)for(int polite=0;polite<2;polite++){
+            char *v=form(a,(EvTense)t,neg!=0,polite!=0);if(!v)continue;
+            size_t z=strlen(v);
+            if(z>=matched&&end>z&&endmatch(raw,v)){
+                char *alt=form(a,(EvTense)t,neg!=0,polite==0);
+                if(!alt){free(v);free(owned);free(raw);return false;}
+                if(z>matched){free(owned);owned=alt;new_end=owned;matched=z;ambiguous=false;}
+                else{if(strcmp(new_end,alt))ambiguous=true;free(alt);}
+            }free(v);
+        }
+    }
+    bool ok=true;
+    if(matched&&!ambiguous&&new_end){
+        /* Do not mistake a single noun ending in kana for a sentence. */
+        size_t prefix=end-matched;bool boundary=false;
+        const char *const particles[]={"は","が","を","に","で","から","と","へ","、","も","について"};
+        for(size_t i=0;i<sizeof(particles)/sizeof(*particles);i++){const char *p=strstr(raw,particles[i]);if(p&&(size_t)(p-raw)<prefix)boundary=true;}
+        if(boundary){ChatBuf b={0};cb_addn(&b,s,prefix);cb_add(&b,new_end);cb_add(&b,"。");*out=cb_take(&b);ok=*out!=NULL;}
+    }
+    free(owned);free(raw);return ok;
+}

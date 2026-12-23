@@ -11,5 +11,7 @@ bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out);
 bool lexical_select(const LexVerbs *v,unsigned allowed,const char *expected,LexVerb *out);
 bool lexical_nominal_plural(const char *noun);
 bool lexical_noun_equal(const char *a,const char *b);
+/* Forward inflection is checked through the same inverse grammar. */
+bool lexical_realize(const Knowledge *k,const char *lemma,unsigned form,char **surface);
 bool lexical_verb_known(const Knowledge *k,const char *surface,unsigned allowed);
 #endif

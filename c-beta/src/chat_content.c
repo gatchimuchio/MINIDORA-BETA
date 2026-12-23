@@ -186,14 +186,14 @@ bool content_request(const char *input,ContentRequest *p){
 typedef struct {
     char *raw,*subject,*relation,*value,*q_unit;
     char *left,*right;
-    char *origin;
+    char *origin,*event_key,*event_actor,*event_alt;
     size_t source,ordinal;
     ConvRelation link;
     long double number;
-    bool property,numeric,linked,recognized,negative,supplied;
+    bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
 } Unit;
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
-static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);}
+static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
 struct ContentMaterial {Corpus c;AuthorPlan *author;};
 const AuthorPlan *content_material_author(const ContentMaterial *m){return m?m->author:NULL;}
@@ -205,9 +205,9 @@ bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
 void content_material_free(ContentMaterial *m){if(m){corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
     *out=*in;
-    out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=NULL;
+    out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=NULL;
 #define CLONE(field) if(in->field&&!(out->field=chat_dup(in->field)))return false
-    CLONE(raw);CLONE(subject);CLONE(relation);CLONE(value);CLONE(q_unit);CLONE(left);CLONE(right);CLONE(origin);
+    CLONE(raw);CLONE(subject);CLONE(relation);CLONE(value);CLONE(q_unit);CLONE(left);CLONE(right);CLONE(origin);CLONE(event_key);CLONE(event_actor);CLONE(event_alt);
 #undef CLONE
     return true;
 }
@@ -282,11 +282,21 @@ static bool bind_link(const Knowledge *k,Unit *u){
     }
     conv_free(&p);return ok;
 }
+static bool bind_event(const Knowledge *k,Unit *u){
+    if(u->property||u->linked||u->recognized)return true;
+    DocObservation o={0};bool ok=doc_observation(k,u->raw,&o);
+    if(ok&&o.recognized){
+        u->event_key=o.key;u->event_actor=o.actor;u->event_alt=o.alternate;
+        o.key=o.actor=o.alternate=NULL;u->negative=o.negative;u->event_qualified=o.qualified;u->event_contextual=o.contextual;
+        u->recognized=true;
+    }
+    doc_observation_free(&o);return ok;
+}
 static bool unit_add(const Knowledge *k,Corpus *c,const char *raw,size_t source,size_t ordinal,const char *origin){
     if(c->n==CC_UNITS){c->limited=true;return true;}
     Unit *u=&c->u[c->n++];u->raw=chat_dup(raw);u->source=source;u->ordinal=ordinal;u->origin=chat_dup(origin);
     if(!u->raw||(origin&&!u->origin))return false;
-    return strlen(raw)>CHAT_TEXT_MAX?true:bind_property(k,u)&&bind_link(k,u);
+    return strlen(raw)>CHAT_TEXT_MAX?true:bind_property(k,u)&&bind_event(k,u)&&(u->event_key||bind_link(k,u));
 }
 static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t source,size_t ordinal){
     if(r->kind==RESULT_FACT){
@@ -304,7 +314,7 @@ static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t 
     if(!unit_add(k,c,r->value,source,ordinal,r->origin))return false;
     if(c->n&&r->kind!=RESULT_SOURCE){
         Unit *u=&c->u[c->n-1];
-        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->recognized=true;}
+        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->recognized=true;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}
     }
     return true;
 }
@@ -315,7 +325,7 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
         const ContentSource *s=&sources[i];
         size_t start=c->n;
         if(s->material&&s->material->author){
-            if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;}}else c->limited=true;
+            if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}}else c->limited=true;
         }else if(s->material){
             const Corpus *src=&s->material->c;
             c->limited|=src->limited;
@@ -641,6 +651,40 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
     }
     free(covered);free(joins);return ok;
 }
+/* Events use the same strict clause-coordinate identity as the
+ * alternative surface realizer. Do not interpret different events as
+ * incompatible values of a scalar property, or infer missing events. */
+static bool event_render(const Corpus *c,ChatBuf *b,ContentOutput *out,bool *usable){
+    bool en=c->english,ok=true;size_t n=0;
+    for(size_t i=0;i<c->n;i++)if(c->u[i].event_key)n++;
+    if(!n)return true;
+    bool *seen=calloc(c->n,sizeof(*seen));if(!seen)return false;
+    ok=cb_add(b,en?"\n\n## Recorded events and actions":"\n\n## 資料に記載された事象・作用");
+    for(size_t i=0;i<c->n&&ok;i++){
+        const Unit *u=&c->u[i];if(!u->event_key||seen[i])continue;
+        seen[i]=true;
+        ok=cb_fmt(b,en?"\n\n**%s.** ":"\n\n**%s：** ",u->event_actor);
+        if(ok)ok=cb_add(b,u->event_alt?u->event_alt:u->raw)&&cite_unit(b,u);
+        out->derived++;
+        for(size_t j=i+1;j<c->n&&ok;j++){
+            const Unit *v=&c->u[j];if(!v->event_key||seen[j]||u->event_contextual||v->event_contextual||!same(u->event_actor,v->event_actor))continue;
+            seen[j]=true;ok=cb_add(b," ")&&cb_add(b,v->event_alt?v->event_alt:v->raw)&&cite_unit(b,v);out->derived++;
+        }
+    }
+    for(size_t i=0;i<c->n&&ok;i++){
+        const Unit *u=&c->u[i];if(!u->event_key||u->event_contextual)continue;
+        for(size_t j=i+1;j<c->n&&ok;j++){
+            const Unit *v=&c->u[j];if(!v->event_key||v->event_contextual||!same(u->event_key,v->event_key))continue;
+            if(u->negative==v->negative){
+                if(u->source!=v->source){*usable=true;out->derived++;ok=cb_add(b,en?"\n\nThe sources record the same stated event coordinates and polarity.":"\n\n両資料は同じ事象座標と肯否を記述している。")&&cite_unit(b,u)&&cite_unit(b,v);}
+            }else if(!u->event_qualified&&!v->event_qualified){
+                out->conflict=true;
+                ok=cb_add(b,en?"\n\nThe supplied statements have opposing polarity for the same stated event coordinates; reconciliation requires additional context.":"\n\n同一の事象座標について資料に肯定・否定が競合している。確定には追加の文脈が必要である。")&&cite_unit(b,u)&&cite_unit(b,v);
+            }
+        }
+    }
+    free(seen);return ok;
+}
 static bool source_register(const Corpus *c,const ContentSource *sources,size_t count,ChatBuf *b,ChatBuf *proof){
     bool ok=cb_add(b,c->english?"\n\n## Source statements":"\n\n## 根拠となる資料記述");
     for(size_t s=0;s<count&&ok;s++){
@@ -670,6 +714,7 @@ bool content_compose(const Knowledge *k,const ContentRequest *p,const ContentSou
             for(size_t i=0;i<m.ns&&ok;i++)if(!m.subjects[i].found)ok=cb_fmt(&b,"%s%s",m.subjects[i].label,i+1<m.ns?"; ":"");
         }
         if(ok)ok=relationship_render(k,&c,&b,out);
+        if(ok)ok=event_render(&c,&b,out,&usable);
         if(ok&&out->uninterpreted)ok=cb_fmt(&b,en?"\n\n%zu source unit(s) could not be integrated semantically; their literal wording is retained below.":"\n\n%zu件の記述は意味関係を統合できていないため、以下に原文を保持する。",out->uninterpreted);
         if(ok&&out->limited)ok=cb_add(&b,en?"\n\nThe source or composition exceeded the current interpretation bounds.":"\n\n資料または内容構成が現在の処理上限を超えている。");
         if(ok)ok=source_register(&c,sources,count,&b,&proof);

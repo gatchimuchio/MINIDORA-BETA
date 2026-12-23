@@ -10,11 +10,12 @@ typedef struct {DT t[DG_TOKENS];size_t n;bool limited;} Tokens;
 enum {ACTOR,THEME,PLACE,TIME,DEST,ORIGIN,RECIP,CAUSE,MANNER,TOOL,ROLE_N};
 enum {S_ASSERT,S_MODAL,S_CONDITION,S_REPORT};
 enum {T_ANY,T_PRESENT,T_PAST,T_FUTURE};
-enum {A_SIMPLE,A_PROGRESS,A_PERFECT,A_PASSIVE};
+enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
 typedef struct {
     char lemma[80];char *role[ROLE_N],*source,*action,*alias;
     unsigned tense,aspect,scope;
     bool negative,speech;
+    char modal_word[16];
 } Clause;
 struct DocGraph {Clause *v;size_t n,cap;bool limited;};
 static bool one(const char *s,const char *list){
@@ -31,7 +32,7 @@ static void tokens(const char *s,Tokens *t){
         DT *x=&t->t[t->n++];x->a=s;
         if(quote_at(s)){s+=quote_width(s);x->quote=true;quoted=!quoted;strcpy(x->word,"\"");}
         else {if(wordbyte((unsigned char)*s)){while(*s&&wordbyte((unsigned char)*s)&&!quote_at(s))s++;}else s++;
-            size_t n=(size_t)(s-x->a);if(n>=sizeof(x->word))n=sizeof(x->word)-1;
+            size_t n=(size_t)(s-x->a);if(n>=sizeof(x->word)){t->limited=true;n=sizeof(x->word)-1;}
             for(size_t i=0;i<n;i++)x->word[i]=(char)tolower((unsigned char)x->a[i]);
             x->word[n]=0;x->quote=quoted;
         }x->z=s;
@@ -56,9 +57,11 @@ static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);free(g->v);free(g);}
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
-static bool aux(const char *w){return one(w,"am|is|are|was|were|has|have|had|do|does|did|will|shall|can|could|may|might|must|should|would");}
+static bool aux(const char *w){
+    return one(w,"am|is|are|was|were|has|have|had|do|does|did|will|shall|can|could|may|might|must|should|would|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|don't|doesn't|didn't|won't|can't|couldn't|mightn't|mustn't|shouldn't|wouldn't|shan't");
+}
 static unsigned tense(const char *w){if(one(w,"was|were|had|did"))return T_PAST;if(one(w,"will|shall"))return T_FUTURE;return T_PRESENT;}
-static bool modal(const char *w){return one(w,"can|could|may|might|must|should|would");}
+static bool modal(const char *w){return one(w,"can|could|may|might|must|should|would|shall");}
 static bool adverb(const char *w){size_t n=strlen(w);return (n>3&&!strcmp(w+n-2,"ly"))||one(w,"never|not|also|still|already|just|then|often|sometimes|always|now");}
 static bool timeword(const char *w){return one(w,"yesterday|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|night|january|february|march|april|may|june|july|august|september|october|november|december|noon|midnight|week|month|year|hours|days|weeks|months|years");}
 static bool timephrase(const Tokens *t,size_t a,size_t z){
@@ -75,29 +78,42 @@ static bool np(const Tokens *t,size_t a,size_t z){
     }return true;
 }
 static bool verb(const Knowledge *k,const Tokens *t,size_t i,unsigned forms,LexVerb *v){LexVerbs x={0};return i<t->n&&lexical_verbs(k,t->t[i].word,&x)&&lexical_select(&x,forms,NULL,v);}
-typedef struct {size_t end,head;char lemma[80];unsigned tense,aspect,scope;bool negative;} Pred;
+typedef struct {size_t end,head,lexpos;char lemma[80],modal_word[16];unsigned tense,aspect,scope;bool negative,modified;} Pred;
 static bool predicate(const Knowledge *k,const Tokens *t,size_t p,size_t z,unsigned allowed,Pred *v){
-    *v=(Pred){0};v->head=p;
+    *v=(Pred){0};v->head=v->lexpos=p;
     if(p>=z||t->t[p].quote||punct(t,p))return false;
     const char *w=t->t[p].word;LexVerb x={0};
     bool contracted=false,neg=false;char base[80];size_t n=strlen(w);
-    if(n>3&&!strcmp(w+n-3,"n't")){memcpy(base,w,n-3);base[n-3]=0;w=base;contracted=neg=true;if(!strcmp(w,"ca"))w="can";if(!strcmp(w,"wo"))w="will";}
+    if(n>3&&!strcmp(w+n-3,"n't")){memcpy(base,w,n-3);base[n-3]=0;w=base;contracted=neg=true;if(!strcmp(w,"ca"))w="can";if(!strcmp(w,"wo"))w="will";if(!strcmp(w,"sha"))w="shall";}
     if(aux(w)){
         v->tense=tense(w);v->scope=modal(w)?S_MODAL:S_ASSERT;v->negative=neg;
-        size_t j=p+1;
-        while(j<z&&adverb(t->t[j].word)){if(in(t,j,"not|never"))v->negative=true;j++;}
-        unsigned forms=LX_BASE;
-        if(one(w,"is|am|are|was|were"))forms=LX_ING|LX_PART;
-        else if(one(w,"has|have|had"))forms=LX_PART;
-        if(j<z&&verb(k,t,j,forms,&x)){
-            if(forms==(LX_ING|LX_PART))v->aspect=(x.forms&LX_ING)?A_PROGRESS:A_PASSIVE;
-            else if(forms==LX_PART)v->aspect=A_PERFECT;
-            strcpy(v->lemma,x.lemma);v->end=j+1;return true;
+        if(modal(w))strcpy(v->modal_word,w);
+        const char *prev=one(w,"is|am|are|was|were")?"be":one(w,"has|have|had")?"have":one(w,"do|does|did")?"do":"modal";
+        size_t j=p+1;unsigned depth=0;
+        for(;;){
+            while(j<z&&adverb(t->t[j].word)){if(in(t,j,"not|never"))v->negative=true;if(!eq(t,j,"not"))v->modified=true;j++;}
+            unsigned forms=!strcmp(prev,"be")?LX_ING|LX_PART:!strcmp(prev,"have")?LX_PART:LX_BASE;
+            bool licensed=false;
+            if(j<z&&depth<4){
+                /* In an auxiliary chain these are explicit grammatical
+                   auxiliaries, not competing lexical noun homographs. */
+                if((forms&LX_ING)&&eq(t,j,"being")){x=(LexVerb){"be",LX_ING,true};licensed=true;}
+                else if((forms&LX_PART)&&eq(t,j,"been")){x=(LexVerb){"be",LX_PART,true};licensed=true;}
+                else licensed=verb(k,t,j,forms,&x);
+            }
+            if(licensed){
+                if(forms==(LX_ING|LX_PART))v->aspect|=(x.forms&LX_ING)?A_PROGRESS:A_PASSIVE;
+                else if(forms==LX_PART)v->aspect|=A_PERFECT;
+                strcpy(v->lemma,x.lemma);v->lexpos=j;v->end=++j;depth++;
+                if(!strcmp(x.lemma,"be")||!strcmp(x.lemma,"have")){prev=!strcmp(x.lemma,"be")?"be":"have";continue;}
+                return true;
+            }
+            if(depth)return true;
+            if(one(prev,"be|have|do")&&(!contracted||v->negative)){
+                strcpy(v->lemma,prev);v->end=j;return true;
+            }
+            return false;
         }
-        if(one(w,"is|am|are|was|were|has|have|had|do|does|did")&&!contracted){
-            strcpy(v->lemma,one(w,"is|am|are|was|were")?"be":one(w,"has|have|had")?"have":"do");v->end=j;return true;
-        }
-        return false;
     }
     if(!verb(k,t,p,allowed,&x))return false;
     strcpy(v->lemma,x.lemma);v->tense=(x.forms&LX_PAST)?T_PAST:T_PRESENT;v->end=p+1;return true;
@@ -130,14 +146,14 @@ static bool roles(const Tokens *t,size_t a,size_t z,Clause *c){
     size_t b=a;int role=THEME;
     while(b<z){
         if(punct(t,b)){b++;continue;}
-        int next=adjunct(t,b,z,c->speech,c->aspect==A_PASSIVE);if(next>=0)role=next;
+        int next=adjunct(t,b,z,c->speech,(c->aspect&A_PASSIVE));if(next>=0)role=next;
         size_t start=b,j=b+1;
         if(role==CAUSE)j=z;
-        else while(j<z&&!punct(t,j)&&(adjunct(t,j,z,c->speech,c->aspect==A_PASSIVE)<0||(role==TIME&&timeword(t->t[j].word))))j++;
+        else while(j<z&&!punct(t,j)&&(adjunct(t,j,z,c->speech,(c->aspect&A_PASSIVE))<0||(role==TIME&&timeword(t->t[j].word))))j++;
         if(role==ACTOR&&eq(t,start,"by"))start++;
         if(role==CAUSE&&eq(t,start,"because"))start++;
         if(role==RECIP&&eq(t,start,"to"))start++;
-        if(role==THEME&&c->aspect==A_PASSIVE){if(!put(c,THEME,t,start,j))return false;}
+        if(role==THEME&&(c->aspect&A_PASSIVE)){if(!put(c,THEME,t,start,j))return false;}
         else if(!put(c,(unsigned)role,t,start,j))return false;
         b=j;role=THEME;
     }return true;
@@ -167,8 +183,8 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
         }
     }
     if(pi==z)return false;
-    strcpy(c->lemma,p.lemma);c->tense=p.tense;c->aspect=p.aspect;c->negative=p.negative;c->speech=speechverb(p.lemma);
-    if(p.scope)c->scope=p.scope;
+    strcpy(c->lemma,p.lemma);c->tense=p.tense;c->aspect=p.aspect;c->negative=p.negative;c->speech=speechverb(p.lemma);strcpy(c->modal_word,p.modal_word);
+    if(p.scope&&c->scope==S_ASSERT)c->scope=p.scope;
     for(size_t i=a;i<z;i++)if(!t->t[i].quote){
         if(in(t,i,"if|unless|whether"))c->scope=S_CONDITION;
         else if(!c->speech&&i>=p.end&&in(t,i,"that|which|who|although|while")&&c->scope==S_ASSERT)c->scope=S_REPORT;
@@ -178,7 +194,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     if(!c->speech&&c->scope==S_ASSERT)for(size_t i=p.end;i<z;i++)if(t->t[i].quote){c->scope=S_REPORT;break;}
     char *actor=subject?chat_dup(subject):slice(t,a,subend);
     if(!actor)goto bad;
-    if(c->aspect==A_PASSIVE)c->role[THEME]=actor;else c->role[ACTOR]=actor;
+    if((c->aspect&A_PASSIVE))c->role[THEME]=actor;else c->role[ACTOR]=actor;
     if(front_role>=0&&!put(c,(unsigned)front_role,t,start+(front_role==CAUSE?1:0),front_end))goto bad;
     if(subend<pi&&!subject&&!put(c,MANNER,t,subend,pi))goto bad;
     if(!roles(t,p.end,z,c))goto bad;
@@ -256,10 +272,10 @@ static bool query_match(const Clause *c,const DQuery *q){
     const Clause *x=&q->c;
     if(!q->open&&!chat_equal(c->lemma,x->lemma))return false;
     if(x->tense!=T_ANY&&c->tense!=x->tense)return false;
-    if(x->aspect!=A_SIMPLE&&x->aspect!=A_PASSIVE&&c->aspect!=x->aspect)return false;
+    if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return false;
     if(!match_actor(c,x->role[ACTOR]))return false;
     for(size_t i=1;i<ROLE_N;i++)if(x->role[i]&&!same(c->role[i],x->role[i]))return false;
-    if(q->passive&&c->aspect!=A_PASSIVE)return false;
+    if(q->passive&&!(c->aspect&A_PASSIVE))return false;
     return true;
 }
 static bool class_matches(const char *value,const char *name){
@@ -279,7 +295,7 @@ static bool set_focus(DocAnswer *a,const char *s){
     if(!a->focus){a->focus=chat_dup(s);return a->focus!=NULL;}return true;
 }
 static bool same_fact(const Clause *a,const Clause *b){
-    if(!chat_equal(a->lemma,b->lemma)||a->tense!=b->tense||a->aspect!=b->aspect)return false;
+    if(!chat_equal(a->lemma,b->lemma)||a->tense!=b->tense||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
     for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&!same(a->role[i],b->role[i]))return false;
     return true;
 }
@@ -303,7 +319,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     bool possible=false,exact=false;
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];if(!query_match(c,q))continue;
-        if(c->scope!=S_ASSERT||q->c.scope!=S_ASSERT){possible=true;continue;}
+        if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!class_matches(val,q->class_name))||(q->ask==ACTOR&&pron(val)))))continue;
         if(q->polar&&c->negative!=q->c.negative){
@@ -354,8 +370,8 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
         Pred p={0};
         if(predicate(k,&t,a,z,LX_BASE|LX_THIRD|LX_PAST,&p)&&
            (!aux(t.t[a].word)||p.end>a+1)&&p.end<=z){
-            DQuery q={0};q.ask=p.aspect==A_PASSIVE?THEME:ACTOR;q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;
-            strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;q.c.speech=speechverb(p.lemma);
+            DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;
+            strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
             if(roles(&t,p.end,z,&q.c))ok=collect(g,&q,e,r);
             dg_query_free(&q);
             if(!ok||e->n||r->conflict||r->blocked){dg_query_free(&pattern);return ok;}
@@ -376,8 +392,8 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
         if(raw){
             size_t pos=i-a-1;Pred p={0};
             if(predicate(k,&st,pos,st.n,LX_BASE|LX_THIRD|LX_PAST,&p)){
-                strcpy(c.lemma,p.lemma);c.tense=p.tense;c.aspect=p.aspect;c.negative=p.negative;c.scope=p.scope;c.speech=speechverb(p.lemma);
-                if(p.aspect==A_PASSIVE)c.role[THEME]=chat_dup(subject);else c.role[ACTOR]=chat_dup(subject);
+                strcpy(c.lemma,p.lemma);c.tense=p.tense;c.aspect=p.aspect;c.negative=p.negative;c.scope=p.scope;strcpy(c.modal_word,p.modal_word);c.speech=speechverb(p.lemma);
+                if((p.aspect&A_PASSIVE))c.role[THEME]=chat_dup(subject);else c.role[ACTOR]=chat_dup(subject);
                 size_t tail=st.n;int ask=pattern.ask;
                 if(!pattern.polar&&tail>p.end&&in(&st,tail-1,"from|to|by|with")){
                     if(eq(&st,tail-1,"from"))ask=ORIGIN;
@@ -390,7 +406,7 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
                     DQuery q={0};q.c=c;c=(Clause){0};q.ask=ask;q.polar=pattern.polar;q.open=!q.polar&&eq(&t,0,"what")&&chat_equal(q.c.lemma,"do")&&!q.c.role[THEME];
                     q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;
                     if(q.c.speech&&q.ask==THEME&&q.c.role[THEME]&&!q.c.role[RECIP]){q.c.role[RECIP]=q.c.role[THEME];q.c.role[THEME]=NULL;}
-                    if(p.aspect==A_PASSIVE&&q.ask==THEME&&eq(&t,0,"who"))q.ask=ACTOR;
+                    if((p.aspect&A_PASSIVE)&&q.ask==THEME&&eq(&t,0,"who"))q.ask=ACTOR;
                     ok=collect(g,&q,e,r);
                     dg_query_free(&q);
                 }
@@ -399,4 +415,149 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
         clause_free(&c);free(subject);free(raw);
     }
     dg_query_free(&pattern);return ok;
+}
+
+/* A constructive clause surface has a stricter contract than extraction:
+ * all tokens must bind to an explicit subject, finite chain, or role.
+ * In particular, it may not silently drop adverbs, modality, articles or
+ * an embedded clause to manufacture a new grammatical sentence. */
+static bool participant(const char *s){
+    if(!s||!*s)return false;
+    Tokens t;tokens(s,&t);
+    if(t.limited||!np(&t,0,t.n))return false;
+    for(size_t i=0;i<t.n;i++)if(in(&t,i,"and|or|but|to|in|at|on|from|with|by|of|not|no|any|never|every|each|either|neither|all|some|only|also|that|when|where|who|which")||adverb(t.t[i].word))return false;
+    return true;
+}
+static const char *pron_case(const char *s,bool nominative){
+    static const struct{const char *sub,*obj;} map[]={{"I","me"},{"he","him"},{"she","her"},{"we","us"},{"they","them"},{"you","you"},{"it","it"}};
+    for(size_t i=0;i<sizeof(map)/sizeof(*map);i++)if(chat_equal(s,map[i].sub)||chat_equal(s,map[i].obj))return nominative?map[i].sub:map[i].obj;
+    return s;
+}
+static bool contextual_role(const char *s){
+    if(!s)return false;
+    if(pron_case(s,true)!=s)return true;
+    Tokens t;tokens(s,&t);
+    for(size_t i=0;i<t.n;i++)if(in(&t,i,"my|your|our|his|her|its|their|this|that|these|those|here|there|today|yesterday|tomorrow|now|then"))return true;
+    return false;
+}
+static bool subject_surface(ChatBuf *b,const char *s,bool subject){
+    s=pron_case(s,subject);size_t n=strlen(s);if(!n)return false;
+    bool det=(n>2&&tolower((unsigned char)s[0])=='a'&&s[1]==' ')||(n>3&&tolower((unsigned char)s[0])=='a'&&tolower((unsigned char)s[1])=='n'&&s[2]==' ')||(n>4&&tolower((unsigned char)s[0])=='t'&&tolower((unsigned char)s[1])=='h'&&tolower((unsigned char)s[2])=='e'&&s[3]==' ');
+    char first=(char)(subject?toupper((unsigned char)s[0]):det?tolower((unsigned char)s[0]):s[0]);
+    return cb_addn(b,&first,1)&&cb_add(b,s+1);
+}
+static int agreement(const char *s){
+    /* 1 first-person singular, 2 second/plural, 3 third singular. */
+    s=pron_case(s,true);
+    if(chat_equal(s,"I"))return 1;
+    if(one(s,"you|we|they"))return 2;
+    if(one(s,"he|she|it"))return 3;
+    Tokens t;tokens(s,&t);if(!t.n||t.limited)return 0;
+    if(in(&t,0,"a|an|this|that"))return 3;
+    if(in(&t,0,"these|those"))return 2;
+    if(in(&t,t.n-1,"news|physics|mathematics|series|species|means|deer|sheep|fish"))return 0;
+    if(isupper((unsigned char)*t.t[0].a)&&!eq(&t,0,"the")&&!isdigit((unsigned char)*t.t[0].a))return 3;
+    if(lexical_nominal_plural(t.t[t.n-1].word))return 2;
+    return 3;
+}
+static bool strict_role_match(const Tokens *t,size_t a,size_t z,const char *value,size_t *next){
+    Tokens v;tokens(value,&v);if(v.limited||!v.n||a+v.n>z)return false;
+    for(size_t j=0;j<v.n;j++)if(strcmp(t->t[a+j].word,v.t[j].word))return false;
+    *next=a+v.n;return true;
+}
+static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,char original[80]){
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);if(!z||t.limited)return false;
+    for(size_t i=0;i<z;i++)if(t.t[i].quote||punct(&t,i)||in(&t,i,"and|or|but|although|unless|if|whether|which|who|that|notwithstanding"))return false;
+    if(!clause(k,&t,0,z,NULL,s,c))return false;
+    if(!participant(c->role[ACTOR])||!participant(c->role[THEME])||c->speech||c->alias||c->scope==S_REPORT||c->scope==S_CONDITION||c->role[CAUSE]||c->role[MANNER]||one(c->lemma,"be|have|do|lack|resemble|fit|cost|weigh|contain|comprise|mean|suit|belong|exist|seem|become|remain|own|possess|know"))goto bad;
+    const char *subject=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];size_t pi=0;
+    if(!strict_role_match(&t,0,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
+    if(!p->negative&&in(&t,pi,"do|does|did"))goto bad;
+    if((c->negative||c->scope!=S_ASSERT)&&((bare(c->role[ACTOR])!=c->role[ACTOR]&&tolower((unsigned char)*c->role[ACTOR])=='a')||(bare(c->role[THEME])!=c->role[THEME]&&tolower((unsigned char)*c->role[THEME])=='a')))goto bad; /* emphatic do */
+    /* Reject a second viable finite boundary. This deliberately gives
+       priority to neither a noun/verb homograph nor the earliest scan. */
+    for(size_t i=1;i<pi;i++){
+        Pred v={0};if(!np(&t,0,i)||!predicate(k,&t,i,z,LX_PAST|LX_THIRD,&v)||v.end>=pi)continue;
+        char *candidate=slice(&t,0,i);bool plausible=participant(candidate);free(candidate);
+        if(plausible)goto bad;
+    }
+    size_t a=p->end;bool used[ROLE_N]={false};used[(c->aspect&A_PASSIVE)?THEME:ACTOR]=true;
+    while(a<z){
+        bool found=false;
+        for(unsigned r=0;r<ROLE_N;r++)if(!used[r]&&c->role[r]){
+            size_t start=a,end=0;
+            if(r==ACTOR&&(c->aspect&A_PASSIVE)){if(!eq(&t,start,"by"))continue;start++;}
+            if(r==RECIP){if(!eq(&t,start,"to"))continue;start++;}
+            if(strict_role_match(&t,start,z,c->role[r],&end)){used[r]=true;a=end;found=true;break;}
+        }
+        if(!found)goto bad;
+    }
+    for(unsigned r=0;r<ROLE_N;r++)if(c->role[r]&&!used[r])goto bad;
+    strcpy(original,t.t[p->lexpos].word);return true;
+bad:clause_free(c);return false;
+}
+static bool add_inflected(const Knowledge *k,ChatBuf *b,const char *lemma,unsigned form,int person,const char *observed){
+    if(form==LX_BASE)return cb_add(b,lemma);
+    if(!strcmp(lemma,"be")&&form==LX_PAST)return cb_add(b,person==2?"were":"was");
+    if(!strcmp(lemma,"be")&&form==LX_THIRD)return cb_add(b,"is");
+    if(observed&&*observed){LexVerbs v={0};LexVerb x={0};if(lexical_verbs(k,observed,&v)&&lexical_select(&v,form,lemma,&x))return cb_add(b,observed);}
+    char *v=NULL;bool ok=lexical_realize(k,lemma,form,&v)&&v&&cb_add(b,v);free(v);return ok;
+}
+static bool realize_voice(const Knowledge *k,const Clause *c,const char *observed,ChatBuf *b){
+    bool passive=!(c->aspect&A_PASSIVE);const char *sub=c->role[passive?THEME:ACTOR],*obj=c->role[passive?ACTOR:THEME];
+    int person=agreement(sub);if(!person)return false;
+    if(!subject_surface(b,sub,true)||!cb_add(b," "))return false;
+    const char *chain[4]={0};unsigned forms[4]={0};size_t n=0;
+    unsigned form=c->tense==T_PAST?LX_PAST:person==3?LX_THIRD:LX_BASE;
+    const char *modal_value=*c->modal_word?c->modal_word:c->tense==T_FUTURE?"will":NULL;
+    if(modal_value){if(!cb_add(b,modal_value)||!cb_add(b,c->negative?" not ":" "))return false;form=LX_BASE;}
+    if(c->aspect&A_PERFECT){chain[n]="have";forms[n++]=form;form=LX_PART;}
+    if(c->aspect&A_PROGRESS){chain[n]="be";forms[n++]=form;form=LX_ING;}
+    if(passive){chain[n]="be";forms[n++]=form;form=LX_PART;}
+    if(c->negative&&!n&&!modal_value){chain[n]="do";forms[n++]=form;form=LX_BASE;}
+    chain[n]=c->lemma;forms[n++]=form;
+    for(size_t i=0;i<n;i++){
+        if(i&&!cb_add(b," "))return false;
+        if(i==0&&!modal_value&&c->tense==T_PRESENT&&person!=3&&!strcmp(chain[i],"be")&&forms[i]==LX_BASE){if(!cb_add(b,person==1?"am":"are"))return false;}
+        else if(!add_inflected(k,b,chain[i],forms[i],person,i+1==n?observed:NULL))return false;
+        if(i==0&&c->negative&&!modal_value&&!cb_add(b," not"))return false;
+    }
+    if(!cb_add(b,passive?" by ":" ")||!subject_surface(b,obj,false))return false;
+    /* Preserve all original explicit adjunct phrases. Do not synthesize
+       relationships not present in the source. */
+    for(unsigned r=PLACE;r<ROLE_N;r++)if(c->role[r]){
+        if(!cb_add(b,r==RECIP?" to ":" ")||!cb_add(b,c->role[r]))return false;
+    }
+    return cb_add(b,".");
+}
+static bool strict_equal(const Clause *a,const Clause *b,bool polarity){
+    if(strcmp(a->lemma,b->lemma)||a->scope!=b->scope||a->tense!=b->tense||strcmp(a->modal_word,b->modal_word)||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT))||(polarity&&a->negative!=b->negative))return false;
+    for(unsigned r=0;r<ROLE_N;r++){
+        const char *x=a->role[r],*y=b->role[r];if(!x&&!y)continue;if(!x||!y)return false;
+        if(r==ACTOR||r==THEME){x=pron_case(x,true);y=pron_case(y,true);}
+        if(!chat_equal(x,y))return false;
+    }
+    return true;
+}
+void doc_observation_free(DocObservation *o){free(o->key);free(o->alternate);free(o->actor);*o=(DocObservation){0};}
+bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
+    *o=(DocObservation){0};
+    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX)return true;
+    Clause c={0},d={0};Pred p={0},q={0};char surface[80]={0},next[80]={0};
+    if(!strict_clause(k,source,&c,&p,surface))return true;
+    ChatBuf key={0},alt={0};
+    cb_fmt(&key,"%s|%u|%u|%u|%s",c.lemma,c.tense,c.aspect&(A_PROGRESS|A_PERFECT),c.scope,c.modal_word);
+    for(unsigned r=0;r<ROLE_N;r++){
+        const char *v=c.role[r]?c.role[r]:"";if(r==ACTOR||r==THEME)v=pron_case(v,true);
+        if(contextual_role(v))o->contextual=true;
+        cb_fmt(&key,"|%zu:%s",strlen(v),v);
+    }
+    o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]);o->negative=c.negative;o->qualified=c.scope!=S_ASSERT;
+    bool ok=o->key&&o->actor;
+    if(ok&&realize_voice(k,&c,surface,&alt)&&strict_clause(k,alt.s,&d,&q,next)&&strict_equal(&c,&d,true)&&((c.aspect^d.aspect)&A_PASSIVE)){
+        o->alternate=cb_take(&alt);ok=o->alternate!=NULL;
+    }
+    if(alt.failed)ok=false;
+    free(alt.s);clause_free(&c);clause_free(&d);
+    if(!ok){doc_observation_free(o);return false;}o->recognized=true;return true;
 }

@@ -30,5 +30,6 @@ bool event_translate(const Knowledge *k,const char *input,bool en,Evidence *e);
 typedef struct {const char *predicate;EvTense tense;bool negative;size_t offset,bytes;} VerbMatch;
 bool morph_verb_ja(const Knowledge *k,const char *text,VerbMatch *m);
 bool morph_verb_en(const Knowledge *k,const char *text,VerbMatch *m);
+bool morph_register_ja(const Knowledge *k,const char *s,char **out);
 bool morph_realize(const Knowledge *k,const char *predicate,bool en,EvTense tense,bool negative,bool third,ChatBuf *b);
 #endif

@@ -1,6 +1,6 @@
 Derived English inflection candidates — MiniDora C BETA
 
-Source: /usr/share/hunspell/en_US.dic and en_US.aff (Debian hunspell-en-us). Modified derivative: only lowercase ASCII stems carrying G or D suffix flags; retain G, D, S and M flag bits in sorted static C data. No dictionary executable, external AI, or training data is used. Original SCOWL notices follow verbatim.
+Source: /usr/share/hunspell/en_US.dic and en_US.aff (Debian hunspell-en-us). Modified derivative: lowercase ASCII stems carrying G or D suffix flags; retain G, D, S and M flag bits in sorted static C data, together with the lowercase stems for which both doubled past and progressive spellings occur independently in the source dictionary. No dictionary executable, external AI, or training data is used. Original SCOWL notices follow verbatim.
 
 This package was debianized by David Coe <davidc@debian.org>
 on Sun, 15 Jun 2003.

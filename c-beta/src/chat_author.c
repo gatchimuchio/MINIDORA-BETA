@@ -40,7 +40,7 @@ static bool recipient(AuthorPlan *p,const char *a,const char *b){
     /* An anaphoric dative may refer to the already specified addressee,
        never create a new person or assign a gender. */
     bool pronoun=chat_equal(v,"them")||chat_equal(v,"him")||chat_equal(v,"her")||chat_equal(v,"you");
-    if(!role_value(v)||(!p->recipient&&pronoun)){p->valid=false;free(v);return true;}
+    if(!role_value(v)||(!p->recipient&&pronoun)||unquoted(v," about ")||unquoted(v," to ")||unquoted(v," and then ")){p->valid=false;free(v);return true;}
     if(p->recipient){if(!pronoun&&!chat_equal(p->recipient,v))p->valid=false;free(v);}
     else p->recipient=v;
     return true;
@@ -75,7 +75,20 @@ static const Binding bindings[]={
     {"inviting ",AU_INVITE," to ",false,false},{"reminding ",AU_REMIND," to ",false,false},
     {"congratulating ",AU_CONGRATULATE," on ",false,false},{"offering to ",AU_OFFER,NULL,false,true},
     {"proposing that ",AU_PROPOSE,NULL,true,true},{"proposing to ",AU_PROPOSE,NULL,false,true},
-    {"declining ",AU_DECLINE,NULL,false,true},{"accepting ",AU_ACCEPT,NULL,false,true}
+    {"declining ",AU_DECLINE,NULL,false,true},{"accepting ",AU_ACCEPT,NULL,false,true},
+    /* Direct/infinitival surfaces share exactly the same action bindings. */
+    {"ask ",AU_REQUEST," to ",false,false},{"request that ",AU_PROPOSE,NULL,true,true},
+    {"request ",AU_REQUEST_NOUN,NULL,false,true},{"inform ",AU_INFORM," that ",true,false},
+    {"tell ",AU_INFORM," that ",true,false},{"let ",AU_INFORM," know that ",true,false},
+    {"announce that ",AU_INFORM,NULL,true,true},{"announce ",AU_INFORM,NULL,false,true},
+    {"explain that ",AU_INFORM,NULL,true,true},{"state that ",AU_INFORM,NULL,true,true},
+    {"confirm that ",AU_CONFIRM,NULL,true,true},{"confirm ",AU_CONFIRM,NULL,false,true},
+    {"thank ",AU_THANK," for ",false,false},{"apologize to ",AU_APOLOGIZE," for ",false,false},
+    {"apologise to ",AU_APOLOGIZE," for ",false,false},{"apologize for ",AU_APOLOGIZE,NULL,false,true},
+    {"apologise for ",AU_APOLOGIZE,NULL,false,true},{"invite ",AU_INVITE," to ",false,false},
+    {"remind ",AU_REMIND," to ",false,false},{"congratulate ",AU_CONGRATULATE," on ",false,false},
+    {"offer to ",AU_OFFER,NULL,false,true},{"propose that ",AU_PROPOSE,NULL,true,true},
+    {"propose to ",AU_PROPOSE,NULL,false,true},{"decline ",AU_DECLINE,NULL,false,true},{"accept ",AU_ACCEPT,NULL,false,true}
 };
 static const Binding *binding(const char *s){for(size_t i=0;i<sizeof(bindings)/sizeof(*bindings);i++)if(at(s,bindings[i].prefix))return &bindings[i];return NULL;}
 static const char *first_act(const char *s){
@@ -88,7 +101,7 @@ static const char *first_act(const char *s){
     }return best;
 }
 static const char *next_act(const char *s,const char **next){
-    const char *const marks[]={" and also "," and ",", and ",", ","; "};
+    const char *const marks[]={" and also "," and then "," and ",", and ",", ","; ", ". Then ", ". ", "\n"};
     const char *best=NULL;*next=NULL;
     for(size_t i=0;i<sizeof(marks)/sizeof(*marks);i++){
         const char *a=s;
@@ -140,6 +153,8 @@ static bool parse_en_acts(AuthorPlan *p,const char *s){
 static const char *command_head(const char *s){
     const char *const polite[]={"please ","could you ","can you ","would you ","help me "};
     for(size_t pass=0;pass<2;pass++)for(size_t i=0;i<5;i++)if(at(s,polite[i])){s+=strlen(polite[i]);break;}
+    const char *const wants[]={"i need ","i would like ","i'd like ","i want ","could i get ","can i have "};
+    for(size_t i=0;i<sizeof(wants)/sizeof(*wants);i++)if(at(s,wants[i]))return s+strlen(wants[i]);
     const char *const verbs[]={"write ","draft ","compose ","prepare ","create ","generate ","craft "};
     for(size_t i=0;i<sizeof(verbs)/sizeof(*verbs);i++)if(at(s,verbs[i]))return s+strlen(verbs[i]);
     return NULL;
@@ -156,10 +171,16 @@ static bool parse_en_author(const char *input,AuthorPlan *p){
     /* Labeled notes, prior-source operations and ordinary topic-writing
        belong to existing source/generation paths. */
     const char *act=first_act(a);if(!act)return true;
-    if(unquoted(a,":")&&unquoted(a,":")<act)return true;
-    if(a!=act&&!at(a,"to ")&&!at(a,"for "))return true;
+    const char *colon=unquoted(a,":");const char *head_end=act;
+    if(colon&&colon<act){
+        const char *body=colon+1;while(isspace((unsigned char)*body))body++;
+        if(body!=act||!binding(body))return true;
+        head_end=colon;
+    }else if(act>a+3&&at(act-3,"to "))head_end=act-3;
+    if(a!=head_end&&!at(a,"to ")&&!at(a,"for "))return true;
     p->handled=true;p->valid=true;
-    if(a!=act&&!recipient(p,a+(at(a,"to ")?3:4),act))return false;
+    const char *rec=a+(at(a,"to ")?3:at(a,"for ")?4:0);
+    if(rec<head_end&&!recipient(p,rec,head_end))return false;
     return p->valid?parse_en_acts(p,act):true;
 }
 static bool parse_ja_author(const char *input,AuthorPlan *p){

@@ -181,7 +181,9 @@ static bool property_alternative(const char *s,char **out){
         }
     }else {
         cb_fmt(&form,"%sの%sは%sです",f->subject,f->relation,f->value);
-        if(chat_equal(form.s,literal))cb_fmt(&alt,"%sの%sは%sである。",f->subject,f->relation,f->value);
+        size_t vn=strlen(f->value);
+        bool adjective_like=(vn>=3&&!strcmp(f->value+vn-3,"い"))||(vn>=9&&!strcmp(f->value+vn-9,"かった"));
+        if(chat_equal(form.s,literal)&&!adjective_like)cb_fmt(&alt,"%sの%sは%sである。",f->subject,f->relation,f->value);
         else{
             free(form.s);form=(ChatBuf){0};cb_fmt(&form,"%sの%sは%sである",f->subject,f->relation,f->value);
             if(chat_equal(form.s,literal))cb_fmt(&alt,"%sの%sは%sです。",f->subject,f->relation,f->value);
@@ -193,13 +195,21 @@ static bool property_alternative(const char *s,char **out){
     }
     free(literal);free(form.s);free(alt.s);kb_close(&a);kb_close(&b);return ok;
 }
-static bool rephrase_unit(const Knowledge *k,const char *s,char **out){
+static bool clause_alternative(const Knowledge *k,const char *s,char **out){
+    if(!chat_is_english(s)){bool ok=morph_register_ja(k,s,out);if(!ok||*out)return ok;return property_alternative(s,out);}
+    DocObservation o={0};bool ok=doc_observation(k,s,&o);
+    if(ok&&o.alternate){*out=o.alternate;o.alternate=NULL;}
+    doc_observation_free(&o);
+    if(ok&&!*out)ok=property_alternative(s,out);
+    return ok;
+}
+static bool rephrase_unit(const Knowledge *k,const char *s,bool productive,char **out){
     *out=NULL;size_t n=strlen(s);
     if(!n||n>CHAT_TEXT_MAX||s[n-1]=='?'||s[n-1]=='!'||strstr(s,"！")||strpbrk(s,"\"\r\n")||strstr(s,"？")||strstr(s,"「")||strstr(s,"『")||strstr(s,"“")||s[0]=='#')return true;
     Knowledge vocab=*k;vocab.facts=NULL;vocab.count=vocab.capacity=0;vocab.memory_path=NULL;
     ConvPlan a={0},b={0};
     if(!conv_parse(&vocab,s,NULL,&a))return false;
-    if(!a.handled||a.ambiguous||a.contextual||a.act!=CV_RESPOND||a.count!=1||!a.frames[0].right){conv_free(&a);return property_alternative(s,out);}
+    if(!a.handled||a.ambiguous||a.contextual||a.act!=CV_RESPOND||a.count!=1||!a.frames[0].right){conv_free(&a);return productive?clause_alternative(k,s,out):property_alternative(s,out);}
     const ConvFrame *f=&a.frames[0];ChatBuf text={0};
     /* Alternate surface forms bind the same full operand spans. Do not
        alter embedded negation, tense, numbers, qualification or quotation. */
@@ -228,7 +238,7 @@ static bool rephrase_unit(const Knowledge *k,const char *s,char **out){
         ok=conv_parse(&vocab,text.s,NULL,&b);
         if(ok&&b.handled&&!b.ambiguous&&!b.contextual&&b.act==CV_RESPOND&&b.count==1&&frame_match(f,&b.frames[0])){*out=cb_take(&text);ok=*out!=NULL;}
     }
-    free(text.s);conv_free(&a);conv_free(&b);return ok;
+    free(text.s);conv_free(&a);conv_free(&b);if(ok&&productive&&!*out)ok=clause_alternative(k,s,out);return ok;
 }
 bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material){
     *material=NULL;*candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
@@ -257,7 +267,7 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
     if(p->op==ART_WRITE&&p->genre&&*p->genre&&!correspondence)ok=cb_fmt(&out,"## %s\n\n",p->genre);
     for(size_t i=0;i<n;i++){
         char *alt=NULL;
-        if(ok)ok=rephrase_unit(k,parts[i],&alt);
+        if(ok)ok=rephrase_unit(k,parts[i],p->op==ART_REPHRASE,&alt);
         if(ok){if(alt)(*changed)++;if(i)ok=cb_add(&out,"\n");if(ok&&p->op==ART_WRITE&&p->layout==R_BULLETS)ok=cb_add(&out,"- ");if(ok)ok=cb_add(&out,alt?alt:parts[i]);}
         free(alt);free(parts[i]);
     }
