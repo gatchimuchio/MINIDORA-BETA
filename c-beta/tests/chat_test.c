@@ -1100,6 +1100,28 @@ static void public_clause_acceptance(void){
     assert(result_copy(&copy,&held)&&copy.complete&&copy.n==1&&copy.items[0].document&&!strcmp(copy.items[0].document,held.items[0].document));
     char *material=NULL;assert(result_material(&copy,true,&material)&&material&&strstr(material,"Neri gave Dario a compass.")&&strstr(material,"https://example.org/a"));
     free(material);result_free(&copy);result_free(&held);cases++;
+    /* Compose accepted evidence without flattening it to a Q/A memo.
+       Concordant coordinates yield one finding with two proof records;
+       unrelated calculation results stay scoped to their own premises. */
+    ResultSet evidence={0},calculated={0};evidence.complete=calculated.complete=true;
+    assert(result_add_source_answer(&evidence,"To whom did Iona give a brass lantern?","Dario","https://example.org/lantern/a","Iona gave Dario a brass lantern."));
+    assert(result_add_source_answer(&evidence,"To whom did Iona give a brass lantern?","Dario","https://example.org/lantern/b","Iona gave a brass lantern to Dario."));
+    assert(result_add(&calculated,RESULT_CALC,"arithmetic","value","147","7 * 21",false));
+    ContentSource sources[2]={{"Field observations",NULL,NULL,&evidence},{"Calculation",NULL,NULL,&calculated}};
+    ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=true;request.genre="Field report";request.layout=R_PARAGRAPHS;
+    ContentOutput generated={0};
+    assert(content_compose(&k,&request,sources,2,&generated)&&generated.complete&&generated.material&&generated.text);
+    assert(strstr(generated.text,"[S1.1] [S1.2]")&&strstr(generated.text,"The calculation yields 147")&&strstr(generated.provenance,"/lantern/a")&&strstr(generated.provenance,"/lantern/b"));
+    const char *body=strstr(generated.text,"## Recorded events and actions"),*proof=strstr(generated.text,"## Source statements");
+    assert(body&&proof&&body<proof);const char *lamp=strstr(body,"brass lantern");
+    assert(lamp&&lamp<proof);const char *repeat=strstr(lamp+strlen("brass lantern"),"brass lantern");assert(repeat&&repeat>=proof);
+    ContentMaterial *snapshot=NULL;assert(content_material_clone(generated.material,&snapshot)&&snapshot);content_output_free(&generated);cases++;
+    ContentSource retained={"Retained report",NULL,snapshot,NULL};
+    assert(content_compose(&k,&request,&retained,1,&generated)&&generated.complete&&strstr(generated.provenance,"/lantern/a")&&strstr(generated.provenance,"/lantern/b"));
+    content_output_free(&generated);content_material_free(snapshot);cases++;
+    assert(result_add_source_answer(&evidence,"To whom did Iona give a brass lantern?","Neri","https://example.org/lantern/c","Iona gave Neri a brass lantern."));
+    assert(content_compose(&k,&request,sources,2,&generated)&&!generated.complete&&generated.conflict&&strstr(generated.text,"Different accepted source answers")&&!generated.material);
+    content_output_free(&generated);result_free(&evidence);result_free(&calculated);cases++;
     kb_close(&k);
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);MdChatReply reply={0};

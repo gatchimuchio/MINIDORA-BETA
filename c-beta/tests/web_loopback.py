@@ -160,6 +160,11 @@ try:
     out = run("--search-endpoint", endpoint, "--trace", "--once",
               event_question + " Then write a report based on the result.")
     assert "## Step 2" in out and event_subject in out and event_recipient in out and "/event/a/" in out, out
+    report = out.split("## Step 2", 1)[1]
+    body, proof = report.split("## Source statements", 1)
+    assert "Recorded events and actions" in body and body.count("copper compass") == 1, report
+    assert "[S1.1] [S1.2]" in body and "/event/a/" in proof and "/event/b/" in proof, report
+    assert "Retrieved answer to" not in body and "Answer:" not in body, report
     assert "resolved=true" in out and "web_searches=1 web_sources=3" in out and len(seen) == before + 1, out
     # Compose a new artifact from the accepted public answer, without a
     # second lookup or forwarding the answer/previous document to WebRun.

@@ -208,15 +208,16 @@ bool content_request(const char *input,ContentRequest *p){
 typedef struct {
     char *raw,*subject,*relation,*value,*q_unit;
     char *left,*right;
-    char *origin,*event_key,*event_actor,*event_alt;
+    char *origin,*event_key,*event_actor,*event_alt,*source_question,*source_answer;
     size_t source,ordinal;
     ConvRelation link;
     DocEdgeKind discourse;
     long double number;
     bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
+    unsigned scoped_result; /* 0: not a scoped result; 1: calculation; 2: analysis */
 } Unit;
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
-static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);}
+static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
 struct ContentMaterial {Corpus c;AuthorPlan *author;FormSnapshot form;};
 const FormSnapshot *content_material_form(const ContentMaterial *m){return m&&m->form.base?&m->form:NULL;}
@@ -241,9 +242,9 @@ bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
 void content_material_free(ContentMaterial *m){if(m){form_snapshot_free(&m->form);corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
     *out=*in;
-    out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=NULL;
+    out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=out->source_question=out->source_answer=NULL;
 #define CLONE(field) if(in->field&&!(out->field=chat_dup(in->field)))return false
-    CLONE(raw);CLONE(subject);CLONE(relation);CLONE(value);CLONE(q_unit);CLONE(left);CLONE(right);CLONE(origin);CLONE(event_key);CLONE(event_actor);CLONE(event_alt);
+    CLONE(raw);CLONE(subject);CLONE(relation);CLONE(value);CLONE(q_unit);CLONE(left);CLONE(right);CLONE(origin);CLONE(event_key);CLONE(event_actor);CLONE(event_alt);CLONE(source_question);CLONE(source_answer);
 #undef CLONE
     return true;
 }
@@ -354,7 +355,14 @@ static bool unit_add(const Knowledge *k,Corpus *c,const char *raw,size_t source,
 static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t source,size_t ordinal){
     /* An extracted answer is a coordinate, not a new assertion. Its
        complete supporting source statement enters composition with URL. */
-    if(r->kind==RESULT_SOURCE_ANSWER)return r->document&&unit_add(k,c,r->document,source,ordinal,r->origin);
+    if(r->kind==RESULT_SOURCE_ANSWER){
+        size_t start=c->n;
+        if(!r->document||!unit_add(k,c,r->document,source,ordinal,r->origin))return false;
+        if(c->n==start)return true;
+        Unit *u=&c->u[start];
+        u->source_question=chat_dup(r->subject);u->source_answer=chat_dup(r->value);
+        return u->source_question&&u->source_answer;
+    }
     if(r->kind==RESULT_FACT){
         if(c->n==CC_UNITS){c->limited=true;return true;}
         Unit *u=&c->u[c->n++];u->source=source;u->ordinal=ordinal;u->origin=chat_dup(r->origin);if(r->origin&&!u->origin)return false;u->supplied=r->supplied;
@@ -370,7 +378,7 @@ static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t 
     if(!unit_add(k,c,r->value,source,ordinal,r->origin))return false;
     if(c->n&&r->kind!=RESULT_SOURCE){
         Unit *u=&c->u[c->n-1];
-        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->discourse=DOC_EDGE_NONE;u->recognized=true;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}
+        if(u->source==source&&u->ordinal==ordinal){u->property=u->linked=false;u->discourse=DOC_EDGE_NONE;u->recognized=true;u->scoped_result=r->kind==RESULT_CALC?1u:2u;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}
     }
     return true;
 }
@@ -726,6 +734,23 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
 /* Events use the same strict clause-coordinate identity as the
  * alternative surface realizer. Do not interpret different events as
  * incompatible values of a scalar property, or infer missing events. */
+/* Merge only inside the same fully stated coordinate and polarity.
+ * Each supporting observation remains individually addressable in the
+ * proof register; repetitions are not additional world facts. */
+static bool event_equivalent(const Unit *a,const Unit *b){
+    return !a->event_contextual&&!b->event_contextual&&!a->event_qualified&&!b->event_qualified&&
+        same(a->event_key,b->event_key)&&a->negative==b->negative;
+}
+static bool event_sentence(const Corpus *c,size_t i,bool *seen,ChatBuf *b,ContentOutput *out,bool *usable){
+    const Unit *u=&c->u[i];seen[i]=true;
+    bool ok=cb_add(b,u->event_alt?u->event_alt:u->raw)&&cite_unit(b,u);
+    out->derived++;
+    for(size_t j=i+1;j<c->n&&ok;j++){
+        const Unit *v=&c->u[j];
+        if(!seen[j]&&event_equivalent(u,v)){seen[j]=true;ok=cite_unit(b,v);*usable=true;}
+    }
+    return ok;
+}
 static bool event_render(const Corpus *c,ChatBuf *b,ContentOutput *out,bool *usable){
     bool en=c->english,ok=true;size_t n=0;
     for(size_t i=0;i<c->n;i++)if(c->u[i].event_key)n++;
@@ -734,28 +759,47 @@ static bool event_render(const Corpus *c,ChatBuf *b,ContentOutput *out,bool *usa
     ok=cb_add(b,en?"\n\n## Recorded events and actions":"\n\n## 資料に記載された事象・作用");
     for(size_t i=0;i<c->n&&ok;i++){
         const Unit *u=&c->u[i];if(!u->event_key||seen[i])continue;
-        seen[i]=true;
         ok=cb_fmt(b,en?"\n\n**%s.** ":"\n\n**%s：** ",u->event_actor);
-        if(ok)ok=cb_add(b,u->event_alt?u->event_alt:u->raw)&&cite_unit(b,u);
-        out->derived++;
+        if(ok)ok=event_sentence(c,i,seen,b,out,usable);
         for(size_t j=i+1;j<c->n&&ok;j++){
             const Unit *v=&c->u[j];if(!v->event_key||seen[j]||u->event_contextual||v->event_contextual||!same(u->event_actor,v->event_actor))continue;
-            seen[j]=true;ok=cb_add(b," ")&&cb_add(b,v->event_alt?v->event_alt:v->raw)&&cite_unit(b,v);out->derived++;
+            ok=cb_add(b," ")&&event_sentence(c,j,seen,b,out,usable);
         }
     }
     for(size_t i=0;i<c->n&&ok;i++){
-        const Unit *u=&c->u[i];if(!u->event_key||u->event_contextual)continue;
+        const Unit *u=&c->u[i];if(!u->event_key||u->event_contextual||u->event_qualified)continue;
         for(size_t j=i+1;j<c->n&&ok;j++){
-            const Unit *v=&c->u[j];if(!v->event_key||v->event_contextual||!same(u->event_key,v->event_key))continue;
-            if(u->negative==v->negative){
-                if(u->source!=v->source){*usable=true;out->derived++;ok=cb_add(b,en?"\n\nThe sources record the same stated event coordinates and polarity.":"\n\n両資料は同じ事象座標と肯否を記述している。")&&cite_unit(b,u)&&cite_unit(b,v);}
-            }else if(!u->event_qualified&&!v->event_qualified){
-                out->conflict=true;
-                ok=cb_add(b,en?"\n\nThe supplied statements have opposing polarity for the same stated event coordinates; reconciliation requires additional context.":"\n\n同一の事象座標について資料に肯定・否定が競合している。確定には追加の文脈が必要である。")&&cite_unit(b,u)&&cite_unit(b,v);
-            }
+            const Unit *v=&c->u[j];if(!v->event_key||v->event_contextual||v->event_qualified||!same(u->event_key,v->event_key)||u->negative==v->negative)continue;
+            out->conflict=true;
+            ok=cb_add(b,en?"\n\nThe supplied statements have opposing polarity for the same stated event coordinates; reconciliation requires additional context.":"\n\n同一の事象座標について資料に肯定・否定が競合している。確定には追加の文脈が必要である。")&&cite_unit(b,u)&&cite_unit(b,v);
         }
     }
     free(seen);return ok;
+}
+/* The coordinate and its answer remain separate from the textual
+ * support. If independently adopted answers diverge for the same
+ * question, a new document cannot silently select one. */
+static bool answer_conflicts(const Corpus *c,ChatBuf *b,ContentOutput *out){
+    bool ok=true;
+    for(size_t i=0;i<c->n&&ok;i++)for(size_t j=i+1;j<c->n&&ok;j++){
+        const Unit *u=&c->u[i],*v=&c->u[j];
+        if(!same(u->source_question,v->source_question)||same(u->source_answer,v->source_answer))continue;
+        out->conflict=true;
+        ok=cb_fmt(b,c->english?"\n\nDifferent accepted source answers for \"%s\": %s":"\n\n同一の質問「%s」に対する採用資料の回答が異なる：%s",u->source_question,u->source_answer)&&
+            cite_unit(b,u)&&cb_fmt(b,c->english?" versus %s":" と %s",v->source_answer)&&cite_unit(b,v)&&
+            cb_add(b,c->english?". Additional evidence or scope is needed.":"。根拠または適用範囲の追加確認が必要である。");
+    }
+    return ok;
+}
+static bool scoped_result_render(const Corpus *c,ChatBuf *b,ContentOutput *out){
+    bool ok=true,started=false;
+    for(size_t i=0;i<c->n&&ok;i++){
+        const Unit *u=&c->u[i];if(!u->scoped_result)continue;
+        if(!started){started=true;ok=cb_add(b,c->english?"\n\n## Calculations and premise-bound findings":"\n\n## 計算結果と前提内の分析");}
+        if(ok)ok=cb_fmt(b,u->scoped_result==1?(c->english?"\n\nThe calculation yields %s":"\n\n計算結果は%s"):(c->english?"\n\nAnalysis within the supplied premises: %s":"\n\n提示前提の範囲での分析：%s"),u->raw)&&cite_unit(b,u);
+        out->derived++;
+    }
+    return ok;
 }
 static bool source_register(const Corpus *c,const ContentSource *sources,size_t count,ChatBuf *b,ChatBuf *proof){
     bool ok=cb_add(b,c->english?"\n\n## Source statements":"\n\n## 根拠となる資料記述");
@@ -787,6 +831,8 @@ bool content_compose(const Knowledge *k,const ContentRequest *p,const ContentSou
         }
         if(ok)ok=relationship_render(k,&c,&b,out);
         if(ok)ok=event_render(&c,&b,out,&usable);
+        if(ok)ok=scoped_result_render(&c,&b,out);
+        if(ok)ok=answer_conflicts(&c,&b,out);
         if(ok&&out->uninterpreted)ok=cb_fmt(&b,en?"\n\n%zu source unit(s) could not be integrated semantically; their literal wording is retained below.":"\n\n%zu件の記述は意味関係を統合できていないため、以下に原文を保持する。",out->uninterpreted);
         if(ok&&out->limited)ok=cb_add(&b,en?"\n\nThe source or composition exceeded the current interpretation bounds.":"\n\n資料または内容構成が現在の処理上限を超えている。");
         if(ok)ok=source_register(&c,sources,count,&b,&proof);
