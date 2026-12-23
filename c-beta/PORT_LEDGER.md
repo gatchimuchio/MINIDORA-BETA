@@ -652,3 +652,8 @@ Implementation `99710890562f9f3a7f8125e7d7ab08ddd0955a3c`: restrictive subject/o
 ### Outer request and composite-output continuation
 
 Implementation `50165f49dff54d56814d53790d92ad380e31eb7a`: outer speech-act compilation, independent implicit workflow edges, owned source-list disambiguation, per-step and aggregate contract intersection and compact calculation surface. 1,326 independent dialogue turns and Linux/Windows/ASan/UBSan/leak detection passed. Actual WebRun: all jobs passed. Frozen systems unchanged. BETA_COMPLETE=false.
+
+
+### Shared clause grammar continuation
+
+Implementation `4b487a76e69d57ebb6dc1ce4ee61c1e31fabe473`: grammatical lemma versus concept identifier separation, fully accounted clause group semantics, transfer participant and interrogative coordination, plural evidence sets, reversible group surfaces. 1,344 ordinary-entry requirement/regression turns, Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Official benchmark scores unchanged; BETA_COMPLETE=false.

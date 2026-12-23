@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [50165f49](https://github.com/gatchimuchio/MINIDORA-BETA/commit/50165f49dff54d56814d53790d92ad380e31eb7a) integrates [outer request compilation and scoped composite operations](c-beta/README.md#outer-request-compilation-and-scoped-composite-operations). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [4b487a7](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4b487a76e69d57ebb6dc1ce4ee61c1e31fabe473) integrates [shared clause groups and participant coordinates](c-beta/README.md#shared-clause-groups-and-participant-coordinates). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51286669974/artifacts/17642063456) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51286669869): 1,326 dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51286669974): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--outer-request-compilation-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (Multi-IF +0.01055 percentage points; the other scores unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51286964927](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51286964927). Benchmarks are verification gates, not development purposes.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51293303426/artifacts/17645193046) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51293303478): 1,344 dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51293303426): all jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--shared-clause-grammar-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51293652288](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51293652288). Benchmarks are verification gates, not development purposes.
 
 ### Quick start (Linux, local PC with network access)
 
