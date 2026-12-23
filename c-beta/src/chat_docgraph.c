@@ -1579,6 +1579,36 @@ static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
     return true;
 }
 /* Exact explicit quantity only; no inferred count from a list. */
+/* A closed conjunction of individually identified singular operands
+ * licenses a cardinality. Plural classes, alternatives, open lists and
+ * repeated references do not identify a finite set of distinct objects. */
+static char *enumerated_quantity(const DocGraph*g,const char*value,const char*name){
+    Tokens t;tokens(value,&t);
+    if(t.limited||t.n<3||t.n>64)return NULL;
+    char *members[16]={0};size_t n=0,start=0;bool final_and=false,valid=true;
+    for(size_t i=0;i<=t.n&&valid;i++){
+        if(i<t.n&&!in(&t,i,",|and")){
+            if(t.t[i].quote||punct(&t,i)||in(&t,i,"or|etc|other|others|several|many|some|including|such|among|more|not|no|either|both|each|every|all"))valid=false;
+            continue;
+        }
+        if(i==start){
+            /* Oxford comma followed by AND. */
+            if(i<t.n&&eq(&t,i,"and")&&i&&eq(&t,i-1,",")&&!final_and){final_and=true;start=i+1;continue;}
+            valid=false;break;
+        }
+        if(n==16||!np(&t,start,i)||lexical_nominal_plural(t.t[i-1].word)){valid=false;break;}
+        if(i<t.n&&eq(&t,i,"and")){if(final_and){valid=false;break;}final_and=true;}
+        else if(i<t.n&&final_and){valid=false;break;}
+        char *member=slice(&t,start,i);if(!member){valid=false;break;}
+        bool typed=class_matches(g,member,name,NULL);
+        for(size_t j=0;j<n;j++)if(same(members[j],member))typed=false;
+        if(!typed){free(member);valid=false;break;}
+        members[n++]=member;start=i+1;
+    }
+    for(size_t i=0;i<n;i++)free(members[i]);
+    if(!valid||!final_and||n<2)return NULL;
+    char number[24];snprintf(number,sizeof number,"%zu",n);return chat_dup(number);
+}
 static char *quantity(const DocGraph*g,const char *value,const char *name,IdentityProof*proof){
     if(!value||!name)return NULL;
     Tokens t;tokens(value,&t);
@@ -1606,7 +1636,7 @@ static char *quantity(const DocGraph*g,const char *value,const char *name,Identi
         }
         a=z+1;
     }
-    return NULL;
+    return !g->observed?enumerated_quantity(g,value,name):NULL;
 }
 /* Quantities are copied from an explicit role; dimensions are not
  * inferred from its value or converted to unrelated units. */
@@ -2604,11 +2634,61 @@ static bool semantic_np_match(const DocGraph*g,const char*source,const char*targ
     }
     return true;
 }
+/* Possessive and OF realize the same nominal relation only when
+ * the owner and the whole relation phrase independently match. */
+typedef struct {char *owner,*head;} RoleNominal;
+static void role_nominal_free(RoleNominal *r){free(r->owner);free(r->head);*r=(RoleNominal){0};}
+static bool role_nominal(const char *s,RoleNominal*r){
+    Tokens t;tokens(bare(s),&t);*r=(RoleNominal){0};
+    if(t.limited||t.n<2||t.n>24)return false;
+    size_t pos=SIZE_MAX;bool possessive=false;
+    for(size_t i=0;i<t.n;i++){
+        if(t.t[i].quote||punct(&t,i)||semantic_forbidden_modifier(t.t[i].word)||in(&t,i,"and|or|who|which|that"))return false;
+        size_t n=strlen(t.t[i].word);bool p=n>2&&t.t[i].word[n-2]=='\''&&t.t[i].word[n-1]=='s';
+        if(p||eq(&t,i,"of")){if(pos!=SIZE_MAX)return false;pos=i;possessive=p;}
+    }
+    if(pos==SIZE_MAX||pos+1>=t.n||(!possessive&&!pos))return false;
+    if(possessive){r->owner=chat_slice(t.t[0].a,(size_t)(t.t[pos].z-t.t[0].a)-2);r->head=slice(&t,pos+1,t.n);}
+    else{r->owner=slice(&t,pos+1,t.n);r->head=slice(&t,0,pos);}
+    if(!r->owner||!r->head){role_nominal_free(r);return false;}
+    return true;
+}
+static bool nominal_relation_match(const DocGraph*g,const char*a,const char*b){
+    RoleNominal x={0},y={0};bool ok=role_nominal(a,&x)&&role_nominal(b,&y)&&
+        (same(x.owner,y.owner)||semantic_np_match(g,x.owner,y.owner))&&
+        (same(x.head,y.head)||semantic_np_match(g,x.head,y.head));
+    role_nominal_free(&x);role_nominal_free(&y);return ok;
+}
+/* Conjunction projection is allowed only for distributive predicates.
+ * A member of a traveling group traveled, but a member of a team that
+ * constructed an object need not have constructed it individually. */
+static bool distributive_member(const DocGraph*g,const Clause*c,unsigned role,const char*target){
+    const char *source=c->role[role];
+    if(!source||!(role==ACTOR||role==THEME)||c->negative||c->scope!=S_ASSERT||c->speech)return false;
+    if(!one(c->lemma,"arrive|leave|depart|travel|walk|run|fly|go|come|return|live|reside|stay|remain|stand|sit|sleep|die|wait|exist|appear|disappear")&&
+       !(one(c->lemma,"be")&&c->role[PLACE]&&!c->role[THEME]))return false;
+    if(c->role[COMP]||c->role[PURPOSE]||c->role[CAUSE]||c->role[RECIP])return false;
+    Tokens t;tokens(source,&t);if(t.limited||t.n<3||t.n>48)return false;
+    size_t start=0,n=0;bool joined=false,match=false;
+    for(size_t i=0;i<=t.n;i++){
+        if(i<t.n&&!in(&t,i,",|and")){
+            if(t.t[i].quote||punct(&t,i)||in(&t,i,"or|other|others|together|including|such|among|not|no|each|every"))return false;
+            continue;
+        }
+        if(i==start){if(i<t.n&&eq(&t,i,"and")&&i&&eq(&t,i-1,",")&&!joined){joined=true;start=i+1;continue;}return false;}
+        if(!np(&t,start,i))return false;
+        if(i<t.n&&eq(&t,i,"and")){if(joined)return false;joined=true;}else if(i<t.n&&joined)return false;
+        char *member=slice(&t,start,i);if(!member)return false;
+        if(same(member,target)||semantic_np_match(g,member,target))match=true;
+        free(member);n++;start=i+1;
+    }
+    return joined&&n>=2&&match;
+}
 static bool anchor_role_match(const DocGraph*g,const char*source,const Tokens*q,size_t a,size_t z){
     if(!source||a>=z)return false;
     if(slot_role_contains(g,source,q,a,z,true))return true;
     char *target=slice(q,a,z);if(!target)return false;
-    if(g->reading_semantic&&semantic_np_match(g,source,target)){free(target);return true;}
+    if(g->reading_semantic&&(semantic_np_match(g,source,target)||nominal_relation_match(g,source,target))){free(target);return true;}
     bool result=false;
     if(!named(source)&&!named(target)&&!pron(source)&&!pron(target)&&!object_pronoun(source)&&!object_pronoun(target)){
         LexClassResult cls=LEX_UNOBSERVED;
@@ -2630,8 +2710,10 @@ static bool anchor_actor_match(const DocGraph*g,const Clause*c,const Tokens*q,si
     if(role==ACTOR&&c->alias&&anchor_role_match(g,c->alias,q,a,z))return true;
     char *target=slice(q,a,z);if(!target)return false;
     bool match=identity_match(g,c->role[role],target,c->tense,NULL)==IDREF_MATCH;
+    if(!match&&g->reading_semantic)match=distributive_member(g,c,(unsigned)role,target);
     if(!match&&z==a+1&&pron(target)&&c->source){
-        Tokens raw;tokens(c->source,&raw);
+        const char *last=strrchr(c->source,'\n');
+        Tokens raw;tokens(last?last+1:c->source,&raw);
         match=raw.n&&!raw.limited&&eq(&raw,0,q->t[a].word);
     }
     free(target);return match;
@@ -2661,7 +2743,12 @@ static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,si
             if((int)r==answer||(used&(1u<<r))||(role>=0&&(int)r!=role)||!c->role[r])continue;
             if(role<0&&r!=THEME&&r!=RECIP&&r!=COMP&&r!=TOPIC&&r!=TIME&&r!=MANNER)continue;
             if(!anchor_role_match(g,c->role[r],q,a,end)&&
-               (!preposition||!anchor_role_match(g,c->role[r],q,from,end)))continue;
+               (!preposition||!anchor_role_match(g,c->role[r],q,from,end))){
+                if(!g->reading_semantic||!participant_role(r))continue;
+                char *target=slice(q,from,end);if(!target)return false;
+                bool identity=identity_match(g,c->role[r],target,c->tense,NULL)==IDREF_MATCH;
+                free(target);if(!identity)continue;
+            }
             if(anchor_tail_search(g,c,q,end,z,answer,used|(1u<<r),depth+1,budget,bound))return true;
         }
     }
