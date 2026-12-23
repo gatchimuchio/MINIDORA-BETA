@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [04f11411](https://github.com/gatchimuchio/MINIDORA-BETA/commit/04f1141141e73d36c6e9bd745ab4e8733d11b51d) integrates [compositional lexical concepts](c-beta/README.md#compositional-lexical-concepts) with ordinary semantic lookup, category reasoning, comparison, source-local reading and grounded authorship. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining functional domains; unrestricted natural-language generation is not established.
+Implementation commit [e5958ce4](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e5958ce40b9bbacb08f279641d64487e1aed63a9) integrates [dictionary-backed Japanese sentence and discourse semantics](c-beta/README.md#japanese-source-local-discourse) with ordinary dialogue, source-local reading, and retained event identity. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining functional domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036/artifacts/17634779828) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269692965): 1,264 dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-lexical-concepts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) completed; maximum attainable scores remain unmet and are a verification gate, not the development purpose.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906689/artifacts/17638315028) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906677): 1,276 dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906689): all jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--japanese-source-local-discourse-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51274211157) completed; maximum attainable scores remain unmet and are a verification gate, not the development purpose.
 
 ### Broader source capability inventory
 

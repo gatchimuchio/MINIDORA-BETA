@@ -638,3 +638,8 @@ source-scoped multi-clause events, compositionally narrowed context
 rather than an explicit category control alone, and substantially richer
 meaning-preserving generation across arbitrary topics. Product completion
 and maximum public benchmark scores are still unestablished.
+
+
+### Japanese source-local event and state semantics
+
+[e5958ce4](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e5958ce40b9bbacb08f279641d64487e1aed63a9) introduces dictionary-backed reverse conjugation with exact forward verification; Japanese source-level event, nominal state, polarity, tense, explicit chronological and direct causal edges; accepted unique participant focus and retained conversational inference. [Native CI 51273906677](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906677) and [actual WebRun 51273906689](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906689) passed 1,276 independent dialogue requirement/regression turns. See [implementation and limits](README.md#japanese-source-local-discourse). [Independent fixed-oracle run 51274211157](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51274211157) returned all 23,510 turns with unchanged official scores and closures. These observations do not establish broad language capability. The persistent low closure/score levels show that supported explicit constructions remain only a small subset of practical language usage. Next integrated construction must extend the common semantic compilation / document proposition representation and productive content planning-realization under retained output constraints, not pursue individual checker conditions or examples. R01–R13 remain open; BETA_COMPLETE=false.

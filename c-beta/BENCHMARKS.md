@@ -714,3 +714,17 @@ verified lexical asset digest.
 All 23,510 inputs returned; zero API rejections, runtime WebRun calls or transport errors. Internal closures 104/7,983 (+2), 1,235/13,447 (+2), and 0/2,080 (unchanged), which do not measure correctness. Maximum attainable public scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-compositional-lexicon).
 No benchmark-specific input, answer, individual response or checker rule
 was used as implementation material.
+
+
+## Follow-up — Japanese source-local discourse (2026-12-23 JST)
+
+Implementation [e5958ce4](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e5958ce40b9bbacb08f279641d64487e1aed63a9) passed 1,276 independent dialogue requirements/regressions and native/live CI. [Independent checker run 51274211157](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51274211157) completed all three jobs using unchanged datasets, checker code, seed, ordinary API and verified lexicon digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned; zero API rejections, runtime WebRun calls or transport errors. Internal closures 104/7,983, 1,235/13,447, 0/2,080, unchanged. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-japanese-discourse). No benchmark question, answer, individual response or checker-specific adaptation was used in construction.

@@ -627,3 +627,8 @@ classification, explicit sense narrowing, shared normal semantic lookup,
 comparison, source-local reading and explanatory authorship grounding.
 1,264 independent normal-entry turns and all native/sanitizer/live WebRun
 CI jobs passed. BETA_COMPLETE=false; frozen systems unchanged.
+
+
+### Japanese source-local discourse continuation
+
+Implementation `e5958ce40b9bbacb08f279641d64487e1aed63a9`: reverse/forward dictionary-attested morphology, explicit Japanese document-local event and state discourse, time and negation, source focus, retained conditional inference. 1,276 independent normal-entry dialogue turns, native Linux/Windows/sanitizers and actual WebRun all passed. Frozen systems unchanged; BETA_COMPLETE=false. Independent scores unchanged; see BENCHMARKS.md.

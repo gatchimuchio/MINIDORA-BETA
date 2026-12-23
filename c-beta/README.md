@@ -1375,3 +1375,10 @@ is supported, not unconstrained disambiguation of arbitrary prose. The
 class matching and source graph still depend on the supported grammar;
 Japanese event/discourse parsing, broad context resolution and productive
 long-form generation remain unfulfilled. BETA_COMPLETE=false.
+
+
+### Japanese source-local discourse
+
+Implementation [e5958ce4](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e5958ce40b9bbacb08f279641d64487e1aed63a9) connects the curated lexical inventory to productive Japanese conjugation inversion, with exact forward-form verification. Dictionary-attested complete predicate spans protect productive inflections from shorter parses inside their suffixes; distinct unresolved lemma analyses are not selected by guessing. Japanese reading retains source-local actor, object, location, time, explicit chronology/causality and positive/negative nominal state. A subordinate future or nonpast temporal anchor is not asserted as an observed completed event. Opposing observations are submitted as conflict or uncertainty; explicit subject reference uses the last accepted unique focus. The normal conversational path retains a substantive inference over a generic event acknowledgment.
+
+[Native CI 51273906677](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906677) passed 1,276 ordinary-entry requirement and regression turns (+12), Linux, Windows and leak-enabled sanitizers. [Actual WebRun 51273906689](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906689) passed; [Windows portable build 17638315028](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51273906689/artifacts/17638315028). Intermediate candidates exposed polite negative past/copula ambiguity, inner conjugation-boundary ambiguity and event routing that masked prior rule-derived conclusions; all corrected with unchanged acceptance tests. The implementation is bounded to explicit supported structures; Japanese ellipsis, compound discourse, ambiguous conjugation class, implicit relations and unrestricted generation remain open. BETA_COMPLETE=false.
