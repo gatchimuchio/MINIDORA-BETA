@@ -472,7 +472,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
 /* The anchor is parsed as a proposition, then bound to explicit edges.
  * Missing constraints do not manufacture an ordering; contradictory source
  * propositions block the result. No transitive causation is assumed. */
-static bool discourse_anchor(const Clause *c,const Clause *q){
+static bool edge_anchor_match(const Clause *c,const Clause *q){
     if(c->scope!=S_ASSERT||c->negative!=q->negative||(q->tense!=T_ANY&&c->tense!=q->tense)||!chat_equal(c->lemma,q->lemma)||
        (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return false;
     for(size_t i=0;i<ROLE_N;i++)if(q->role[i]&&!same(c->role[i],q->role[i]))return false;
@@ -523,7 +523,7 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
         for(unsigned j=0;j<orientations;j++){
             bool rev=j?!reverse:reverse;
             const Clause *anchor=&g->v[rev?ed->to:ed->from],*answer=&g->v[rev?ed->from:ed->to];
-            if(!discourse_anchor(anchor,&q))continue;
+            if(!edge_anchor_match(anchor,&q))continue;
             if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
             if(!evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",anchor->source,"discourse-edge-v1")||
                !set_focus(r,answer->role[ACTOR])){clause_free(&q);return false;}
