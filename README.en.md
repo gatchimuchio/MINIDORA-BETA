@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`a08b859`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a08b859f6f583a099b1c909618505f4f24657e8a) adds [grounded topical prose and request ownership](c-beta/README.md#grounded-topical-prose-and-request-ownership-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`cd7e15a`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/cd7e15a29d536eb4ea683de48a3d65777e0adc7c) adds [compositional lexical and nested output constraints](c-beta/README.md#compositional-lexical-and-nested-output-constraints-2026-12-24-jst). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51370171797/artifacts/17677787702) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51370171719): 1,772 requirement/regression dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51370171797): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--grounded-topical-prose-and-request-ownership-2026-12-24-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0348%, COLLIE 4.9038%. Multi-IF pooled score increased; strict prompt compliance 7.6448% → 7.6448%, internal closures 1,064 → 1,064. Maximum attainable scores remain unmet. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51370208880). Benchmarks diagnose capability gaps; the product requirement remains the purpose.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016/artifacts/17682548158) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638035): 1,786 requirement/regression dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-lexical-and-nested-output-constraints-2026-12-24-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0348%, COLLIE **17.7885%** (previous 4.9038%). CoQA and Multi-IF unchanged. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379508982). Immediate development targets: attainable CoQA ceiling, 100% Multi-IF and COLLIE; not yet met.
 
 ### Quick start (Linux, local PC with network access)
 

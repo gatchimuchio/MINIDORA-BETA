@@ -865,3 +865,23 @@ Multi-IF pooled change: +0.003118178983 percentage points. First-/second-/third-
 Remaining high-priority system work: transfer language understanding beyond the finite request shells, parse source-versus-output modifier ownership from grammatical and semantic attachment (including unresolved participial clauses), preserve ordinary multi-turn requirements independently of their explicit format, increase valid source proposition construction and relation inference, and generalize substantive composition, taxonomy, semantic editing and discourse fluency. Do not use additional examples or rising scores alone as a substitute for request fulfillment. Frozen implementations unchanged.
 
 [Aggregate evidence and local paired diagnostics](evidence/oracle-observation-20261224-grounded-prose).
+
+
+## Compositional lexical and nested output constraints (2026-12-24 JST)
+
+The new free-content compiler admits fully parsed independent lexical and cardinality requirements: real-word spelling from the existing dictionary, letter positions, per-word length, word positions, include/exclude lists, sentence counts, per-sentence word ranges, paragraph boundaries and requested ending clauses. A grammar with typed lexical roles constructs finite candidate sentences; a separate serialized-output verification checks the actual constraints. The ordinary HDS document-adoption boundary receives a verified candidate; previous content, named source and standing-output requirements are not bypassed. A previously parsed output predicate is checked separately. Elliptical quantification of an immediate plural structural unit (e.g. “sentences, each with …”) now owns that nested condition rather than detaching it as a whole-response count. Existing tests remain and 14 novel ordinary-entry controls pass. This does not establish fluent, coherent long passages: the grammar can produce awkward sentences, the search is bounded, arbitrary lexical operands and public-renderer conjunction syntax remain incomplete, and new positional predicates are not yet retained across general multi-turn amendments. The exact official results show the gap: nine COLLIE groups receive no credit, and CoQA/Multi-IF have not improved.
+
+Implementation [`cd7e15a29d536eb4ea683de48a3d65777e0adc7c`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/cd7e15a29d536eb4ea683de48a3d65777e0adc7c). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638035): 1,786 ordinary dialogue requirement/regression turns; Linux, Windows and ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016): general-index, live HTTPS and Windows-local passed. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379508982): all three jobs passed on this exact product revision. All 23,510 input turns returned; zero API rejections, runtime WebRun calls or transport errors. Public dataset/checker versions, knowledge and vocabulary hashes, WEB=0, ordinary API driver source and score adapters are unchanged. The oracle workflow adds only printing already-computed aggregate groups; no checker logic or response is changed.
+
+| Evaluation | Previous main | This revision |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 1.0% | 1.0% |
+| Multi-IF pooled four-metric mean | 17.03480947003502% | 17.03480947003502% |
+| COLLIE | 102/2080 (4.903846153846154%) | 370/2080 (17.78846153846154%) |
+
+COLLIE rose by 268 passed cases (+12.884615384615385 percentage points), with c01 100/100, c04 113/113, c07 155/267 and c08 2/36. The other nine group categories are still zero. Internal closures: CoQA 124/7,983; Multi-IF 1,064/13,447; COLLIE 368/2,080 (previous 0). All Multi-IF turn/aggregate metrics are unchanged; both CoQA aggregate metrics are unchanged. Internal closure is not correctness. No individual official answer was used for construction and no scoring logic changed.
+
+The immediate construction target is now explicitly benchmark-requirement-driven: implement the capabilities represented by the fixed benchmarks and raise their achieved scores towards the attainable CoQA ceiling and 100% Multi-IF/COLLIE. This is a development phase gate, not a substitute for the overall free-dialogue and writing product requirement. The attainable CoQA ceiling has not yet been measured. The current scores are insufficient; BETA_COMPLETE=false, R01–R13 OPEN.
+
+[Aggregate group and execution evidence](evidence/oracle-observation-20261224-compositional-constraints).
