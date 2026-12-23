@@ -1142,6 +1142,8 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
         reply->decision_actions=d.actions;reply->resolved=valid&&document_selected(&d,ticket);
         reply->text=reply->resolved?cb_take(&candidate):chat_dup(failure);ok=reply->text!=NULL;
         if(ok&&reply->resolved){
+            bool change_scope=insert||(r->kind==NR_SELECT&&s->active!=target)||(r->kind==NR_WORKING&&s->active!=&s->working);
+            if(r->kind==NR_DELETE)for(size_t i=0;i<name->count;i++)if((!r->revision||name->versions[i].revision==r->revision)&&s->active==name->versions[i].state)change_scope=true;
             if(insert){
                 if(move){*next=s->working;s->working=(ReferenceState){0};}
                 if(!dest->name[0])memcpy(dest->name,r->name,strlen(r->name)+1);
@@ -1149,7 +1151,7 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
             }else if(r->kind==NR_SELECT)s->active=target;
             else if(r->kind==NR_WORKING)s->active=&s->working;
             else if(r->kind==NR_DELETE)reference_store_delete(s,name,r->revision);
-            if(s->active!=current&&r->kind!=NR_LIST&&r->kind!=NR_SHOW&&r->kind!=NR_ASK)c->reading_active=false;
+            if(change_scope)c->reading_active=false;
         }
         if(ok&&(r->kind==NR_SHOW||r->kind==NR_ASK)&&r->valid)history_add(c,input,reply->text);
     }
