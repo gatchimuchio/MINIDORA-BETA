@@ -757,41 +757,53 @@ static bool span_raw_equal(const SpanWord *a,const SpanWord *b){
 static bool span_raw_is(const SpanWord *a,const char *s){
     return (size_t)(a->z-a->a)==strlen(s)&&at(a->a,s);
 }
-static bool span_past(const Knowledge *k,const SpanWord *actual,const SpanWord *base){
+static bool span_inflected(const Knowledge *k,const SpanWord *actual,const SpanWord *base,unsigned form){
     char *surface=span(actual->a,actual->z),*lemma=span(base->a,base->z);
     if(!surface||!lemma){free(surface);free(lemma);return false;}
     for(char *p=lemma;*p;p++)*p=(char)tolower((unsigned char)*p);
     LexVerbs v={0};LexVerb selected={0};
-    bool yes=lexical_verbs(k,surface,&v)&&lexical_select(&v,LX_PAST,lemma,&selected)&&selected.known;
+    bool yes=lexical_verbs(k,surface,&v)&&lexical_select(&v,form,lemma,&selected)&&selected.known;
     free(surface);free(lemma);return yes;
 }
+static bool span_past(const Knowledge *k,const SpanWord *actual,const SpanWord *base){
+    return span_inflected(k,actual,base,LX_PAST);
+}
+static bool span_subject(const SpanWord *q,size_t n,const SpanWord *w,size_t m);
+static bool span_negated_aux(const SpanWord *w,const SpanWord *aux){
+    const char *pairs[][2]={{"didn't","did"},{"doesn't","does"},{"don't","do"},{"isn't","is"},{"aren't","are"},{"wasn't","was"},{"weren't","were"},{"hasn't","has"},{"haven't","have"}};
+    for(size_t j=0;j<sizeof pairs/sizeof *pairs;j++)if(span_raw_is(w,pairs[j][0])&&span_raw_is(aux,pairs[j][1]))return true;
+    return false;
+}
 bool reading_polar_exact(const Knowledge *k,const char *body,const char *question,Evidence *e){
-    bool past=at(question,"did "),state=at(question,"is ")||at(question,"are ")||at(question,"was ")||at(question,"were ");
-    if((!past&&!state)||!chat_is_english(question)||find(question," not ")||find(question,"n't"))return true;
+    if(!chat_is_english(question)||find(question,"n't"))return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
+    bool past=span_raw_is(q,"did"),third=span_raw_is(q,"does"),present=span_raw_is(q,"do");
+    bool state=span_raw_is(q,"is")||span_raw_is(q,"are")||span_raw_is(q,"was")||span_raw_is(q,"were")||span_raw_is(q,"has")||span_raw_is(q,"have");
+    if(!state&&!past&&!third&&!present)return true;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
     for(size_t j=0;j<ns&&ok;j++){
         const char *s=parts[j];if(!safe_clause(s)||strpbrk(s,",;:")||find(s," and ")||find(s," or ")||find(s," but ")||find(s," because "))continue;
-        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<2||nw==256||pronoun(w[0].stem))continue;
-        for(size_t split=1;split<nq-1&&split<nw;split++){
-            bool match=true;for(size_t i=0;i<split;i++)if(!span_raw_equal(q+i+1,w+i)){match=false;break;}
-            if(!match)break;
-            size_t a=split,b=split+1;bool neg=false;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<2||nw==256||pronoun(w[0].stem)||w[0].a!=s)continue;
+        for(size_t split=1;split<nw&&ok;split++)for(size_t qs=1;qs<nq-1&&ok;qs++){
+            if(!span_subject(q+1,qs,w,split))continue;
+            size_t a=split,b=qs+1;bool neg=false,qneg=false;
+            if(b<nq&&span_raw_is(q+b,"not")){qneg=true;b++;}
             if(state){
-                if(!span_raw_equal(q,w+a))continue;
-                a++;if(a<nw&&span_raw_is(w+a,"not")){neg=true;a++;}
-            }else if(a+2<nw&&span_raw_is(w+a,"did")&&span_raw_is(w+a+1,"not")){
-                neg=true;a+=2;
-            }else{
-                if(!span_past(k,w+a,q+b))continue;
+                if(span_negated_aux(w+a,q)){neg=true;a++;}
+                else if(span_raw_equal(q,w+a)){a++;if(a<nw&&span_raw_is(w+a,"not")){neg=true;a++;}}
+                else continue;
+            }else if(a+1<nw&&span_negated_aux(w+a,q)){neg=true;a++;}
+            else if(a+2<nw&&span_raw_equal(w+a,q)&&span_raw_is(w+a+1,"not")){neg=true;a+=2;}
+            else{
+                if(b>=nq||!span_inflected(k,w+a,q+b,past?LX_PAST:third?LX_THIRD:LX_BASE))continue;
                 a++;b++;
             }
             if(nw-a!=nq-b)continue;
             while(a<nw&&span_raw_equal(w+a,q+b)){a++;b++;}
             if(a!=nw)continue;
             char *subject=span(s,w[split].a);bool safe=safe_subject(subject);free(subject);if(!safe)continue;
-            ok=evidence_add(e,neg?"反証":"一致","提示資料（命題の完全対応）",s,"reading-polar-exact-v1");break;
+            ok=evidence_add(e,neg==qneg?"一致":"反証","提示資料（命題の完全対応）",s,"reading-polar-exact-v2");
         }
     }
     for(size_t j=0;j<ns;j++)free(parts[j]);
@@ -833,9 +845,13 @@ static bool span_particle(const SpanWord *w){
  * requested object gap even when a modifier intervenes. The result
  * is a contiguous source span, not a similarity-selected sentence. */
 static bool reading_object_gap(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus){
-    bool past=at(question,"what did ")||at(question,"who did ");
-    if(!past&&!at(question,"what does ")&&!at(question,"what do "))return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<4||nq==96)return true;
+    bool person=span_raw_is(q,"who"),typed=span_raw_is(q,"which");
+    if(!person&&!typed&&!span_raw_is(q,"what"))return true;
+    size_t aux=1;while(aux<nq&&aux<=4&&!span_raw_is(q+aux,"did")&&!span_raw_is(q+aux,"does")&&!span_raw_is(q+aux,"do"))aux++;
+    if(aux>4||aux+2>=nq||(!span_raw_is(q+aux,"did")&&!span_raw_is(q+aux,"does")&&!span_raw_is(q+aux,"do")))return true;
+    if((person&&aux!=1)||(typed&&aux==1))return true;
+    bool past=span_raw_is(q+aux,"did");
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char *best=NULL,*proof=NULL,*actor=NULL;bool conflict=false,ok=true;
     for(size_t j=0;j<ns&&ok;j++){
@@ -843,8 +859,8 @@ static bool reading_object_gap(const Knowledge *k,const char *body,const char *q
         SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256||w[0].a!=s)continue;
         for(size_t v=1;v+1<nw&&ok;v++){
             size_t subject=v;while(subject>1&&span_adverb(k,w+subject-1))subject--;
-            for(size_t x=3;x<nq&&ok;x++){
-                if(!span_subject(q+2,x-2,w,subject)||!span_finite_action(k,q+x,false))continue;
+            for(size_t x=aux+2;x<nq&&ok;x++){
+                if(!span_subject(q+aux+1,x-aux-1,w,subject)||!span_finite_action(k,q+x,false))continue;
                 if(past?!span_past(k,w+v,q+x):!span_eq(w+v,q+x))continue;
                 const char *sa=w[0].a,*sz=w[subject-1].z;
                 char *owner=span(sa,sz);if(!owner){ok=false;break;}
@@ -876,9 +892,23 @@ static bool reading_object_gap(const Knowledge *k,const char *body,const char *q
                 if(z-a>250||memchr(a,',',(size_t)(z-a))||memchr(a,';', (size_t)(z-a))){free(owner);continue;}
                 char *value=span_clean(a,z);if(!value){free(owner);continue;}
                 /* "Who" requests a person/group, not an arbitrary object. */
-                if(at(question,"who ")){
-                    LexSenses person={0};bool person_ok=proper(value)||(lexicon_narrow(k->lexicon,article(value),"person",&person)&&person.n&&!person.limited);
+                if(person){
+                    LexSenses people={0};bool person_ok=proper(value)||(lexicon_narrow(k->lexicon,article(value),"person",&people)&&people.n&&!people.limited);
                     if(!person_ok){free(value);free(owner);continue;}
+                }
+                if(aux>1){
+                    char *category=span(q[1].a,q[aux-1].z);
+                    char *head=span(w[end-1].a,w[end-1].z);
+                    LexSenses senses={0},all={0};bool category_ok=false;
+                    if(category&&head){
+                        if(aux==2&&span_eq(q+1,w+end-1))category_ok=true;
+                        else if(aux>2&&end-start>=aux-1){
+                            category_ok=true;for(size_t j=1;j<aux;j++)if(!span_raw_equal(q+j,w+end-(aux-j)))category_ok=false;
+                        }
+                        if(!category_ok&&lexicon_senses(k->lexicon,head,LEX_EN,LEX_NOUN,&all)&&all.n&&!all.limited&&
+                            lexicon_narrow(k->lexicon,head,category,&senses)&&!senses.limited&&senses.n==all.n)category_ok=true;
+                    }
+                    free(category);free(head);if(!category_ok){free(value);free(owner);continue;}
                 }
                 if(!best){best=value;actor=owner;proof=chat_dup(s);ok=proof!=NULL;}
                 else{if(!chat_equal(best,value)||!np_equal(actor,owner))conflict=true;free(value);free(owner);}

@@ -137,7 +137,7 @@ static bool boundary(CgTokens*t,CgPlan*p,int scope){
     else if(begin){if(scope!=CG_SENTENCE||!literal(t,p->begin,true))return false;}
     else{if(!list(t,p->end,&p->nt))return false;p->end_paragraph=scope==CG_PARAGRAPH||p->level==CG_PASSAGE;
         if(scope<0&&p->level==CG_PARAGRAPH&&p->nt==1)return false;
-        take(t,"respectively");}
+        if(peek(t,",")){size_t old=t->i;t->i++;if(!take(t,"respectively"))t->i=old;}else take(t,"respectively");}
     p->has_constraint=true;return true;
 }
 static bool parse(CgTokens*t,CgPlan*p){
@@ -187,9 +187,25 @@ static bool parse(CgTokens*t,CgPlan*p){
  * Explore only complete grammar-compatible tokenizations, with a
  * bounded branch budget and rejection of competing interpretations.
  * The ordinary successful parse retains precedence. */
-typedef struct {CgTokens *tokens;CgPlan *chosen,*trial;size_t budget;bool found,ambiguous,limited;} QuoteSearch;
+static bool terminal_surface(const char *s,size_t z);
+/* The operand type matters when raw quote delimiters are also used by
+ * the supplied sentences. Prefer a structurally complete quotation
+ * and a sentence boundary to a split through a quoted clause.
+ * An equal structural rank is still an unresolved ambiguity. */
+static size_t quote_rank(const CgPlan *p){
+    if(!p->end_paragraph)return 0;
+    size_t unmatched=0,unfinished=0;
+    for(size_t j=0;j<p->nt;j++){
+        const char *s=p->end[j];size_t n=strlen(s),quotes=0;
+        for(size_t i=0;i<n;i++)if(s[i]=='"'&&(i==0||s[i-1]!='\\'))quotes++;
+        unmatched+=quotes%2;
+        if(!terminal_surface(s,n))unfinished++;
+    }
+    return unmatched*(CG_LIT+1)+unfinished;
+}
+typedef struct {CgTokens *tokens;CgPlan *chosen,*trial;size_t budget,rank;bool found,ambiguous,limited;} QuoteSearch;
 static void quote_search(QuoteSearch *q,const char *p,size_t count){
-    if(q->ambiguous||q->limited)return;
+    if(q->limited)return;
     while(isspace((unsigned char)*p))p++;
     if(!*p){
         if(!q->budget){q->limited=true;return;}q->budget--;
@@ -202,8 +218,9 @@ static void quote_search(QuoteSearch *q,const char *p,size_t count){
                (p->nt<p->whole[CG_PARAGRAPHS].min||p->nt>p->whole[CG_PARAGRAPHS].max))return;
             if(!p->end_paragraph&&p->nt>1&&p->whole[CG_SENTENCES].set&&
                (p->nt<p->whole[CG_SENTENCES].min||p->nt>p->whole[CG_SENTENCES].max))return;
-            if(!q->found){*q->chosen=*q->trial;q->found=true;}
-            else if(memcmp(q->chosen,q->trial,sizeof *q->trial))q->ambiguous=true;
+            size_t rank=quote_rank(q->trial);
+            if(!q->found||rank<q->rank){*q->chosen=*q->trial;q->rank=rank;q->found=true;q->ambiguous=false;}
+            else if(rank==q->rank&&memcmp(q->chosen,q->trial,sizeof *q->trial))q->ambiguous=true;
         }
         return;
     }
@@ -211,7 +228,7 @@ static void quote_search(QuoteSearch *q,const char *p,size_t count){
     CgToken *x=&q->tokens->t[count];const char *close=NULL;size_t width=0;
     if(quote_open(p,&close,&width)){
         p+=width;size_t cw=strlen(close);
-        for(const char *z=strstr(p,close);z&&!q->ambiguous&&!q->limited;z=strstr(z+cw,close)){
+        for(const char *z=strstr(p,close);z&&!q->limited;z=strstr(z+cw,close)){
             size_t n=(size_t)(z-p);if(n>=CG_TEXT)break;
             if(!n||!quoted_boundary(z,cw))continue;
             if((!strcmp(close,"'")||!strcmp(close,"’"))&&isalnum((unsigned char)z[-1])&&isalnum((unsigned char)z[cw]))continue;
@@ -229,7 +246,7 @@ static void quote_search(QuoteSearch *q,const char *p,size_t count){
 }
 static bool alternate_parse(const char *input,CgTokens *t,CgPlan *p){
     CgPlan *trial=calloc(1,sizeof *trial);if(!trial)return false;
-    memset(p,0,sizeof *p);QuoteSearch q={t,p,trial,512,false,false,false};
+    memset(p,0,sizeof *p);QuoteSearch q={t,p,trial,4096,SIZE_MAX,false,false,false};
     quote_search(&q,input,0);free(trial);
     return q.found&&!q.ambiguous&&!q.limited;
 }

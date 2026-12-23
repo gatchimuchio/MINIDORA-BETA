@@ -2321,7 +2321,25 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     return chat_turn_core(c,input,reply);
 }
 static bool validate_unit_format(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
-    if(!reply->resolved)return true;
+    /* The fact/content decision and the response representation are
+       separate contracts. An unresolved answer can still be serialized
+       in the explicitly requested format without fabricating a result.
+       Do not promote a diagnostic to accepted source or document content. */
+    if(!reply->resolved){
+        if(!reply->text||contract->owner||contract->contradictory||contract->unparsed_constraint)return true;
+        char *surface=NULL,*obs=NULL;bool pass=false;
+        bool ok=contract_realize(contract,reply->text,&surface,&pass,&obs);
+        if(ok&&pass&&surface&&strcmp(surface,reply->text)){
+            Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+            Evidence *e=coordinate(&w,"利用者要求","未解決状態を保った応答形式");
+            ok=e&&document_evidence(e,input,obs,surface,ticket)&&decide(c,&w,&d);
+            if(ok){reply->decision_actions+=d.actions;
+                if(document_selected(&d,ticket)){free(reply->text);reply->text=surface;surface=NULL;}
+            }
+            work_free(&w);md_decision_result_free(&d);
+        }
+        free(surface);free(obs);return ok;
+    }
     char *candidate=NULL,*observation=NULL;bool fulfilled=false;
     bool ok=contract_realize(contract,reply->text,&candidate,&fulfilled,&observation);
     if(ok&&!fulfilled&&contract->range[OUT_WORDS].active){

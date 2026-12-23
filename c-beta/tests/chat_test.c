@@ -2705,6 +2705,14 @@ int main(void){
     check(extended,"Translate the word cat into Hindi.","बिल्ली",true);
     check(extended,"Translate the word cat into Chinese.","猫",true);
     check(extended,"Translate the word zzzz from Spanish into English.","could not be adopted",false);
+    check(extended,"Passage: A student collects stamps.\nQuestion: Does the student collect stamps?","Yes",true);
+    check(extended,"Passage: A student does not collect stamps.\nQuestion: Does the student collect stamps?","No",true);
+    check(extended,"Passage: A student did not collect stamps.\nQuestion: Did the student not collect stamps?","Yes",true);
+    check(extended,"Passage: A farmer repaired an old tractor.\nQuestion: What tractor did the farmer repair?","old tractor",true);
+    check(extended,"Generate a passage with exactly 3 paragraphs, each ending in \"He said \"Yes.\"\", \"She said \"No.\"\", \"They left.\", respectively.","He said \"Yes.\"\n\n",true);
+    const char *nested[]={"Someone said \"yes\", \"no\" and \"maybe\".\n\n","Then we left.\n\n","The day ended."};
+    check_sequence(extended,"Generate a passage with exactly 3 paragraphs, with paragraphs having the last sentence to be \"Someone said \"yes\", \"no\" and \"maybe\".\", \"Then we left.\", \"The day ended.\", respectively.",nested,3);
+    check(extended,"What is the capital of ZzzUnknown? Answer in JSON.","{\"answer\":",false);
     md_chat_close(extended);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
