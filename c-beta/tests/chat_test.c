@@ -889,6 +889,11 @@ static void compositional_lexical_acceptance(const MdChatConfig *config){
 }
 
 static void japanese_source_acceptance(const MdChatConfig *config){
+    {Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+     const char*forms[]={"青木は鏡を磨かなかった。","森田は鏡を磨いた。","誰が鏡を磨きませんでしたか？"};
+     for(size_t i=0;i<3;i++){EventFrame e={0};bool ok=event_parse(&k,forms[i],&e);fprintf(stderr,"JP-PARSE: %s %d predicate=%s tense=%d neg=%d ask=%d agent=%s theme=%s\n",forms[i],(int)ok,e.predicate?e.predicate:"-",e.tense,(int)e.negative,e.ask,e.role[EV_AGENT]?e.role[EV_AGENT]:"-",e.role[EV_THEME]?e.role[EV_THEME]:"-");event_frame_free(&e);}
+     kb_close(&k);}
+
     MdChat *c=md_chat_open(config);assert(c);
     check(c,"資料：青木は鏡を磨いた。森田は木板を削った。\n質問：青木は何を磨きましたか？","鏡",true);
     check(c,"資料：昨日、青木は工場で鏡を磨いた。\n質問：誰が鏡を磨きましたか？","青木",true);
