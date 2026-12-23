@@ -710,6 +710,13 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
     RevisionScope scope=revision_scope(input,&previous);
     const FormSnapshot *saved=previous?&c->answer_form:content_material_form(c->document_material);
     const char *draft=c->last_document,*answer=c->answer_form.base;
+    char *show_answer=NULL;
+    if(scope==REV_SHOW&&previous&&saved&&saved->base){
+        bool pass=false;char *obs=NULL;
+        bool realized=contract_realize(&saved->format,saved->base,&show_answer,&pass,&obs);free(obs);
+        if(!realized){free(show_answer);return false;}
+        if(pass)answer=show_answer;else{free(show_answer);show_answer=NULL;answer=NULL;}
+    }
     if(scope!=REV_SHOW&&!previous&&saved&&saved->base)draft=saved->base;
     Evidence *e=coordinate(&w,"利用者要求","文書変更候補");
     bool ok=e&&scope!=REV_NONE&&revision_document(input,draft,answer,&handled,&failure,&candidate,&source)&&handled;
@@ -720,7 +727,7 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
         free(candidate);candidate=realized;
         if(ok&&!fulfilled){free(candidate);candidate=NULL;failure="constraint";}
     }
-    if(ok&&candidate&&scope==REV_SHOW){c->pending_form_document=!previous;if(saved&&saved->base)ok=form_snapshot_set(&c->pending_form,saved->base,&saved->format);if(ok)ok=writer_state_clone(previous?c->answer_writer:content_material_writer(c->document_material),&c->pending_writer);}
+    if(ok&&candidate&&scope==REV_SHOW){c->pending_form_document=!previous;if(saved&&saved->base)ok=form_snapshot_set(&c->pending_form,saved->base,&saved->format);if(ok)ok=writer_state_clone(previous?c->answer_writer:content_material_writer(c->document_material),&c->pending_writer);if(ok&&previous)ok=result_copy(&c->pending_result,&c->answer_form_result);}
     ok=ok&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);bool en=chat_is_english(input);const char *message=NULL;
@@ -735,7 +742,7 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
         else reply->text=chat_dup(message);
         ok=reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
-    free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+    free(show_answer);free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
 /* Compose from supplied content and submit the whole candidate's identity
  * instead of forcing a potentially long document into scalar evidence. */
@@ -2130,6 +2137,14 @@ static bool writer_turn(MdChat *c,const char *input,const OutContract *format,Md
         }
     }
     *handled=p.handled;
+    /* A quantity belonging to the requested original prose is an
+       initial contract coordinate. Subsequent explicit amendments
+       update the retained coordinate, rather than reimposing it. */
+    if(ok&&p.kind==WP_PROSE&&!prior&&p.valid&&p.prose_count_explicit){
+        OutContract shape={0};shape.handled=true;shape.english=p.english;
+        shape.range[p.prose_unit]=(OutRange){p.prose_units,p.prose_units,true};
+        ok=contract_clone(format,&adopted)&&contract_intersect(&adopted,&shape);adopted.english=p.english;effective=&adopted;
+    }
     if(ok&&*handled)ok=writer_execute(c,input,&p,prior,effective,editing,reply);
     contract_free(&adopted);writefollow_free(&follow);writeplan_free(&p);return ok;
 }
@@ -2144,7 +2159,9 @@ static bool writer_format_turn(MdChat *c,const char *input,const OutContract *fo
     char *candidate=NULL,*observation=NULL;bool pass=false;
     if(ok&&source)ok=contract_realize(&adopted,source,&candidate,&pass,&observation);
     free(candidate);free(observation);
-    if(ok&&pass&&!format->reset){
+    if(ok&&((pass&&!format->reset)||p.kind==WP_PROSE)){
+        /* A pure form edit of an original example may not invent a
+           different event to satisfy a new numerical condition. */
         ok=format_prior_turn(c,input,format,reply);
         if(ok&&reply->resolved){
             ok=writer_state_clone(prior,&c->pending_writer);

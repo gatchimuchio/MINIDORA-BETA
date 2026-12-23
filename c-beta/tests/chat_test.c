@@ -1715,7 +1715,58 @@ static void cross_source_read_acceptance(const MdChatConfig *config){
     assert(md_chat_turn(c,"Question about each of reference named \"private A\" and reference named \"private B\": What is the capital of France?",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"private A version 1")&&strstr(r.text,"private B version 1"));md_chat_reply_free(&r);cases++;
     md_chat_close(c);
 }
+/* Independent acceptance predicates are built directly from the
+ * requirement, not parsed again from the test request. */
+static void original_prose(const char *input,size_t sentences,size_t words,size_t paragraphs,
+                           const char *term,size_t frequency,OutScope scope,size_t each_words){
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);MdChatReply r={0};assert(md_chat_turn(c,input,&r));
+    OutContract form={0};form.english=chat_is_english(input);form.handled=true;
+    if(sentences)form.range[OUT_SENTENCES]=(OutRange){sentences,sentences,true};
+    if(words)form.range[OUT_WORDS]=(OutRange){words,words,true};
+    if(paragraphs)form.range[OUT_PARAGRAPHS]=(OutRange){paragraphs,paragraphs,true};
+    if(term)form.rules[form.rule_count++]=(OutRule){scope,OM_WORD,0,(char*)term,{frequency,frequency,true}};
+    if(each_words)form.rules[form.rule_count++]=(OutRule){OS_SENTENCE,OM_UNIT,OUT_WORDS,NULL,{each_words,each_words,true}};
+    char *obs=NULL;bool pass=false;
+    if(!r.resolved||!r.decision_actions||r.web_searches||!r.text||!contract_verify(&form,r.text,&pass,&obs)||!pass){
+        fprintf(stderr,"PROSE FAIL: %s => %s; %s\n",input,r.text?r.text:"(missing)",obs?obs:"(no verification)");abort();
+    }
+    free(obs);md_chat_reply_free(&r);md_chat_close(c);cases++;
+}
+static void original_prose_acceptance(void){
+    original_prose("Write a sentence about a lantern.",1,0,0,"lantern",1,OS_ALL,0);
+    original_prose("Generate three sample sentences. Each sentence must contain exactly six words.",3,18,0,NULL,0,OS_ALL,6);
+    original_prose("Write two sentences using the word \"bridge\". The word \"bridge\" must appear exactly twice.",2,0,0,"bridge",2,OS_ALL,0);
+    original_prose("Write a sentence including the words \"notebook\" and \"window\". Use exactly ten words.",1,10,0,"notebook",1,OS_ALL,0);
+    original_prose("Write a sentence. It must contain the word \"harbor\". It must be exactly eight words.",1,8,0,"harbor",1,OS_ALL,0);
+    original_prose("Compose two creative paragraphs about a garden. Each paragraph must contain two sentences. Each sentence must contain exactly six words.",4,24,2,"garden",1,OS_ALL,6);
+    original_prose("Write two sample sentences and use no commas. Use exactly twelve words.",2,12,0,NULL,0,OS_ALL,0);
+    original_prose("Write three example sentences. Include the word \"copper\" exactly twice. Avoid the word \"garden\".",3,0,0,"copper",2,OS_ALL,0);
+    original_prose("Write a sentence with the word \"harbor\".",1,0,0,"harbor",1,OS_ALL,0);
+    original_prose("Write a sentence that contains the words \"orchard\" and \"river\".",1,0,0,"orchard",1,OS_ALL,0);
+    original_prose("Generate two sentences. Use exactly five words in each sentence.",2,10,0,NULL,0,OS_ALL,5);
+    original_prose("Write a sentence. Include the word \"harbor\" exactly twice.",1,0,0,"harbor",2,OS_ALL,0);
+    original_prose("Write a sentence. Include the word oak.",1,0,0,"oak",1,OS_ALL,0);
+    original_prose("Write a sentence. Include the words \"oak\" and \"stone\" each twice.",1,0,0,"stone",2,OS_ALL,0);
+    original_prose("Write a sentence. Avoid the word \"garden\".",1,0,0,"garden",0,OS_ALL,0);
+    original_prose("Write a sentence. Use no commas. Use exactly four words.",1,4,0,NULL,0,OS_ALL,0);
+    original_prose("Write two sentences. Each sentence must contain the word \"path\".",2,0,0,"path",1,OS_SENTENCE,0);
+    original_prose("Write two sentences. Include the word \"river\" in each sentence.",2,0,0,"river",1,OS_SENTENCE,0);
+    original_prose("Compose a sentence. Include the word \"carefully\".",1,0,0,"carefully",1,OS_ALL,0);
+    original_prose("Compose three sample sentences. Use exactly seven words in each sentence.",3,21,0,NULL,0,OS_ALL,7);
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);
+    check(c,"Write a sentence. Use exactly two words. Include the words \"harbor\", \"rock\" and \"river\".","Incomplete",false);
+    exact_document(c,"Write a sentence about a lighthouse.","I noticed a lighthouse.");
+    exact_document(c,"Make it uppercase.","I NOTICED A LIGHTHOUSE.");
+    check(c,"Keep the previous requirements and add exactly eight words.","could not be fulfilled",false);
+    exact_document(c,"Show the previous answer.","I NOTICED A LIGHTHOUSE.");
+    check(c,"庭について例文を書いて","庭",true);
+    check(c,"庭について例文を書いて、30文字以内で","庭",true);
+    md_chat_close(c);
+}
 int main(void){
+    original_prose_acceptance();
     japanese_public_graph_acceptance();
     joint_prose_acceptance();
     public_clause_acceptance();

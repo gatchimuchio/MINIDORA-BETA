@@ -218,7 +218,10 @@ bool writeplan_parse(const char *input,WritePlan *p){
             memmove(s,s+strlen(sources[i]),strlen(s+strlen(sources[i]))+1);p->session_scope=true;break;
         }
     }
-    bool ok=p->english?parse_en(s,p):parse_ja(s,p);if(ok&&p->session_scope&&p->kind!=WP_EXPOSITION)p->valid=false;free(s);return ok;
+    bool ok=prose_parse(s,p);
+    if(ok&&!p->handled)ok=p->english?parse_en(s,p):parse_ja(s,p);
+    if(ok&&p->session_scope&&p->kind!=WP_EXPOSITION)p->valid=false;
+    free(s);return ok;
 }
 const char *writeplan_relation(const Knowledge *k,const char *axis){
     const char *canonical=kb_alias(k,"relation",axis);
@@ -582,6 +585,6 @@ bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract 
     if(!cb_fmt(proof,"generation-kind=%d; scoped-topic=%s",(int)p->kind,p->topic))return false;
     bool ok=false;
     switch(p->kind){case WP_POEM:case WP_DIALOGUE:return creative(k,p,format,minimum,out,proof,complete);
-        case WP_PLAN:ok=proposal(p,out,proof);break;default:return true;}
+        case WP_PLAN:ok=proposal(p,out,proof);break;case WP_PROSE:return prose_generate(k,p,format,out,proof,complete);default:return true;}
     *complete=ok;return ok;
 }

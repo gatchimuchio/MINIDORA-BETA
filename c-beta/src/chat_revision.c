@@ -30,6 +30,7 @@ static const char *head(const char *s,bool *previous){
 typedef enum {V_VIEW,V_BULLETS,V_TABLE,V_SUMMARY} ViewKind;
 typedef struct {const char *command;bool previous;ViewKind kind;} ViewRequest;
 static const ViewRequest views[]={
+    {"show the previous answer",true,V_VIEW},{"show your last answer",true,V_VIEW},{"show me the previous answer",true,V_VIEW},{"直前の回答を表示して",true,V_VIEW},{"直前の回答を見せて",true,V_VIEW},
     {"show me the draft",false,V_VIEW},{"show the draft",false,V_VIEW},{"前の下書きを見せて",false,V_VIEW},{"下書きを表示して",false,V_VIEW},
     {"turn the draft into bullet points",false,V_BULLETS},{"format the draft as bullet points",false,V_BULLETS},
     {"turn the previous answer into bullet points",true,V_BULLETS},{"format the previous answer as bullet points",true,V_BULLETS},

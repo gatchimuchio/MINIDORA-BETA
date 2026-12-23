@@ -3,15 +3,20 @@
 #define MD_CHAT_WRITEPLAN_H
 #define WRITE_AXES 8
 #define WRITE_SUBJECTS 4
-typedef enum {WP_NONE,WP_EXPOSITION,WP_POEM,WP_DIALOGUE,WP_PLAN} WriteKind;
+typedef enum {WP_NONE,WP_EXPOSITION,WP_POEM,WP_DIALOGUE,WP_PLAN,WP_PROSE} WriteKind;
 typedef struct {
     WriteKind kind;
     char *topic,*audience;
     char *others[WRITE_SUBJECTS-1];size_t other_count;
     char *axes[WRITE_AXES];
     size_t count;
+    size_t prose_units;int prose_unit;bool prose_count_explicit;
     bool handled,valid,english,document,session_scope;
 } WritePlan;
+/* Original example/prose construction: content is intentionally
+ * invented; no candidate becomes a factual proposition. */
+bool prose_parse(const char *input,WritePlan *p);
+bool prose_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete);
 bool writeplan_parse(const char *input,WritePlan *p);
 void writeplan_free(WritePlan *p);
 bool writeplan_clone(const WritePlan *p,WritePlan *out);

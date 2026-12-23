@@ -203,6 +203,12 @@ static bool json_answer(Span s){
         }
     }return false;
 }
+bool contract_measure(const char *content,size_t counts[OUT_UNITS],bool *word_supported){
+    Span full={content,content+strlen(content)};FormIndex i={0};
+    if(!index_build(full,&i))return false;
+    bool letters,cs;metrics(full,&i,counts,word_supported,&letters,&cs);
+    bool ok=!i.limited;index_free(&i);return ok;
+}
 bool contract_verify(const OutContract *c,const char *s,bool *satisfied,char **observation){
     *satisfied=false;*observation=NULL;Span full={s,s+strlen(s)};FormIndex index={0};
     if(!index_build(full,&index))return false;

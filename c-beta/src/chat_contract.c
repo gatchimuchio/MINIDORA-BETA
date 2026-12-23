@@ -135,7 +135,7 @@ static bool quantity(const char **s,size_t *v){
     return false;
 }
 static const char *strip_lead(const char *s){
-    const char *const leads[]={"your response must contain ","your response should contain ","your answer must contain ","the response must contain ","the response should contain ","the answer should contain ","your response must be ","your response should be ","the response must be ","the response should be ","your answer should be ","your answer must be ","please ","respond in ","answer in ","write in ","write ","use ","contain ","include ","keep it to ","make it ","in "};
+    const char *const leads[]={"your response must contain ","your response should contain ","your answer must contain ","the response must contain ","the response should contain ","the answer should contain ","your response must be ","your response should be ","the response must be ","the response should be ","your answer should be ","your answer must be ","please ","respond in ","answer in ","write in ","write ","use ","contain ","include ","consist of ","have ","be ","keep it to ","make it ","in "};
     for(size_t pass=0;pass<2;pass++){bool matched=false;for(size_t i=0;i<sizeof(leads)/sizeof(*leads);i++)if(at(s,leads[i])){s+=strlen(leads[i]);matched=true;break;}if(!matched)break;}
     return s;
 }
@@ -222,32 +222,61 @@ static bool repetitions(const char *raw,OutRange *r){
     else if(mode==7){r->min=n+1;r->max=SIZE_MAX;}else if(mode==8)r->max=m;
     return true;
 }
+/* A named lexical operand is distinct from arbitrary unquoted prose.
+ * A single explicitly typed word may be unquoted; multiword literals
+ * and lists retain their quotation boundary and cardinality. */
+static bool lexical_operand(const char *a,bool typed,char **value,const char **tail){
+    if(extract_literal(a,value,tail))return true;
+    *value=NULL;*tail=NULL;if(!typed)return false;
+    const char *z=a;while(*z&&(isalnum((unsigned char)*z)||(unsigned char)*z>=128||*z=='-'||*z=='_'||*z=='\''))z++;
+    if(z==a)return false;
+    *value=chat_slice(a,(size_t)(z-a));if(!*value)return false;
+    while(*z==' ')z++;
+    *tail=z;return true;
+}
 static bool parse_lexical(OutContract *c,const char *s,OutScope scope){
-    const char *a=s;bool neg=false,passive=false;OutMeasure measure=OM_TEXT;
-    const char *const negative[]={"do not use ","do not include ","never use ","avoid ","must not contain ","must not include "};
-    const char *const positive[]={"include ","contain ","use ","must contain ","must include ","must use ","should contain ","should include "};
-    bool head=false;
+    const char *a=s;bool neg=false,passive=false,typed=false,multiple=false;OutMeasure measure=OM_TEXT;
+    const char *const negative[]={"do not use ","do not include ","never use ","avoid ","must not contain ","must not include ","must not use ","without using "};
+    const char *const positive[]={"include ","includes ","including ","contain ","contains ","containing ","use ","using ","with ","must contain ","must include ","must use ","should contain ","should include ","should use "};
+    bool head=false,with=false;
     for(size_t i=0;i<sizeof(negative)/sizeof(*negative);i++)if(at(a,negative[i])){a+=strlen(negative[i]);neg=head=true;break;}
-    if(!head)for(size_t i=0;i<sizeof(positive)/sizeof(*positive);i++)if(at(a,positive[i])){a+=strlen(positive[i]);head=true;break;}
+    if(!head)for(size_t i=0;i<sizeof(positive)/sizeof(*positive);i++)if(at(a,positive[i])){with=at(a,"with ");a+=strlen(positive[i]);head=true;break;}
     if(!head&&at(a,"start with ")){a+=11;measure=OM_PREFIX;head=true;}
+    if(!head&&at(a,"begin with ")){a+=11;measure=OM_PREFIX;head=true;}
     if(!head&&at(a,"end with ")){a+=9;measure=OM_SUFFIX;head=true;}
     if(at(a,"the "))a+=4;
-    const struct {const char *s;OutMeasure m;} types[]={{"word ",OM_WORD},{"phrase ",OM_WORD},{"letter ",OM_CHAR},{"character ",OM_CHAR},{"substring ",OM_TEXT},{"text ",OM_TEXT},{"punctuation mark ",OM_CHAR}};
-    if(measure==OM_TEXT)for(size_t i=0;i<sizeof(types)/sizeof(*types);i++)if(at(a,types[i].s)){a+=strlen(types[i].s);measure=types[i].m;if(!head)passive=true;break;}
-    if(!head&&!passive)return false;
-    char *value=NULL;const char *tail=NULL;if(!extract_literal(a,&value,&tail))return false;
-    if(measure==OM_CHAR){size_t n=0;for(const unsigned char *p=(unsigned char*)value;*p;p++)if((*p&0xc0)!=0x80)n++;if(n!=1){free(value);return false;}}
-    if(passive){
-        const char *const forms[]={"must appear ","should appear ","appears ","must occur ","should occur ","occurs "};
+    const struct {const char *s;OutMeasure m;bool plural;} types[]={
+        {"words ",OM_WORD,true},{"phrases ",OM_WORD,true},{"letters ",OM_CHAR,true},{"characters ",OM_CHAR,true},{"substrings ",OM_TEXT,true},
+        {"word ",OM_WORD,false},{"phrase ",OM_WORD,false},{"letter ",OM_CHAR,false},{"character ",OM_CHAR,false},{"substring ",OM_TEXT,false},{"text ",OM_TEXT,false},{"punctuation mark ",OM_CHAR,false}};
+    if(measure==OM_TEXT)for(size_t i=0;i<sizeof(types)/sizeof(*types);i++)if(at(a,types[i].s)){a+=strlen(types[i].s);measure=types[i].m;typed=true;multiple=types[i].plural;if(!head)passive=true;break;}
+    if((!head&&!passive)||(with&&!typed))return false;
+    char *values[OUT_RULE_MAX]={0};size_t n=0;const char *tail=NULL;bool ok=true;
+    do{
+        if(n==OUT_RULE_MAX||!lexical_operand(a,typed&&measure!=OM_TEXT,&values[n],&tail)){ok=false;break;}
+        if(measure==OM_CHAR){size_t chars=0;for(const unsigned char *p=(unsigned char*)values[n];*p;p++)if((*p&0xc0)!=0x80)chars++;if(chars!=1){free(values[n]);values[n]=NULL;ok=false;break;}}
+        n++;
+        if(!multiple)break;
+        if(at(tail,", ")){a=tail+2;if(at(a,"and "))a+=4;}
+        else if(at(tail,"and "))a=tail+4;
+        else break;
+        while(*a==' ')a++;
+    }while(true);
+    if(ok&&multiple&&n<2)ok=false;
+    if(ok&&passive){
+        const char *const forms[]={"must appear ","should appear ","appears ","must occur ","should occur ","occurs ","must each appear ","should each appear "};
         bool found=false;for(size_t i=0;i<sizeof(forms)/sizeof(*forms);i++)if(at(tail,forms[i])){tail+=strlen(forms[i]);found=true;break;}
-        if(!found){free(value);return false;}
+        if(!found)ok=false;
     }
-    OutRange r={0};bool ok=false;
-    if(neg) {ok=!*tail;r=(OutRange){0,0,true};}
-    else if(measure==OM_PREFIX||measure==OM_SUFFIX){ok=!*tail;r=(OutRange){1,1,true};}
-    else ok=repetitions(tail,&r);
-    if(ok){OutRule rule={scope,measure,0,value,r};ok=rule_insert(c,&rule,false);}
-    free(value);return ok;
+    if(ok&&multiple&&at(tail,"each "))tail+=5;
+    OutRange r={0};
+    if(ok){
+        if(neg){ok=!*tail;r=(OutRange){0,0,true};}
+        else if(measure==OM_PREFIX||measure==OM_SUFFIX){ok=!*tail;r=(OutRange){1,1,true};}
+        else ok=repetitions(tail,&r);
+    }
+    for(size_t j=0;j<n&&ok;j++){OutRule rule={scope,measure,0,values[j],r};ok=rule_insert(c,&rule,false);}
+    for(size_t j=0;j<n;j++)free(values[j]);
+    return ok;
 }
 static bool parse_scoped(OutContract *c,const char *s){
     if(at(s,"in each "))s+=8;else if(at(s,"in every "))s+=9;else if(at(s,"each "))s+=5;else if(at(s,"every "))s+=6;else return false;
@@ -262,6 +291,29 @@ static bool parse_scoped(OutContract *c,const char *s){
     OutContract temp={0};bool ok=parse_count(&temp,s);
     if(ok){bool found=false;for(int i=0;i<OUT_UNITS;i++)if(temp.range[i].active){OutRule rule={scope,OM_UNIT,i,NULL,temp.range[i]};ok=ok&&rule_insert(c,&rule,false);found=true;}ok=ok&&found;}
     contract_free(&temp);return ok;
+}
+/* Tail-scoped predicates share the same parser as subject-scoped ones.
+   Only a complete predicate preceding the terminal scope is adopted. */
+static bool parse_scope_tail(OutContract *c,const char *s){
+    static const struct {const char *name;OutScope scope;} scopes[]={
+        {"sentence",OS_SENTENCE},{"paragraph",OS_PARAGRAPH},{"line",OS_LINE},{"list item",OS_ITEM},{"bullet point",OS_ITEM},{"item",OS_ITEM}};
+    const char *const quantifiers[]={" in each "," in every "};
+    size_t len=strlen(s);
+    for(size_t i=0;i<sizeof scopes/sizeof *scopes;i++)for(size_t q=0;q<2;q++){
+        size_t zn=strlen(scopes[i].name),zq=strlen(quantifiers[q]),z=zn+zq;
+        if(len<=z||!at(s+len-z,quantifiers[q])||!chat_equal(s+len-zn,scopes[i].name))continue;
+        char *head=chat_slice(s,len-z);if(!head)return false;
+        OutContract tmp={0};bool ok=parse_lexical(&tmp,head,scopes[i].scope)||parse_count(&tmp,head);
+        free(head);
+        if(ok){
+            for(size_t j=0;j<tmp.rule_count&&ok;j++)ok=rule_insert(c,&tmp.rules[j],false);
+            for(int j=0;j<OUT_UNITS&&ok;j++)if(tmp.range[j].active){
+                OutRule r={scopes[i].scope,OM_UNIT,j,NULL,tmp.range[j]};ok=rule_insert(c,&r,false);
+            }
+        }
+        contract_free(&tmp);return ok;
+    }
+    return false;
 }
 /* Formatting intent is independent of the subject and content generator. */
 static bool parse_case(OutContract *c,const char *raw){
@@ -279,17 +331,21 @@ static bool parse_case(OutContract *c,const char *raw){
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
-    const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text "};
+    const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text ","it "};
     for(size_t i=0;i<sizeof(subjects)/sizeof(*subjects);i++)if(at(lex,subjects[i])){lex+=strlen(subjects[i]);break;}
-    if(parse_count(c,a)||parse_case(c,a)||parse_scoped(c,a)){}
+    const char *predicate=lex;
+    if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
+    else if(at(predicate,"should ")&&!at(predicate,"should not "))predicate+=7;
+    else if(at(predicate,"shall ")&&!at(predicate,"shall not "))predicate+=6;
+    if(parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
     else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
-    else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
+    else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"use no commas")||chat_equal(a,"without commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
     else if(chat_equal(a,"wrap your response in double quotation marks")||chat_equal(a,"wrap your entire response with double quotation marks")||chat_equal(a,"wrap your whole response with double quotation marks")||chat_equal(a,"enclose the answer in double quotation marks")){c->quoted=true;c->handled=true;}
     else if(at(a,"start with "))ok=literal(c,&c->prefix,a+11);
     else if(at(a,"end with "))ok=literal(c,&c->suffix,a+9);
-    else if(parse_lexical(c,lex,OS_ALL)){}
+    else if(parse_lexical(c,lex,OS_ALL)||(predicate!=lex&&parse_lexical(c,predicate,OS_ALL))){}
     else if(at(a,"冒頭を"))ok=literal(c,&c->prefix,a+strlen("冒頭を"));
     else if(at(a,"末尾を"))ok=literal(c,&c->suffix,a+strlen("末尾を"));
     else ok=false;
@@ -377,13 +433,16 @@ static bool reset_surface(const char *s){
 }
 static bool previous_contract(const char *input,OutContract *c){
     const char *a=input;if(at(a,"please "))a+=7;
+    if(at(a,"now "))a+=4;
     bool additive=false;
+    const char *const keep[]={"keep the previous requirements and add ","keep all previous conditions and add ","retain the previous constraints and add ","keep the rest unchanged and ","keep the other requirements and "};
+    for(size_t j=0;j<sizeof keep/sizeof *keep;j++)if(at(a,keep[j])){a+=strlen(keep[j]);additive=true;break;}
     if(at(a,"also ")){a+=5;additive=true;}else if(at(a,"additionally ")){a+=13;additive=true;}
     const struct {const char *head;unsigned owner;bool reset;} forms[]={
         {"format the previous answer ",1,false},{"format the previous response ",1,false},{"format your last answer ",1,false},
         {"make the previous answer ",1,false},{"make your last answer ",1,false},{"format the draft ",2,false},
         {"make the draft ",2,false},{"put the draft ",2,false},{"put the previous answer ",1,false},
-        {"format it ",1,false},{"make it ",1,false},{"put it ",1,false},{"keep it to ",1,false},
+        {"format it ",1,false},{"make it ",1,false},{"put it ",1,false},{"keep it to ",1,false},{"change it to ",1,false},{"change the previous answer to ",1,false},{"revise the previous answer to ",1,false},{"make the response ",1,false},
         {"rewrite it ",1,false},{"reformat it ",1,false},{"reformat the draft ",2,false},
         {"remove all formatting from the previous answer",1,true},{"remove all formatting from the draft",2,true},
         {"remove all formatting from it",1,true},{"前の回答を",1,false},{"直前の回答を",1,false},{"下書きを",2,false}
@@ -402,7 +461,7 @@ static bool previous_contract(const char *input,OutContract *c){
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
-    const char *const standalone[]={"respond in ","answer in ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response "};
+    const char *const standalone[]={"respond in ","answer in ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
@@ -423,7 +482,7 @@ static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし")||at(input,"send ")||at(input,"delete "))return false;
-    const char *const head[]={ "compare ","also cover ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
+    const char *const head[]={ "compare ","also cover ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","produce ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","比較して","観点に追加して","節を追加して","節を削除して","同じ形式で","同じように","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
@@ -491,12 +550,15 @@ static bool suffix_control(OutContract *c,char *s){
         size_t w=control_quote(s,p,&quote);if(w){p+=w;continue;}
         const char *tail=NULL;
         if(at(p," in ")||at(p," as "))tail=p+1;
-        else if(at(p," with "))tail=p+6;
+        else if(at(p," with ")||at(p," using ")||at(p," containing ")||at(p," including "))tail=p+1;
+        else if(at(p," that contains ")||at(p," which contains "))tail=p+6;
+        else if(at(p," that includes "))tail=p+6;
         else if(at(p," and "))tail=p+5;
         else if(at(p,", ")||at(p,"; "))tail=p+2;
         else if(at(p,"、"))tail=p+3;
         if(tail&&p>s&&*tail&&strlen(tail)<=CHAT_QUERY_MAX){
             OutContract tmp={0};bool parsed=clauses(&tmp,tail,0);
+            if(!parsed&&at(p," with ")){contract_free(&tmp);parsed=clauses(&tmp,p+6,0);}
             if(parsed){
                 bool ok=contract_merge(c,&tmp);contract_free(&tmp);if(!ok)return false;
                 *p=0;clean(s);return true;
@@ -536,7 +598,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
            can be detached only when its complete syntax is recognized. */
         if(i>0&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
-            const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
+            const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","it must ","it should ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
             bool unknown=false;for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
             if(!unknown&&(at(parts[i],"each ")||at(parts[i],"every "))){
                 const char *t=parts[i]+(at(parts[i],"each ")?5:6);
