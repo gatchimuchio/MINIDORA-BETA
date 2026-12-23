@@ -210,7 +210,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);result_free(&c->result);result_free(&c->pending_result);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -881,35 +881,22 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
 /* Scoped document interaction: the source is immutable until another
  * explicit reference registration or clear command. Do not consult the
  * global knowledge base or WebRun for reference-only questions. */
+static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply);
 static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdChatReply *reply){
-    ReferenceDoc next={0};char *candidate=NULL;const char *source=c->reference.text;
+    ReferenceDoc next={0};ReadIndex next_index={0};EventGraph next_events={0};char *candidate=NULL;const char *source=c->reference.text;
     const char *failure=NULL;bool ok=true,replace=false,clear=false,make_draft=false;
     if(req.kind==REF_SET){
         ok=reference_build(&c->knowledge,req.payload,&next);
+        if(ok&&next.text)ok=reading_index_build(&c->knowledge,next.text,&next_index,&next_events);
         if(ok&&next.text){candidate=chat_dup(next.text);ok=candidate!=NULL;source=next.text;replace=true;}
         else failure=tr(req.english,"参照資料が空です。","The reference is empty.");
     }else if(!source)failure=tr(req.english,"参照資料がまだありません。","No reference has been provided.");
     else if(req.kind==REF_ASK){
-        SemPlan plan={0};char *question=chat_trim(req.payload);if(!question)return false;
-        bool within=strlen(question)<=CHAT_TEXT_MAX;
-        ok=!within||sem_parse(&c->knowledge,question,&c->reference.focus,&plan);free(question);
-        if(!ok){sem_plan_free(&plan);return false;}
-        if(within){
-            if(!plan.handled){plan.handled=true;plan.ambiguous=true;}
-            plan.english=req.english;
-            ok=semantic_turn(c,&plan,input,reply,&c->reference.passage,true);
-            if(ok&&!plan.ambiguous){
-                const char *subjects[SEM_MAX]={0},*relation=NULL;size_t n=0;bool homogeneous=true;
-                for(size_t i=0;i<plan.count;i++)if(plan.frames[i].op!=SEM_REVERSE){
-                    subjects[n++]=plan.frames[i].subject;
-                    if(!relation)relation=plan.frames[i].relation;
-                    else if(!chat_equal(relation,plan.frames[i].relation))homogeneous=false;
-                }
-                if(n)sem_focus_set(&c->reference.focus,subjects,n,homogeneous?relation:NULL);
-            }
-            sem_plan_free(&plan);return ok;
+        char *question=chat_trim(req.payload);if(!question)return false;
+        if(strlen(question)<=CHAT_TEXT_MAX){
+            ok=scoped_read_answer(c,input,question,&c->reference,&c->reference_index,&c->reference_events,reply);free(question);return ok;
         }
-        sem_plan_free(&plan);failure=tr(req.english,"参照資料への質問が処理範囲を超えています。","The reference question exceeds the supported scope.");ok=true;
+        free(question);failure=tr(req.english,"参照資料への質問が処理範囲を超えています。","The reference question exceeds the supported scope.");
     }else if(req.kind==REF_SHOW){candidate=chat_dup(source);ok=candidate!=NULL;}
     else if(req.kind==REF_CLEAR){candidate=chat_dup("clear reference");ok=candidate!=NULL;clear=true;}
     else if(req.kind==REF_FIND){
@@ -932,15 +919,15 @@ static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdCh
             if(replace){
                 ChatBuf b={0};cb_fmt(&b,tr(req.english,"参照資料を保持しました（%zuバイト、明示関係%zu件）。","Reference retained (%zu bytes, %zu explicit relations)."),strlen(next.text),next.passage.parsed);
                 reply->text=cb_take(&b);
-                if(reply->text){reference_free(&c->reference);c->reference=next;next=(ReferenceDoc){0};}
+                if(reply->text){reference_free(&c->reference);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);c->reference=next;next=(ReferenceDoc){0};c->reference_index=next_index;next_index=(ReadIndex){0};c->reference_events=next_events;next_events=(EventGraph){0};}
             }else if(clear){
                 reply->text=chat_dup(tr(req.english,"参照資料を破棄しました。","The reference has been cleared."));
-                if(reply->text)reference_free(&c->reference);
+                if(reply->text){reference_free(&c->reference);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);}
             }else{reply->text=candidate;candidate=NULL;if(make_draft)c->document_candidate=true;}
         }else reply->text=chat_dup(failure?failure:tr(req.english,"参照資料の操作を確定できません。","The reference operation could not be committed."));
         ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
-    free(candidate);reference_free(&next);work_free(&w);md_decision_result_free(&d);
+    free(candidate);reference_free(&next);reading_index_free(&next_index);event_graph_free(&next_events);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
@@ -1178,43 +1165,28 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
  * Resolve a requested coordinate rather than requiring every irrelevant
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
-static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
-    char *body=NULL,*question=NULL;bool fresh=false;
-    if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&passage_question(input));
-    if(!*handled){c->reading_active=false;return true;}
-    if(!fresh){question=chat_trim(input);if(!question)return false;}
-    ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
-    ReferenceDoc *doc=fresh?&next:&c->reading;bool ok=events!=NULL;
-    if(fresh&&ok){
-        ok=reference_build(&c->knowledge,body,doc);
-        char **parts=ok?calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts)):NULL;
-        if(ok&&!parts)ok=false;
-        if(ok){
-            size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
-            for(size_t i=0;i<n;i++){
-                EventFrame f={0};
-                /* Do not cast conditions, reported speech or headings into
-                 * a directly asserted independent event. */
-                const char *raw=parts[i];const char *const blocked[]={"if ","when ","unless ","although "," because "," said "," says "," told "," said:","もし","なら","場合","と述べ","と言っ"};
-                bool safe=!strpbrk(raw,"[]#*\"\r\n")&&!chat_contains(raw,"「")&&!chat_contains(raw,"『");
-                for(size_t j=0;j<sizeof(blocked)/sizeof(*blocked);j++)if(chat_contains(raw,blocked[j]))safe=false;
-                if(ok&&safe&&events->count<EVENT_CAP&&event_parse(&c->knowledge,raw,&f)&&f.ask==-2&&!f.modal)ok=event_store(events,&f);
-                event_frame_free(&f);free(parts[i]);
-            }
-            free(parts);events->focus_valid=false;
-        }
-    }
+static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,en=chat_is_english(question);
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
+    bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
+    ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
-        ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);
+        ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
+        if(ok&&e->n)polar=rd.polar;
+        if(ok&&!e->n&&!rd.conflict)ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count>1){
             /* Multiple coordinates retain the established structured
              * rendering and complete per-coordinate decision. */
             ok=semantic_turn(c,&sp,input,reply,&doc->passage,true);
-            if(ok){if(fresh&&doc->text){reference_free(&c->reading);event_graph_free(&c->reading_events);c->reading=next;next=(ReferenceDoc){0};c->reading_events=*events;*events=(EventGraph){0};}c->reading_active=c->reading.text!=NULL;}
+            if(ok&&reply->resolved){
+                const char *subjects[SEM_MAX]={0},*relation=NULL;size_t n=0;bool homogeneous=true;
+                for(size_t i=0;i<sp.count;i++)if(sp.frames[i].op!=SEM_REVERSE){
+                    subjects[n++]=sp.frames[i].subject;
+                    if(!relation)relation=sp.frames[i].relation;else if(!chat_equal(relation,sp.frames[i].relation))homogeneous=false;
+                }
+                if(n)sem_focus_set(&doc->focus,subjects,n,homogeneous?relation:NULL);
+            }
             goto reading_done;
         }
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count==1){
@@ -1237,7 +1209,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
             }
             else if(f->op==SEM_REVERSE)ok=sem_reverse(&doc->passage.facts,f,en,e);
         }
-        if(ok&&!e->n){
+        if(ok&&!e->n&&!rd.conflict){
             ok=event_plan(&c->knowledge,q,events,&ep);
             if(ok&&!ep.handled)ok=event_followup(events,q,&ep);
             if(ok&&ep.handled&&!ep.ambiguous&&ep.count==1&&ep.frames[0].ask!=-2){
@@ -1252,26 +1224,46 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         if(reply->resolved){
             const char *v=d.items[0].values[0];
             reply->text=chat_dup(polar?(chat_equal(v,"一致")?tr(en,"はい","Yes"):tr(en,"いいえ","No")):v);
-            if(use_event)event_focus_query(events,&ep.frames[0]);
+            if(rd.focus)ok=reading_focus(index,rd.focus);
+            if(use_event){
+                event_focus_query(events,&ep.frames[0]);
+                const EventFrame *f=&ep.frames[0];const char *focus=f->ask==EV_AGENT?v:f->role[EV_AGENT];
+                if(ok&&focus&&!strchr(focus,','))ok=reading_focus(index,focus);
+            }
             else if(sp.count==1&&sp.frames[0].op==SEM_LOOKUP){
                 const char *focus[]={sp.frames[0].subject};sem_focus_set(&doc->focus,focus,1,sp.frames[0].relation);
             }
             if(reply->text){
                 ChatBuf proof={0};for(size_t i=0;i<e->n;i++){if(i)cb_add(&proof,"\n");cb_add(&proof,e->e[i].document);}
                 char *origin=cb_take(&proof);
-                ok=origin&&result_add(&c->pending_result,RESULT_ANALYSIS,"supplied passage","answer",reply->text,origin,true);free(origin);c->pending_result.complete=ok;
+                ok=ok&&origin&&result_add(&c->pending_result,RESULT_ANALYSIS,"supplied passage","answer",reply->text,origin,true);free(origin);c->pending_result.complete=ok;
             }
-        }else reply->text=chat_dup(d.items[0].kind==MD_DECISION_CONFLICT?tr(en,"資料の記述が競合しています。","The passage contains conflicting evidence."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
-        ok=ok&&reply->text!=NULL;if(ok){
-            if(fresh&&doc->text){reference_free(&c->reading);event_graph_free(&c->reading_events);c->reading=next;next=(ReferenceDoc){0};c->reading_events=*events;*events=(EventGraph){0};}
-            c->reading_active=c->reading.text!=NULL;history_add(c,input,reply->text);
-        }
+        }else reply->text=chat_dup((rd.conflict||d.items[0].kind==MD_DECISION_CONFLICT)?tr(en,"資料の記述が競合し、回答を確定できません。","The passage contains conflicting evidence; the answer cannot be established."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
+        ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
 reading_done:
-    if(fresh&&events){event_graph_free(events);free(events);}reference_free(&next);
-    free(body);free(question);sem_plan_free(&sp);event_plan_free(&ep);work_free(&w);md_decision_result_free(&d);
+    reading_result_free(&rd);free(resolved_q);sem_plan_free(&sp);event_plan_free(&ep);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;
+}
+static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+    char *body=NULL,*question=NULL;bool fresh=false;
+    if(!passage_request(input,&body,&question,&fresh))return false;
+    *handled=fresh||(c->reading_active&&passage_question(input));
+    if(!*handled){c->reading_active=false;return true;}
+    if(!fresh){question=chat_trim(input);if(!question)return false;}
+    ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
+    ReferenceDoc *doc=fresh?&next:&c->reading;bool ok=events!=NULL;
+    ReadIndex next_index={0},*index=fresh?&next_index:&c->reading_index;
+    if(fresh&&ok)ok=reference_build(&c->knowledge,body,doc)&&reading_index_build(&c->knowledge,body,index,events);
+    if(ok)ok=scoped_read_answer(c,input,question,doc,index,events,reply);
+    if(ok&&fresh&&doc->text){
+        reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);
+        c->reading=next;next=(ReferenceDoc){0};c->reading_events=*events;*events=(EventGraph){0};c->reading_index=next_index;next_index=(ReadIndex){0};
+    }
+    if(ok)c->reading_active=c->reading.text!=NULL;
+    if(fresh&&events){event_graph_free(events);free(events);}reference_free(&next);reading_index_free(&next_index);
+    free(body);free(question);return ok;
 }
 
 /* Explicit prior-output formatting is an ownership operation, not a
@@ -1291,17 +1283,72 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     }
     free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
+/* One adopted author plan survives across explicit semantic edits and
+ * named document snapshots. The format contract is bound to the plan,
+ * not retroactively inferred from the printed text. */
+static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,MdChatReply *reply,bool *handled){
+    *handled=false;AuthorPlan p={0};
+    const AuthorPlan *prior=content_material_author(c->document_material);
+    bool ok=true;
+    const char *control=parsed->handled&&parsed->request?parsed->request:input;
+    if(parsed->owner==2&&prior){
+        ok=author_clone(prior,&p);if(ok)p.handled=p.editing=true;
+    }else if(!parsed->owner){
+        ok=author_edit(control,prior,&p);
+        if(ok&&!p.handled){author_free(&p);ok=author_parse(control,&p);}
+    }
+    if(!ok){author_free(&p);return false;}
+    *handled=p.handled;if(!p.handled){author_free(&p);return true;}
+    if(parsed->handled&&p.valid)ok=contract_update(&p.format,parsed);
+    char *candidate=NULL,*proof=NULL,*observation=NULL;
+    if(ok&&p.valid)ok=author_render(&p,&candidate,&proof);
+    bool fulfilled=p.valid&&candidate&&proof;
+    if(ok&&fulfilled&&p.format.handled){
+        char *out=NULL;bool pass=false;
+        ok=contract_realize(&p.format,candidate,&out,&pass,&observation);
+        if(ok){free(candidate);candidate=out;fulfilled=pass;}else free(out);
+    }
+    if(ok&&fulfilled)ok=content_material_from_author(&p,&c->pending_material);
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};ChatBuf plan={0};
+    if(ok&&proof)ok=cb_add(&plan,proof);
+    if(ok&&observation)ok=cb_fmt(&plan,"\nOutput verification: %s",observation);
+    Evidence *e=ok?coordinate(&w,"利用者要求","伝達目的と文書構成"):NULL;
+    ok=ok&&e&&document_evidence(e,input,plan.s,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
+    if(ok){
+        reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
+        if(reply->resolved){
+            reply->text=candidate;candidate=NULL;c->document_candidate=true;c->document_update_selected=p.editing;
+        }else{
+            ChatBuf b={0};if(candidate)cb_fmt(&b,"%s\n\n",candidate);
+            cb_add(&b,tr(p.english,"未完了：伝達内容・宛先・編集対象または出力条件を一意に成立させられません。","Incomplete: the intended communication, recipient, edit target or output constraints could not be established."));
+            if(observation)cb_fmt(&b," %s",observation);
+            reply->text=cb_take(&b);
+        }
+        ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+    }
+    free(candidate);free(proof);free(observation);free(plan.s);work_free(&w);md_decision_result_free(&d);author_free(&p);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
     OutContract prior={0};if(!contract_parse(input,&prior))return false;
-    if(prior.owner){bool ok=format_prior_turn(c,input,&prior,reply);contract_free(&prior);return ok;}contract_free(&prior);
+    if(prior.owner){
+        bool authored=false,ok=author_turn(c,input,&prior,reply,&authored);
+        if(ok&&!authored)ok=format_prior_turn(c,input,&prior,reply);
+        contract_free(&prior);return ok;
+    }
+    contract_free(&prior);
     bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named)return true;
     bool composed=false;if(!content_turn(c,input,reply,&composed))return false;if(composed)return true;
     ReferenceRequest reference=reference_parse(input);
     if(reference.kind!=REF_NONE)return reference_turn(c,input,reference,reply);
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections)return true;
+    OutContract writing={0};if(!contract_parse(input,&writing))return false;
+    bool authored=false;bool author_ok=author_turn(c,input,&writing,reply,&authored);
+    contract_free(&writing);if(!author_ok)return false;if(authored)return true;
     if(revision_recognize(input))return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);
     MeaningAnswer plan={0};bool planned_document=false;
     if(!infer_plan_query(&c->knowledge,&c->meaning,input,c->reference.text,c->last_document,&plan,&planned_document))return false;

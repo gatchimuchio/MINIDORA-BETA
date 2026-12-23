@@ -15,5 +15,7 @@ typedef struct {
  * request. Only syntactically recognized clauses are removed. */
 bool contract_parse(const char *input,OutContract *c);
 void contract_free(OutContract *c);
+bool contract_clone(const OutContract *c,OutContract *out);
+bool contract_update(OutContract *c,const OutContract *change);
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation);
 #endif

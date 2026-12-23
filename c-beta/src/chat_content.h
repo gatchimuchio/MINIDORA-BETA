@@ -29,6 +29,8 @@ typedef struct {
 bool content_request(const char *input,ContentRequest *p);
 void content_request_free(ContentRequest *p);
 bool content_compose(const Knowledge *k,const ContentRequest *request,const ContentSource *sources,size_t count,ContentOutput *out);
+const AuthorPlan *content_material_author(const ContentMaterial *m);
+bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m);
 void content_material_free(ContentMaterial *m);
 bool content_material_clone(const ContentMaterial *m,ContentMaterial **copy);
 void content_output_free(ContentOutput *out);

@@ -420,6 +420,52 @@ static void integrated_content_acceptance(void){
     check(d,"Format the draft in between 1 and 2 paragraphs and in uppercase","REPORT RESULT",true);
     md_chat_close(d);
 }
+/* Independent capability acceptance, using newly authored source material
+ * and ordinary dialogue. No benchmark examples or answer keys. */
+static void integrated_author_reading(const MdChatConfig *config){
+    MdChat *d=md_chat_open(config);assert(d);
+    const char *parts[]={"Dear Mira","room is closed","Please do not enter."};
+    check_sequence(d,"Write an email to Mira informing her that the room is closed and asking her not to enter.",parts,3);
+    check(d,"Save the draft as \"room notice\".","version 1",true);
+    check(d,"Change the draft recipient to Leon.","Dear Leon",true);
+    check(d,"Add to the draft: thanking him for his patience.","your patience",true);
+    check(d,"Format the draft in uppercase.","YOUR PATIENCE",true);
+    check(d,"Make the draft more formal.","DEAR LEON",true);
+    check(d,"Remove the request from the draft.","YOUR PATIENCE",true);
+    MdChatReply r={0};
+    assert(md_chat_turn(d,"Show me the draft.",&r)&&r.resolved&&!strstr(r.text,"ENTER")&&!r.web_searches);md_chat_reply_free(&r);cases++;
+    check(d,"Restore draft named \"room notice\" version 1.","Dear Mira",true);
+    check_sequence(d,"Make the draft more formal.",parts,3);
+    check(d,"Write an email to Elin asking Tomas to open a window.","",false);
+    check_sequence(d,"Show me the draft.",parts,3);
+    const char *jp[]={"山田さん","提出期限は金曜日","資料を再確認"};
+    check_sequence(d,"山田さんに提出期限は金曜日と伝え、資料を再確認するよう依頼するメールを書いて",jp,3);
+    exact_document(d,"Passage: Mira was a technician. The key was under the doormat. Mira had three notebooks and two pencils. Mira was not a doctor. Question: Who was a technician?","Mira");
+    exact_document(d,"Where was the key?","under the doormat");
+    exact_document(d,"How many notebooks did Mira have?","three");
+    exact_document(d,"Was Mira a technician?","Yes");
+    exact_document(d,"Was Mira a doctor?","No");
+    check(d,"Was Mira a driver?","cannot be established",false);
+    exact_document(d,"Passage: The lantern was found by Inez. Question: Who found the lantern?","Inez");
+    exact_document(d,"Passage: Inez opened the window because the room was hot. Question: Why did Inez open the window?","the room was hot");
+    exact_document(d,"Passage: Inez entered the room and opened the window. Question: What did Inez open?","window");
+    exact_document(d,"Passage: Inez repaired a radio. She recorded the reading. Question: Who recorded the reading?","Inez");
+    exact_document(d,"What did she repair?","radio");
+    check(d,"Passage: The package is in Leeds. Question: Is the package at Leeds?","cannot be established",false);
+    check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);
+    check(d,"Passage: If Ren was a doctor, he would work here. Question: Was Ren a doctor?","cannot be established",false);
+    check(d,"Passage: Elin said the alarm was broken. Question: Was the alarm broken?","cannot be established",false);
+    check(d,"Reference: The cabinet is beside the door. Kira had four bolts. Kira repaired a switch.","Reference retained",true);
+    exact_document(d,"Question about the reference: Where is the cabinet?","beside the door");
+    exact_document(d,"Question about the reference: How many bolts did Kira have?","four");
+    exact_document(d,"Question about the reference: What did she repair?","switch");
+    check(d,"Reference: The cabinet is in the garage.","Reference retained",true);
+    check(d,"Question about the reference: What did Kira repair?","cannot be established",false);
+    exact_document(d,"Question about the reference: Where is the cabinet?","in the garage");
+    check(d,"Clear the reference.","cleared",true);
+    check(d,"Question about the reference: Where is the cabinet?","No reference",false);
+    md_chat_close(d);
+}
 int main(void){
     integrated_content_acceptance();
     goal_and_document_acceptance();
@@ -431,6 +477,7 @@ int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
+    integrated_author_reading(&config);
     check(c,"日本の首都は何？","東京",true);
     check(c,"What is the capital of France?","Paris",true);
     check(c,"地球とは何？","第3惑星",true);

@@ -5,6 +5,30 @@ static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))retu
 static bool end(const char *s,const char *q){size_t a=strlen(s),b=strlen(q);return a>=b&&at(s+a-b,q);}
 static void clean(char *s){size_t n=strlen(s);while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'))s[--n]=0;if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")))s[n-3]=0;}
 void contract_free(OutContract *c){free(c->request);free(c->prefix);free(c->suffix);free(c->required);free(c->forbidden);*c=(OutContract){0};}
+/* Retained author plans store the actual parsed contract rather than the
+ * old formatted output. A new explicitly edited dimension replaces only
+ * that dimension; unrelated conditions survive. */
+bool contract_clone(const OutContract *c,OutContract *out){
+    *out=*c;out->request=out->prefix=out->suffix=out->required=out->forbidden=NULL;
+#define COPY(field) if(c->field&&!(out->field=chat_dup(c->field)))goto fail
+    COPY(request);COPY(prefix);COPY(suffix);COPY(required);COPY(forbidden);
+#undef COPY
+    return true;
+fail:contract_free(out);return false;
+}
+bool contract_update(OutContract *c,const OutContract *change){
+    OutContract next={0};if(!contract_clone(c,&next))return false;
+    for(size_t i=0;i<OUT_UNITS;i++)if(change->range[i].active)next.range[i]=change->range[i];
+    next.handled|=change->handled;next.english=change->english;
+    next.json|=change->json;next.quoted|=change->quoted;next.no_comma|=change->no_comma;next.bullets|=change->bullets;
+    if(change->uppercase||change->lowercase){next.uppercase=change->uppercase;next.lowercase=change->lowercase;}
+    next.contradictory|=change->contradictory;next.unparsed_constraint|=change->unparsed_constraint;
+#define REPLACE(field) if(change->field&&!chat_text(&next.field,change->field))goto fail
+    REPLACE(prefix);REPLACE(suffix);REPLACE(required);REPLACE(forbidden);
+#undef REPLACE
+    free(next.request);next.request=NULL;next.owner=0;contract_free(c);*c=next;return true;
+fail:contract_free(&next);return false;
+}
 static bool range_add(OutContract *c,int unit,size_t lo,size_t hi){
     if(unit<0||unit>=OUT_UNITS)return false;
     OutRange *r=&c->range[unit];
@@ -154,7 +178,7 @@ static bool eligible(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(chat_contains(input,":")||chat_contains(input,"：")||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
-    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","explain ","describe ","summarize "};
+    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","答えて","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;

@@ -195,8 +195,14 @@ typedef struct {
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
 static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
-struct ContentMaterial {Corpus c;};
-void content_material_free(ContentMaterial *m){if(m){corpus_free(&m->c);free(m);}}
+struct ContentMaterial {Corpus c;AuthorPlan *author;};
+const AuthorPlan *content_material_author(const ContentMaterial *m){return m?m->author:NULL;}
+bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
+    *m=calloc(1,sizeof(**m));if(!*m)return false;
+    (*m)->author=calloc(1,sizeof(AuthorPlan));if(!(*m)->author||!author_clone(p,(*m)->author)){content_material_free(*m);*m=NULL;return false;}
+    return true;
+}
+void content_material_free(ContentMaterial *m){if(m){corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
     *out=*in;
     out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=NULL;
@@ -206,7 +212,7 @@ static bool unit_clone(const Unit *in,Unit *out){
     return true;
 }
 bool content_material_clone(const ContentMaterial *m,ContentMaterial **copy){
-    *copy=NULL;if(!m)return true;
+    *copy=NULL;if(!m)return true;if(m->author)return content_material_from_author(m->author,copy);
     ContentMaterial *z=calloc(1,sizeof(*z));if(!z)return false;
     z->c.english=m->c.english;z->c.limited=m->c.limited;
     z->c.u=calloc(m->c.n?m->c.n:1,sizeof(*z->c.u));if(!z->c.u){free(z);return false;}
@@ -308,7 +314,9 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
     for(size_t i=0;i<count&&ok;i++){
         const ContentSource *s=&sources[i];
         size_t start=c->n;
-        if(s->material){
+        if(s->material&&s->material->author){
+            if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;}}else c->limited=true;
+        }else if(s->material){
             const Corpus *src=&s->material->c;
             c->limited|=src->limited;
             for(size_t j=0;j<src->n&&ok;j++){
