@@ -1150,3 +1150,18 @@ Adopted implementation [`7921624092277791a4d7c33358a37a4fa20b7cf9`](https://gith
 COLLIE passes all 2,080 official instances, all categories, with the unchanged public checker and normal API. Every other official aggregate group metric retained. All 23,510 ordinary API inputs returned without rejection or transport error. Quoted literal list parsing now distinguishes directional opening/closing quote boundaries and preserves parallel operand cardinality without requiring repeated explicit paragraph counts. Supplied literal punctuation is retained and is not required to be a grammatical standalone sentence. An initial broader alternative-tokenization candidate regressed on c14 (1,869/2,080 overall) and was discarded; the adopted bounded alternative path retains already valid greedy parses except for structurally collapsed single-operand parallel lists. No benchmark items or answers embedded and no checker modification. COLLIE target met; CoQA and Multi-IF targets remain substantially unmet; R01–R13 OPEN, BETA_COMPLETE=false.
 
 [Aggregate evidence](evidence/oracle-observation-20261224-directional-quote-list/aggregate.json).
+
+## Follow-up — Japanese canonical semantic coordinates (2026-12-24 JST)
+
+Adopted implementation [`2afb69a89807588027442f099b2ba4121694a986`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2afb69a89807588027442f099b2ba4121694a986). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435883): Linux, Windows and leak-enabled sanitizer jobs passed; 1,940 dialogue turns plus canonical-key and legacy-TSV assertions. [Actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435826): all jobs passed after retrying only the live-HTTPS job that initially received HTTP 200 with an invalid search response. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424484456): all three jobs passed on the exact implementation.
+
+| Metric | Previous main | This revision | Target |
+|---|---:|---:|---:|
+| CoQA EM | 1.4% | 1.4% | 98.4373042715771% |
+| CoQA F1 | 2.2% | 2.2% | 99.57025394870787% |
+| Multi-IF pooled four-metric mean | 17.211598995086995% | 17.211598995086995% | 100% |
+| COLLIE | 2080/2080 | **2080/2080 (100%)** | 2080/2080 |
+
+All official aggregate groups were retained; all 23,510 ordinary API inputs returned without rejection or transport error. The migration establishes Japanese canonical keys for the registered relations, event predicates, state families and relational terms, connects their existing consumers, and preserves the legacy custom bilingual fact-key and memory contracts. The English lexical adapter and original source spans are retained. The full general-purpose Japanese semantic pipeline is not complete: the English document graph still performs English lemma/span alignment. [Audit and remaining work](JAPANESE_BASIS.md). No benchmark items or answers embedded, no checker modifications. R01–R13 OPEN, BETA_COMPLETE=false.
+
+[Aggregate evidence](evidence/japanese-canonical-20261224/aggregate.json).
