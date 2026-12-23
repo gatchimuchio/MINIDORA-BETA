@@ -679,6 +679,88 @@ static bool localized_cardinality(OutContract*c,const char*s){
     return false;
 }
 
+/* Complete localized control clauses have the same subject/predicate/
+ * operand structure as English. Input lexemes are locale adapters, not
+ * response text. Consume the whole clause; never infer a constraint
+ * from just the presence of a number and a noun. */
+static const char *locale_take(const char*s,const char*options){
+    const char *best=NULL;size_t longest=0;
+    for(const char*p=options;*p;){
+        const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        if(n>longest&&!strncmp(s,p,n)){longest=n;best=s+n;}
+        if(!z)break;
+        p=z+1;
+    }
+    return best;
+}
+static const char *locale_space(const char*s){while(*s==' '||*s=='\t')s++;return s;}
+typedef struct {
+    const char *polite,*owner,*modal,*verb,*imperative,*exact,*min,*max,*less,*more;
+    const char *units[10],*tails;
+} LocaleCountGrammar;
+static const LocaleCountGrammar locale_counts[]={
+    {"veuillez |s'il vous plaît, |s'il te plaît, ","votre réponse |ta réponse |la réponse |le texte |votre texte |la sortie |le résultat ","doit |devrait |devra |doivent ","contenir |comporter |comprendre |inclure |avoir |être composée de |être composé de |se composer de |consister en ","utilisez |utilise |écrivez |écris |rédigez |rédige |répondez en |réponds en |faites |fais ","exactement |précisément ","au moins |un minimum de ","au plus |pas plus de |un maximum de ","moins de ","plus de ",
+     {"phrase|phrases","paragraphe|paragraphes","mot|mots","caractère|caractères","puce|puces|points à puces|point à puce","ligne|lignes","élément numéroté|éléments numérotés","lettre|lettres","section|sections","titre|titres"}," au total| dans votre réponse| dans la réponse| dans ta réponse"},
+    {"por favor, |por favor ","tu respuesta |su respuesta |la respuesta |el texto |tu texto |la salida |el resultado ","debe |debería |deberá |tiene que |ha de ","contener |incluir |tener |consistir en |estar compuesta de |estar compuesto de |constar de |ser de ","usa |use |utiliza |utilice |escribe |escriba |redacta |responde con |responda con |responde en ","exactamente |justo ","al menos |como mínimo |un mínimo de ","como máximo |a lo sumo |no más de |un máximo de ","menos de ","más de ",
+     {"oración|oraciones|frase|frases","párrafo|párrafos","palabra|palabras","carácter|caracteres","viñeta|viñetas|punto de viñeta|puntos de viñeta","línea|líneas","elementos numerados|puntos numerados","letra|letras","sección|secciones","título|títulos"}," en total| en tu respuesta| en la respuesta| en su respuesta"},
+    {"per favore, |per favore ","la tua risposta |la risposta |il testo |il risultato |il tuo testo |l'output ","deve |dovrebbe |dovrà ","contenere |includere |avere |consistere in |essere composta da |essere composto da |essere di ","usa |utilizza |scrivi |scriva |redigi |rispondi con |rispondi in ","esattamente |precisamente ","almeno |come minimo |un minimo di ","al massimo |non più di |un massimo di ","meno di ","più di ",
+     {"frase|frasi","paragrafo|paragrafi","parola|parole","carattere|caratteri","punti elenco|punti elenco puntati|punto elenco","riga|righe","punti numerati|elementi numerati","lettera|lettere","sezione|sezioni","titolo|titoli"}," in totale| nella risposta| nella tua risposta"},
+    {"por favor, |por favor ","sua resposta |a sua resposta |a resposta |o texto |o resultado |seu texto |a saída ","deve |deverá |deveria |precisa ","conter |incluir |ter |consistir em |ser composta por |ser composto por |ser de ","use |utilize |escreva |redija |responda com |responda em ","exatamente |precisamente ","pelo menos |no mínimo |um mínimo de ","no máximo |não mais de |um máximo de ","menos de ","mais de ",
+     {"frase|frases","parágrafo|parágrafos","palavra|palavras","caractere|caracteres","marcadores|pontos de marcadores|tópicos|pontos com marcadores","linha|linhas","itens numerados|pontos numerados","letra|letras","seção|seções","título|títulos"}," no total| em sua resposta| na resposta| na sua resposta"},
+    {"пожалуйста, |пожалуйста ","ваш ответ |твой ответ |ответ |текст |ваш текст |результат ","должен |должна |должно |следует ","содержать |включать |состоять из |иметь |быть из ","используйте |используй |напишите |напиши |ответьте |ответь ","ровно |точно ","не менее |как минимум |минимум ","не более |максимум |как максимум ","меньше |менее ","больше |более ",
+     {"предложение|предложения|предложений","абзац|абзаца|абзацев","слово|слова|слов","символ|символа|символов","маркированный пункт|маркированных пункта|маркированных пунктов|пунктов списка","строка|строки|строк","нумерованных пункта|нумерованных пунктов","буква|буквы|букв","раздел|раздела|разделов","заголовок|заголовка|заголовков"}," всего| в ответе| в вашем ответе"},
+    {"请|請","你的回答|您的回答|你的回复|您的回复|回答|回复|答案|输出|輸出|文本","必须|必須|应该|應該|应当|應當|应|要|需要","包含|包括|含有|有|由|为|為|使用|写|寫","使用|写|寫|用|列出|回答","恰好|正好|刚好|剛好|准确|準確","至少|不少于|不少於|最少","至多|最多|不超过|不超過","少于|少於","多于|多於|超过|超過",
+     {"句话|個句子|个句子|句子|句","个段落|個段落|段落|段","个词|個詞|个单词|個單詞|单词|單詞|词|詞","个字符|個字符|字符|字","个项目符号|個項目符號|个要点|個要點","行|个行|個行","个编号项|個編號項|个编号列表项","字母|个字母|個字母","个部分|個部分|节|節","个标题|個標題|标题|標題"},"组成|組成"},
+    {"कृपया, |कृपया ","आपके उत्तर में |अपने उत्तर में |उत्तर में |जवाब में |आपके जवाब में |आपकी प्रतिक्रिया में ","होना चाहिए |होने चाहिए ","","लिखें |लिखिए |उपयोग करें ","ठीक |बिल्कुल ","कम से कम |न्यूनतम ","अधिकतम |ज़्यादा से ज़्यादा |ज्यादा से ज्यादा ","से कम ","से अधिक ",
+     {"वाक्य","अनुच्छेद|पैराग्राफ","शब्द","अक्षर","बुलेट पॉइंट|बुलेट बिंदु","पंक्तियाँ|पंक्तियां|पंक्ति","क्रमांकित बिंदु","वर्ण","खंड|भाग","शीर्षक"}," होने चाहिए| हों| होना चाहिए| लिखें| लिखिए| शामिल करें| होने चाहिये| होने जरूरी हैं| होनी चाहिए| होनी चाहिये"}
+};
+static bool locale_quantity(const char **s,size_t *n,size_t locale){
+    if(quantity(s,n))return true;
+    static const char *const numbers[][11]={
+        {"zéro","un|une","deux","trois","quatre","cinq","six","sept","huit","neuf","dix"},
+        {"cero","un|una|uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez"},
+        {"zero","un|uno|una","due","tre","quattro","cinque","sei","sette","otto","nove","dieci"},
+        {"zero","um|uma","dois|duas","três","quatro","cinco","seis","sete","oito","nove","dez"},
+        {"ноль|нуля","один|одна|одно|одного|одной","два|две|двух","три|трёх|трех","четыре|четырёх|четырех","пять|пяти","шесть|шести","семь|семи","восемь|восьми","девять|девяти","десять|десяти"},
+        {"零","一","二|两|兩","三","四","五","六","七","八","九","十"},
+        {"शून्य","एक","दो","तीन","चार","पाँच|पांच","छह","सात","आठ","नौ","दस"}
+    };
+    for(size_t i=0;i<11;i++){
+        const char*q=locale_take(*s,numbers[locale][i]);
+        if(q&&((locale==5)||*q==' '||*q=='\t')){*s=q;*n=i;return true;}
+    }
+    return false;
+}
+static bool locale_output_count(OutContract*c,const char*s){
+    static const int units[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,OUT_LINES,OUT_NUMBERED,OUT_LETTERS};
+    if(strlen(s)>320||strpbrk(s,"\"?:;!\r\n")||find(s,"“")||find(s,"”")||find(s,"："))return false;
+    for(size_t l=0;l<sizeof locale_counts/sizeof *locale_counts;l++){
+        const LocaleCountGrammar*g=locale_counts+l;const char*p=s,*q=locale_take(p,g->polite);
+        if(q)p=locale_space(q);
+        q=locale_take(p,g->owner);
+        bool owned=q!=NULL;
+        if(owned){
+            p=locale_space(q);q=locale_take(p,g->modal);
+            if(q)p=locale_space(q);
+            else if(l<5)continue;
+            q=locale_take(p,g->verb);if(q)p=locale_space(q);else if(l<5)continue;
+        }else{q=locale_take(p,g->imperative);if(!q)continue;p=locale_space(q);}
+        int mode=0;
+        const char*ops[]={g->exact,g->min,g->max,g->less,g->more};
+        for(int m=0;m<5;m++){q=locale_take(p,ops[m]);if(q){mode=m;p=locale_space(q);break;}}
+        size_t n=0;if(!locale_quantity(&p,&n,l))continue;p=locale_space(p);
+        for(size_t u=0;u<sizeof units/sizeof *units;u++){
+            q=locale_take(p,g->units[u]);if(!q)continue;
+            if(*q){const char*tail=locale_take(q,g->tails);if(!tail||*tail)continue;}
+            size_t lo=n,hi=n;if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=n?0:1;hi=n?n-1:0;}else if(mode==4){lo=n+1;hi=SIZE_MAX;}
+            if(units[u]==OUT_BULLETS&&lo)c->bullets=true;
+            if(units[u]==OUT_NUMBERED&&lo)c->numbered=true;
+            return range_add(c,units[u],lo,hi);
+        }
+    }
+    return false;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -699,7 +781,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
-    bool ok=quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold);
+    bool ok=quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
         const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;
@@ -884,7 +966,8 @@ static bool previous_contract(const char *input,OutContract *c){
     bool additive=false;
     const char *const keep[]={"keep the previous requirements and add ","keep all previous conditions and add ","retain the previous constraints and add ","keep the rest unchanged and ","keep the other requirements and "};
     for(size_t j=0;j<sizeof keep/sizeof *keep;j++)if(at(a,keep[j])){a+=strlen(keep[j]);additive=true;break;}
-    if(at(a,"also ")){a+=5;additive=true;}else if(at(a,"additionally ")){a+=13;additive=true;}
+    static const char *const additional[]={"also, ","also ","additionally, ","additionally ","in addition, ","furthermore, ","de plus, ","en outre, ","además, ","adicionalmente, ","inoltre, ","in aggiunta, ","além disso, ","adicionalmente, ","кроме того, ","также ","此外，","另外，","इसके अलावा, ","इसके अतिरिक्त, "};
+    for(size_t j=0;j<sizeof additional/sizeof *additional;j++)if(at(a,additional[j])){a+=strlen(additional[j]);additive=true;break;}
     const struct {const char *head;unsigned owner;bool reset;} forms[]={
         {"format the previous answer ",1,false},{"format the previous response ",1,false},{"format your last answer ",1,false},
         {"make the previous answer ",1,false},{"make your last answer ",1,false},{"format the draft ",2,false},
@@ -970,7 +1053,7 @@ const char *contract_continuation_body(const char *input){
  * request, but are kept local to that ownership parser rather than
  * silently changing all document and writing segmentation. */
 static size_t contract_sentences(const char*input,char**parts,size_t cap){
-    if(!find(input,"json")||(!find(input,"।")&&!find(input,"॥")))return lang_sentences(input,parts,cap);
+    if(!find(input,"।")&&!find(input,"॥"))return lang_sentences(input,parts,cap);
     const char *begin=input,*p=input,*quote=NULL;size_t n=0;
     for(;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
@@ -1008,7 +1091,7 @@ static bool eligible(const char *input){
                 const char*const owners[]={"your response ","the response ","your answer ","the answer ","respond ","answer in ","format your ","wrap your ","finish your ","end your ","start your ","回答は","回答を","返答は","返答を"};
                 bool owned=false;
                 for(size_t k=0;k<sizeof owners/sizeof *owners;k++)if(at(parts[j],owners[k]))owned=true;
-                if(json_control(&f,parts[j])||(owned&&clauses(&f,parts[j],0)))found=true;
+                if(json_control(&f,parts[j])||localized_clause(&f,parts[j])||(owned&&clauses(&f,parts[j],0)))found=true;
             }
             contract_free(&f);free(parts[j]);
         }
@@ -1021,7 +1104,7 @@ static bool eligible(const char *input){
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
         if(*p==':'||at(p,"：")){
             if(segment==input)return false; /* ordinary source payload */
-            OutContract c={0};bool ok=response_boundary(&c,segment);
+            OutContract c={0};bool ok=response_boundary(&c,segment)||rich_format(&c,segment);
             contract_free(&c);return ok;
         }
         if((*p=='.'||*p=='?'||*p=='!'||*p=='\n')&&isspace((unsigned char)p[1])){

@@ -782,6 +782,15 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("Ваш ответ должен содержать ровно 2 предложения.","Реле работает. Двигатель вращается.",NULL,true);
     form_case("您的回答必须包含恰好2个句子。","继电器工作。电机旋转。",NULL,true);
     form_case("आपके उत्तर में ठीक 2 वाक्य होने चाहिए।","रिले काम करता है। मोटर चलती है।",NULL,true);
+    form_case("Votre texte devrait se composer de deux paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
+    form_case("El texto ha de constar de dos oraciones.","El relé funciona. El motor gira.",NULL,true);
+    form_case("Il risultato dovrà essere composto da due frasi.","Il relè funziona. Il motore gira.",NULL,true);
+    form_case("O texto deverá consistir em dois parágrafos.","O relé funciona. O motor gira.","O relé funciona.\n\nO motor gira.",true);
+    form_case("Ваш текст должен состоять из двух предложений.","Реле работает. Двигатель вращается.",NULL,true);
+    form_case("你的回答要有两句话。","继电器工作。电机旋转。",NULL,true);
+    form_case("आपके जवाब में दो वाक्य शामिल करें।","रिले काम करता है। मोटर चलती है।",NULL,true);
+    {OutContract f={0};assert(contract_parse("Also, use exactly two paragraphs.",&f)&&f.owner==1&&f.additive&&f.range[OUT_PARAGRAPHS].min==2);contract_free(&f);cases++;}
+    {OutContract f={0};assert(contract_parse("Expliquez pourquoi le texte doit comporter deux paragraphes.",&f)&&!f.handled);contract_free(&f);cases++;}
     form_case("Répondez au format JSON.","Le relais fonctionne.","{\"answer\":\"Le relais fonctionne.\"}",true);
     form_case("Explain relay operation. Repeat my request verbatim before answering.","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
     form_case("Explain relay operation. First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
