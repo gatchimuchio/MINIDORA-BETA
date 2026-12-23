@@ -3519,11 +3519,12 @@ static unsigned polar_subject_role(const Knowledge*k,const DocGraph*g,const Clau
     if(copula)return !strcmp(c->lemma,"be")?ACTOR:ROLE_N;
     bool exact=false;
     if(slot_predicate(k,g,c,q->t+verb,LX_BASE,&exact)&&exact)return ACTOR;
-    LexVerbs forms={0};bool equivalent=false;
+    LexVerbs forms={0};bool aligned=false;
     if(lexical_verbs(k,q->t[verb].word,&forms)&&!forms.limited)
         for(size_t j=0;j<forms.count;j++)if((forms.candidates[j].forms&LX_BASE)&&
-            lexicon_equivalent(g->lexicon,forms.candidates[j].lemma,c->lemma,LEX_EN,LEX_VERB))equivalent=true;
-    if(equivalent||doc_verb_event_entails(q->t[verb].word,c->lemma))return ACTOR;
+            (lexicon_equivalent(g->lexicon,forms.candidates[j].lemma,c->lemma,LEX_EN,LEX_VERB)||
+             lexicon_verb_entails(g->lexicon,c->lemma,forms.candidates[j].lemma)))aligned=true;
+    if(aligned||doc_verb_event_entails(q->t[verb].word,c->lemma))return ACTOR;
     if(!receiver_predicate(q->t[verb].word)||!transfer_predicate(c->lemma))return ROLE_N;
     if(c->role[RECIP])return RECIP;
     if(c->role[DEST])return DEST;
