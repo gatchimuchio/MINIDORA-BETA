@@ -27,7 +27,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge;Lexicon *lexicon;DocCursor cursor;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge,reading_paraphrase;Lexicon *lexicon;DocCursor cursor;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -1251,7 +1251,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
 typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
-typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count,context;} IdentityProof;
+typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count,context,contextual_predicate,role_lexical;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
     if(!p||!source)return;
@@ -1315,7 +1315,8 @@ static char *identity_document(const DocGraph*g,const char *source,const Identit
     for(size_t i=0;i<proof->n;i++)if(!chat_equal(source,proof->docs[i])){
         cb_add(&b,"\nIdentity evidence (same document): ");cb_add(&b,proof->docs[i]);
     }
-    if(proof->predicate_a&&proof->predicate_b)cb_fmt(&b,"\nWordNet 3.0 predicate sense: %s = %s (unique shared verb sense)",proof->predicate_a,proof->predicate_b);
+    if(proof->predicate_a&&proof->predicate_b)cb_fmt(&b,proof->contextual_predicate?"\nWordNet 3.0 predicate hypothesis: %s / %s (one shared verb sense and matched explicit participant)":"\nWordNet 3.0 predicate sense: %s = %s (unique shared verb sense)",proof->predicate_a,proof->predicate_b);
+    if(proof->role_lexical)cb_add(&b,"\nWordNet lexical participant relation in the matched source event.");
     if(proof->category_count)cb_add(&b,"\nWordNet lexical taxonomy: explicit quantity belongs to the requested class.");
     if(proof->class_term&&proof->class_name){
         LexClassResult r;ChatBuf p={0};
@@ -1372,13 +1373,72 @@ static bool per_unit_subject(const Clause *c,const DQuery *q){
     for(size_t i=0;i+1<v.n;i++)if(eq(&v,i,"per"))return true;
     return false;
 }
+/* Reading-only lexical alignment is a secondary path: the exact
+ * query is always tried first. It accepts a single shared predicate
+ * sense only in an explicitly aligned participant context, and a
+ * complete nominal class relation only under the requested predicate.
+ * No approximate proposition is used to prove polar truth, global
+ * identity or contradiction. */
+static bool shared_verb_sense(const DocGraph *g,const char *a,const char *b){
+    LexSenses x={0},y={0};size_t common=0;
+    if(!lexicon_senses(g->lexicon,a,LEX_EN,LEX_VERB,&x)||!lexicon_senses(g->lexicon,b,LEX_EN,LEX_VERB,&y)||x.limited||y.limited)return false;
+    for(size_t i=0;i<x.n;i++)for(size_t j=0;j<y.n;j++)if(x.id[i]==y.id[j])common++;
+    return common==1;
+}
+static bool class_role_alignment(const DocGraph *g,const char *source,const char *question){
+    if(!source||!question||named(source)||named(question)||pron(source)||pron(question)||!definite(question))return false;
+    const char *a=bare(source),*b=bare(question);
+    Tokens st,qt;tokens(a,&st);tokens(b,&qt);
+    if(!st.n||!qt.n||st.limited||qt.limited||st.n>8||qt.n>4)return false;
+    /* Non-head query modifiers must be literally present and in order.
+       An adjective, numeral or possessive cannot silently disappear. */
+    for(size_t i=0;i+1<qt.n;i++)if(i+1>=st.n||strcmp(qt.t[i].word,st.t[i].word))return false;
+    for(size_t i=0;i<st.n;i++)if(punct(&st,i)||in(&st,i,"not|no|former|fake|toy|alleged|possible|would-be|and|or|of|with|without")||st.t[i].quote)return false;
+    if(qt.n>1&&qt.n!=st.n)return false;
+    /* Complete lexical phrases are preferred. Attribute-bearing
+       source phrases need the exact head plus only attested adjectives. */
+    const char *sa=a,*qb=b;
+    if(st.n>1){
+        for(size_t i=0;i+1<st.n;i++){
+            LexSenses adj={0};if(!lexicon_senses(g->lexicon,st.t[i].word,LEX_EN,LEX_ADJ,&adj)||!adj.n||adj.limited)return false;
+        }
+        sa=st.t[st.n-1].word;
+    }
+    if(qt.n>1)qb=qt.t[qt.n-1].word;
+    if(lexical_noun_equal(sa,qb)||lexicon_equivalent(g->lexicon,sa,qb,LEX_EN,LEX_NOUN))return true;
+    LexClassResult result=LEX_UNOBSERVED;
+    return lexicon_classify(g->lexicon,sa,qb,&result,NULL)&&result==LEX_CONFIRMED;
+}
+static bool name_fragment(const char *whole,const char *part){
+    if(!named(whole)||!named(part)||chat_equal(whole,part))return false;
+    Tokens w,p;tokens(whole,&w);tokens(part,&p);
+    if(w.limited||p.limited||p.n!=1||w.n<2||w.n>4||strlen(p.t[0].word)<3)return false;
+    for(size_t i=0;i<w.n;i++)if(!isupper((unsigned char)*w.t[i].a)||punct(&w,i)||strchr(w.t[i].word,'\''))return false;
+    return eq(&w,0,p.t[0].word)||eq(&w,w.n-1,p.t[0].word);
+}
+static RefMatch explicit_name_fragment(const DocGraph*g,const char*a,const char*b,IdentityProof*proof){
+    if(!a||!b)return IDREF_NONE;
+    const char *whole=name_fragment(a,b)?a:name_fragment(b,a)?b:NULL;
+    if(!whole)return IDREF_NONE;
+    const char *part=whole==a?b:a;
+    for(size_t i=0;i<g->n;i++)for(size_t j=0;j<ROLE_N;j++)if(participant_role(j)){
+        const char *other=g->v[i].role[j];
+        if(name_fragment(other,part)&&!chat_equal(other,whole))return IDREF_AMBIGUOUS;
+    }
+    if(proof)proof->role_lexical=true;
+    return IDREF_MATCH;
+}
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
     if(c->japanese!=x->japanese)return IDREF_NONE;
+    bool approx_predicate=false;
     if(!q->open&&!predicate_match(g,c->lemma,x->lemma,proof)){
         bool motion=!q->polar&&q->ask==PLACE&&!strcmp(x->lemma,"go")&&c->role[DEST]&&
             one(c->lemma,"walk|run|travel|drive|fly|sail|swim|cycle|ride|hike|march|move|proceed|head|return");
-        if(!motion)return IDREF_NONE;
+        if(!motion){
+            if(!g->reading_paraphrase||q->polar||c->speech||x->speech||c->scope!=S_ASSERT||x->scope!=S_ASSERT||!shared_verb_sense(g,c->lemma,x->lemma))return IDREF_NONE;
+            approx_predicate=true;
+        }
     }
     if(x->tense!=T_ANY&&c->tense!=x->tense)return IDREF_NONE;
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
@@ -1388,7 +1448,7 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
         if(!c->role[TIME])return IDREF_NONE;
         Tokens tt;tokens(c->role[TIME],&tt);if(!eq(&tt,0,q->time_prep))return IDREF_NONE;
     }
-    bool ambiguous=false;
+    bool ambiguous=false;size_t exact_participants=0,lexical_participants=0;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
         RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
         if(m==IDREF_NONE&&(c->multiple_roles&(1u<<i))&&c->role[i]){
@@ -1416,8 +1476,25 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
                 if(m==IDREF_MATCH){identity_proof(proof,prior->source);if(proof)proof->context=true;}
             }
         }
+        if(m==IDREF_MATCH&&participant_role(i)&&!pron(x->role[i]))exact_participants++;
+        if(m==IDREF_NONE&&g->reading_paraphrase&&!q->polar&&!q->open&&participant_role(i)&&c->scope==S_ASSERT&&x->scope==S_ASSERT){
+            m=explicit_name_fragment(g,c->role[i],x->role[i],proof);
+            if(m==IDREF_NONE&&i==ACTOR&&c->role[i]&&!pron(c->role[i])&&pron(x->role[i])&&!(c->aspect&A_PASSIVE)&&c->source){
+                Tokens raw;tokens(c->source,&raw);
+                if(raw.n&&!raw.limited&&chat_equal(raw.t[0].word,x->role[i])){
+                    m=IDREF_MATCH;if(proof){proof->role_lexical=true;proof->context=true;identity_proof(proof,c->source);}
+                }
+            }
+            if(m==IDREF_NONE&&class_role_alignment(g,c->role[i],x->role[i])){m=IDREF_MATCH;if(proof)proof->role_lexical=true;}
+            if(m==IDREF_MATCH)lexical_participants++;
+        }
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguous=true;
+    }
+    if(g->reading_paraphrase){
+        if(approx_predicate&&(!exact_participants||lexical_participants))return IDREF_NONE;
+        if(lexical_participants>1)return IDREF_NONE;
+        if(approx_predicate&&proof){proof->predicate_a=c->lemma;proof->predicate_b=x->lemma;proof->contextual_predicate=true;}
     }
     return ambiguous?IDREF_AMBIGUOUS:IDREF_MATCH;
 }
@@ -1682,7 +1759,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         free(literal);free(document);free(qty);if(!added){evidence_free(&members);return false;}
         if(proof.n)r->identity_used=true;
         if(proof.context)r->context_used=true;
-        if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
+        if(proof.predicate_a||proof.class_term||proof.category_count||proof.role_lexical)r->lexical_used=true;
         /* The grammatical topic of a passive proposition is its
            patient. Keep that entity as the next discourse subject
            rather than switching to the agent returned by a who-query. */
@@ -2089,6 +2166,37 @@ static bool ja_query_run(const Knowledge *k,const DocGraph *g,const char *questi
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     if(!g||!question){*r=(DocAnswer){0};return true;}
     return chat_is_english(question)?query_run(k,g,question,e,r,NULL):ja_query_run(k,g,question,e,r,NULL);
+}
+static bool reading_name_question(const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
+    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);
+    if(t.limited||z<4||!eq(&t,0,"what")||!in(&t,1,"is|was"))return true;
+    char *desc=NULL;
+    if(z>5&&eq(&t,2,"the")&&eq(&t,3,"name")&&eq(&t,4,"of")&&np(&t,5,z))desc=slice(&t,5,z);
+    else if(eq(&t,z-1,"name")&&z>3){
+        const char *end=t.t[z-2].z;
+        if(end-t.t[2].a>2&&end[-2]=='\''&&(end[-1]=='s'||end[-1]=='S'))desc=chat_slice(t.t[2].a,(size_t)(end-t.t[2].a)-2);
+    }
+    if(!desc)return true;
+    unsigned time=tense(t.t[1].word);
+    RefTarget target=referent(g,desc,time);
+    bool ok=true;r->handled=true;
+    if(target.ambiguous)r->blocked=r->identity_blocked=true;
+    else if(target.name&&target.source){
+        ok=evidence_add(e,target.name,"提示資料（明示された名称）",target.source,"reading-name-identity-v1")&&set_focus(r,target.name);
+        r->identity_used=r->lexical_used=ok;
+    }
+    free(desc);return ok;
+}
+bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
+    *r=(DocAnswer){0};
+    if(!g||g->observed||!question||!chat_is_english(question))return true;
+    /* Copy the view only; no source frames or accepted cursors change. */
+    bool ok=reading_name_question(g,question,e,r);
+    if(!ok||e->n||r->blocked)return ok;
+    DocGraph view=*g;view.reading_paraphrase=true;
+    ok=query_run(k,&view,question,e,r,NULL);
+    if(ok&&(!r->lexical_used||r->conflict||r->blocked||r->polar))evidence_free(e);
+    return ok;
 }
 bool doc_question_event(const Knowledge *k,const char *question,bool *recognized){
     *recognized=false;if(!question||strpbrk(question,"\r\n:\""))return true;

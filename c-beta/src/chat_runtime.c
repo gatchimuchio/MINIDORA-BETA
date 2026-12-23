@@ -1800,6 +1800,14 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             }
         }
     }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        DocAnswer paraphrase={0};
+        ok=doc_graph_paraphrase_query(&c->knowledge,index->graph,q,e,&paraphrase);
+        if(ok&&e->n){typed_read=true;polar=false;use_event=false;
+            free(rd.focus);rd.focus=paraphrase.focus;paraphrase.focus=NULL;
+        }
+        free(paraphrase.focus);
+    }
 reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){

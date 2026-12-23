@@ -2737,6 +2737,12 @@ int main(void){
      evidence_free(&e);free(focus);focus=NULL;
      assert(reading_clause_projection(&projected,"Mira thought that Dario repaired a stand and Emil cleaned a lens.","Did Emil clean a lens?",&e,&focus,true)&&!e.n);
      evidence_free(&e);free(focus);kb_close(&projected);}
+    check(extended,"Passage: Mira purchased a red scarf.\nQuestion: What did Mira buy?","red scarf",true);
+    check(extended,"Passage: A violinist carried a case.\nQuestion: What did the musician carry?","case",true);
+    check(extended,"Passage: A veterinarian repaired the fence.\nQuestion: What did the doctor repair?","fence",true);
+    check(extended,"Passage: Emilia was a librarian.\nQuestion: What was the name of the librarian?","Emilia",true);
+    check(extended,"Passage: Anna Mercer repaired a copper pipe. Daniel Mercer repaired a tap.\nQuestion: What did Mercer repair?","cannot be established",false);
+    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
