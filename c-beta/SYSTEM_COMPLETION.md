@@ -501,3 +501,28 @@ same-revision retry passed without code/test changes.
 Independent fixed-checker [51254933959](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959) measured
 23,510/23,510 returned turns, scores unchanged. Product completion
 and maximum-score gates remain open.
+
+
+### Source-local participant identity (2026-12-23 JST)
+
+R01/R03/R04/R05/R07/R08: explicit apposition and copular descriptions are
+indexed in sorted source-local identity groups, retaining source name,
+description, polarity and temporal form. A definite reference is
+bound only if a unique, non-opposed known candidate exists and no
+competing indefinite mention or graph-limit uncertainty is present.
+Clause queries, class-constrained subject queries and temporal/causal
+anchor traversal share identity matching and original proof.
+Ordinary reading prioritizes actual identity evidence/ambiguity over
+a literal slot lookup. Source questions no longer become affirmative
+observations in the passage/event/graph paths. No general pronoun
+resolution, world knowledge, cross-language interpretation or
+productive arbitrary text generation is claimed.
+
+Implementation [2b948b84](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2b948b84996dacc561018961d0c709a67455f1d8) passed 1,180 normal-entry
+requirement/regression turns (17 added), all [native CI 51256934780](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934780)
+and [actual WebRun CI 51256934871](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934871) jobs successful.
+[Windows native build 17629573987](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934871/artifacts/17629573987).
+[Independent checker 51257358121](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51257358121) returned 23,510/23,510
+turns: scores unchanged; CoQA internal closures increased to 102 from
+101 (not an official score). All maximum-score and product requirements
+remain open.

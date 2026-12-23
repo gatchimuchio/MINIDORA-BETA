@@ -579,3 +579,13 @@ ownership and draft rollback on non-unique chronology. All 1,163
 ordinary API regressions/requirements passed. Linux/Windows/sanitizers
 and actual WebRun passed; initial provider failure retained.
 BETA_COMPLETE=false; decision core and frozen systems unchanged.
+
+
+### Source participant identity continuation
+
+Implementation `2b948b84996dacc561018961d0c709a67455f1d8`: sorted source-local identity groups,
+definite description/participant matching across clauses and
+causal/temporal queries, proof retention, competing identities and
+question scope exclusion. All 1,180 ordinary API regressions and
+requirements passed including Linux/Windows/sanitizers and actual
+WebRun. BETA_COMPLETE=false; frozen systems unchanged.

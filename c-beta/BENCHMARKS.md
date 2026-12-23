@@ -602,3 +602,30 @@ Full artifacts: [CoQA 17629838254](https://github.com/gatchimuchio/MINIDORA-BETA
 [Multi-IF 17630157605](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959/artifacts/17630157605),
 [COLLIE 17630241129](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254933959/artifacts/17630241129).
 No benchmark-specific input or reference answers used in development.
+
+
+## Follow-up — source-local participant identity (2026-12-23 JST)
+
+Implementation [2b948b84](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2b948b84996dacc561018961d0c709a67455f1d8) measured in
+[independent CI 51257358121](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51257358121) with unchanged fixed public
+datasets, ordinary API, checkers and seed.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned; zero rejections, runtime WebRun calls or
+transport errors. Internal closures were 102/7,983 (previous 101),
+1,233/13,447 and 0/2,080. No official score changed. Maximum attainable
+scores remain unmet (CoQA official EM ceiling 98.4373042715771%).
+All 1,180 independent requirement/regression turns passed; this does
+not establish product completion.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-source-identity).
+Full artifacts: [CoQA 17629459860](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51257358121/artifacts/17629459860),
+[Multi-IF 17631536054](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51257358121/artifacts/17631536054),
+[COLLIE 17631435538](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51257358121/artifacts/17631435538).
+No benchmark-specific input or reference answers were used in development.

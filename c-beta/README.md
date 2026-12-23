@@ -1223,3 +1223,23 @@ editing. 1,163 normal-entry tests passed (7 added).
 [actual WebRun CI 51254683896](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51254683896) passed after a
 general-index HTTP 202 observation and retry of the failed connection
 test without code or test changes.
+
+
+### Source-local participant identity
+
+A sorted document-local identity index retains explicit apposition and
+copular descriptions as evidence-scoped candidates, with their original
+name, description, temporal form and polarity. Definite descriptions
+can bind a different surface for a named participant across clause and
+discourse queries only when a unique source-supported identity remains.
+Negative membership, competing named/indefinite references and limited
+source graphs block the affected binding. The proof includes the
+identity's source statement. No gender or global class-to-person
+assumption is used. The ordinary reading path consumes the same
+identity proof rather than relying only on literal event slots, and
+question sentences do not enter affirmative passage indexes.
+This remains bounded English source semantics, not universal anaphora,
+word-sense disambiguation or multilingual language understanding.
+Independent normal-entry regression/requirements: 1,180 turns (17
+added). [Native C17 CI 51256934780](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934780) and
+[actual WebRun CI 51256934871](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934871) all passed.
