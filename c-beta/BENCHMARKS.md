@@ -798,3 +798,17 @@ All 23,510 inputs returned, zero API rejections/runtime WebRun calls/transport e
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures: CoQA 111→110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Correctness and cause of the internal change are not established by aggregate counts. Maximum attainable scores unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-clause-group). No benchmark items or answer adaptations. BETA_COMPLETE=false.
+
+
+## Follow-up — public source coordinates (2026-12-23 JST)
+
+[a12a398](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a12a3986ac900fde67688cd41dc9e1feebe941dc) passed 1,357 independent requirement/regression turns and the actual WebRun integration. [Independent fixed-oracle CI 51297890118](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51297890118) used unchanged official datasets, checker code, seed, ordinary API and verified lexical digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. The public-source functionality is not exercised by the fixed offline evaluation. Maximum attainable scores unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-source-coordinates). No benchmark items or answer adaptations. BETA_COMPLETE=false.
