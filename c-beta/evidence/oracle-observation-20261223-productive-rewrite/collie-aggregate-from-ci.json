@@ -1,0 +1,13 @@
+{
+  "official_checker": true,
+  "instances": 2080,
+  "unique_prompts": 1435,
+  "identical_prompt_output_conflicts": 0,
+  "reference_sanity_failures": {},
+  "errors": {},
+  "results": {
+    "total": 2080,
+    "pass": 102,
+    "pass_percent": 4.903846153846154
+  }
+}

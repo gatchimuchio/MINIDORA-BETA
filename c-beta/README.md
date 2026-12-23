@@ -1243,3 +1243,27 @@ word-sense disambiguation or multilingual language understanding.
 Independent normal-entry regression/requirements: 1,180 turns (17
 added). [Native C17 CI 51256934780](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934780) and
 [actual WebRun CI 51256934871](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51256934871) all passed.
+
+
+### Contract-aware productive rewrite
+
+The ordinary artifact-edit path now generates several verified surfaces for
+each source unit, including English temporal/place fronting, contractions,
+voice and explicit discourse transformations, coordinated-clause splitting
+and joining. The source clause roles, scope, polarity and token coverage
+are checked before adoption; finite auxiliary and subject-number agreement
+are checked as well. The original output contract is passed to the
+semantic rewrite planner, which searches bounded combinations rather than
+accepting a single paraphrase and only then testing its form. Original
+propositions must remain covered, and a source snapshot is cloned only for
+a verified complete rewrite without added literal boundaries. Unresolved
+meaning or infeasible constraints do not commit over the prior draft.
+This is bounded primarily English semantic realization, not unrestricted
+paraphrase, multilingual generation or full document creation.
+
+Implementation [31d307ba](https://github.com/gatchimuchio/MINIDORA-BETA/commit/31d307bafae7a6825952bbb9576537ccc68495ff) passed
+1,193 ordinary-entry independent requirement/regression turns (13 added).
+[Native C17 CI 51258918644](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918644) and
+[actual WebRun CI 51258918625](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625)
+passed all jobs without retries on the accepted implementation.
+[Windows portable build 17632110355](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51258918625/artifacts/17632110355).

@@ -589,3 +589,13 @@ causal/temporal queries, proof retention, competing identities and
 question scope exclusion. All 1,180 ordinary API regressions and
 requirements passed including Linux/Windows/sanitizers and actual
 WebRun. BETA_COMPLETE=false; frozen systems unchanged.
+
+
+### Contract-aware semantic rewrite continuation
+
+Implementation `31d307bafae7a6825952bbb9576537ccc68495ff`: source-unit meaning coverage, grammatical
+agreement, alternate clause and discourse realization, composition of
+tested semantic alternatives with output contracts, and safe material
+snapshot ownership. All 1,193 independent ordinary API tests passed,
+including Linux/Windows/sanitizers and actual WebRun. BETA_COMPLETE=false;
+decision core and frozen systems unchanged.
