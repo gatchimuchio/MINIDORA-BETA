@@ -303,3 +303,31 @@ benchmark-specific paths. The functional completion ledger remains open.
 include the unchanged data hashes, exact driver and output hashes, counts,
 scores and aggregate scoring ceiling. Neither raw requests nor references
 nor model replies are committed.
+
+## Follow-up — integrated authorship and document semantics (2026-12-23 JST)
+
+Implementation [d31b0104](https://github.com/gatchimuchio/MINIDORA-BETA/commit/d31b0104fc30e86cee66182cf21393b17db0d0bd)
+has the exact content tree `46ea30e613f1bde1c0a3de2b4a600326a9fad504`
+used by measurement revision `8c3d503c39a81e50d4d22811579cd03f649997a8`.
+The unchanged official checkers observed the exact public API replies:
+no external AI, answer repair, WebRun, or benchmark-specific processing.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.1% | 0.1% |
+| CoQA F1 | 0.5% | 0.5% |
+| Multi-IF pooled four-metric mean | 17.0042% | 17.0042% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned without transport errors. CoQA internal decision
+closure increased from 48 to 52 of 7,983 turns; this is not official accuracy.
+There is no increase in reported official scores. Native independent dialogue
+acceptance increased from 989 to 1,026 turns, all passing locally. The
+fundamental gap is broad semantic comprehension and productive content
+realization under combined constraints, not a need to match test wording.
+No target score is met; CoQA's mathematical EM ceiling remains 98.4373042715771%.
+The product remains in progress.
+
+[Aggregate reproducibility records](evidence/oracle-observation-20261223-author-reading)
+contain the data, driver and output hashes, execution counts and exact scores.
+No evaluation content or answer keys were incorporated into implementation.

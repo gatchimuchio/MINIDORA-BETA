@@ -200,3 +200,35 @@ all succeeded. Official code-checked reevaluation is still far below the
 requested maximum (CoQA F1 0.5%, Multi-IF 17.0042%, COLLIE 4.9038%);
 see BENCHMARKS.md and the aggregate evidence directory. No product
 completion claimed.
+
+### Integrated authorship and document-local semantics (2026-12-23 JST)
+
+The communication intent plan connects content planning, recipient binding,
+speech acts, polarity, register, formatting, draft versioning and bounded
+semantic editing. The document-scoped index connects sustained reading
+and retained references through a shared typed state/event evidence path,
+including some possessive/count, copular, passive, causal, coordination
+and local pronoun cases. The system preserves evidence provenance and
+document scope rather than promoting source statements into global facts.
+
+R02–R04, R07–R09 and R11 have additional concrete acceptance coverage.
+No row is fully closed. Major remaining gaps: productive syntactic and
+semantic composition beyond supported forms; multi-clause and cross-paragraph
+reference resolution; quantifier, temporal and pragmatic inference;
+arbitrary topic content planning and fluent realization; broader
+multilingual coverage; general constraint solving and semantic revision.
+Unrestricted conversation and authorship are not yet achieved.
+
+Implementation d31b0104 passed 1,026 native local dialogue turns, 37 more
+than the previous implementation, with all existing regression cases.
+Official benchmark scores remain unchanged (CoQA EM 0.1%, F1 0.5%,
+Multi-IF 17.0042% pooled average, COLLIE 4.9038%). The requested maximum
+scores are unmet. See BENCHMARKS.md for full aggregate verification,
+including the unavoidable CoQA ceiling. Neither official observation nor
+local regression counts close the product requirement.
+
+Linux, Windows, leak-enabled sanitizers including the intentional leak
+control all passed in [CI 51234533156](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51234533156).
+Actual HTTPS, general-index and Windows loopback WebRun jobs all passed in
+[CI 51234533814](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51234533814).
+The portable Windows artifact is [17620823706](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51234533814/artifacts/17620823706).

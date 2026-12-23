@@ -932,3 +932,28 @@ uppercase` when the underlying content supports it. Failed transformation
 does not replace the document. The native implementation remains bounded;
 these additions are not a claim of unrestricted language comprehension or
 writing.
+
+### Integrated communication intent and document-local semantics
+
+The authoring path accepts explicit communication acts independently of
+the topic: an email, message, notice or speech may combine informing,
+requesting (including negative requests), thanking, apologizing, inviting,
+confirming, reminding, offering, proposing, accepting or declining.
+For example, `Write an email to Mira informing her that the room is closed
+and asking her not to enter.` The adopted author plan retains the recipient,
+content, act order, polarity, register and output contract separately from
+the rendered draft. Style, recipient, selected act additions/removals,
+formatting and named-version restore share that plan. A literal edit that
+invalidates the plan is not falsely treated as an intent-preserving edit.
+The system does not send messages or infer unsupported facts.
+
+Passage and retained reference questions use the same source-local state and
+event index. It supports explicit identity, attributes, location and time,
+possession, explicit quantities, selected passive and causal clauses,
+coordinated predicates, and restricted local antecedent/focus references.
+Evidence retains original source spans and the decision core decides closure.
+Negative or conflicting observations do not become positive evidence;
+absence of evidence does not establish negation. Reference replacement
+and clearing discard the corresponding index. This does not establish
+unrestricted syntax, anaphora, narrative inference, multilingual or
+open-domain authorship. Unsupported content remains a functional gap.
