@@ -2366,6 +2366,51 @@ static bool source_slot_search(const Knowledge*k,const DocGraph*g,const char*que
 done:
     free(req.classification);return ok;
 }
+/* Polar questions require evidence of the proposition, not the absence
+ * of an answer. This fallback permits source-specific nominal modifiers
+ * to be omitted when identifying a unique participant, but only an
+ * exact finite predicate can prove polar truth. A possible opposing
+ * source statement prevents adoption. */
+static bool source_polar_search(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e,DocAnswer*r){
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    bool copula=in(&q,0,"is|are|was|were");
+    if(q.limited||z<3||(!copula&&!in(&q,0,"did|does|do")))return true;
+    for(size_t i=1;i<z;i++)if(q.t[i].quote||in(&q,i,"never|or|if|unless|might|would|could|should|may|whether|all|every|any|none"))return true;
+    bool ok=true;
+    for(size_t v=2;v<z&&ok;v++){
+        bool neg=eq(&q,v-1,"not");size_t end=neg?v-1:v;
+        if(end<=1)continue;
+        bool valid=true;for(size_t j=1;j<z;j++)if(eq(&q,j,"not")&&(!neg||j!=v-1))valid=false;
+        if(!valid)continue;
+        char *actor=slice(&q,1,end);if(!actor)return false;
+        if(pron(actor)||object_pronoun(actor)){free(actor);continue;}
+        const char *identity=NULL;bool ambiguous=false,opposition=false;
+        for(size_t j=0;j<g->n;j++){
+            const Clause *c=g->v+j;
+            if(c->japanese||c->scope!=S_ASSERT||!c->role[ACTOR]||!slot_role_contains(g,c->role[ACTOR],&q,1,end,true))continue;
+            if(!identity)identity=c->role[ACTOR];
+            else if(!same(identity,c->role[ACTOR]))ambiguous=true;
+        }
+        if(!identity||ambiguous){free(actor);continue;}
+        for(size_t j=0;j<g->n&&ok;j++){
+            const Clause *c=g->v+j;bool exact=false,anchor=false;
+            if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->tense!=tense(q.t[0].word)||c->predicate_qualifier||
+               !same(identity,c->role[ACTOR])||
+               (copula?!chat_equal(c->lemma,"be"):(!slot_predicate(k,g,c,q.t+v,LX_BASE,&exact)||!exact))||
+               !slot_suffix(g,c,&q,v+(copula?0:1),z,-1,&anchor)||(copula&&!anchor))continue;
+            /* A negative specific event does not disprove every event of
+               the same type. It is therefore a blocker, not a NO vote. */
+            if(c->negative||opposed(g,c)){opposition=true;continue;}
+            if(e->n==CHAT_EVIDENCE_MAX){opposition=true;break;}
+            ok=evidence_add(e,neg?"反証":"一致","提示資料（肯否命題の直接照合）",c->source,"reading-polar-slot-v1");
+            if(ok)ok=set_focus(r,c->role[ACTOR]);
+        }
+        free(actor);
+        if(opposition){evidence_free(e);r->blocked=true;return ok;}
+    }
+    if(e->n){r->polar=true;r->handled=r->lexical_used=ok;}
+    return ok;
+}
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
     if(!g||g->observed||!question||!chat_is_english(question))return true;
@@ -2378,6 +2423,7 @@ bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char 
     if(ok&&!e->n&&!r->conflict&&!r->blocked){
         free(r->focus);*r=(DocAnswer){0};ok=source_slot_search(k,g,question,e,r);
         if(r->blocked)evidence_free(e);
+        else if(ok&&!e->n){free(r->focus);*r=(DocAnswer){0};ok=source_polar_search(k,g,question,e,r);}
     }
     return ok;
 }

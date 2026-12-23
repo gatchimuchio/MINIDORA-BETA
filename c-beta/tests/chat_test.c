@@ -2749,6 +2749,14 @@ int main(void){
     check(extended,"Passage: The tall young French student purchased a bicycle.\nQuestion: What did the tall German student buy?","cannot be established",false);
     check(extended,"Passage: The tall young French student purchased a bicycle. The tall elderly French student purchased a violin.\nQuestion: What did the tall French student buy?","cannot be established",false);
     check(extended,"Passage: The old red wooden boat sailed to the harbor.\nQuestion: Where did the red boat sail from?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: Did the red-haired gardener carry a watering can?","Yes",true);
+    check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: Did the red-haired gardener not carry a watering can?","No",true);
+    check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: Did the red-haired gardener carry a suitcase?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener carried a watering can. The young red-haired gardener carried a suitcase.\nQuestion: Did the red-haired gardener carry a watering can?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener carried a watering can. The elderly red-haired gardener did not carry a watering can.\nQuestion: Did the red-haired gardener carry a watering can?","cannot be established",false);
+    check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the shed?","Yes",true);
+    check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener not in the shed?","No",true);
+    check(extended,"Passage: The elderly red-haired gardener was in the shed.\nQuestion: Was the red-haired gardener in the kitchen?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
