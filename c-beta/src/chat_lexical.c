@@ -174,10 +174,32 @@ bool lexical_realize(const Knowledge *k,const char *lemma,unsigned form,char **s
 }
 bool lexical_verb_known(const Knowledge *k,const char *surface,unsigned allowed){LexVerbs v={0};LexVerb x={0};return lexical_verbs(k,surface,&v)&&lexical_select(&v,allowed,NULL,&x);}
 static const struct{const char *single,*plural;} nouns[]={{"person","people"},{"man","men"},{"woman","women"},{"child","children"},{"mouse","mice"},{"goose","geese"},{"foot","feet"},{"tooth","teeth"},{"ox","oxen"},{"knife","knives"},{"life","lives"},{"leaf","leaves"},{"wolf","wolves"},{"shelf","shelves"},{"analysis","analyses"},{"crisis","crises"},{"thesis","theses"},{"criterion","criteria"},{"phenomenon","phenomena"},{"datum","data"},{"index","indices"},{"axis","axes"},{"medium","media"}};
-bool lexical_nominal_plural(const char *noun){
-    for(size_t i=0;i<sizeof(nouns)/sizeof(*nouns);i++)if(chat_equal(noun,nouns[i].plural))return true;
-    size_t n=strlen(noun);return n>2&&noun[n-1]=='s'&&noun[n-2]!='s'&&!ends(noun,"us")&&!ends(noun,"is");
+/* Number is a grammatical coordinate, not just an s suffix. A known
+ * inflectable lemma such as a stem ending in s can be singular; competing
+ * stem/base analyses stay ambiguous rather than manufacturing agreement. */
+int lexical_nominal_number(const char *noun){
+    if(!noun||!*noun)return 0;
+    for(size_t i=0;i<sizeof(nouns)/sizeof(*nouns);i++){
+        if(chat_equal(noun,nouns[i].plural))return 2;
+        if(chat_equal(noun,nouns[i].single))return 1;
+    }
+    if(chat_equal(noun,"news")||chat_equal(noun,"physics")||chat_equal(noun,"mathematics"))return 1;
+    if(chat_equal(noun,"series")||chat_equal(noun,"species")||chat_equal(noun,"means")||chat_equal(noun,"deer")||chat_equal(noun,"sheep")||chat_equal(noun,"fish"))return 0;
+    size_t n=strlen(noun);
+    if(n<=2||noun[n-1]!='s'||noun[n-2]=='s'||ends(noun,"us")||ends(noun,"is"))return 1;
+    if(n>=80)return 0;
+    if(direct_flags(noun)&4u){
+        char base[80];memcpy(base,noun,n-1);base[n-1]=0;
+        if(direct_flags(base)&4u)return 0;
+        if(n>3&&ends(noun,"es")){
+            base[n-2]=0;if(direct_flags(base)&4u)return 0;
+            if(n>4&&ends(noun,"ies")){base[n-3]='y';base[n-2]=0;if(direct_flags(base)&4u)return 0;}
+        }
+        return 1;
+    }
+    return 2;
 }
+bool lexical_nominal_plural(const char *noun){return lexical_nominal_number(noun)==2;}
 bool lexical_noun_equal(const char *a,const char *b){
     if(chat_equal(a,b))return true;
     for(size_t i=0;i<sizeof(nouns)/sizeof(*nouns);i++)if((chat_equal(a,nouns[i].single)&&chat_equal(b,nouns[i].plural))||(chat_equal(b,nouns[i].single)&&chat_equal(a,nouns[i].plural)))return true;

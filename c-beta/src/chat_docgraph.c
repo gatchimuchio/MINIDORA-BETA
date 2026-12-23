@@ -871,10 +871,23 @@ static int agreement(const char *s){
     Tokens t;tokens(s,&t);if(!t.n||t.limited)return 0;
     if(in(&t,0,"a|an|this|that"))return 3;
     if(in(&t,0,"these|those"))return 2;
-    if(in(&t,t.n-1,"news|physics|mathematics|series|species|means|deer|sheep|fish"))return 0;
     if(isupper((unsigned char)*t.t[0].a)&&!eq(&t,0,"the")&&!isdigit((unsigned char)*t.t[0].a))return 3;
-    if(lexical_nominal_plural(t.t[t.n-1].word))return 2;
-    return 3;
+    int number=lexical_nominal_number(t.t[t.n-1].word);return number==2?2:number==1?3:0;
+}
+/* A semantic equality check also requires grammatical agreement of
+ * the finite chain. In particular, a wrong auxiliary is not licensed
+ * just because the parser recovered the intended roles. */
+static bool finite_agreement(const Knowledge *k,const Tokens *t,const Pred *p,const char *subject){
+    int person=agreement(subject);if(!person)return false;
+    if(p->head>=t->n)return false;
+    if(in(t,p->head,"was|wasn't"))return person!=2;
+    if(in(t,p->head,"were|weren't"))return person==2;
+    if(p->tense==T_PAST||p->tense==T_FUTURE||p->scope==S_MODAL)return true;
+    if(in(t,p->head,"is|isn't|has|hasn't|does|doesn't"))return person==3;
+    if(eq(t,p->head,"am"))return person==1;
+    if(in(t,p->head,"are|aren't"))return person==2;
+    if(in(t,p->head,"have|haven't|do|don't"))return person!=3;
+    LexVerb check={0};return verb(k,t,p->head,person==3?LX_THIRD:LX_BASE,&check);
 }
 static bool strict_role_match(const Tokens *t,size_t a,size_t z,const char *value,size_t *next){
     Tokens v;tokens(value,&v);if(v.limited||!v.n||a+v.n>z)return false;
@@ -888,6 +901,7 @@ static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,cha
     if(!participant(c->role[ACTOR])||!participant(c->role[THEME])||c->speech||c->alias||c->scope==S_REPORT||c->scope==S_CONDITION||c->role[CAUSE]||c->role[MANNER]||one(c->lemma,"be|have|do|lack|resemble|fit|cost|weigh|contain|comprise|mean|suit|belong|exist|seem|become|remain|own|possess|know"))goto bad;
     const char *subject=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];size_t pi=0;
     if(!strict_role_match(&t,0,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
+    if(!finite_agreement(k,&t,p,subject))goto bad;
     if(!p->negative&&in(&t,pi,"do|does|did"))goto bad;
     if((c->negative||c->scope!=S_ASSERT)&&((bare(c->role[ACTOR])!=c->role[ACTOR]&&tolower((unsigned char)*c->role[ACTOR])=='a')||(bare(c->role[THEME])!=c->role[THEME]&&tolower((unsigned char)*c->role[THEME])=='a')))goto bad; /* emphatic do */
     /* Reject a second viable finite boundary. This deliberately gives
@@ -1004,6 +1018,7 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
     }
     if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||
        strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
+    if(!finite_agreement(k,&t,p,subject))goto bad;
     for(size_t j=a+1;j<pi;j++){
         Pred other={0};if(!np(&t,a,j)||!predicate(k,&t,j,z,LX_PAST|LX_THIRD,&other)||other.end>=pi)continue;
         char *sub=slice(&t,a,j);bool plausible=participant(sub);free(sub);if(plausible)goto bad;

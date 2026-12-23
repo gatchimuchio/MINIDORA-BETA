@@ -976,7 +976,7 @@ static bool section_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
 }
 /* A source is selected by ownership, not by injecting its content into a
  * second prompt. All candidate effects remain under the existing HDS gate. */
-static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+static bool artifact_turn(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *handled){
     ArtifactPlan p={0};if(!artifact_plan(input,&p))return false;
     *handled=p.handled;if(!p.handled){artifact_free(&p);return true;}
     const char *source=p.owner==ART_INLINE?p.literal:p.owner==ART_REFERENCE?c->reference.text:p.owner==ART_DRAFT?c->last_document:p.owner==ART_PREVIOUS&&(c->last_resolved||p.op==ART_REPHRASE)?c->last_answer:NULL;
@@ -992,7 +992,7 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
         if(selected_material)source=selected_material;
     }
     const char *failure=p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
-    OutContract contract={0};ok=ok&&contract_parse(p.control,&contract);
+    OutContract contract={0};ok=ok&&(format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract));
     /* Unsupported requested conditions cannot silently disappear. */
     const char *const constraints[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
     bool constrained=false;for(size_t i=0;i<sizeof(constraints)/sizeof(*constraints);i++)if(chat_contains(p.control,constraints[i]))constrained=true;
@@ -1027,7 +1027,7 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
         }
     }else if(constrained)failure=tr(p.english,"追加の出力条件を解釈できません。","The additional output constraints could not be interpreted.");
     Evidence *e=ok?coordinate(&w,"利用者要求","資料に基づく文書・表現生成"):NULL;
-    ok=ok&&e&&document_evidence(e,input,source,complete?candidate:NULL,ticket)&&decide(c,&w,&d);
+    ok=ok&&e&&document_evidence(e,original,source,complete?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions+source_actions;reply->resolved=document_selected(&d,ticket);
         if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;c->document_update_selected=p.owner==ART_DRAFT&&p.op==ART_REPHRASE;}
@@ -1506,8 +1506,8 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
         meaning_answer_free(&plan);return ok;
     }
     meaning_answer_free(&plan);
-    bool artifact=false;if(!artifact_turn(c,input,reply,&artifact))return false;
-    if(artifact){c->reading_active=false;return true;}
+    bool artifact=false;if(!artifact_turn(c,input,original,format,reply,&artifact))return false;
+    if(artifact){c->reading_active=false;*validated=format->handled;return true;}
     bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     return chat_turn_core(c,input,reply);

@@ -503,7 +503,7 @@ static bool reform_document(const Knowledge *k,const char *source,const OutContr
     RewriteUnit *plans=calloc(n?n:1,sizeof(*plans));if(!plans){for(size_t i=0;i<n;i++)free(parts[i]);free(parts);return false;}
     bool ok=true;
     for(size_t i=0;i<n&&ok;i++){
-        char *alt=NULL;ok=rephrase_unit(k,parts[i],true,&alt);
+        char *alt=NULL;ok=rephrase_unit(k,parts[i],!chat_is_english(parts[i]),&alt);
         if(ok)ok=add_rewrite(&plans[i],alt);else free(alt);
         DocRewriteVariants variants={0};
         if(ok&&(n<=REWRITE_SEARCH_UNITS||!plans[i].alternatives.n))ok=doc_rewrite_variants(k,parts[i],&variants);
