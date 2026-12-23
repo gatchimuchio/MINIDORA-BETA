@@ -2001,3 +2001,27 @@ Adopted implementation [`838192c28820f95f7bc4fed5826e936f9ea3d666`](https://gith
 Children's stories F1 increased 4.8 to 4.9; all other reported group scores preserved. Internal closure decreased 349 to 348, an internal resolution diagnostic rather than official correctness. The overall CoQA score is unchanged; full natural-language understanding and Multi-IF constraint composition remain incomplete. No checker, dataset, answer references, legacy implementations or decision core changed.
 
 [Aggregate evidence](evidence/oracle-observation-20261224-discourse-auxiliary-relative/aggregate.json).
+
+## Follow-up — source semantic coordinates and discourse continuity (2026-12-24 JST)
+
+Adopted implementation [`1a3dca5324b0e85a56367fc9d5ee97651d114740`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a3dca5324b0e85a56367fc9d5ee97651d114740), based on main `0ca56c26099b8c9e9e8f9c6a65bb59affb564175`. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51435606452), [actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51435606627), and [fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51435673779) all passed. Native dialogue regression: 2,026 turns. No decision-core, benchmark checker, dataset, legacy implementation, or answer reference changed.
+
+| Benchmark | Previous main | Adopted revision | Target |
+|---|---:|---:|---:|
+| CoQA EM / F1 | 1.6 / 2.5% | **1.9 / 2.9%** | 98.4373 / 99.5703% |
+| Multi-IF pooled | 17.2610% | 17.2610% | 100% |
+| COLLIE | 2080/2080 | **2080/2080 (100%)** | 100% |
+
+| CoQA group | Previous EM / F1 | Current EM / F1 |
+|---|---:|---:|
+| Children stories | 3.6 / 4.9 | 4.0 / 5.4 |
+| Literature | 0.9 / 1.5 | 1.2 / 1.9 |
+| Mid-high school | 1.4 / 2.3 | 1.6 / 2.6 |
+| News | 0.8 / 1.5 | 1.0 / 1.8 |
+| Wikipedia | 1.7 / 2.7 | 2.0 / 3.1 |
+
+All official aggregate groups retained or improved (floating-point rounding tolerance 1e-12 for pooled metrics). All 23,510 ordinary API inputs returned without rejection or transport error and without web calls in the fixed benchmark run. CoQA internal closure 348 to 398 out of 7983, a resolution diagnostic rather than correctness. Added question-local partial proposition frames; independent nominal/quantity/choice coordinates; subject, predicate, object and adjunct alignment; source-local anaphoric chains; retention of explicit question participants independent of answer success; nominal genitive/of/apposition and stranded preposition interpretation. Ambiguous competing evidence remains subject to the unchanged HDS decision path.
+
+Earlier integration candidate `6dc21f834a5a3aefcae4cfad5b183c609744f12e` failed AddressSanitizer on absent relation-marker index arithmetic and was not adopted. The corrected revision passed leak-enabled CI and independent scoring. CoQA aggregate remains near the bottom of the scale: only 152/2381 WHAT and 7/638 DID questions reached internal resolution; full meaning extraction, discourse and instruction composition remain incomplete. R01–R13 OPEN; BETA_COMPLETE=false.
+
+[Aggregate evidence](evidence/oracle-observation-20261224-semantic-extraction/aggregate.json).
