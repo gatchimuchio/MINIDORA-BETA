@@ -516,7 +516,8 @@ static bool local_ground_render(MdChat *c,const SemPlan *p,ChatBuf *b,size_t *ac
 }
 /* Confirm interpretation of the user's speech, not the truth of its contents.
    No conversational claim is inserted into factual memory or sent to WebRun. */
-static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatReply *reply,bool record){
+static bool conversation_turn_ex(MdChat *c,ConvPlan *p,const char *input,MdChatReply *reply,bool record,bool *derived){
+    if(derived)*derived=false;
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,complete=!p->ambiguous;
     if(!p->count){
         Evidence *e=coordinate(&w,"利用者発話","応答行為");
@@ -579,7 +580,11 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
         }
     }else free(b.s);
     if(!ok)md_chat_reply_free(reply);
+    if(derived)*derived=inferred.handled||local.handled||property;
     meaning_answer_free(&inferred);sem_plan_free(&local);kb_close(&observed);work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool conversation_turn(MdChat*c,ConvPlan*p,const char*input,MdChatReply*reply,bool record){
+    return conversation_turn_ex(c,p,input,reply,record,NULL);
 }
 /* Literal edits are evaluated by the same decision actor as generation.
  * The committed document remains unchanged on failure or ambiguity. */
@@ -749,8 +754,15 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
                 bool open_only=event.count>0&&!event.ambiguous;
                 for(size_t i=0;i<event.count;i++)open_only&=event.frames[i].ask==-2&&openverb_is(event.frames[i].predicate);
                 if(open_only){
-                    MdChatReply context={0};ok=conversation_turn(c,&conversation,input,&context,false);
-                    if(ok){reply->decision_actions+=context.decision_actions;if(record)history_add(c,input,reply->text);}
+                    MdChatReply context={0};bool substantive=false;
+                    ok=conversation_turn_ex(c,&conversation,input,&context,false,&substantive);
+                    /* An actual reasoning result or contradiction takes
+                       precedence over an isolated event acknowledgment. */
+                    if(ok&&substantive){
+                        size_t actions=reply->decision_actions;md_chat_reply_free(reply);
+                        *reply=context;context=(MdChatReply){0};reply->decision_actions+=actions;
+                    }else if(ok)reply->decision_actions+=context.decision_actions;
+                    if(ok&&record)history_add(c,input,reply->text);
                     md_chat_reply_free(&context);
                 }else{
                     size_t actions=reply->decision_actions;md_chat_reply_free(reply);
