@@ -1382,8 +1382,17 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
             else free(realized);
         }
     }else if(constrained)failure=tr(p.english,"追加の出力条件を解釈できません。","The additional output constraints could not be interpreted.");
+    /* The source ticket binds the resolved named ownership and version,
+       even when the requested selector was simply "latest" and two
+       separately owned versions contain identical bytes. */
+    ChatBuf binding={0};
+    if(ok&&owner_label&&source){
+        char digest[65];ok=md_sha256((const unsigned char*)source,strlen(source),digest)==MD_OK&&
+            cb_fmt(&binding,"resolved-owner=%s; source-sha256=%s; source-bytes=%zu",owner_label,digest,strlen(source));
+    }
     Evidence *e=ok?coordinate(&w,"利用者要求","資料に基づく文書・表現生成"):NULL;
-    ok=ok&&e&&document_evidence(e,original,source,complete?candidate:NULL,ticket)&&decide(c,&w,&d);
+    ok=ok&&e&&document_evidence(e,original,binding.s?binding.s:source,complete?candidate:NULL,ticket)&&decide(c,&w,&d);
+    free(binding.s);
     if(ok){
         reply->decision_actions=d.actions+source_actions;reply->resolved=document_selected(&d,ticket);
         if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;c->document_update_selected=p.owner==ART_DRAFT&&p.op==ART_REPHRASE;}

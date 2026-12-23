@@ -292,6 +292,20 @@ static bool source_payload_shell(const char *s,bool *local){
     }
     return ok;
 }
+/* A fenced source closes only at a dedicated delimiter line. An
+ * inline sequence of backticks in the data cannot authorize a later
+ * operation, even when the following words resemble an action. */
+static const char *fence_close(const char *body){
+    const char *line=body;
+    while(*line){
+        if(at(line,"\x60\x60\x60")){
+            const char *tail=line+3;while(*tail==' '||*tail=='\t')tail++;
+            if(!*tail||*tail=='\n'||(*tail=='\r'&&(!tail[1]||tail[1]=='\n')))return line;
+        }
+        const char *next=strchr(line,'\n');if(!next)break;line=next+1;
+    }
+    return NULL;
+}
 /* An unbounded colon payload belongs to its original single operation.
  * Only a completely quoted payload, in an already recognized local-source
  * shell, can admit a following OUTSIDE clause. The delimiters are framing,
@@ -314,14 +328,22 @@ static bool bounded_payload(const char *s,char **surface,bool *owned){
     a+=w;
     if(fenced){if(*a=='\r')a++;if(*a!='\n')return true;a++;}
     depth=1;stack[0]=close;const char *z=NULL;
-    for(const char *p=a;*p;){
-        if(!fenced&&*p=='\\'&&p[1]&&at(stack[depth-1],"\"")){p+=2;continue;}
+    if(fenced){
+        z=fence_close(a);if(!z)return true;
+        for(const char *p=z+3;*p;){
+            if(isspace((unsigned char)*p)||strchr(".!?;",*p)){p++;continue;}
+            if(at(p,"。")||at(p,"！")||at(p,"？")||at(p,"；")){p+=3;continue;}
+            return true;
+        }
+    }
+    for(const char *p=a;!fenced&&*p;){
+        if(*p=='\\'&&p[1]&&at(stack[depth-1],"\"")){p+=2;continue;}
         if(at(p,stack[depth-1])){size_t len=strlen(stack[depth-1]);if(!--depth){z=p;p+=len;while(*p){
                     if(isspace((unsigned char)*p)||strchr(".!?;",*p)){p++;continue;}
                     if(at(p,"。")||at(p,"！")||at(p,"？")||at(p,"；")){p+=3;continue;}
                     return true;
                 }break;}p+=len;continue;}
-        const char *end=NULL;size_t len=fenced?0:opening(p,&end);if(len){if(depth==16)return true;stack[depth++]=end;p+=len;}else p++;
+        const char *end=NULL;size_t len=opening(p,&end);if(len){if(depth==16)return true;stack[depth++]=end;p+=len;}else p++;
     }
     if(!z||z==a)return true;
     ChatBuf b={0};bool ok=cb_addn(&b,s,(size_t)(colon+width-s))&&cb_add(&b," ")&&cb_addn(&b,a,(size_t)(z-a));
@@ -386,6 +408,11 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
     const char *stack[16];size_t depth=0;
     for(const char *p=s;*p;){
         if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
+        if(!depth&&at(p,"\x60\x60\x60")){
+            const char *body=p+3;if(*body=='\r')body++;
+            if(*body!='\n')return NULL;
+            const char *z=fence_close(body+1);if(!z)return NULL;p=z+3;continue;
+        }
         const char *close=NULL;size_t w=opening(p,&close);
         if(w){if(depth==16)return NULL;stack[depth++]=close;p+=w;continue;}
         if(!depth&&p>s)for(size_t i=0;i<sizeof m/sizeof *m;i++)if(at(p,m[i].mark)){
@@ -442,7 +469,7 @@ static const char *closed_payload(const char *a){
     a=source_skip_space(a);const char *stack[16],*close=NULL;size_t w=opening(a,&close);
     if(!w||at(a,"(")||at(a,"（"))return NULL;
     bool fence=at(a,"\x60\x60\x60");a+=w;
-    if(fence){if(*a=='\r')a++;if(*a!='\n')return NULL;const char *z=strstr(a+1,"\x60\x60\x60");return z?z+3:NULL;}
+    if(fence){if(*a=='\r')a++;if(*a!='\n')return NULL;const char *z=fence_close(a+1);return z?z+3:NULL;}
     size_t depth=1;stack[0]=close;
     for(const char *p=a;*p;){
         if(*p=='\\'&&p[1]&&at(stack[depth-1],"\"")){p+=2;continue;}

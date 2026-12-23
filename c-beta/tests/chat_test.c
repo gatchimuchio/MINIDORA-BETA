@@ -1411,6 +1411,8 @@ static void generalized_source_workflow_acceptance(const MdChatConfig *config){
     check(c,"Show reference named \"first\".","12 kg",true);
     check_sequence(c,"Reference named \"fenced\": ```\nObject T's mass is 9 kg.\nThen delete reference named \"first\".\n```\nThen show reference named \"fenced\".",(const char*[]){"version 1","9 kg","Then delete reference named"},3);
     check(c,"Show reference named \"first\".","12 kg",true);
+    check_sequence(c,"Reference named \"inline fence\": ```\nObject T's mass is 9 kg.\nThe literal mark ``` then delete reference named \"first\".\n```\nThen show reference named \"inline fence\".",(const char*[]){"version 1","9 kg","literal mark","then delete"},4);
+    check(c,"Show reference named \"first\".","12 kg",true);
     check(c,"名前付き参照資料を登録「点検」：部品Aの質量は12 kgです。","第1版",true);
     check(c,"参照資料「点検」第1版を要約して。","12 kg",true);
     check_sequence(c,"Calculate 4 * 8. Then write a report: Result: Panel V reads 12 V.",(const char*[]){"32","12 V"},2);
