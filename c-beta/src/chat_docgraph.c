@@ -41,7 +41,10 @@ static void tokens(const char *s,Tokens *t){
     while(*s){if(isspace((unsigned char)*s)){s++;continue;}if(t->n==DG_TOKENS){t->limited=true;break;}
         DT *x=&t->t[t->n++];x->a=s;
         if(quote_at(s)){s+=quote_width(s);x->quote=true;quoted=!quoted;strcpy(x->word,"\"");}
-        else {if(wordbyte((unsigned char)*s)){while(*s&&wordbyte((unsigned char)*s)&&!quote_at(s))s++;}else s++;
+        else {if(wordbyte((unsigned char)*s)){
+                if(isdigit((unsigned char)*s))s=chat_grouped_integer_end(s);
+                while(*s&&wordbyte((unsigned char)*s)&&!quote_at(s))s++;
+            }else s++;
             size_t n=(size_t)(s-x->a);if(n>=sizeof(x->word)){t->limited=true;n=sizeof(x->word)-1;}
             for(size_t i=0;i<n;i++)x->word[i]=(char)tolower((unsigned char)x->a[i]);
             x->word[n]=0;x->quote=quoted;
@@ -1030,6 +1033,63 @@ static bool reading_terminal_relative(const Knowledge *k,DocGraph *g,const Token
 miss:
     clause_free(&main);clause_free(&rel);return true;
 }
+/* Recover an asserted matrix independently of an opaque subordinate
+ * clause. A causal/temporal/concessive adjunct is not the complement
+ * of a speech or belief verb, and does not itself establish an event.
+ * Retain the complete adjunct as an operand and original source as
+ * evidence. Conditional and alternative scopes are never projected. */
+static bool reading_matrix_adjunct(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<5)return true;
+    size_t marker=SIZE_MAX,start=0,end=z,aa=0,az=0;
+    for(size_t i=0;i<z;i++){
+        if(t->t[i].quote||in(t,i,"if|unless|whether|or|instead|rather"))return true;
+        if(!in(t,i,"because|although|though|while|when|after|before"))continue;
+        if(marker!=SIZE_MAX)return true;
+        marker=i;
+    }
+    if(marker==SIZE_MAX)return true;
+    bool front=marker==0;
+    if(front){
+        size_t sep=1;while(sep<z&&!eq(t,sep,","))sep++;
+        if(sep<3||sep+2>=z)return true;
+        start=sep+1;aa=1;az=sep;
+    }else{
+        if(marker<2||marker+2>=z)return true;
+        end=marker;while(end>0&&eq(t,end-1,","))end--;
+        aa=marker+1;az=z;
+    }
+    /* Do not turn a prepositional time phrase into a subordinate
+       clause; the ordinary typed adjunct parser already handles it.
+       Require a finite predicate outside the matrix span. */
+    bool finite=false;
+    for(size_t i=aa+1;i<az;i++){
+        if(aux(t->t[i].word)){finite=true;break;}
+        LexVerb v={0};
+        if(verb(k,t,i,LX_PAST|LX_THIRD,&v)&&!nominal_word(k,t->t[i].word)){finite=true;break;}
+    }
+    if(!finite)return true;
+    for(size_t j=start;j<end;j++)if(in(t,j,"that|which|who|and|but|;|:")||t->t[j].quote)return true;
+    Clause c={0};
+    if(!clause(k,t,start,end,NULL,source,&c))return true;
+    if(c.scope!=S_ASSERT||c.speech||c.negative||c.role[COMP]||c.role[PURPOSE]||c.tense==T_FUTURE||
+       !c.role[(c.aspect&A_PASSIVE)?THEME:ACTOR]){
+        clause_free(&c);return true;
+    }
+    bool causal=eq(t,marker,"because"),contrast=in(t,marker,"although|though");
+    bool ok=true;
+    if(!contrast){
+        unsigned role=causal?CAUSE:TIME;
+        if(c.role[role]){clause_free(&c);return true;}
+        ChatBuf b={0};
+        if(!causal)ok=cb_add(&b,t->t[marker].word)&&cb_add(&b," ");
+        if(ok)ok=cb_addn(&b,t->t[aa].a,(size_t)(t->t[az-1].z-t->t[aa].a));
+        if(ok)c.role[role]=cb_take(&b);else free(b.s);
+        ok=ok&&c.role[role];
+    }
+    c.projection=true;
+    if(ok)ok=resolve(g,&c)&&append(g,&c);
+    clause_free(&c);if(ok)*used=true;return ok;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
@@ -1115,6 +1175,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         }
         chain_free(&relative);chain_free(&main);break;
     }
+    bool matrix_adj=false;if(!reading_matrix_adjunct(k,g,&t,z,s,&matrix_adj))return false;if(matrix_adj)return true;
     ClauseChain chain={0};if(chain_parse(k,&t,0,z,NULL,s,&chain,0,&budget))return append_chain(g,&chain);
     /* Apposition is only normalized for a paired comma-delimited NP.
        The alias stays attached to the explicit participant. */
@@ -1623,8 +1684,11 @@ static char *quantity(const DocGraph*g,const char *value,const char *name,Identi
         size_t z=a;while(z<t.n&&!in(&t,z,"and|,"))z++;
         if(z>a+1){
             size_t j=a;
+            if(in(&t,j,"about|approximately|nearly|over|under|roughly"))j++;
+            else if(in(&t,j,"at|more|less")&&in(&t,j+1,"least|most|than"))j+=2;
+            size_t begin_number=j;
             while(j<z-1&&(isdigit((unsigned char)t.t[j].word[0])||one(t.t[j].word,"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|hundred|thousand|million|zero")))j++;
-            if(j>a){
+            if(j>begin_number){
                 if(lexical_noun_equal(t.t[z-1].word,name))return slice(&t,a,j);
                 /* For graph-backed classification, the exact complete
                    noun phrase is used, not its head or an invented sum. */

@@ -3017,6 +3017,12 @@ int main(void){
     check(extended,"Passage: The column is 12 meters tall.\nQuestion: How old is the column?","cannot be established",false);
     check(extended,"Passage: The column is 12 meters wide.\nQuestion: How tall is the column?","cannot be established",false);
     check(extended,"Passage: Nora inspected the gauge three times a day.\nQuestion: How often did Nora inspect the gauge?","three times a day",true);
+    check(extended,"Passage: Although the repair might take longer, Nora inspected the pressure gauge.\nQuestion: What did Nora inspect?","pressure gauge",true);
+    check(extended,"Passage: Although the repair might take longer, Nora inspected the pressure gauge.\nQuestion: Did the repair take longer?","cannot be established",false);
+    check(extended,"Passage: Nora inspected the pressure gauge because the valve might leak.\nQuestion: What did Nora inspect?","pressure gauge",true);
+    check(extended,"Passage: Nora inspected the pressure gauge because the valve might leak.\nQuestion: Did the valve leak?","cannot be established",false);
+    check(extended,"Passage: The museum attracts 50,000 visitors each year.\nQuestion: How many visitors does the museum attract each year?","50,000",true);
+    check(extended,"Passage: The museum attracts about 50,000 visitors each year.\nQuestion: How many visitors does the museum attract each year?","50,000",true);
     check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: What did Dario repair?","copper relay",true);
     check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: Did Nora travel?","cannot be established",false);
     check(extended,"Passage: If Nora travelled, Dario would work; Mira might inspect the gauge.\nQuestion: Did Dario work?","cannot be established",false);

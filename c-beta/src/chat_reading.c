@@ -132,7 +132,13 @@ static bool quantity_prefix(const char *s,size_t *n,const char **rest,char **sur
     const char *end=p;
     const char *const num[]={"zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"};
     if(isdigit((unsigned char)*p)){
-        size_t v=0;while(isdigit((unsigned char)*end)){if(v>1000000)return false;v=v*10+(unsigned)(*end-'0');end++;}*n=v;
+        size_t v=0;end=chat_grouped_integer_end(p);
+        for(const char*q=p;q<end;q++){
+            if(*q==',')continue;
+            unsigned digit=(unsigned)(*q-'0');
+            if(v>(SIZE_MAX-digit)/10u)return false;
+            v=v*10u+digit;
+        }*n=v;
     }else{
         bool ok=false;for(size_t i=0;i<sizeof(num)/sizeof(*num);i++)if(at(p,num[i])&&isspace((unsigned char)p[strlen(num[i])])){*n=i;end=p+strlen(num[i]);ok=true;break;}if(!ok)return false;
     }
@@ -153,7 +159,12 @@ static bool noun_equal(const char *a,const char *b){
 static bool count_value(const char *theme,const char *noun,const char *doc,Evidence *e){
     const char *a=theme;
     for(;;){
-        const char *z=find(a," and ");const char *comma=strchr(a,',');if(comma&&(!z||comma<z))z=comma;
+        const char *z=find(a," and ");const char *comma=NULL;
+        for(const char*p=a;*p;p++){
+            if(isdigit((unsigned char)*p)){const char*end=chat_grouped_integer_end(p);if(end>p){p=end-1;continue;}}
+            if(*p==','){comma=p;break;}
+        }
+        if(comma&&(!z||comma<z))z=comma;
         size_t skip=z?(z==comma?1:5):0;char *part=span(a,z?z:a+strlen(a));if(!part)return false;
         size_t n=0;const char *rest=NULL;char *value=NULL;bool valid=quantity_prefix(part,&n,&rest,&value);
         if(valid&&noun_equal(rest,noun)){if(!evidence_add(e,value,"提示資料（明示数量）",doc,"reading-quantity-v1")){free(value);free(part);return false;}}
@@ -711,7 +722,9 @@ static size_t span_words(const char *s,SpanWord *w,size_t cap){
     size_t n=0;
     while(*s&&n<cap){
         if(!isalnum((unsigned char)*s)){s++;continue;}
-        const char *a=s;while(isalnum((unsigned char)*s)||(*s=='\''&&isalnum((unsigned char)s[1]))||(*s=='-'&&isalnum((unsigned char)s[1])))s++;
+        const char *a=s;
+        if(isdigit((unsigned char)*s))s=chat_grouped_integer_end(s);
+        while(isalnum((unsigned char)*s)||(*s=='\''&&isalnum((unsigned char)s[1]))||(*s=='-'&&isalnum((unsigned char)s[1])))s++;
         size_t z=(size_t)(s-a);if(z>=sizeof w[n].stem)continue;
         w[n].a=a;w[n].z=s;
         for(size_t j=0;j<z;j++)w[n].stem[j]=(char)tolower((unsigned char)a[j]);
@@ -3738,7 +3751,7 @@ static bool measure_cardinal(const SpanWord*w){
 static size_t measure_number_end(const SpanWord*w,size_t i,size_t z){
     if(i>=z)return i;
     if(isdigit((unsigned char)*w[i].a)){
-        for(const char*p=w[i].a;p<w[i].z;p++)if(!isdigit((unsigned char)*p))return i;
+        if(chat_grouped_integer_end(w[i].a)!=w[i].z)return i;
         size_t j=i+1;bool decimal=false;
         while(j<z&&w[j].a-w[j-1].z==1&&(*w[j-1].z=='.'||(!decimal&&*w[j-1].z==','))){
             bool digits=true;for(const char*p=w[j].a;p<w[j].z;p++)if(!isdigit((unsigned char)*p))digits=false;

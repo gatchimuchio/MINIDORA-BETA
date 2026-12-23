@@ -30,6 +30,7 @@ bool chat_utf8(const char *s);
 bool chat_contains(const char *s,const char *part);
 bool chat_equal(const char *a,const char *b);
 bool chat_ascii_word_match(const char *hay,const char *needle);
+const char *chat_grouped_integer_end(const char *s);
 bool chat_is_english(const char *s);
 bool chat_text(char **out,const char *s);
 FILE *chat_fopen(const char *path,const char *mode);

@@ -58,6 +58,17 @@ bool chat_equal(const char *a,const char *b){if(!a||!b)return false;while(*a&&*b
 static bool prefix_eq(const char *s,const char *p){while(*p){if(!*s||fold_ascii((unsigned char)*s++)!=fold_ascii((unsigned char)*p++))return false;}return true;}
 bool chat_contains(const char *s,const char *part){if(!*part)return true;for(;*s;s++)if(prefix_eq(s,part))return true;return false;}
 static bool word_char(unsigned char c){return isalnum(c)||c=='_';}
+/* Recognize one locale-defined grouped integer, not a comma-separated
+ * list or decimal. Return the first unconsumed byte; the original bytes
+ * remain the quantity surface. Do not consume malformed groups. */
+const char *chat_grouped_integer_end(const char*s){
+    const char*p=s;
+    while(isdigit((unsigned char)*p))p++;
+    if(p==s||p-s>3)return p;
+    while(*p==','&&isdigit((unsigned char)p[1])&&isdigit((unsigned char)p[2])&&
+          isdigit((unsigned char)p[3])&&!isdigit((unsigned char)p[4]))p+=4;
+    return p;
+}
 bool chat_ascii_word_match(const char *s,const char *needle){
     bool ascii=true;for(const unsigned char *p=(const unsigned char*)needle;*p;p++)if(*p>=128)ascii=false;
     if(!ascii)return chat_contains(s,needle);
