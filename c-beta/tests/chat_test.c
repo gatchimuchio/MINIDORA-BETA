@@ -2817,6 +2817,19 @@ int main(void){
      assert(doc_graph_build(&k,"Nora gave Dario a compass. Nora gave Dario a lantern.",&g));
      assert(doc_graph_anchor_query(&k,g,"What did Nora give to Dario?",&ev)&&ev.n==2);
      evidence_free(&ev);doc_graph_free(g);kb_close(&k);}
+    check(extended,"Passage: After Dario left the station, Mira repaired a valve.\nQuestion: When did Dario leave the station?","before Mira repaired a valve",true);
+    check(extended,"Passage: Mira repaired a valve while Dario painted a door.\nQuestion: When did Dario paint a door?","while Mira repaired a valve",true);
+    check(extended,"Passage: Dario left the station after Mira repaired a valve.\nQuestion: When did Mira repair a valve?","before Dario left the station",true);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira purchase?","cannot be established",false);
+    check(extended,"Where did she work?","clinic",true);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira purchase?","cannot be established",false);
+    check(extended,"Did she work at the clinic on Tuesday?","Yes",true);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira tell Dario?","cannot be established",false);
+    check(extended,"Where did she work?","cannot be established",false);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira tell the doctor?","cannot be established",false);
+    check(extended,"Where did she work?","cannot be established",false);
+    check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira purchase?","cannot be established",false);
+    check(extended,"Where did she sleep?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

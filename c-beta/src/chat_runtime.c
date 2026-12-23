@@ -1816,6 +1816,20 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         ok=doc_graph_anchor_query(&c->knowledge,index->graph,q,e);
         if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
     }
+
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        char *alternate=reading_question_reference(&c->knowledge,index,question);
+        if(alternate){
+            bool alt_polar=false;
+            ok=reading_polar_exact(&c->knowledge,doc->text,alternate,e);alt_polar=e->n>0;
+            if(ok&&!e->n){ok=doc_graph_anchor_query(&c->knowledge,index->graph,alternate,e);alt_polar=false;}
+            if(ok&&!e->n)ok=reading_expanded_query(&c->knowledge,doc->text,alternate,e,&alt_polar);
+            if(ok&&!e->n){char *focus=NULL;ok=reading_span_query(&c->knowledge,doc->text,alternate,e,&focus);free(focus);}
+            if(ok&&e->n){typed_read=true;polar=alt_polar;use_event=false;free(resolved_q);resolved_q=alternate;q=resolved_q;alternate=NULL;}
+            free(alternate);
+        }
+    }
+
 reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){
@@ -1858,7 +1872,7 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
-    if(ok&&record)ok=reading_recent(index,reply->resolved?q:NULL,reply->resolved?reply->text:NULL);
+    if(ok&&record)ok=reading_recent(index,q,reply->resolved?reply->text:NULL);
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);

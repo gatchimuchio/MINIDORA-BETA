@@ -2000,6 +2000,123 @@ static bool reading_nominal_gap(const Knowledge *k,const char *body,const char *
     free(parts);return ok;
 }
 
+/* A compound source is a set of asserted clauses, not a single
+ * predicate. Split only at coordination with an independently licensed
+ * predicate, retaining the shared actor only for finite verb coordination.
+ * Unrecognized fragments stay together (noun/adjunct lists). Each projected
+ * value is extracted via the existing role reader, not a new decision path. */
+static bool read_composite_projection(const Knowledge*k,const char*body,const char*question,Evidence*e,bool polar){
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];
+        if(!projection_scope(s))continue;
+        const char*beg=s;char *actor=NULL;size_t cuts=0;
+        /* Do not discard a list operand just because it is followed by AND.
+           Scan forward until the right side is a finite proposition. */
+        for(const char*p=s;*p&&ok;p++){
+            if(!at(p," and ")&&!at(p," but ")&&!at(p," yet "))continue;
+            const char*after=p+5;while(isspace((unsigned char)*after))after++;
+            if(!*after)continue;
+            const char*end=p;while(end>beg&&(isspace((unsigned char)end[-1])||end[-1]==','))end--;
+            char *left=span(beg,end);if(!left){ok=false;break;}
+            char *la=projection_actor(k,left);
+            if(!la&&actor){
+                ChatBuf joined={0};ok=cb_fmt(&joined,"%s %s",actor,left);
+                if(ok){free(left);left=cb_take(&joined);la=projection_actor(k,left);}else free(joined.s);
+            }
+            if(!ok){free(la);free(left);break;}
+            char *ra=projection_actor(k,after);
+            SpanWord right[96];size_t nr=span_words(after,right,96);
+            bool shared=nr>=2&&nr<96&&right[0].a==after&&projection_finite(k,right,true);
+            /* An explicit subject is preferred. A finite verb as first
+               token is accepted only when an actor was established on left. */
+            if(la&&(ra||shared)){
+                ok=read_projected_candidate(k,left,s,question,e,polar);
+                limited=e->n>=CHAT_EVIDENCE_MAX;
+                cuts++;beg=after;p=after-1;
+                free(actor);actor=ra?NULL:chat_dup(la);
+                if(!ra&&!actor)ok=false;
+            }
+            free(la);free(ra);free(left);
+            if(limited)break;
+        }
+        if(ok&&cuts&&!limited){
+            ChatBuf last={0};
+            if(actor)ok=cb_fmt(&last,"%s %s",actor,beg);
+            else ok=cb_add(&last,beg);
+            if(ok){char *la=projection_actor(k,last.s);if(la)ok=read_projected_candidate(k,last.s,s,question,e,polar);free(la);}
+            free(last.s);limited=e->n>=CHAT_EVIDENCE_MAX;
+        }
+        free(actor);
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+/* Past-tense temporal clause conjunction connects two asserted events.
+ * Avoid dropping a time condition from WHEN: a question matching the
+ * main proposition can recover the original dependent clause as its time. */
+static bool read_temporal_projection(const Knowledge*k,const char*body,const char*question,Evidence*e,bool polar){
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    bool when=nq>=4&&nq<96&&span_raw_is(q,"when")&&span_raw_is(q+1,"did");
+    char *probe=when?chat_trim(q[1].a):NULL;
+    if(when&&!probe)return false;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(probe);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    const char*const markers[]={"after ","before ","when ","while "};
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];
+        bool unsafe=false;
+        /* Remove only the temporal linker for the scope check, not any
+           other modality, reported speech or qualification. */
+        for(size_t m=0;m<4&&!unsafe&&ok;m++){
+            size_t width=strlen(markers[m]);const char*a=NULL,*z=NULL,*main=NULL,*main_end=NULL;
+            if(at(s,markers[m])){
+                a=s+width;z=strchr(a,',');
+                if(!z)continue;
+                main=z+1;main_end=s+strlen(s);
+            }else{
+                const char*link=find(s,markers[m]);if(!link||link==s||link[-1]!=' ')continue;
+                main=s;main_end=link;a=link+width;z=s+strlen(s);
+            }
+            if(!z||a>=z||main>=main_end)continue;
+            char *dependent=span_clean(a,z),*primary=span_clean(main,main_end);
+            if(!dependent||!primary){free(dependent);free(primary);ok=false;break;}
+            size_t pn=strlen(primary);while(pn&&(isspace((unsigned char)primary[pn-1])||primary[pn-1]==','))primary[--pn]=0;
+            if(!projection_scope(dependent)||!projection_scope(primary)){free(dependent);free(primary);continue;}
+            char *da=projection_actor(k,dependent),*pa=projection_actor(k,primary);
+            /* Both clauses must contain explicit past finite predicates,
+               not future conditions or nonfinite purpose phrases. */
+            bool valid=da&&pa;
+            const char*owned[]={dependent,primary};const char*actors[]={da,pa};
+            for(size_t x=0;x<2&&valid;x++){
+                SpanWord words[96];size_t n=span_words(owned[x],words,96);
+                size_t actor_words=0;SpanWord subject[96];actor_words=span_words(actors[x],subject,96);
+                if(!actor_words||actor_words>=n||n==96){valid=false;break;}
+                const SpanWord*v=words+actor_words;
+                valid=span_raw_is(v,"was")||span_raw_is(v,"were")||span_raw_is(v,"had")||span_finite_action(k,v,true);
+            }
+            if(valid){
+                if(when){
+                    Evidence match={0};ok=reading_polar_exact(k,primary,probe,&match);
+                    bool yes=ok&&match.n==1&&chat_equal(match.e[0].value,"一致");
+                    evidence_free(&match);
+                    if(yes){ChatBuf time={0};ok=cb_fmt(&time,"%s%s",markers[m],dependent);if(ok)ok=evidence_add(e,time.s,"提示資料（明示された時間節）",s,"reading-temporal-projection-v1");free(time.s);}
+                    if(ok){
+                        Evidence reverse={0};ok=reading_polar_exact(k,dependent,probe,&reverse);
+                        bool ryes=ok&&reverse.n==1&&chat_equal(reverse.e[0].value,"一致");evidence_free(&reverse);
+                        if(ryes){const char*rel=m==0?"before ":m==1?"after ":markers[m];ChatBuf time={0};ok=cb_fmt(&time,"%s%s",rel,primary);if(ok)ok=evidence_add(e,time.s,"提示資料（明示された逆時間関係）",s,"reading-temporal-projection-v1");free(time.s);}
+                    }
+                }else ok=read_projected_candidate(k,primary,s,question,e,polar)&&read_projected_candidate(k,dependent,s,question,e,polar);
+                unsafe=true; /* one bounded linker, no nested projection */
+            }
+            free(da);free(pa);free(dependent);free(primary);
+            limited=e->n>=CHAT_EVIDENCE_MAX;
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);free(probe);if(limited)evidence_free(e);return ok;
+}
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar){
     *polar=false;
     SpanWord q[96];size_t nq=span_words(question,q,96);
@@ -2053,6 +2170,8 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     }
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);if(ok&&e->n)*polar=is_polar;
+    if(ok&&!e->n){ok=read_composite_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
+    if(ok&&!e->n){ok=read_temporal_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n&&!is_polar)ok=reading_dialogue_quote(k,body,question,e);
     if(ok&&!e->n&&!is_polar)ok=read_lexical_projection(k,body,question,e);
     if(ok&&!e->n)ok=read_pronoun_coordinate(k,body,question,e,polar);
@@ -2063,12 +2182,12 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
  * A role-only continuation can reconstruct an explicit request even
  * when the earlier answer came from a span instead of the event graph. */
 bool reading_recent(ReadIndex *index,const char *question,const char *answer){
-    if(!question||!answer){
+    if(!question){
         free(index->recent_question);free(index->recent_answer);
         index->recent_question=index->recent_answer=NULL;return true;
     }
-    char *q=chat_dup(question),*a=chat_dup(answer);
-    if(!q||!a){free(q);free(a);return false;}
+    char *q=chat_dup(question),*a=answer?chat_dup(answer):NULL;
+    if(!q||(answer&&!a)){free(q);free(a);return false;}
     free(index->recent_question);free(index->recent_answer);
     index->recent_question=q;index->recent_answer=a;return true;
 }
@@ -2088,6 +2207,37 @@ static char *reading_elliptical(const ReadIndex *index,const char *question){
         cb_add(&b," ")&&cb_addn(&b,old[1].a,(size_t)(old[m-1].z-old[1].a))&&
         cb_fmt(&b," %s?",index->recent_answer);
     if(!ok){free(b.s);return NULL;}return cb_take(&b);
+}
+/* A question denotes a discourse referent even if its requested answer
+ * could not be proved. It does not assert the questioned predicate. As a
+ * fallback only, carry one explicit named actor from the immediately prior
+ * unresolved question, only if there is no competing named or human
+ * participant in that question. The new proposition still must find evidence
+ * independently in the source. */
+char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(index->focus||index->recent_answer||!index->recent_question)return NULL;
+    SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
+    if(n<4||n==96||m<3||m==96)return NULL;
+    size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;
+    if(aux+2>=n||aux>3||!isupper((unsigned char)*old[aux+1].a))return NULL;
+    size_t a=aux+1,z=a;
+    while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
+    if(z>=n||z<a+1||z-a>4)return NULL;
+    if(!read_aux_be(old+aux)&&!span_finite_action(k,old+z,false))return NULL;
+    for(size_t i=z+1;i<n;i++){
+        if(isupper((unsigned char)*old[i].a)||pronoun(old[i].stem))return NULL;
+        if(span_stop(old[i].stem))continue;
+        char *word=span(old[i].a,old[i].z);if(!word)return NULL;
+        LexSenses people={0};
+        bool human=lexicon_narrow(k->lexicon,word,"person",&people)&&people.n;
+        free(word);if(human)return NULL;
+    }
+    char *actor=span(old[a].a,old[z-1].z);
+    if(!actor||!proper(actor)||!safe_subject(actor)){free(actor);return NULL;}
+    size_t which=0;while(which<m&&!read_aux_do(q+which)&&!read_aux_be(q+which))which++;
+    if(which+2>=m||which>3||(!span_raw_is(q+which+1,"he")&&!span_raw_is(q+which+1,"she")&&!span_raw_is(q+which+1,"they")&&!span_raw_is(q+which+1,"it"))){free(actor);return NULL;}
+    ChatBuf out={0};bool ok=cb_addn(&out,question,(size_t)(q[which+1].a-question))&&cb_add(&out,actor)&&cb_add(&out,q[which+1].z);
+    free(actor);if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
 char *reading_resolve_question(const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal

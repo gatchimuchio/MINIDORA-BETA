@@ -37,6 +37,7 @@ bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Ev
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus);
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
 bool reading_recent(ReadIndex *index,const char *question,const char *answer);
+char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);
 char *reading_resolve_question(const ReadIndex *index,const char *question);
 /* Saved references own their immutable text and all derived read state. */
 #define REFERENCE_NAMES 16u
