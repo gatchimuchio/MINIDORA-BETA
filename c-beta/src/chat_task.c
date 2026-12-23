@@ -445,20 +445,22 @@ static bool bind_edges(TaskPlan *p){
         const char *control=ok&&contract.handled&&contract.request?contract.request:raw;
         if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
         if(!ok){free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
-        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false,reference=false;
+        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false,reference=false,passage_answers=false;
         if(c.handled){
             for(size_t j=0;j<c.count;j++){
                 const ContentRef *r=&c.sources[j];
                 if(r->owner==CS_PREVIOUS)prior=true;
                 if(r->owner==CS_DRAFT)draft=true;
-                if(r->owner==CS_REFERENCE)reference=true;
+                if(r->owner==CS_REFERENCE||r->owner==CS_REFERENCE_ANSWERS)reference=true;
+                if(r->owner==CS_PASSAGE_ANSWERS)passage_answers=true;
                 if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;if(r->selection.all)optional|=found;}
             }
         }else if(a.handled&&a.owner==ART_TASK){
             selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;if(a.selection.all)optional=mask;
         }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
         else if(a.handled&&a.owner==ART_DRAFT)draft=true;
-        else if(a.handled&&a.owner==ART_REFERENCE)reference=true;
+        else if(a.handled&&(a.owner==ART_REFERENCE||a.owner==ART_REFERENCE_ANSWERS))reference=true;
+        else if(a.handled&&a.owner==ART_PASSAGE_ANSWERS)passage_answers=true;
         ReferenceRequest ref=reference_parse(control);
         if(ref.kind!=REF_NONE&&ref.kind!=REF_SET&&ref.kind!=REF_CLEAR)reference=true;
         /* Infer control edges from the parsed header; literal words in
@@ -477,6 +479,9 @@ static bool bind_edges(TaskPlan *p){
         if(reference)for(size_t j=i;j>0;j--){
             ReferenceKind kind=reference_parse(polite(p->steps[j-1].request)).kind;
             if(kind==REF_SET||kind==REF_CLEAR){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
+        }
+        if(passage_answers)for(size_t j=i;j>0;j--){
+            if(passage_header(polite(p->steps[j-1].request))){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
         }
         if(draft)for(size_t j=i;j>0;j--){
             RequestAction k=strict_action(p->steps[j-1].request);
@@ -603,6 +608,14 @@ static bool artifact_step_selection(const char *s,bool en,TaskSelection *selecti
     bool ok=task_selection(scope,selection);free(scope);return ok;
 }
 
+unsigned task_answer_sources(const char *scope,bool exact){
+    const char *const passage[]={"the passage answers","all passage answers","accepted passage answers","the accepted passage answers","answers about the passage","all answers about the passage","the answers about the passage","提示資料への採用回答","提示資料への全回答"};
+    const char *const ref[]={"the reference answers","all reference answers","accepted reference answers","the accepted reference answers","answers about the reference","all answers about the reference","the answers about the reference","参照資料への全回答","参照資料への採用回答"};
+    unsigned mask=0;
+    for(size_t i=0;i<sizeof passage/sizeof *passage;i++)if(exact?chat_equal(scope,passage[i]):find(scope,passage[i])!=NULL)mask|=1;
+    for(size_t i=0;i<sizeof ref/sizeof *ref;i++)if(exact?chat_equal(scope,ref[i]):find(scope,ref[i])!=NULL)mask|=2;
+    return mask;
+}
 bool artifact_plan(const char *input,ArtifactPlan *p){
     *p=(ArtifactPlan){0};size_t width=0;const char *end=delimiter(input,&width);
     if((size_t)(end-input)>CHAT_TEXT_MAX)return true;
@@ -622,13 +635,15 @@ bool artifact_plan(const char *input,ArtifactPlan *p){
     bool sum=any(s,summaries,sizeof(summaries)/sizeof(*summaries)),bullet=any(s,bullets,sizeof(bullets)/sizeof(*bullets)),table=any(s,tables,sizeof(tables)/sizeof(*tables));
     bool in=any(s,inline_mark,sizeof(inline_mark)/sizeof(*inline_mark));
     bool r=any(s,ref,sizeof(ref)/sizeof(*ref)),d=any(s,draft,sizeof(draft)/sizeof(*draft)),a=any(s,previous,sizeof(previous)/sizeof(*previous));
-    size_t owners=(size_t)r+(size_t)d+(size_t)a;
+    unsigned answer_sources=task_answer_sources(s,false);
+    if(answer_sources&2)r=find(s,"the reference and ")||find(s," and the reference ")||find(s,"参照資料と")||find(s,"と参照資料");
+    size_t owners=(size_t)r+(size_t)d+(size_t)a+(size_t)((answer_sources&1)!=0)+(size_t)((answer_sources&2)!=0);
     if(!rw&&!wr&&!sum&&!bullet&&!table){free(h);return true;}
     if(!artifact_step_selection(s,p->english,&p->selection)){free(h);return false;}
     bool task=p->selection.handled;
     /* "the result of step N" is an explicit step operand, not the
        previous answer. Other simultaneous owners require content mode. */
-    if(task){a=false;owners=(size_t)r+(size_t)d;}
+    if(task){a=false;owners=(size_t)r+(size_t)d+(size_t)((answer_sources&1)!=0)+(size_t)((answer_sources&2)!=0);}
     /* Existing explicit section / structured requests and old literal edit
        contracts retain their earlier route. Only a source-bound operation
        or an explicit semantic rewrite is compiled here. */
@@ -637,7 +652,7 @@ bool artifact_plan(const char *input,ArtifactPlan *p){
     bool topic=wr&&!rw&&!in&&!owners&&!task&&!width&&about&&!any(s,fiction,sizeof(fiction)/sizeof(*fiction));
     if(!rw&&!in&&!owners&&!topic&&!task){free(h);return true;}
     p->handled=true;p->valid=owners<=1&&!(width&&owners)&&(!task||(!owners&&!width&&p->selection.valid));
-    p->owner=task?ART_TASK:topic?ART_TOPIC:r?ART_REFERENCE:d?ART_DRAFT:a?ART_PREVIOUS:width?ART_INLINE:ART_NO_SOURCE;
+    p->owner=task?ART_TASK:topic?ART_TOPIC:(answer_sources&1)?ART_PASSAGE_ANSWERS:(answer_sources&2)?ART_REFERENCE_ANSWERS:r?ART_REFERENCE:d?ART_DRAFT:a?ART_PREVIOUS:width?ART_INLINE:ART_NO_SOURCE;
     p->literal=width?end+width:NULL;p->layout=table?R_TABLE:bullet?R_BULLETS:R_PARAGRAPHS;
     p->op=rw?ART_REPHRASE:topic?ART_WRITE:sum?ART_SUMMARY:table||bullet?ART_FORMAT:ART_WRITE;
     p->control=h;
