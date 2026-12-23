@@ -710,6 +710,10 @@ static bool described_class(const DocGraph *g,const Clause *c,const char *value,
     return false;
 }
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
+    if(q->ask==CAUSE){
+        fprintf(stderr,"DG-CAUSE query %s tense=%u actor=%s dest=%s comp=%u\n",q->c.lemma,q->c.tense,q->c.role[ACTOR]?q->c.role[ACTOR]:"-",q->c.role[DEST]?q->c.role[DEST]:"-",q->c.complement);
+        for(size_t d=0;d<g->n;d++){const Clause*x=&g->v[d];fprintf(stderr,"DG-CAUSE source %s tense=%u scope=%u actor=%s dest=%s purpose=%s theme=%s\n",x->lemma,x->tense,x->scope,x->role[ACTOR]?x->role[ACTOR]:"-",x->role[DEST]?x->role[DEST]:"-",x->role[PURPOSE]?x->role[PURPOSE]:"-",x->role[THEME]?x->role[THEME]:"-");}
+    }
     bool possible=false,exact=false;
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
