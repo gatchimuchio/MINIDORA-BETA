@@ -541,3 +541,13 @@ subject relatives, attribute-of-subject query interpretation and ambiguity
 retention. All 1,112 normal-entry regressions/requirements cases passed;
 Linux/Windows, sanitizer and live WebRun CI passed. No completion
 declaration; see SYSTEM_COMPLETION.md and BENCHMARKS.md.
+
+
+### Owned workflow results continuation
+
+Implementation `6f25d8af98e7b65659b73fb53247afd5ac424e0c`: explicit earlier-step dependencies,
+retained typed results and document snapshots, multi-owner composition
+and failure isolation. 1,134 independent regression/requirements cases
+passed. Native C17/Linux/Windows/sanitizers and actual WebRun verified
+(the general-index provider initially returned HTTP 202; rerun succeeded
+without changes). Completion remains open.

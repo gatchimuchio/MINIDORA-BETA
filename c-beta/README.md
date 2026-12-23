@@ -1137,3 +1137,31 @@ passed: 1,112 public dialogue turns. Exact implementation
 [C17 CI 51248498835](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498835)
 and [live WebRun CI 51248498824](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498824).
 See BENCHMARKS.md for the actual fixed-checker measurements.
+
+
+### Owned workflow results and explicit dependencies
+
+The ordinary compound-request path now represents each action's required
+earlier steps as an explicit dependency mask. Multiple inline and
+sentence-level transitions are compiled before execution. Source
+selection by step number or all step results is shared with authored
+artifacts and source comparison; only adopted results are eligible.
+Accepted step text, typed decisions and document snapshots remain
+session-owned and are not injected back into the input parser. A
+subsequent task can use a selected earlier result even after intervening
+dialogue. If a required step is unresolved, the dependent step is
+blocked while independent steps continue. A partial workflow is not
+exposed as a complete aggregate result. Quoted control words and
+colon-delimited source payloads are not split; recognized output
+conditions can be attached to a particular step.
+
+Scope remains bounded to 24 actions and an archive byte limit, with
+explicit step references, bounded transition grammar and one retained
+workflow. Arbitrary implicit dependencies, free prose requests,
+complex source payload workflows, external condition reasoning and
+joint semantic realization remain incomplete. Results are not new
+factual memory. All 1,134 ordinary dialogue turns (22 added) passed.
+[C17 CI 51250962203](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962203);
+[live WebRun CI 51250962221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962221)
+passed after a failed general-index HTTP 202 observation and rerun of
+the failed connection test, without changing product or test code.

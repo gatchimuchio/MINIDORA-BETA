@@ -403,3 +403,32 @@ All maximum score goals remain unmet. Product work remains active.
 Next construction must further reconcile the existing request, meaning,
 content, source/reference and output-contract paths into a compositional
 normal-entry request plan, not add benchmark-specific responses.
+
+
+### Owned workflow results (2026-12-23 JST)
+
+R02, R04, R07–R12: compound ordinary requests have explicit
+earlier-step dependency edges and bounded adopted-result owners.
+An artifact or integrated analysis can select multiple numbered
+steps or all prior results without interpreting source text as
+commands. Independent work proceeds after unrelated failure and
+dependent work is blocked; later explicit selection only admits
+completed, retained results. Typed decisions and document snapshots
+remain source-scoped and separate from visible composite output.
+Output control clauses can be retained with their intended step.
+
+Independent acceptance/regression: 1,134 passing dialogue turns (22
+added), [implementation 6f25d8af](https://github.com/gatchimuchio/MINIDORA-BETA/commit/6f25d8af98e7b65659b73fb53247afd5ac424e0c).
+[Linux/Windows/sanitizer 51250962203](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962203)
+passed. [WebRun 51250962221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962221)
+initial general-index request returned HTTP 202; the automatic alternate
+provider worked. The failed direct connection job was rerun on the same
+commit without code or test change and passed. The observed provider
+unavailability is retained. Latest [Windows artifact 17627248444](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962221/artifacts/17627248444).
+
+Fixed-checker run [51251309890](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51251309890)
+all 23,510 original inputs returned; CoQA EM 0.4%, F1 0.9%, Multi-IF
+17.00104776796519%, COLLIE 4.9038%, unchanged. No R01–R13 domain is
+closed and all maximum-score requirements remain unmet. Explicit
+workflow dependencies alone are not unrestricted comprehension or
+productive generation.

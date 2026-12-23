@@ -491,3 +491,33 @@ Full score artifacts: [CoQA 17627323382](https://github.com/gatchimuchio/MINIDOR
 [Multi-IF 17627219021](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810/artifacts/17627219021),
 [COLLIE 17628125536](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810/artifacts/17628125536).
 No prompts or reference answers are committed.
+
+
+## Follow-up — owned workflow results (2026-12-23 JST)
+
+Exact implementation [6f25d8af](https://github.com/gatchimuchio/MINIDORA-BETA/commit/6f25d8af98e7b65659b73fb53247afd5ac424e0c)
+was measured in [independent CI 51251309890](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51251309890)
+with identical verified public data hashes, original checkers,
+ordinary public API and original seeds. The evaluator-only workflow
+is isolated from main and the product implementation.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.4% | 0.4% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned unmodified outputs with zero rejected turns,
+transport errors or runtime WebRun calls. Internal closures: 100/7,983,
+1,233/13,447 and 0/2,080. Maximum-score requirements are still unmet,
+even though 1,134 requirements/regression cases pass. Neither score nor
+local acceptance closes product requirements. CoQA official EM ceiling
+remains 98.4373042715771%.
+
+[Aggregate observations](evidence/oracle-observation-20261223-workflow-owners)
+record execution counts and hashes and aggregate scores from successful
+job logs. Full score artifacts: [CoQA 17628583015](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51251309890/artifacts/17628583015),
+[Multi-IF 17628511634](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51251309890/artifacts/17628511634),
+[COLLIE 17628767266](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51251309890/artifacts/17628767266).
+No benchmark questions or reference answers entered implementation.
