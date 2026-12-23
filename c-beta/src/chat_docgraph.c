@@ -506,7 +506,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * separately. Ambiguity blocks only matching coordinates, not unrelated
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
-typedef enum {REF_NONE,REF_MATCH,REF_AMBIGUOUS} RefMatch;
+typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
 typedef struct {const char *docs[2*ROLE_N+2];size_t n;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
@@ -531,20 +531,20 @@ static bool named_candidate(const DocGraph *g,const char *label,const char *name
     return false;
 }
 static RefMatch identity_match(const DocGraph *g,const char *a,const char *b,unsigned tense,IdentityProof *proof){
-    if(!a||!b)return a==b?REF_MATCH:REF_NONE;
+    if(!a||!b)return a==b?IDREF_MATCH:IDREF_NONE;
     RefTarget x=referent(g,a,tense),y=referent(g,b,tense);
     if(same(a,b)){
-        if(x.ambiguous||y.ambiguous)return REF_AMBIGUOUS;
-        return REF_MATCH;
+        if(x.ambiguous||y.ambiguous)return IDREF_AMBIGUOUS;
+        return IDREF_MATCH;
     }
     if(x.ambiguous||y.ambiguous){
         if(named_candidate(g,a,b,tense)||named_candidate(g,b,a,tense)||
-           (x.name&&y.name&&(named_candidate(g,a,y.name,tense)||named_candidate(g,b,x.name,tense))))return REF_AMBIGUOUS;
-        return REF_NONE;
+           (x.name&&y.name&&(named_candidate(g,a,y.name,tense)||named_candidate(g,b,x.name,tense))))return IDREF_AMBIGUOUS;
+        return IDREF_NONE;
     }
-    if(!same(x.name?x.name:a,y.name?y.name:b))return REF_NONE;
+    if(!same(x.name?x.name:a,y.name?y.name:b))return IDREF_NONE;
     identity_proof(proof,x.source);identity_proof(proof,y.source);
-    return REF_MATCH;
+    return IDREF_MATCH;
 }
 static char *identity_document(const char *source,const IdentityProof *proof){
     ChatBuf b={0};cb_add(&b,source);
@@ -555,22 +555,22 @@ static char *identity_document(const char *source,const IdentityProof *proof){
 }
 static bool participant_role(size_t role){return role==ACTOR||role==THEME||role==RECIP||role==DEST||role==ORIGIN||role==TOOL||role==PLACE;}
 static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const char *b,unsigned t,IdentityProof *proof){
-    return participant_role(role)?identity_match(g,a,b,t,proof):same(a,b)?REF_MATCH:REF_NONE;
+    return participant_role(role)?identity_match(g,a,b,t,proof):same(a,b)?IDREF_MATCH:IDREF_NONE;
 }
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
-    if(!q->open&&!chat_equal(c->lemma,x->lemma))return REF_NONE;
-    if(x->tense!=T_ANY&&c->tense!=x->tense)return REF_NONE;
-    if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return REF_NONE;
-    if(q->passive&&!(c->aspect&A_PASSIVE))return REF_NONE;
+    if(!q->open&&!chat_equal(c->lemma,x->lemma))return IDREF_NONE;
+    if(x->tense!=T_ANY&&c->tense!=x->tense)return IDREF_NONE;
+    if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
+    if(q->passive&&!(c->aspect&A_PASSIVE))return IDREF_NONE;
     bool ambiguous=false;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
         RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
-        if(i==ACTOR&&m==REF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=REF_MATCH;
-        if(m==REF_NONE)return REF_NONE;
-        if(m==REF_AMBIGUOUS)ambiguous=true;
+        if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
+        if(m==IDREF_NONE)return IDREF_NONE;
+        if(m==IDREF_AMBIGUOUS)ambiguous=true;
     }
-    return ambiguous?REF_AMBIGUOUS:REF_MATCH;
+    return ambiguous?IDREF_AMBIGUOUS:IDREF_MATCH;
 }
 static bool class_matches(const char *value,const char *name){
     if(!name||!*name)return true;
@@ -590,7 +590,7 @@ static bool set_focus(DocAnswer *a,const char *s){
 }
 static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
     if(!chat_equal(a->lemma,b->lemma)||a->tense!=b->tense||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
-    for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&role_match(g,i,a->role[i],b->role[i],a->tense,NULL)!=REF_MATCH)return false;
+    for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&role_match(g,i,a->role[i],b->role[i],a->tense,NULL)!=IDREF_MATCH)return false;
     return true;
 }
 /* Exact explicit quantity only; no inferred count from a list. */
@@ -629,9 +629,9 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
-        if(m==REF_NONE)continue;
+        if(m==IDREF_NONE)continue;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
-        if(m==REF_AMBIGUOUS){r->identity_blocked=true;continue;}
+        if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val)))))continue;
         if(q->polar&&c->negative!=q->c.negative){
@@ -667,14 +667,14 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
  * propositions block the result. No transitive causation is assumed. */
 static RefMatch edge_anchor_match(const DocGraph *g,const Clause *c,const Clause *q,IdentityProof *proof){
     if(c->scope!=S_ASSERT||c->negative!=q->negative||(q->tense!=T_ANY&&c->tense!=q->tense)||!chat_equal(c->lemma,q->lemma)||
-       (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return REF_NONE;
+       (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     bool ambiguity=false;
     for(size_t i=0;i<ROLE_N;i++)if(q->role[i]){
         RefMatch m=role_match(g,i,c->role[i],q->role[i],c->tense,proof);
-        if(m==REF_NONE)return REF_NONE;
-        if(m==REF_AMBIGUOUS)ambiguity=true;
+        if(m==IDREF_NONE)return IDREF_NONE;
+        if(m==IDREF_AMBIGUOUS)ambiguity=true;
     }
-    return ambiguity?REF_AMBIGUOUS:REF_MATCH;
+    return ambiguity?IDREF_AMBIGUOUS:IDREF_MATCH;
 }
 static bool opposed(const DocGraph *g,const Clause *c){
     for(size_t i=0;i<g->n;i++){
@@ -682,7 +682,7 @@ static bool opposed(const DocGraph *g,const Clause *c){
         if(p->scope!=S_ASSERT||p->negative==c->negative||p->tense!=c->tense||!chat_equal(p->lemma,c->lemma)||
            (p->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))continue;
         bool equal=true;
-        for(size_t j=0;j<ROLE_N;j++)if(j!=CAUSE&&j!=TIME&&((p->role[j]||c->role[j])&&role_match(g,j,p->role[j],c->role[j],c->tense,NULL)!=REF_MATCH))equal=false;
+        for(size_t j=0;j<ROLE_N;j++)if(j!=CAUSE&&j!=TIME&&((p->role[j]||c->role[j])&&role_match(g,j,p->role[j],c->role[j],c->tense,NULL)!=IDREF_MATCH))equal=false;
         if(equal)return true;
     }
     return false;
@@ -722,8 +722,8 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
             bool rev=j?!reverse:reverse;
             const Clause *anchor=&g->v[rev?ed->to:ed->from],*answer=&g->v[rev?ed->from:ed->to];
             IdentityProof proof={0};RefMatch m=edge_anchor_match(g,anchor,&q,&proof);
-            if(m==REF_NONE)continue;
-            if(m==REF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
+            if(m==IDREF_NONE)continue;
+            if(m==IDREF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
             if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
             char *document=identity_document(anchor->source,&proof);
             bool ok=document&&evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",document,"discourse-edge-v2")&&set_focus(r,answer->role[ACTOR]);
