@@ -512,6 +512,7 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Inez opened the window because the room was hot. Question: Why did Inez open the window?","the room was hot");
     exact_document(d,"Passage: Inez entered the room and opened the window. Question: What did Inez open?","window");
     exact_document(d,"Passage: Inez repaired a radio. She recorded the reading. Question: Who recorded the reading?","Inez");
+    exact_document(d,"What did she repair?","radio");
     exact_document(d,"Passage: Neri repaired a compass. She polished it. Question: Who polished the compass?","Neri");
     check_sequence(d,"Write an integrated report from the previous answer.",(const char*[]){"Within the supplied source","Neri","Antecedent (same document)"},3);
     exact_document(d,"Passage: Neri repaired a compass. She polished it. Question: What did Neri polish?","compass");
@@ -523,7 +524,6 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Neri polished a compass. She did not inspect it. Question: Did Neri inspect the compass?","No");
     check(d,"Passage: Neri repaired a compass. She polishes it. Question: Did Neri polish the compass?","cannot be established",false);
 
-    exact_document(d,"What did she repair?","radio");
     check(d,"Passage: The package is in Leeds. Question: Is the package at Leeds?","cannot be established",false);
     check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);
     check(d,"Passage: If Ren was a doctor, he would work here. Question: Was Ren a doctor?","cannot be established",false);
