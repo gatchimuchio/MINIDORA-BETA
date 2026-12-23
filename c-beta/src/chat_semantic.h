@@ -55,6 +55,7 @@ bool reference_find(const ReferenceDoc *doc,const char *phrase,char **result);
 /* Quotation-aware sentence separation. Caller must not split text payloads. */
 /* Closing a terminal quotation can also close its containing sentence. */
 bool lang_quote_boundary(const char *begin,const char *close,const char *after);
+bool lang_abbreviation_period(const char *begin,const char *dot);
 size_t lang_sentences(const char *text,char **parts,size_t cap);
 /* Notes additionally allow semicolon separators outside literal quotations. */
 size_t lang_notes(const char *text,char **parts,size_t cap);
