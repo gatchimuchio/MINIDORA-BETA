@@ -632,7 +632,7 @@ and [live WebRun 51269693036](https://github.com/gatchimuchio/MINIDORA-BETA/acti
 passed 1,264 ordinary-entry dialogue turns. Two intermediate routing
 regressions (sentence punctuation, independent question ownership) were
 corrected. See [construction and boundaries](README.md#compositional-lexical-concepts).
-The independent fixed-oracle run [51270018592](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) is in progress.
+Independent fixed-oracle run [51270018592](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) completed: all 23,510 inputs returned; scores unchanged; internal closures increased by two each in CoQA and Multi-IF, not correctness measures.
 Remaining priority: Japanese sentence-level semantic structure and
 source-scoped multi-clause events, compositionally narrowed context
 rather than an explicit category control alone, and substantially richer

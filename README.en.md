@@ -17,7 +17,7 @@ Implementation commit [04f11411](https://github.com/gatchimuchio/MINIDORA-BETA/c
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036/artifacts/17634779828) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269692965): 1,264 dialogue turns; all jobs passed.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036): all jobs passed.
-- [Prior code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--curated-bilingual-lexical-concepts-2026-12-23-jst): CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. The same independent checkers are [running on the updated implementation](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592); maximum attainable scores remain unmet and are a verification gate, not the development purpose.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-lexical-concepts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) completed; maximum attainable scores remain unmet and are a verification gate, not the development purpose.
 
 ### Quick start (Linux, local PC with network access)
 

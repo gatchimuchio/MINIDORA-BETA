@@ -1,0 +1,5 @@
+# Independent compositional-lexicon observation
+
+Product `04f1141141e73d36c6e9bd745ab4e8733d11b51d`. [CI 51270018592](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) used the same fixed inputs, public oracle code and ordinary API without model judging or response repair. Aggregate JSON transcribed from logs, additionally recording the separately verified immutable lexicon SHA-256. Full artifacts: [collie](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592/artifacts/17636720616), [coqa](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592/artifacts/17636042008), [multi-if](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592/artifacts/17635824119).
+
+All 23,510 input turns returned. Zero API rejections, transport errors or runtime WebRun calls. Internal closures: CoQA 104/7983 (+2); Multi-IF 1235/13447 (+2); COLLIE 0/2080 (unchanged). Official scores unchanged: CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric average 17.00104776796519%; COLLIE 102/2080 (4.903846153846154%). Maximum-score gate unmet; no product-completion claim.
