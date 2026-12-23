@@ -886,6 +886,13 @@ static bool span_subject(const SpanWord *q,size_t n,const SpanWord *w,size_t m){
     return true;
 }
 static bool span_preposition(const SpanWord *w);
+/* These modifiers change whether the head denotes a current instance.
+ * Dropping one is not the same operation as dropping a color or size. */
+static bool span_non_subsective(const SpanWord*w){
+    const char*const terms[]={"former","future","fake","alleged","possible","hypothetical","imaginary","pretend","would-be","counterfeit","pseudo","toy","prospective"};
+    for(size_t j=0;j<sizeof terms/sizeof *terms;j++)if(span_raw_is(w,terms[j]))return true;
+    return false;
+}
 /* A definite common-noun description may omit source modifiers, but
  * may not change its head, drop a requested modifier, or cross a named
  * entity boundary. The caller still retains all competing source values. */
@@ -900,6 +907,7 @@ static bool span_subject_description(const SpanWord *q,size_t n,const SpanWord *
            span_raw_is(w+j,"another")||span_raw_is(w+j,"other")||span_raw_is(w+j,"not")||
            (j&&strpbrk(w[j].stem,"'")))return false;
         if(i<n&&span_raw_equal(q+i,w+j))i++;
+        else if(span_non_subsective(w+j))return false;
     }
     return i==n;
 }
@@ -2546,6 +2554,7 @@ static bool read_typed_subject(const Knowledge*k,const char*body,const char*q,Ev
 static bool read_nominal_entails(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw){
     if(nq<2||nw<2||!span_article(q)||!span_article(w)||nq>nw)return false;
     if(span_subject_description(q,nq,w,nw))return false; /* 既存経路 */
+    for(size_t j=1;j<nw;j++)if(span_non_subsective(w+j)){bool retained=false;for(size_t i=1;i<nq;i++)if(span_raw_equal(q+i,w+j))retained=true;if(!retained)return false;}
     for(size_t j=1;j<nw;j++)if(isupper((unsigned char)*w[j].a)||span_preposition(w+j)||strchr(w[j].stem,'\'')||
        span_raw_is(w+j,"not")||span_raw_is(w+j,"other")||span_raw_is(w+j,"another"))return false;
     size_t qi=1;
@@ -2610,7 +2619,7 @@ static bool read_role_sequence(const SpanWord*q,size_t nq,const SpanWord*w,size_
         bool found=false;
         for(;wi<nw;wi++){
             if(read_word_equal(q+qi,w+wi)){wi++;found=true;break;}
-            if(span_preposition(w+wi)||span_raw_is(w+wi,"of")||span_raw_is(w+wi,"not")||span_raw_is(w+wi,"never")||
+            if(span_non_subsective(w+wi)||span_preposition(w+wi)||span_raw_is(w+wi,"of")||span_raw_is(w+wi,"not")||span_raw_is(w+wi,"never")||
                span_raw_is(w+wi,"no")||span_raw_is(w+wi,"only"))return false;
         }
         if(!found)return false;
@@ -2921,6 +2930,7 @@ static bool local_same_np(const Knowledge*k,const SpanWord*q,size_t qn,const Spa
         if(all_names&&found)return true;
     }
     if(qn==1&&wn>=1&&!isupper((unsigned char)*q->a)&&!isupper((unsigned char)*w->a)){
+        for(size_t j=0;j<wn;j++)if(span_non_subsective(w+j))return false;
         char*source=span(w[wn-1].a,w[wn-1].z),*target=span(q->a,q->z);LexClassResult cls=LEX_UNOBSERVED;
         bool confirmed=source&&target&&lexicon_classify(k->lexicon,source,target,&cls,NULL)&&cls==LEX_CONFIRMED;
         free(source);free(target);if(confirmed)return true;

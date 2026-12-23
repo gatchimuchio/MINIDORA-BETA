@@ -42,6 +42,7 @@ bool passage_header(const char *input);
 const char *passage_question_payload(const char *input);
 bool passage_request(const char *input,char **body,char **question,bool *handled);
 bool passage_question(const char *input);
+bool passage_nominal_facts(const Knowledge *vocabulary,Knowledge *out,const char *text,const char *raw);
 bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);
 /* Session reference: input material is distinct from a generated draft. */
 typedef enum {REF_NONE,REF_SET,REF_SHOW,REF_CLEAR,REF_ASK,REF_FIND,REF_SUMMARY,REF_BULLETS,REF_TABLE} ReferenceKind;

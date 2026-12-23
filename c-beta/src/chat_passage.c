@@ -7,6 +7,85 @@ static const char *find_ci(const char *s,const char *p){for(;*s;s++)if(at(s,p))r
 static bool suffix(char *s,const char *p){size_t n=strlen(s),m=strlen(p);if(n<m||!at(s+n-m,p))return false;s[n-m]=0;return true;}
 static void trim(char *s){char *t=chat_trim(s);if(t){memmove(s,t,strlen(t)+1);free(t);}}
 static void strip_article(char *s){if(at(s,"the ")){memmove(s,s+4,strlen(s+4)+1);trim(s);}}
+/* An explicitly nominal assertion is shared by supplied-text and
+ * retrieved-text reading. Bibliographic annotations are not entity names.
+ * Only short conventional bracket references are removable; qualifiers,
+ * arbitrary bracketed contents and incomplete clauses remain unparsed. */
+static bool nominal_annotation(char *s){
+    char *w=s;
+    for(char *r=s;*r;){
+        if(*r!='['){*w++=*r++;continue;}
+        char *z=strchr(r+1,']');if(!z||z==r+1||z-r>7)return false;
+        bool numeric=isdigit((unsigned char)r[1])!=0;
+        if(!numeric&&z-r>3)return false;
+        for(char *q=r+1;q<z;q++)if(numeric?!isdigit((unsigned char)*q):!isalpha((unsigned char)*q))return false;
+        r=z+1;
+    }
+    *w=0;return true;
+}
+static bool nominal_scope(const char*s){
+    static const char*const blocked[]={"if","unless","whether","although","not","never","no","former","alleged","allegedly","possibly","probably","perhaps","might","would","could","should","may","said","says","claimed","claims","reported","reportedly","thought","believed","supposed","denied","instead","rather","neither","nor","or"};
+    if(strpbrk(s,";:!?\"[]()\r\n")||chat_contains(s,"...")||chat_contains(s,"…")||chat_contains(s,"“")||chat_contains(s,"”")||chat_contains(s,"n't"))return false;
+    for(size_t j=0;j<sizeof blocked/sizeof *blocked;j++)if(chat_ascii_word_match(s,blocked[j]))return false;
+    return true;
+}
+static bool nominal_operand(const char*s){
+    if(!*s||strlen(s)>220||!nominal_scope(s)||strchr(s,',')||strchr(s,'.'))return false;
+    static const char*const bad[]={"and","which","who","that","because","when","while","where","is","are","was","were","be","been","being","has","have","had","will","shall","did","does","do","he","she","it","they","we","you","I","there","its","their","his","her","my","our","your","with","by","from","in","at","on","to"};
+    for(size_t j=0;j<sizeof bad/sizeof *bad;j++)if(chat_ascii_word_match(s,bad[j]))return false;
+    return true;
+}
+static const char *nominal_property(const Knowledge*k,const char*s){
+    for(size_t j=0;j<k->alias_count;j++){
+        const Alias*a=&k->aliases[j];
+        if(!strncmp(a->kind,"relation",8)&&(chat_equal(a->alias,s)||chat_equal(a->canonical,s)))return a->canonical;
+    }
+    return NULL;
+}
+/* Split independent conjuncts of the same property complement. Unknown
+ * noun labels are not asserted; the known ones keep their shared owner.
+ * The literal statement remains the evidence, not a rewritten sentence. */
+static bool nominal_properties(const Knowledge*k,Knowledge*out,char*props,const char*owner,const char*value,const char*raw){
+    const char *keys[16]={0};size_t n=0;
+    strip_article(props);
+    for(char*p=props;p&&*p;){
+        char*z=(char*)find_ci(p," and ");if(z){*z=0;z+=5;}
+        trim(p);strip_article(p);
+        if(!nominal_operand(p)||strlen(p)>100||n==16)return false;
+        const char *key=nominal_property(k,p);if(key){
+            bool dup=false;for(size_t j=0;j<n;j++)if(chat_equal(keys[j],key))dup=true;
+            if(!dup)keys[n++]=key;
+        }
+        p=z;
+    }
+    bool parsed=false;
+    for(size_t j=0;j<n;j++)if(kb_add(out,kb_alias(k,"entity",owner),keys[j],value,false,"利用者提示資料",raw))parsed=true;
+    return parsed;
+}
+bool passage_nominal_facts(const Knowledge*k,Knowledge*out,const char*text,const char*raw){
+    char*s=chat_trim(text);if(!s)return false;
+    if(!nominal_annotation(s)||!nominal_scope(s)){free(s);return false;}
+    suffix(s,".");trim(s);
+    char *a=NULL,*r=NULL,*v=NULL;bool parsed=false;
+    /* Reverse copular identity and apposition: V is the R of A;
+       V, R of A (encyclopedic nominal clause), or V, R of A, ... */
+    const char *be=find_ci(s," is "),*comma=strchr(s,',');
+    const char*pred=NULL,*end=s+strlen(s);
+    if(be&&(!comma||be<comma)){pred=be+4;v=chat_slice(s,(size_t)(be-s));}
+    else if(comma){pred=comma+1;v=chat_slice(s,(size_t)(comma-s));const char*close=strchr(pred,',');if(close)end=close;}
+    if(pred&&v){
+        while(pred<end&&isspace((unsigned char)*pred))pred++;
+        if(at(pred,"the "))pred+=4;
+        const char *of=find_ci(pred," of ");
+        if(of&&of<end&&of>pred){
+            r=chat_slice(pred,(size_t)(of-pred));a=chat_slice(of+4,(size_t)(end-of-4));
+            if(a&&r){trim(v);trim(a);strip_article(a);
+                if(nominal_operand(v)&&nominal_operand(a))parsed=nominal_properties(k,out,r,a,v,raw);
+            }
+        }
+    }
+    free(a);free(r);free(v);free(s);return parsed;
+}
 bool passage_fact(const Knowledge *k,Knowledge *out,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;
     if(strchr(s,'?')||chat_contains(s,"？")){free(s);return false;}
@@ -50,7 +129,8 @@ done:
         bool uncertain=chat_contains(v,"ではない")||chat_contains(v,"でない")||chat_contains(v,"ではありません")||chat_contains(v,"かもしれ")||chat_contains(v,"だろう")||at(v,"not ")||at(v,"may ")||at(v,"probably ");
         if(!uncertain&&*a&&*r&&*v)ok=kb_add(out,kb_alias(k,"entity",a),kb_alias(k,"relation",r),v,false,"利用者提示資料",raw);
     }
-    free(a);free(r);free(v);free(s);return ok;
+    free(a);free(r);free(v);free(s);
+    return ok||passage_nominal_facts(k,out,raw,raw);
 }
 void passage_free(PassageTask *t){kb_close(&t->facts);free(t->question);*t=(PassageTask){0};}
 bool passage_parse(const Knowledge *k,const char *input,PassageTask *t){

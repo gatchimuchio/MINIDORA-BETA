@@ -96,9 +96,17 @@ bool retrieval_corpus(const Knowledge *k,const SearchResults *hits,RetrievalCorp
                not full affirmative propositions. */
             bool parsed=false;
             if(!truncated(sentences[j])&&!uncertain(sentences[j])){
-                parsed=passage_fact(k,&temporary,sentences[j]);
-                parsed=titled_definition(k,&temporary,h,sentences[j])||parsed;
-                parsed=titled_relation(k,&temporary,h,sentences[j])||parsed;
+                /* Search feeds sometimes prefix the exact page title to
+                   the excerpt. That metadata is not a proposition subject. */
+                const char *clause=sentences[j];size_t title_len=h->title?strlen(h->title):0;
+                if(title_len&&strlen(clause)>title_len&&!strncmp(clause,h->title,title_len)&&clause[title_len]==':'){
+                    clause+=title_len+1;while(isspace((unsigned char)*clause))clause++;
+                }
+                parsed=passage_nominal_facts(k,&temporary,clause,sentences[j]);
+                if(!parsed)parsed=passage_fact(k,&temporary,clause);
+                bool definition=titled_definition(k,&temporary,h,clause);
+                if(!parsed)parsed=titled_relation(k,&temporary,h,clause);
+                parsed=definition||parsed;
             }
             if(parsed){
                 for(size_t f=0;f<temporary.count;f++){

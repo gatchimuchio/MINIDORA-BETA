@@ -2852,6 +2852,20 @@ int main(void){
     evidence_free(&ev);f.subject="地域Z";
     assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"都市Q"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
+    /* Source-label and bibliographic annotation normalization is shared
+       with supplied passages, independently of the retrieved entity. */
+    assert(kb_open(&vocab,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    hits.count=4;
+    hits.hits[0]=(SearchHit){chat_dup("Harbor profile - Encyclopedia"),chat_dup("https://example.org/harbor"),chat_dup("Harbor profile - Encyclopedia: PortW[a] is the capital and largest city of DistrictV.")};
+    hits.hits[1]=(SearchHit){chat_dup("Regional profile"),chat_dup("https://example.org/region"),chat_dup("Regional profile: PortW, capital and largest city of DistrictV.")};
+    hits.hits[2]=(SearchHit){chat_dup("Unrelated title"),chat_dup("https://example.org/qualified"),chat_dup("PortX is the former capital of DistrictV.")};
+    hits.hits[3]=(SearchHit){chat_dup("Unrelated title"),chat_dup("https://example.org/ambiguous"),chat_dup("PortY[former] is the capital of DistrictV.")};
+    assert(retrieval_corpus(&vocab,&hits,&corpus));
+    f=(SemFrame){SEM_LOOKUP,"DistrictV","capital",NULL,false};
+    assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==2);
+    assert(!strcmp(ev.e[0].value,"PortW")&&!strcmp(ev.e[1].value,"PortW"));
+    assert(strstr(ev.e[0].document,"[a]"));
+    evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
     /* Independent synthetic requests: literal lexical punctuation, exact
        proposition inversion and four cumulative response constraints. */
     MdChat *extended=md_chat_open(&config);assert(extended);
@@ -3185,6 +3199,8 @@ int main(void){
     check(extended,"Passage: The module is a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","electrical resistance",true);
     check(extended,"Passage: The module was not a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","cannot be established",false);
     check(extended,"Passage: The city expanded its rail network. The new line connects the airport to the central station.\nQuestion: What is this article about?","The city expanded its rail network.",true);
+    check(extended,"Passage: Riverport[1] is the capital and main port of County V.\nQuestion: What is the capital of County V?","Riverport",true);
+    check(extended,"Passage: Riverport is the former capital of County V.\nQuestion: What is the capital of County V?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
