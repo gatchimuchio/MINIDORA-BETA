@@ -2835,21 +2835,6 @@ static bool local_word(const Knowledge*k,const SpanWord*x,const SpanWord*y){
 /* Directional generalization of actions. A source specialization may
  * satisfy a generic action question; the inverse does not follow.
  * These are lexical concept relations, not world facts or answers. */
-static bool local_event_subtype(const char*q,const char*s){
-    static const struct {const char*general,*specific;} relations[]={
-        {"go","walk"},{"go","run"},{"go","travel"},{"go","drive"},{"go","ride"},{"go","fly"},{"go","sail"},{"go","head"},{"go","proceed"},{"go","return"},{"go","arrive"},
-        {"move","walk"},{"move","run"},{"move","travel"},{"move","drive"},{"move","ride"},{"move","fly"},{"move","sail"},{"move","crawl"},{"move","climb"},
-        {"get","receive"},{"get","obtain"},{"get","acquire"},{"get","buy"},{"get","collect"},{"get","retrieve"},
-        {"make","create"},{"make","produce"},{"make","construct"},{"make","build"},{"make","manufacture"},
-        {"say","reply"},{"say","answer"},{"say","respond"},{"say","whisper"},{"say","shout"},{"say","exclaim"},{"say","remark"},{"say","announce"},
-        {"speak","talk"},{"speak","converse"},{"speak","address"},{"help","assist"},{"help","aid"},{"give","donate"},{"give","present"},
-        {"eat","consume"},{"drink","sip"},{"look","glance"},{"look","stare"},{"look","gaze"},
-        {"see","notice"},{"see","observe"},{"see","spot"},{"work","labor"},{"work","labour"},
-        {"leave","depart"},{"arrive","reach"},{"start","begin"},{"finish","complete"},{"stop","cease"}
-    };
-    for(size_t i=0;i<sizeof relations/sizeof *relations;i++)if(chat_equal(q,relations[i].general)&&chat_equal(s,relations[i].specific))return true;
-    return false;
-}
 static bool local_predicate_align(const Knowledge*k,const SpanWord*query,const SpanWord*source){
     if(local_word(k,query,source))return true;
     char*x=span(query->a,query->z),*y=span(source->a,source->z);if(!x||!y){free(x);free(y);return false;}
@@ -2858,7 +2843,7 @@ static bool local_predicate_align(const Knowledge*k,const SpanWord*query,const S
     uint32_t chosen=0;bool found=false;
     for(size_t i=0;i<a.count;i++)for(size_t j=0;j<b.count;j++){
         if(!a.candidates[i].known||!b.candidates[j].known)continue;
-        if(local_event_subtype(a.candidates[i].lemma,b.candidates[j].lemma))return true;
+        if(doc_verb_event_entails(a.candidates[i].lemma,b.candidates[j].lemma))return true;
         LexSenses as={0},bs={0};
         if(!lexicon_senses(k->lexicon,a.candidates[i].lemma,LEX_EN,LEX_VERB,&as)||!lexicon_senses(k->lexicon,b.candidates[j].lemma,LEX_EN,LEX_VERB,&bs)||as.limited||bs.limited)continue;
         for(size_t u=0;u<as.n;u++)for(size_t v=0;v<bs.n;v++)if(as.id[u]==bs.id[v]){

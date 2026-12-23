@@ -2908,7 +2908,7 @@ int main(void){
     check(extended,"Passage: A veterinarian repaired the fence.\nQuestion: What did the doctor repair?","fence",true);
     check(extended,"Passage: Emilia was a librarian.\nQuestion: What was the name of the librarian?","Emilia",true);
     check(extended,"Passage: Anna Mercer repaired a copper pipe. Daniel Mercer repaired a tap.\nQuestion: What did Mercer repair?","cannot be established",false);
-    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","cannot be established",false);
+    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","Yes",true);
     check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: What did the red-haired gardener carry?","watering can",true);
     check(extended,"Passage: The old red wooden boat sailed to the harbor.\nQuestion: Where did the red boat sail to?","harbor",true);
     check(extended,"Passage: The tall young French student purchased a bicycle.\nQuestion: What did the tall French student buy?","bicycle",true);
@@ -3101,6 +3101,18 @@ int main(void){
     check(extended,"Passage: Mira went to the old stone warehouse.\nQuestion: Where did Mira go from?","cannot be established",false);
     check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
     check(extended,"Passage: The train arrived in the mountain village.\nQuestion: Where did the train arrive?","village",true);
+    /* Directional event meanings and argument-role alternations apply
+       to yes/no questions through the same source-local frame. */
+    check(extended,"Passage: Lina purchased a telescope.\nQuestion: Did Lina buy a telescope?","Yes",true);
+    check(extended,"Passage: Lina did not purchase a telescope.\nQuestion: Did Lina buy a telescope?","No",true);
+    check(extended,"Passage: Lina repaired the machine.\nQuestion: Did Lina fix the machine?","Yes",true);
+    check(extended,"Passage: Lina talked to Omar.\nQuestion: Did Lina speak to Omar?","Yes",true);
+    check(extended,"Passage: Lina traveled to Paris.\nQuestion: Did Lina go to Paris?","Yes",true);
+    check(extended,"Passage: Omar gave a parcel to Lina.\nQuestion: Did Lina receive a parcel?","Yes",true);
+    check(extended,"Passage: Omar gave a parcel to Ada.\nQuestion: Did Lina receive a parcel?","cannot be established",false);
+    check(extended,"Passage: Lina walked into the station.\nQuestion: Did Lina enter the station?","Yes",true);
+    check(extended,"Passage: Lina walked to the station.\nQuestion: Did Lina enter the station?","cannot be established",false);
+    check(extended,"Passage: Lina placed a book on the shelf.\nQuestion: What did Lina put on the shelf?","book",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
