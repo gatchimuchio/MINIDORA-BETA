@@ -1237,7 +1237,44 @@ bool doc_question_surface(const char *question,char **out){
  * question before any network request. No observation is created by a
  * syntactic probe, and a generic definition is not an event question. */
 static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r,bool *probe){
-    if(!probe)return collect(g,q,e,r);
+    if(!probe){
+        /* The parse is a hypothesis, not a fact. Each alternative owns
+           an independent query evaluation; a failed alternative cannot
+           erase evidence supplied by an earlier established parse. */
+        Evidence local={0};DocAnswer next={0};
+        bool ok=collect(g,q,&local,&next);
+        if(ok){
+            bool had=e->n&&!r->conflict,got=local.n&&!next.conflict&&!next.blocked;
+            if(next.conflict){
+                r->handled=r->conflict=true;r->identity_blocked|=next.identity_blocked;
+                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                evidence_free(e);free(r->focus);r->focus=NULL;
+            }else if(got&&!r->conflict){
+                if(!had){
+                    bool semantic=r->semantic_used;
+                    evidence_free(e);*e=local;local=(Evidence){0};free(r->focus);*r=next;next.focus=NULL;
+                    r->semantic_used|=semantic;
+                }else if(r->polar!=next.polar){
+                    r->conflict=true;evidence_free(e);free(r->focus);r->focus=NULL;
+                }else{
+                    for(size_t i=0;i<local.n&&ok;i++){
+                        const MdDecisionEvidence *v=&local.e[i];bool duplicate=false;
+                        for(size_t j=0;j<e->n;j++)if(chat_equal(v->value,e->e[j].value)&&chat_equal(v->document,e->e[j].document)&&chat_equal(v->origin,e->e[j].origin))duplicate=true;
+                        if(duplicate)continue;
+                        if(e->n==CHAT_EVIDENCE_MAX){r->blocked=r->handled=true;evidence_free(e);break;}
+                        ok=evidence_add(e,v->value,v->origin,v->document,"docgraph-v2");
+                    }
+                    r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                    if(next.focus_ambiguous){free(r->focus);r->focus=NULL;r->focus_ambiguous=true;}
+                    else if(ok&&next.focus)ok=set_focus(r,next.focus);
+                }
+            }else if(!had&&!r->conflict){
+                r->handled|=next.handled;r->blocked|=next.blocked;r->identity_blocked|=next.identity_blocked;
+                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+            }else r->semantic_used|=next.semantic_used;
+        }
+        evidence_free(&local);free(next.focus);return ok;
+    }
     if(q->open||q->c.scope!=S_ASSERT||one(q->c.lemma,"be|do|have|seem|become|remain|mean|cost|weigh|equal|contain"))return true;
     for(size_t i=0;i<ROLE_N;i++)if(q->c.role[i]&&*q->c.role[i]){*probe=true;break;}
     return true;
@@ -1260,7 +1297,7 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
             if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
             dg_query_free(&q);
-            if(!ok||e->n||r->conflict||r->blocked||(probe&&*probe)){dg_query_free(&pattern);return ok;}
+            if(!ok||e->n||r->conflict||(probe&&*probe)){dg_query_free(&pattern);return ok;}
         }
     }
     /* An interrogative noun phrase can itself be the subject. Enumerate
@@ -1276,7 +1313,7 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
             if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
             dg_query_free(&q);
         }
-        if(!ok||e->n||r->conflict||r->blocked||(probe&&*probe)){dg_query_free(&pattern);return ok;}
+        if(!ok||e->n||r->conflict||(probe&&*probe)){dg_query_free(&pattern);return ok;}
     }
     if(!aux(t.t[a].word)){dg_query_free(&pattern);return true;}
     /* Inverted clause: enumerate the grammatical subject boundary, but
