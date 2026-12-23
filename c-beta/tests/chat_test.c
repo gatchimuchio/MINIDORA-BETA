@@ -541,10 +541,14 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Reference: Dario inspected a lens in the laboratory on Tuesday.","Reference retained",true);
     exact_document(d,"Question about the reference: What did Dario inspect?","lens");
     exact_document(d,"Question about the reference: Where?","in the laboratory");
+    exact_document(d,"Question about the reference: When?","on Tuesday");
     check_sequence(d,"Write an integrated report from the reference answers.",(const char*[]){"lens","in the laboratory","Accepted reference answers"},3);
     check(d,"Reference: The new reference contains no preceding answers.","Reference retained",true);
     check(d,"Write an integrated report from the reference answers.","No complete retained answer set",false);
     check(d,"Write a report from the passage answers.","calibrated a compass; polished a hinge",true);
+    exact_document(d,"Passage: In the laboratory on Tuesday, Dario inspected a lens. Question: What did Dario inspect?","lens");
+    exact_document(d,"Where?","In the laboratory");
+    exact_document(d,"When?","on Tuesday");
 
 
     check(d,"Passage: The package is in Leeds. Question: Is the package at Leeds?","cannot be established",false);

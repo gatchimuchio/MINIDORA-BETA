@@ -83,9 +83,21 @@ static unsigned tense(const char *w){if(one(w,"was|were|had|did"))return T_PAST;
 static bool modal(const char *w){return one(w,"can|could|may|might|must|should|would|shall");}
 static bool adverb(const char *w){size_t n=strlen(w);return (n>3&&!strcmp(w+n-2,"ly"))||one(w,"never|not|also|still|already|just|then|often|sometimes|always|now");}
 static bool timeword(const char *w){return one(w,"yesterday|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|night|january|february|march|april|may|june|july|august|september|october|november|december|noon|midnight|week|month|year|hours|days|weeks|months|years");}
+/* Type one local prepositional operand, not the remaining sentence.
+ * A time expression in a subsequent modifier never changes the type
+ * of an already delimited location. An incompatible nominal head
+ * prevents temporal classification even when a month name occurs. */
 static bool timephrase(const Tokens *t,size_t a,size_t z){
-    for(size_t i=a;i<z;i++)if(timeword(t->t[i].word)||(strlen(t->t[i].word)==4&&isdigit((unsigned char)t->t[i].word[0])&&isdigit((unsigned char)t->t[i].word[1])&&isdigit((unsigned char)t->t[i].word[2])&&isdigit((unsigned char)t->t[i].word[3])))return true;
-    return false;
+    bool marked=false;
+    for(size_t i=a;i<z;i++){
+        const char *w=t->t[i].word;
+        if(t->t[i].quote||punct(t,i)||in(t,i,"in|at|on|under|over|inside|outside|near|beside|behind|between|among|across|through|around|from|to|with|using|by|because|before|after|during|since|until|and|or|but"))break;
+        size_t n=strlen(w);bool digits=n>0;
+        for(size_t j=0;j<n;j++)if(!isdigit((unsigned char)w[j]))digits=false;
+        if(timeword(w)||one(w,"day|hour|minute|minutes|second|seconds|decade|decades|century|centuries|season|seasons|spring|summer|autumn|winter|am|pm")||(digits&&n==4))marked=true;
+        else if(!digits&&!one(w,"the|a|an|of|last|next|this|that|every|early|late|previous|following|first|second|third|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|half|quarter"))return false;
+    }
+    return marked;
 }
 static bool np(const Tokens *t,size_t a,size_t z){
     if(a>=z||z-a>18)return false;
@@ -288,7 +300,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     if(eq(t,a,"however")&&eq(t,a+1,",")&&a+2<z){a+=2;}
     else if(in(t,a,"if|unless|whether|although")){c->scope=S_CONDITION;for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){a=i+1;break;}if(a==start)return false;}
     else if(in(t,a,"because|after|before|in|on|at|yesterday|today|tomorrow|during|so")){
-        for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){front_role=(in(t,a,"in|so")&&a+2<i&&in(t,a+1,"order|as")&&eq(t,a+2,"to")&&infinitive_start(k,t,a,i,true))?PURPOSE:eq(t,a,"because")?CAUSE:timephrase(t,a,i)?TIME:PLACE;front_end=i;a=i+1;break;}
+        for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){front_role=(in(t,a,"in|so")&&a+2<i&&in(t,a+1,"order|as")&&eq(t,a+2,"to")&&infinitive_start(k,t,a,i,true))?PURPOSE:eq(t,a,"because")?CAUSE:in(t,a,"before|after|during")||timephrase(t,a+(in(t,a,"in|on|at")?1u:0u),i)?TIME:PLACE;front_end=i;a=i+1;break;}
     }
     size_t pi=z,subend=z;Pred p={0};
     if(subject){
@@ -318,7 +330,12 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     char *actor=subject?chat_dup(subject):slice(t,a,subend);
     if(!actor)goto bad;
     if((c->aspect&A_PASSIVE))c->role[THEME]=actor;else c->role[ACTOR]=actor;
-    if(front_role>=0&&!put(c,(unsigned)front_role,t,start+(front_role==CAUSE?1:0),front_end))goto bad;
+    if(front_role>=0){
+        if(front_role==CAUSE||front_role==PURPOSE){if(!put(c,(unsigned)front_role,t,start+(front_role==CAUSE?1:0),front_end))goto bad;}
+        else if(in(t,start,"in|on|at|before|after|during|yesterday|today|tomorrow")){
+            if(!roles(k,t,start,front_end,c,NULL)||(!c->role[PLACE]&&!c->role[TIME]))goto bad;
+        }else if(!put(c,(unsigned)front_role,t,start,front_end))goto bad;
+    }
     if(subend<pi&&!subject&&!put(c,MANNER,t,subend,pi))goto bad;
     size_t embedded=z;
     if(!roles(k,t,p.end,z,c,&embedded))goto bad;
@@ -1769,11 +1786,14 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
     size_t a=comma<z?comma+1:0,pi=0;
     bool used[ROLE_N]={false};used[(c->aspect&A_PASSIVE)?THEME:ACTOR]=true;
     if(comma<z){
-        bool found=false;size_t end=0;
-        for(unsigned r=PLACE;r<ROLE_N;r++)if((r==PLACE||r==TIME||r==PURPOSE)&&c->role[r]&&strict_role_match(&t,0,comma,c->role[r],&end)&&end==comma){
-            used[r]=true;*front=r;found=true;break;
+        size_t pos=0,nfront=0;
+        while(pos<comma){
+            bool found=false;size_t end=0;
+            for(unsigned r=PLACE;r<ROLE_N;r++)if(!used[r]&&(r==PLACE||r==TIME||r==PURPOSE)&&c->role[r]&&strict_role_match(&t,pos,comma,c->role[r],&end)&&end>pos){
+                used[r]=true;*front=nfront++?ROLE_N:r;pos=end;found=true;break;
+            }
+            if(!found)goto bad;
         }
-        if(!found)goto bad;
     }
     if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||
        strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
@@ -1967,7 +1987,8 @@ static bool front_variants(const Knowledge *k,const char *s,const Clause *c,cons
         size_t comma=0;while(comma<z&&!eq(&t,comma,","))comma++;
         char *tail=slice(&t,comma+1,z);
         if(!tail)return false;
-        ChatBuf b={0};cb_fmt(&b,"%s ",tail);rewrite_case(&b,c->role[front],false);cb_add(&b,".");free(tail);
+        char *prefix=front==ROLE_N?slice(&t,0,comma):chat_dup(c->role[front]);if(!prefix){free(tail);return false;}
+        ChatBuf b={0};cb_fmt(&b,"%s ",tail);rewrite_case(&b,prefix,false);cb_add(&b,".");free(tail);free(prefix);
         return checked_atomic_variant(k,c,s,&b,out);
     }
     for(unsigned role=PLACE;role<ROLE_N;role++)if(c->role[role]&&(role==PLACE||role==TIME||(role==PURPOSE&&(!strncmp(c->role[role],"in order to ",12)||!strncmp(c->role[role],"so as to ",9))))){
