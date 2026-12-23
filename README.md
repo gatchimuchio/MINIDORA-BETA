@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`02f9f3d`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/02f9f3d1651c32401236c9e1f674a2c50c97f694) extends question-directed clause reanalysis and polar role binding, building on discourse and constraint composition, retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy custom bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`ea3f1a2`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/ea3f1a2d0ebcd03907dc6b73a8308e03c9ece1bc) extends lexical meaning alignment and typed adjunct extraction, building on discourse and constraint composition, retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy custom bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51429980660/artifacts/17703519468) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51429980768): 1,992 requirement/regression dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51429980660): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--question-directed-clause-and-polar-role-reanalysis-2026-12-24-jst): 23,510 inputs; CoQA EM 1.6%, F1 2.5%, Multi-IF pooled average 17.2610%, COLLIE **100%** (2,080/2,080). All previous main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51430025335). CoQA and Multi-IF targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51431783976/artifacts/17704971667) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51431784085): 1,996 requirement/regression dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51431783976): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--lexical-meaning-and-typed-adjunct-extraction-2026-12-24-jst): 23,510 inputs; CoQA EM 1.6%, F1 2.5%, Multi-IF pooled average 17.2610%, COLLIE **100%** (2,080/2,080). All previous main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51431848842). CoQA and Multi-IF targets not yet met.
 
 ### Broader source capability inventory
 
