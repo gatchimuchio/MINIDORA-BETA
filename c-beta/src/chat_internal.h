@@ -107,6 +107,7 @@ bool web_available(void);
 #include "chat_content.h"
 #include "chat_docgraph.h"
 #include "chat_reading.h"
+#include "chat_writeplan.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;

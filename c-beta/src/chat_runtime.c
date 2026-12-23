@@ -1348,6 +1348,87 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
  * implicit reading continuity; a raw source payload is not executable text.
  * The selected content path may satisfy the output contract internally only
  * when it retains the typed contract (authorship / explicit prior output). */
+
+/* A dimensioned request is a set of independent meaning coordinates, not
+ * permission to insert generic prose for the missing dimensions. Creative
+ * and proposed actions never enter the factual result set. */
+static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+    WritePlan p={0};if(!writeplan_parse(input,&p)){writeplan_free(&p);return false;}
+    *handled=p.handled;if(!p.handled){writeplan_free(&p);return true;}
+    Work w={0},accept={0};MdDecisionResult d={0},ad={0};
+    ChatBuf candidate={0},proof={0},supp={0};size_t actions=0;bool complete=false,ok=true,fresh=false;
+    char ticket[65]={0};
+    if(p.valid&&p.kind==WP_EXPOSITION){
+        const char *subject=kb_alias(&c->knowledge,"entity",p.topic);
+        bool public=ground_public_scope(input)&&ground_public_scope(p.topic)&&
+            !sessionfact_private(&c->knowledge,&c->meaning,input,false)&&
+            !sessionfact_private(&c->knowledge,&c->meaning,p.topic,true);
+        for(size_t i=0;i<p.count&&ok;i++){
+            const char *relation=writeplan_relation(&c->knowledge,p.axes[i]);
+            for(size_t j=0;j<w.n;j++)if(chat_equal(w.relations[j],relation))p.valid=false;
+            if(!p.valid)break;
+            if(!ground_public_scope(p.axes[i])||sessionfact_private(&c->knowledge,&c->meaning,p.axes[i],true))public=false;
+            ok=fact(&w,&c->knowledge,subject,relation,p.english);
+        }
+        if(ok&&p.valid){
+            if(public){
+                ChatBuf query={0};cb_fmt(&query,p.english?"Explain %s":"%sについて説明して",p.topic);
+                if(current_request(input))cb_add(&query,p.english?" latest":" 最新");
+                char *q=cb_take(&query);
+                ok=q&&retrieve_missing(c,&w,q,p.english,&supp,&actions,&fresh);free(q);
+            }
+            if(ok)ok=decide(c,&w,&d);
+            if(ok){
+                actions+=d.actions;complete=d.closed&&d.count==w.n&&!fresh&&!c->web_failures;
+                if(p.document)ok=cb_fmt(&candidate,"# %s\n\n",p.topic);
+                else ok=cb_fmt(&candidate,p.english?"About %s:\n\n":"%sについて：\n\n",p.topic);
+                for(size_t i=0;i<d.count&&ok;i++){
+                    const MdDecisionItem *it=&d.items[i];
+                    ok=cb_fmt(&candidate,p.document?"## %s\n":"%s: ",p.axes[i]);
+                    if(it->kind==MD_DECISION_CONFIRMED&&it->value_count==1){
+                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p.english):it->values[0];
+                        if(ok)ok=cb_add(&candidate,value);
+                        if(ok&&p.audience&&chat_equal(w.relations[i],"principle"))ok=cb_add(&candidate,tr(p.english,"\nこれは対象の動作を成立させる原理です。","\nThis names the principle by which it works."));
+                        if(ok&&it->origin_count){
+                            ok=cb_add(&candidate,tr(p.english,"\n根拠: ","\nEvidence: "));
+                            for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&candidate,"; ");if(ok)ok=cb_add(&candidate,it->origins[j]);}
+                        }
+                    }else {
+                        complete=false;
+                        if(ok)ok=cb_add(&candidate,it->kind==MD_DECISION_CONFLICT?tr(p.english,"根拠が競合しており確定できません。","Conflicting evidence; not established."):tr(p.english,"確認できる根拠がありません。","Insufficient evidence."));
+                        for(size_t j=0;j<it->value_count&&ok;j++)ok=cb_fmt(&candidate,"\n- %s",it->values[j]);
+                    }
+                    if(ok)ok=cb_add(&candidate,"\n\n");
+                }
+                if(ok&&supp.n)ok=cb_add(&candidate,supp.s);
+                if(ok)ok=cb_fmt(&proof,"scope=%s; requested-axes=%zu; decision-closed=%d",p.topic,p.count,(int)complete);
+                if(ok&&complete)ok=capture_results(c,&w,&d,c->web_searches?RESULT_SOURCE:RESULT_FACT,p.english,false);
+                if(ok){
+                    const char *subjects[]={subject};sem_focus_set(&c->focus,subjects,1,NULL);
+                    ok=chat_text(&c->last_topic,subject)&&chat_text(&c->last_relation,"definition");
+                }
+            }
+        }
+    }else if(p.valid)ok=writeplan_generate(&p,&candidate,&proof,&complete);
+    Evidence *e=ok?coordinate(&accept,"利用者要求","主題・観点・生成目的の文書候補"):NULL;
+    ok=ok&&e&&document_evidence(e,input,proof.s,complete?candidate.s:NULL,ticket)&&decide(c,&accept,&ad);
+    if(ok){
+        reply->resolved=complete&&document_selected(&ad,ticket);
+        reply->decision_actions=actions+ad.actions;
+        if(reply->resolved)c->document_candidate=p.document;
+        else {
+            if(candidate.n)ok=cb_add(&candidate,"\n\n");
+            if(ok)ok=cb_add(&candidate,p.valid?tr(p.english,"未完了：指定された観点のすべてを確認できていません。","Incomplete: not every requested dimension is established."):tr(p.english,"未完了：主題・対象読者・観点または付加条件を一意に処理できません。","Incomplete: the topic, audience, dimensions or additional conditions cannot be fully interpreted."));
+        }
+        if(ok){reply->text=cb_take(&candidate);ok=reply->text!=NULL;}
+        if(ok)history_add(c,input,reply->text);
+    }
+    free(candidate.s);free(proof.s);free(supp.s);work_free(&w);work_free(&accept);
+    md_decision_result_free(&d);md_decision_result_free(&ad);writeplan_free(&p);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
+
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
@@ -1371,6 +1452,8 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     if(!author_ok)return false;
     if(authored){c->reading_active=false;*validated=true;return true;}
     if(revision_recognize(input)){c->reading_active=false;return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);}
+    bool written=false;if(!writer_turn(c,input,reply,&written))return false;
+    if(written){c->reading_active=false;return true;}
     MeaningAnswer plan={0};bool planned_document=false;
     if(!infer_plan_query(&c->knowledge,&c->meaning,input,c->reference.text,c->last_document,&plan,&planned_document))return false;
     if(plan.handled){

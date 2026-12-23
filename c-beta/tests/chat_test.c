@@ -588,7 +588,37 @@ static void form_acceptance(const MdChatConfig *config){
     check(d,"Could you write a message to Mira asking her to inspect the motor?","inspect the motor",true);
     md_chat_close(d);
 }
+
+/* Requirements-derived tests, independent of external benchmark items. */
+static void dimensioned_writer_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);MdChatReply r={0};
+    const char *const en[]={"definition","mechanical","principle","electromagnetic induction","output","electrical energy"};
+    check_sequence(d,"Write an article about generator covering definition, principle and output.",en,6);
+    check(d,"Show the draft.","electromagnetic induction",true);
+    const char *const ja[]={"定義","電気エネルギー","原理","電磁誘導","出力","電気エネルギー"};
+    check_sequence(d,"発電機について、定義と原理と出力を含めて説明して",ja,6);
+    const char *const q[]={"input","mechanical energy","output","electrical energy"};
+    check_sequence(d,"Explain generator including input and output.",q,4);
+    check(d,"Write an overview of generator covering definition and a completely undocumented facet.","Insufficient evidence",false);
+    check(d,"Show the draft.","electromagnetic induction",true);
+    check(d,"Write a poem about first snowfall.","first snowfall",true);
+    check(d,"月明かりの詩を書いて","月明かり",true);
+    check(d,"Compose a dialogue about reconciling after a disagreement.","reconciling after a disagreement",true);
+    check(d,"Prepare a plan to improve meeting punctuality.","improve meeting punctuality",true);
+    check(d,"Write a poem about a tree without mentioning its branches.","Incomplete",false);
+    md_chat_close(d);
+    /* A private coordinate must never leave the session, even if an
+       otherwise legitimate dimensioned writing route is selected. */
+    MdChatConfig web={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    d=md_chat_open(&web);assert(d);
+    assert(md_chat_turn(d,"PrivateWriterQ's color is amber.",&r)&&r.web_searches==0);md_chat_reply_free(&r);
+    assert(md_chat_turn(d,"Write an article about PrivateWriterQ covering color and material.",&r)&&!r.resolved&&r.web_searches==0);md_chat_reply_free(&r);
+    cases++;md_chat_close(d);
+}
+
 int main(void){
+    dimensioned_writer_acceptance();
     integrated_content_acceptance();
     goal_and_document_acceptance();
     integrated_request_acceptance();
