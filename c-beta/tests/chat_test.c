@@ -544,6 +544,16 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: The panel is blue. The panel is not blue. Question: What is the panel?","conflicting evidence",false);
     check(d,"Passage: If Ren was a doctor, he would work here. Question: Was Ren a doctor?","cannot be established",false);
     check(d,"Passage: Elin said the alarm was broken. Question: Was the alarm broken?","cannot be established",false);
+    /* Lexical homographs and nominal head agreement: independent
+       product-level fixtures, including ambiguity and source reuse. */
+    exact_document(d,"Passage: The inspection reports arrived on Monday. Question: What arrived?","The inspection reports");
+    exact_document(d,"When?","on Monday");
+    exact_document(d,"Passage: The valves of the pressure vessel are leaking. Question: What is leaking?","The valves of the pressure vessel");
+    exact_document(d,"Passage: The cover of the two containers was damaged by Rina. Question: Who damaged the cover of the two containers?","Rina");
+    exact_document(d,"Passage: The two containers of the warehouse are sealed by Rina. Question: Who sealed the two containers of the warehouse?","Rina");
+    check(d,"Passage: The valves of the vessel is leaking. Question: What is leaking?","cannot be established",false);
+    exact_document(d,"Passage: The project plans changed. Question: What changed?","The project plans");
+    check(d,"Passage: The project plans changed. Question: What did the project plan?","cannot be established",false);
     /* Independent lexical/clause requirements, without benchmark fixtures. */
     exact_document(d,"Passage: The mechanic calibrated the spectrometer on Tuesday. Question: What did the mechanic calibrate?","spectrometer");
     exact_document(d,"When did the mechanic calibrate the spectrometer?","on Tuesday");

@@ -280,6 +280,70 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
     return true;
 }
 static size_t endpunct(const Tokens *t,size_t z){while(z&&in(t,z-1,".|?|!|;|,"))z--;return z;}
+/* A nominal head is the head of the governing phrase, not the last
+ * token of an attached prepositional phrase. Number is independent of
+ * identity and does not ascribe properties to the nested operand. */
+static size_t nominal_head(const Tokens *t,size_t a,size_t z){
+    for(size_t i=a+1;i<z;i++)if(in(t,i,"of|with|without|in|on|at|from|for|by|near|under|over"))return i-1;
+    return z-1;
+}
+static int phrase_person(const Tokens *t,size_t a,size_t z){
+    if(a>=z)return 0;
+    if(z==a+1){if(eq(t,a,"i"))return 1;if(in(t,a,"you|we|they"))return 2;if(in(t,a,"he|she|it"))return 3;}
+    size_t h=nominal_head(t,a,z);
+    for(size_t i=a+1;i<h;i++)if(eq(t,i,"and"))return 2;
+    if(in(t,a,"a|an|this|that|each|every"))return 3;
+    if(in(t,a,"these|those|both|many|several|two|three|four|five|six|seven|eight|nine|ten"))return 2;
+    if(isupper((unsigned char)*t->t[a].a)&&!in(t,a,"the|my|your|his|her|its|our|their|some|any|all|no")&&
+       (a==h||isupper((unsigned char)*t->t[h].a)))return 3;
+    int n=lexical_nominal_number(t->t[h].word);return n==2?2:n==1?3:0;
+}
+/* Negative means a lexical contradiction, zero an unobserved head and
+ * positive a supported nominal head. Unknown names remain admissible;
+ * an adjective or verbal inflection alone is not a noun by fiat. */
+static int nominal_support(const Knowledge *k,const Tokens *t,size_t a,size_t z){
+    if(a>=z)return -1;
+    if(!np(t,a,z))return 0;
+    size_t h=nominal_head(t,a,z);const char *w=t->t[h].word;
+    if(z==a+1&&in(t,a,"i|you|he|she|it|we|they|me|him|her|us|them"))return 1;
+    LexSenses nouns={0},adjs={0};LexVerb v={0};
+    if(!lexicon_nominal_senses(k->lexicon,w,LEX_EN,&nouns)||nouns.limited)return 0;
+    if(nouns.n)return 1;
+    if(isupper((unsigned char)*t->t[h].a)&&(h>a||z==a+1))return 1;
+    if(!lexicon_senses(k->lexicon,w,LEX_EN,LEX_ADJ,&adjs))return 0;
+    if(adjs.n||verb(k,t,h,LX_BASE|LX_THIRD|LX_PAST|LX_PART|LX_ING,&v))return -1;
+    return 0;
+}
+static bool finite_person(const Knowledge *k,const Tokens *t,const Pred *p,int person){
+    if(!person)return true;
+    if(p->head>=t->n)return false;
+    if(in(t,p->head,"was|wasn't"))return person!=2;
+    if(in(t,p->head,"were|weren't"))return person==2;
+    if(p->tense==T_PAST||p->tense==T_FUTURE||p->scope==S_MODAL)return true;
+    if(in(t,p->head,"is|isn't|has|hasn't|does|doesn't"))return person==3;
+    if(eq(t,p->head,"am"))return person==1;
+    if(in(t,p->head,"are|aren't"))return person==2;
+    if(in(t,p->head,"have|haven't|do|don't"))return person!=3;
+    LexVerb check={0};return verb(k,t,p->head,person==3?LX_THIRD:LX_BASE,&check)&&!strcmp(check.lemma,p->lemma);
+}
+/* Every finite boundary owns its own analyzed tail. A competing parse
+ * must license the nominal subject, agreement and role coordinates;
+ * it cannot leave its verbal token inside an ordinary object as if it
+ * were a noun. An unresolved equal-evidence split is not a fact. */
+static int finite_boundary(const Knowledge*k,const Tokens*t,size_t a,size_t se,size_t z,const Pred*p){
+    int subject=nominal_support(k,t,a,se),person=phrase_person(t,a,se);
+    if(subject<0||!finite_person(k,t,p,person))return -1;
+    Clause trial={0};strcpy(trial.lemma,p->lemma);trial.aspect=p->aspect;trial.speech=speechverb(p->lemma);
+    if(!roles(k,t,p->end,z,&trial,NULL)){clause_free(&trial);return -1;}
+    int object=0;
+    if(trial.role[THEME]&&!trial.speech&&!one(p->lemma,"be|become|seem|remain|look|feel|sound|appear|turn|get|grow")){
+        Tokens obj;tokens(trial.role[THEME],&obj);
+        if(!obj.limited)object=nominal_support(k,&obj,0,obj.n);
+    }
+    clause_free(&trial);
+    if(object<0)return -1;
+    return (subject>0?2:0)+(person!=0?1:0)+(object>0?1:0);
+}
 static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *subject,const char *source,Clause *c){
     *c=(Clause){0};while(z>a&&in(t,z-1,".|?|!|;|,"))z--;
     if(a>=z||t->limited)return false;
@@ -299,17 +363,22 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
         if(predicate(k,t,i,z,forms,&p)){pi=i;subend=a;}
     }
     else{
-        /* Finite forms outrank uninflected homographs inside noun phrases.
-           Base forms require an explicit plural/pronominal subject. */
-        for(unsigned pass=0;pass<2&&pi==z;pass++)for(size_t i=a+1;i<z;i++){
+        int best=-1;bool ambiguous=false;
+        for(size_t i=a+1;i<z;i++){
             if(t->t[i].quote)break;
             size_t se=i;while(se>a&&adverb(t->t[se-1].word))se--;
             if(!np(t,a,se))continue;
-            if(pass&&!(lexical_nominal_plural(t->t[se-1].word)||in(t,a,"i|you|we|they")||in(t,a+1,"and")))continue;
-            Pred x={0};if(!predicate(k,t,i,z,pass?LX_BASE:LX_PAST|LX_THIRD,&x))continue;
+            unsigned allowed=LX_PAST|LX_THIRD;
+            int person=phrase_person(t,a,se);
+            if(person!=3)allowed|=LX_BASE;
+            Pred x={0};if(!predicate(k,t,i,z,allowed,&x))continue;
             if(i+1<z&&in(t,i+1,"of|and")&&!aux(t->t[i].word))continue;
-            pi=i;subend=se;p=x;break;
+            int rank=finite_boundary(k,t,a,se,z,&x);
+            if(rank<0)continue;
+            if(rank>best){pi=i;subend=se;p=x;best=rank;ambiguous=false;}
+            else if(rank==best&&pi!=i)ambiguous=true;
         }
+        if(ambiguous)return false;
     }
     if(pi==z)return false;
     strcpy(c->lemma,p.lemma);c->tense=p.tense;c->aspect=p.aspect;c->negative=p.negative;c->speech=speechverb(p.lemma);strcpy(c->modal_word,p.modal_word);
@@ -1304,7 +1373,7 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
            a noun inside the subject must never become the verb. */
         if(raw){
             size_t pos=i-a-1;Pred p={0};
-            if(predicate(k,&st,pos,st.n,LX_BASE|LX_THIRD|LX_PAST,&p)){
+            if(predicate(k,&st,pos,st.n,LX_BASE|LX_THIRD|LX_PAST,&p)&&finite_person(k,&st,&p,phrase_person(&st,0,pos))){
                 strcpy(c.lemma,p.lemma);c.tense=p.tense;c.aspect=p.aspect;c.negative=p.negative;c.scope=p.scope;strcpy(c.modal_word,p.modal_word);c.speech=speechverb(p.lemma);
                 if((p.aspect&A_PASSIVE))c.role[THEME]=chat_dup(subject);else c.role[ACTOR]=chat_dup(subject);
                 size_t tail=st.n;int ask=pattern.ask;
@@ -1393,7 +1462,7 @@ static bool participant(const char *s){
     if(!s||!*s)return false;
     Tokens t;tokens(s,&t);
     if(t.limited||!np(&t,0,t.n))return false;
-    for(size_t i=0;i<t.n;i++)if(in(&t,i,"and|or|but|to|in|at|on|from|with|by|of|not|no|any|never|every|each|either|neither|all|some|only|also|that|when|where|who|which")||adverb(t.t[i].word))return false;
+    for(size_t i=0;i<t.n;i++)if(in(&t,i,"and|or|but|to|in|at|on|from|with|by|not|no|any|never|every|each|either|neither|all|some|only|also|that|when|where|who|which")||adverb(t.t[i].word))return false;
     return true;
 }
 static const char *pron_case(const char *s,bool nominative){
@@ -1415,31 +1484,11 @@ static bool subject_surface(ChatBuf *b,const char *s,bool subject){
     return cb_addn(b,&first,1)&&cb_add(b,s+1);
 }
 static int agreement(const char *s){
-    /* 1 first-person singular, 2 second/plural, 3 third singular. */
-    s=pron_case(s,true);
-    if(chat_equal(s,"I"))return 1;
-    if(one(s,"you|we|they"))return 2;
-    if(one(s,"he|she|it"))return 3;
-    Tokens t;tokens(s,&t);if(!t.n||t.limited)return 0;
-    if(in(&t,0,"a|an|this|that"))return 3;
-    if(in(&t,0,"these|those"))return 2;
-    if(isupper((unsigned char)*t.t[0].a)&&!eq(&t,0,"the")&&!isdigit((unsigned char)*t.t[0].a))return 3;
-    int number=lexical_nominal_number(t.t[t.n-1].word);return number==2?2:number==1?3:0;
+    s=pron_case(s,true);Tokens t;tokens(s,&t);
+    return t.limited?0:phrase_person(&t,0,t.n);
 }
-/* A semantic equality check also requires grammatical agreement of
- * the finite chain. In particular, a wrong auxiliary is not licensed
- * just because the parser recovered the intended roles. */
 static bool finite_agreement(const Knowledge *k,const Tokens *t,const Pred *p,const char *subject){
-    int person=agreement(subject);if(!person)return false;
-    if(p->head>=t->n)return false;
-    if(in(t,p->head,"was|wasn't"))return person!=2;
-    if(in(t,p->head,"were|weren't"))return person==2;
-    if(p->tense==T_PAST||p->tense==T_FUTURE||p->scope==S_MODAL)return true;
-    if(in(t,p->head,"is|isn't|has|hasn't|does|doesn't"))return person==3;
-    if(eq(t,p->head,"am"))return person==1;
-    if(in(t,p->head,"are|aren't"))return person==2;
-    if(in(t,p->head,"have|haven't|do|don't"))return person!=3;
-    LexVerb check={0};return verb(k,t,p->head,person==3?LX_THIRD:LX_BASE,&check);
+    int person=agreement(subject);return person&&finite_person(k,t,p,person);
 }
 static bool strict_role_match(const Tokens *t,size_t a,size_t z,const char *value,size_t *next){
     Tokens v;tokens(value,&v);if(v.limited||!v.n||a+v.n>z)return false;
@@ -1456,13 +1505,6 @@ static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,cha
     if(!finite_agreement(k,&t,p,subject))goto bad;
     if(!p->negative&&in(&t,pi,"do|does|did"))goto bad;
     if((c->negative||c->scope!=S_ASSERT)&&((bare(c->role[ACTOR])!=c->role[ACTOR]&&tolower((unsigned char)*c->role[ACTOR])=='a')||(bare(c->role[THEME])!=c->role[THEME]&&tolower((unsigned char)*c->role[THEME])=='a')))goto bad; /* emphatic do */
-    /* Reject a second viable finite boundary. This deliberately gives
-       priority to neither a noun/verb homograph nor the earliest scan. */
-    for(size_t i=1;i<pi;i++){
-        Pred v={0};if(!np(&t,0,i)||!predicate(k,&t,i,z,LX_PAST|LX_THIRD,&v)||v.end>=pi)continue;
-        char *candidate=slice(&t,0,i);bool plausible=participant(candidate);free(candidate);
-        if(plausible)goto bad;
-    }
     size_t a=p->end;bool used[ROLE_N]={false};used[(c->aspect&A_PASSIVE)?THEME:ACTOR]=true;
     while(a<z){
         bool found=false;
@@ -1642,10 +1684,6 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
     if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||
        strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
     if(!finite_agreement(k,&t,p,subject))goto bad;
-    for(size_t j=a+1;j<pi;j++){
-        Pred other={0};if(!np(&t,a,j)||!predicate(k,&t,j,z,LX_PAST|LX_THIRD,&other)||other.end>=pi)continue;
-        char *sub=slice(&t,a,j);bool plausible=participant(sub);free(sub);if(plausible)goto bad;
-    }
     a=p->end;
     while(a<z){
         bool found=false;
