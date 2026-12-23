@@ -33,7 +33,18 @@ static bool one(const char *s,const char *list){
 }
 static bool eq(const Tokens *t,size_t i,const char *s){return i<t->n&&!strcmp(t->t[i].word,s);}
 static bool in(const Tokens *t,size_t i,const char *s){return i<t->n&&one(t->t[i].word,s);}
-static bool wordbyte(unsigned char c){return isalnum(c)||c>=128||c=='_'||c=='-'||c=='\'';}
+static bool wordbyte(unsigned char c){return isalnum(c)||c>=128||c=='_'||c=='-'||c=='\\'';}
+static bool abbreviation_dot(const char *start,const char *dot){
+    const char *a=start;while(a<dot&&isalpha((unsigned char)*a))a++;
+    if(a!=dot)return false;
+    static const char *const titles[]={"Mr","Mrs","Ms","Mx","Dr","Prof","Rev","Fr","Sr","Jr","St","Mt","Gen","Rep","Sen","Gov","Pres","Capt","Sgt","Lt","Col","Maj","Cmdr","Adm","Hon","Messrs","Mme","Mlle"};
+    size_t n=(size_t)(dot-start);
+    for(size_t i=0;i<sizeof titles/sizeof *titles;i++)if(strlen(titles[i])==n){
+        bool match=true;for(size_t j=0;j<n;j++)if(tolower((unsigned char)start[j])!=tolower((unsigned char)titles[i][j]))match=false;
+        if(match)return true;
+    }
+    return false;
+}
 static bool quote_at(const char *p){return *p=='"'||!strncmp(p,"“",3)||!strncmp(p,"”",3);}
 static size_t quote_width(const char *p){return *p=='"'?1:3;}
 static void tokens(const char *s,Tokens *t){
@@ -42,8 +53,9 @@ static void tokens(const char *s,Tokens *t){
         DT *x=&t->t[t->n++];x->a=s;
         if(quote_at(s)){s+=quote_width(s);x->quote=true;quoted=!quoted;strcpy(x->word,"\"");}
         else {if(wordbyte((unsigned char)*s)){
+                const char *start=s;
                 if(isdigit((unsigned char)*s))s=chat_grouped_integer_end(s);
-                while(*s&&wordbyte((unsigned char)*s)&&!quote_at(s))s++;
+                while(*s&&(wordbyte((unsigned char)*s)||(*s=='.'&&abbreviation_dot(start,s)))&&!quote_at(s))s++;
             }else s++;
             size_t n=(size_t)(s-x->a);if(n>=sizeof(x->word)){t->limited=true;n=sizeof(x->word)-1;}
             for(size_t i=0;i<n;i++)x->word[i]=(char)tolower((unsigned char)x->a[i]);
@@ -1480,7 +1492,9 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
             continue;
         }
         bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
-        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
+        bool terminal=!p[1]||isspace((unsigned char)p[1]);
+        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\\n'||
+            (((*p=='!'||*p=='?')&&terminal)||(*p=='.'&&terminal&&!lang_abbreviation_period(a,p))));
         if(boundary){
             char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
             bool interrogative=*p=='?'||!strncmp(p,"？",3);
