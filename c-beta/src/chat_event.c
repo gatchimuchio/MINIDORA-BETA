@@ -222,12 +222,17 @@ static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*ou
     char*s=chat_trim(input);if(!s)return false;
     cut(s,"？");cut(s,"?");cut(s,"。");cut(s,"！");cut(s,"!");cut(s,"か");trim(s);
     const char*particles[]={"を使って","によって","から","まで","は","が","を","に","へ","で","いつ","なぜ"};
-    bool found=false,ambiguous=false;
+    bool found=false,ambiguous=false;size_t predicate_width=0;
     for(const char*p=s;*p&&!ambiguous;){
         unsigned char c=(unsigned char)*p;size_t step=c<128?1u:c<224?2u:c<240?3u:4u;
         for(size_t i=0;i<sizeof particles/sizeof *particles&&!ambiguous;i++){
             if(p==s||!at(p,particles[i]))continue;
             const char*verb=p+strlen(particles[i]);if(!*verb)continue;
+            size_t width=strlen(verb);
+            /* A successful complete conjugation owns its suffix. Kana
+               such as で inside ませんでした cannot begin a second,
+               shorter predicate argument boundary. */
+            if(found&&width<predicate_width)continue;
             JaVerbs cand;if(!morph_ja_dictionary(k,verb,&cand)){ambiguous=true;break;}
             if(cand.limited){ambiguous=true;break;}
             for(size_t j=0;j<cand.n;j++){
@@ -241,11 +246,12 @@ static bool dictionary_ja_event(const Knowledge*k,const char*input,EventFrame*ou
                 bool ok=raw&&parse_ja(&temp,raw,&f)&&chat_equal(f.predicate,key)&&(f.tense==v->tense||(f.tense==EV_FUTURE&&v->tense==EV_NONPAST))&&f.negative==v->negative;
                 free(raw);free(temp.aliases);free(key);
                 if(ok){
+                    if(found&&width>predicate_width){event_frame_free(out);found=false;}
                     if(found){
                         bool sameframe=openverb_identity(out->predicate,f.predicate)&&out->ask==f.ask&&out->tense==f.tense&&out->negative==f.negative;
                         for(size_t z=0;z<EV_ROLES;z++)if((out->role[z]||f.role[z])&&!same(out->role[z],f.role[z]))sameframe=false;
                         if(!sameframe)ambiguous=true;
-                    }else{*out=f;f=(EventFrame){0};found=true;}
+                    }else{*out=f;f=(EventFrame){0};found=true;predicate_width=width;}
                 }
                 event_frame_free(&f);
             }
