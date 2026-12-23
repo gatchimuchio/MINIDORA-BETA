@@ -932,6 +932,9 @@ static void clause_group_acceptance(void){
     /* Diagnose the same grammatical coordinate without the dialogue owner. */
     {Knowledge k={0};DocGraph *graph=NULL;Evidence ev={0};DocAnswer a={0};
      assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+     LexVerbs forms={0};LexVerb form={0};
+     assert(lexical_verbs(&k,"gave",&forms)&&lexical_select(&forms,LX_PAST,NULL,&form)&&!strcmp(form.lemma,"give"));
+     assert(lexical_verbs(&k,"give",&forms)&&lexical_select(&forms,LX_BASE,NULL,&form)&&!strcmp(form.lemma,"give"));
      assert(doc_graph_build(&k,"Neri gave Dario a compass. Iona gave Neri a lantern.",&graph));
      DocObservation observed={0};assert(doc_observation(&k,"Iona gave Neri a lantern.",&observed));
      bool ok=doc_graph_query(&k,graph,"Who did Iona give a lantern to?",&ev,&a);

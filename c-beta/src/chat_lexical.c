@@ -108,11 +108,9 @@ bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
     *out=(LexVerbs){0};size_t n=strlen(surface);if(!n||n>=80)return true;
     char s[80];for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)surface[i];if(!isalpha(c)||c>=128)return true;s[i]=(char)tolower(c);}s[n]=0;
     if(known_base(k,s))candidate(out,s,LX_BASE,true);
-    for(size_t i=0;i<k->alias_count;i++){
-        const Alias *a=&k->aliases[i];
-        if(!strcmp(a->kind,"verb-en-past")&&chat_equal(a->alias,s))candidate(out,a->canonical,LX_PAST,true);
-        if(!strcmp(a->kind,"verb-en")&&chat_equal(a->alias,s))candidate(out,a->canonical,LX_BASE,true);
-    }
+    /* A vocabulary canonical identifier denotes a concept, not an
+       inflectional lemma: give/gave may both denote transfer. Never
+       introduce the concept identifier as a competing surface verb. */
     for(size_t i=0;i<sizeof(irregular)/sizeof(*irregular);i++){
         const Irregular *r=&irregular[i];if(!strcmp(s,r->base))candidate(out,r->base,LX_BASE,true);
         if(!strcmp(s,r->past))candidate(out,r->base,LX_PAST,true);
@@ -128,6 +126,19 @@ bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
     if(ends(s,"ies")&&n>3){char b[80];memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;regular(k,out,b,LX_THIRD);}
     if(ends(s,"s")&&n>2){char b[80];memcpy(b,s,n-1);b[n-1]=0;regular(k,out,b,LX_THIRD);}
     if(ends(s,"es")&&n>3){char b[80];memcpy(b,s,n-2);b[n-2]=0;if(ends(b,"s")||ends(b,"sh")||ends(b,"ch")||ends(b,"x")||ends(b,"z")||ends(b,"o"))regular(k,out,b,LX_THIRD);}
+    /* Explicit past aliases can extend morphology when there is no
+       licensed past surface analysis. Resolve the associated base
+       spelling, not its semantic identifier; ambiguity stays visible. */
+    bool past=false;for(size_t i=0;i<out->count;i++)if(out->candidates[i].forms&LX_PAST)past=true;
+    if(!past)for(size_t i=0;i<k->alias_count;i++){
+        const Alias *a=&k->aliases[i];
+        if(strcmp(a->kind,"verb-en-past")||!chat_equal(a->alias,s))continue;
+        for(size_t j=0;j<k->alias_count;j++){
+            const Alias *b=&k->aliases[j];
+            if(!strcmp(b->kind,"verb-en")&&chat_equal(b->canonical,a->canonical)&&known_base(k,b->alias))
+                candidate(out,b->alias,LX_PAST,true);
+        }
+    }
     return true;
 }
 bool lexical_select(const LexVerbs *v,unsigned allowed,const char *expected,LexVerb *out){
