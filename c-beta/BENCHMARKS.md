@@ -677,3 +677,13 @@ passed; this does not establish general language capability.
 [Aggregate evidence](evidence/oracle-observation-20261223-retained-output).
 Full artifacts: [coqa 17633855220](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633855220), [multi-if 17633511201](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633511201), [collie 17633203017](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262941746/artifacts/17633203017).
 No benchmark-specific input or reference answers were used in development.
+
+
+## Follow-up — curated bilingual lexical concepts (2026-12-23 JST)
+
+Implementation [1a665cdf](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a665cdf3a5127d730169f296963728227d813e9) passed native and actual WebRun CI (1,253 ordinary independent
+requirements/regression dialogue turns). [Fixed independent checker run
+51266668984](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984)
+is in progress. The prior scores remain historical observations; the
+new product score is not yet established. No benchmark question, answer,
+checker rule or individual response was used in this construction.

@@ -609,3 +609,12 @@ named version contract identity, retained-constraint content revision,
 and deictic draft selection. All 1,248 independent ordinary API tests
 passed, including Linux/Windows/sanitizers and actual WebRun.
 BETA_COMPLETE=false; decision core and frozen systems unchanged.
+
+
+### Curated lexical concepts continuation
+
+Implementation `1a665cdf3a5127d730169f296963728227d813e9`: C17 runtime and build-only compiler for pinned
+bilingual lexical concepts, explicitly scoped sense lookups and conservative
+shared-verb-sense matching, vendored corpus licenses. Native and actual
+WebRun CI passed 1,253 ordinary dialogue requirements/regressions. No
+benchmark-driven development and no learned model. BETA_COMPLETE=false.

@@ -6,78 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [`bd89b916`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bd89b916b74358e93b2adc184bfb0290359d836b) integrates [retained output and versioned document contracts](c-beta/README.md#retained-output-and-versioned-document-contracts). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
+Implementation commit [`1a665cdf`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a665cdf3a5127d730169f296963728227d813e9) integrates [curated bilingual lexical concepts](c-beta/README.md#curated-bilingual-lexical-concepts), including 117,659 explicit sense IDs and 365,047 bilingual lemma-to-sense memberships. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks the remaining functional domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288/artifacts/17632592826) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754379): 1,248 dialogue turns (55 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288): all jobs passed, including actual HTTPS, general-index retrieval, Windows and HTTP loopback.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--retained-output-and-versioned-document-contracts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
-
-**Independent implementations**
-
-| Implementation | Version and entry point |
-|---|---|
-| New C BETA · under development | [C port source and progress](c-beta/README.md) · Python Beta 1 at the exact nano-dora dependency commit `fe5822de63644bdaea9208a98046f71684dffae2`. P01–P17 partial Python port, packaged decision library and executable modular C text dialogue with open-vocabulary conversational meaning composition, context-bound corrections and conditional inference, semantic frames, discourse references, supplied-premise unary and relational reasoning, finite state planning, fictional narrative generation, scoped passage reading, bounded bilingual realization, morphology, event graph, evidence-based explanation, draft composition, document request planning, independent output-contract verification and source reconstruction, knowledge, memory, calculations and standard HTTPS retrieval with source-relation extraction; [historical IFEval diagnostics](c-beta/EVALUATION.md) are optional and not a product acceptance criterion. |
-| Rust BETA · frozen 2026-11-29 JST | [rust-beta-freeze-2026-11-29](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29) · workspace `0.7.0-alpha.11` · [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) |
-| Python Beta 1 · original frozen distribution | `minidora-notnn==0.6.0b1` · [install and run](#install-and-run) · [release manifest](RELEASE_MANIFEST.json) |
-| Legacy C17 BETA · frozen 2026-12-21 JST | [Fixed implementation snapshot](https://github.com/gatchimuchio/MINIDORA-BETA/tree/cc40186146366d5724699817dda61dc4a0a582ab/c) · [legacy C17 documentation](c/README.md) |
-
-The owner froze the legacy C17 construction on 2026-12-21 JST with incomplete stages and no overall beta acceptance. The existing `c/` tree is retained without implementation changes; its fixed recovery point is `cc40186146366d5724699817dda61dc4a0a582ab`. The successor uses a separate `c-beta/` path and does not inherit the legacy C17 acceptance status.
-
-Rust uses its Cargo workspace in `rust/` and an independent durable store. The Python package uses `src/` and its own runtime and dependencies. Each keeps its own source, interfaces, history and artifacts.
-
-The earlier implementations were general-purpose **execution engines organized around HDS-driven input, core execution, and output**. The active C BETA has a different product boundary: a general-purpose natural-language text chat AI. Its HDS decision engine is an internal module, and the language, memory, knowledge and WebRun modules serve the conversational response rather than independent product requirements.
-
-The Python Beta 1 distribution was derived from the public implementation of [NOTNN-LLM-MINIDORA](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA), pinned to upstream commit [`9307d7e`](https://github.com/gatchimuchio/NOTNN-LLM-MINIDORA/commit/9307d7e2b1799750ecef1957d85128fcbe403d02). **The implementation and public API names remain Japanese by design.** The documentation is provided in English for international reviewers.
-
-> **Scope:** "General-purpose engine" describes the architecture and intended reuse; it is **not** an experimentally established claim of AGI, universal language understanding, or performance parity with any LLM. English documentation does **not** establish English-language input quality.
-
-## Read this first
-
-| If you want to… | Read |
-|---|---|
-| Build and run the active C BETA | [C17 quickstart](c-beta/README.md#run) · [Evaluation](c-beta/EVALUATION.md) · [English entry](README.en.md) |
-| Start the frozen Rust build | [Windows and Linux quickstart](rust/README.md#launch-the-frozen-rust-snapshot) · [日本語の Windows 手順](#windows-で-rust-版を起動) · [Native API](rust/README.md#標準api) |
-| Install the original Python Beta 1 | [Python installation and examples](#install-and-run) |
-| Explore the **R2 logical successor design, rejected R1 audit and remaining source/evidence gates** | [Whole-system redesign register](docs/redesign/README.md) |
-| Read the Rust freeze record and earlier construction documents | [Development history](開発正本履歴.md), [v6.3 requirements, design, schedule and orders](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md), and [AGENTS](AGENTS.md) |
-| Understand the engine without reading Japanese | [English onboarding guide](docs/ENGLISH_ONBOARDING.md) |
-| See the public interface and Japanese-to-English API glossary | [API and terminology guide](docs/API_GUIDE.md) |
-| Find the Python Beta 1 acceptance evidence | [Dated Python Beta 1 results](BETA_READINESS.md) |
-| Understand the immutable beta distribution vs. later documentation | [Repository lock](REPOSITORY_LOCK.md) and [Documentation revision](DOCS_REVISION.md) |
-| Contribute without altering the baseline | [Contributing](CONTRIBUTING.md) and [Agent instructions](AGENTS.md) |
-| Review publication and licensing restrictions | [Publication boundary](PUBLICATION_BOUNDARY.md), [LICENSE](LICENSE), [NOTICE](NOTICE) |
-
-## Windows で Rust 版を起動
-
-Rustup、MSVC向けC++ビルドツール、Windows SDKを用意してください。このソースの `rust/rust-toolchain.toml` はRust 1.99.1を指定し、`rust/Cargo.lock` は依存を固定しています。初回はツールチェーンと依存の取得やビルドに時間がかかります。
-
-[固定タグ](https://github.com/gatchimuchio/MINIDORA-BETA/tree/rust-beta-freeze-2026-11-29)のソースを取得し、そのルートをPowerShellで開きます。次のコマンドで起動できます。ローカル会話に外部AIのAPIキーは不要です。
-
-```powershell
-.\start-minidora.cmd
-```
-
-`>` が表示されたら `こんにちは` と入力できます。既定の保存先は `rust/.data/standard-beta` です。保存先や会話を指定する場合は、次のように起動します。
-
-```powershell
-.\start-minidora.cmd --db "C:\MINIDORA Work\State" --actor "local-user" --case "作業メモ"
-```
-
-既存のUTF-8資料を読むには、対話内で `/attach "C:\MINIDORA Work\資料.txt"` のパスを実際のファイルに置き換え、次の発話で「添付資料を出典付きで要約して」と入力します。`/exit` で終了し、同じ保存先・利用者・会話IDで起動すると続きから再開できます。
-
-## R2 logical design and separate Rust construction
-
-Rust BETA is frozen at the implementation state of [1b843fa](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1b843fa6bb6fabcc63e1f3fa34fd7a66d0a5880f) with a documentation-only freeze commit. The [v6.3 construction plan](rust/audit/construction/MB-BUILD-20261129-V6-3-STANDARD/README.md) is retained as history. Work ended with P20–P60 incomplete, including general bilingual dialogue, consolidation of the remaining input paths, the full user handoff and the Hugging Face Space.
-
-The historical [R2 logical redesign](docs/redesign/01_SYSTEM_SPECIFICATION.md) followed rejection of the earlier R1 architecture review and was later used by the D2/D3-C construction contract. Its 93 obligations, inherited source census and accumulated evidence remain available as **dated design and audit history**, with no retroactive deletion or transfer of old acceptance to the new Rust beta. The frozen Python `0.6.0b1` distribution and its scoped acceptance record remain a distinct, unchanged artifact.
-
-- [Unified engine specification R2](docs/redesign/01_SYSTEM_SPECIFICATION.md): three-machine responsibility, **OS/CPU/format-independent abstract execution semantics**, typed records, native non-neural language/relation/learning, logical durable revisions, actual rendering/effect receipts, and scope-limited deterministic replay. **Python, SQLite, JSON, model implementation and numeric resource targets are not logical necessities**.
-- [Provisional capability/gap register](docs/redesign/02_CAPABILITY_REGISTER.md), [93-item machine-readable trace](docs/redesign/03_REQUIREMENT_TRACE.tsv) and [414-source file census](docs/redesign/04_SOURCE_CENSUS.tsv): planned owners, exact source identity and explicit unknown actual routes/acceptance.
-- [Verification contract](docs/redesign/05_VERIFICATION_AND_EVIDENCE.md) and [historical decision record](docs/redesign/06_LINEAGE_AND_DECISIONS.md): keep observed baseline, old experiments, proposals and current results distinct.
-- [R1 audit correction ledger](docs/redesign/07_R1_AUDIT_CLOSURE.md) and [test-file census](docs/redesign/09_TEST_CENSUS.tsv): 22 named findings with correction/evidence separation and 359 upstream/147 beta test path identities.
-
-**R2 remains a logical design contract**, not by itself a change to the frozen `0.6.0b1` runtime or a claim that every listed ability is implemented or accepted. The Rust snapshot preserves its own limited implementation evidence and has a separate version and Git tag. The original NOTNN-LLM-MINIDORA repository is used as read-only source evidence and is not changed by this work.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273/artifacts/17633669284) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252266): 1,253 dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273): all jobs passed.
+- [Previous code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--retained-output-and-versioned-document-contracts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. The same public evaluations on this new implementation are [running independently](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984). Maximum attainable public scores remain an additional verification gate, not the development purpose. CoQA EM's theoretical ceiling is below 100%.
 
 ### Broader source capability inventory
 

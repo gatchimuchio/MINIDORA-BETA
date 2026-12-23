@@ -1294,3 +1294,46 @@ Implementation [bd89b916](https://github.com/gatchimuchio/MINIDORA-BETA/commit/b
 [actual WebRun CI 51262754288](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288)
 passed all jobs without retries on the accepted implementation.
 [Windows portable build 17632592826](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51262754288/artifacts/17632592826).
+
+
+### Curated bilingual lexical concepts
+
+Implementation [1a665cdf](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a665cdf3a5127d730169f296963728227d813e9) adds a local C17 concept index compiled from WordNet 3.0 and the
+NICT Japanese WordNet data in OMW 1.4. It stores 117,659 synsets, 206,978
+English and 158,069 Japanese lemma-to-sense memberships (365,047 indexed
+records total), and 115,860 curated concept relationships. The immutable
+binary's SHA-256 is `fbf26b05deade1ffde45f6e05a56a595026be7fc65e8a5f610221c6e78b9eb68`.
+The standard build and Windows portable package include the asset and both
+original licenses. No model, embedding, learned ranking, network request,
+Python or other process is needed for the lookup at runtime. The source of
+an English gloss is preserved; Japanese labels are mapped to shared sense
+IDs, not represented as generated Japanese definitions. Explicit dictionary
+and word translation requests retain separate senses and show broader
+concepts. Document predicate matching accepts only a shared single verb
+sense while retaining original clause evidence, temporal and argument
+coordinates; lexical overlap alone does not license an entity identity or
+world assertion. Ambiguous predicates are not treated as synonyms.
+
+Source and redistribution terms: [English license](data/lexicon-english-LICENSE.txt),
+[Japanese license](data/lexicon-japanese-LICENSE.txt), [asset build record](data/lexicon-build.txt).
+Reproducible source asset inputs: [WordNet corpus archive](https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip)
+(SHA-256 `cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59`),
+[OMW Japanese tab at fixed commit](https://github.com/omwn/omw-data/blob/23d8eb6f995125d4b74b7b9255275c98ffe0a887/wns/jpn/wn-data-jpn.tab)
+(Git blob `9867949096c0b90e0820f450b749000db8872f3b`). The C17 asset compiler is
+[`tools/lexicon_compile.c`](tools/lexicon_compile.c); it normalizes English
+ASCII case and underscores, removes Japanese OMW morpheme separators,
+retains source glosses and maps synsets by offset/POS. It excludes
+non-concept pointer types and lexical-specific pointers from this index.
+[Isolated data build 51265230473](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51265230473).
+
+[Native C17 CI 51266252266](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252266)
+passed all 1,253 ordinary dialogue requirements/regressions (5 added),
+Windows, Linux and leak-enabled sanitizers after correcting an independent
+test's incorrect common-salt monosemy assumption. [Actual WebRun CI
+51266252273](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273)
+passed all jobs; [Windows portable build
+17633669284](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273/artifacts/17633669284).
+Dictionary coverage is not unrestricted semantic composition: context-driven
+sense selection, Japanese sentence-level relations/realization, productive
+open-topic authored exposition and broader multi-participant discourse
+remain open. BETA_COMPLETE=false.

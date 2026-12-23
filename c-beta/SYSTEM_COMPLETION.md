@@ -594,3 +594,25 @@ construction must address shared lexical meaning, source-scoped
 multi-participant discourse and substantive productive realization
 rather than treating additional local regression counts as progress
 toward general language capability.
+
+
+### Curated bilingual lexical concept substrate
+
+Implementation [1a665cdf](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a665cdf3a5127d730169f296963728227d813e9): the actual corpus is an explicit, licensed and reproducible
+C17 index of lexical concepts, not a learned model. Ordinary dictionary
+and translation requests use sense labels, glosses and hypernym relations;
+source-local clause matching can use uniquely shared verb senses without
+relaxing polarity, participant or time constraints. 117,659 synsets and
+365,047 English/Japanese sense memberships are present in the standard
+local product. [Native CI 51266252266](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252266)
+1,253 dialogue turns, and [WebRun CI 51266252273](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273)
+all passed. See the [lexical source and limits](README.md#curated-bilingual-lexical-concepts).
+The initial test assumption about a single sense for common salt was
+corrected; no runtime relaxation was made to obtain test acceptance.
+Further construction remains necessary: compositional selection among
+polysemous senses, general predicate/participant recognition and typed
+relations across sentence boundaries, Japanese document semantics, and
+semantically productive writing with grounded content. The dictionary
+is only the substrate, not a complete language understanding system.
+The independent benchmarks are [running](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984).
+BETA_COMPLETE=false; frozen implementations unchanged.
