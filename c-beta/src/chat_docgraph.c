@@ -3312,6 +3312,12 @@ static bool enters_by_motion(const Clause*c,const Tokens*q,size_t verb){
     for(size_t i=0;i<source.n;i++)if(in(&source,i,"into|inside"))return true;
     return false;
 }
+static bool polar_subject_match(const DocGraph*g,const Clause*c,const Tokens*q,size_t start,size_t end,unsigned role){
+    if(anchor_actor_match(g,c,q,start,end,(int)role))return true;
+    if(end!=start+1||!one(q->t[start].word,"he|she"))return false;
+    const char*referent=human_reference_chain(g,q->t[start].word,NULL);
+    return referent&&identity_match(g,c->role[role],referent,c->tense,NULL)==IDREF_MATCH;
+}
 /* 肯否質問も抽出質問と同じ役割束縛で照合する。
  * 肯定の具体的事象は要求された部分命題を支持するが、否定は
  * 追加条件のない同じ事象を限定した場合だけ反証として使う。 */
@@ -3336,7 +3342,7 @@ bool doc_graph_role_polar(const Knowledge *k,const DocGraph *g,const char *quest
             unsigned role=polar_subject_role(k,g,c,&q,v,copula);
             bool entry=enters_by_motion(c,&q,v);
             if(entry)role=ACTOR;
-            if(role==ROLE_N||!c->role[role]||pron(c->role[role])||!anchor_actor_match(g,c,&q,1,end,(int)role))continue;
+            if(role==ROLE_N||!c->role[role]||!polar_subject_match(g,c,&q,1,end,role))continue;
             if(unique&&!same(unique,c->role[role]))competing=true;
             else unique=c->role[role];
         }
@@ -3349,8 +3355,8 @@ bool doc_graph_role_polar(const Knowledge *k,const DocGraph *g,const char *quest
             unsigned source_role=polar_subject_role(k,g,c,&q,v,copula);
             bool entry=enters_by_motion(c,&q,v);
             if(entry)source_role=ACTOR;
-            if(source_role==ROLE_N||!c->role[source_role]||pron(c->role[source_role])||
-               !anchor_actor_match(g,c,&q,1,end,(int)source_role))continue;
+            if(source_role==ROLE_N||!c->role[source_role]||
+               !polar_subject_match(g,c,&q,1,end,source_role))continue;
             size_t suffix=v+(copula?0:1);unsigned used=1u<<source_role;
             if(entry&&suffix<z){
                 unsigned location_role=c->role[DEST]?DEST:PLACE;
