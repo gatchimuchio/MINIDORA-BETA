@@ -12,11 +12,11 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [`bbc10ea`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/bbc10ea03f563fa414ac8a27a6abd92f5280a0b5) adds [open-structure document composition](c-beta/README.md#open-structure-document-composition): arbitrary ordered section names, matching source passages, repeated sections and use of the active session reference. Existing email/report/argument/prose composition also accepts long delimited sources through the shared content-addressed HDS boundary. This is source-preserving document construction, not unrestricted semantic writing.
+Implementation commit [`a6151df`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a6151df5a9989099a3c0bd367e8aa9498d75d90b) adds [semantic document planning from unlabelled material](c-beta/README.md#semantic-document-planning-from-unlabelled-material). Source discourse relations, subject-property bindings and event roles now support automatic section construction and unique assignment to requested sections. Possible backward references preserve source order; ambiguous assignments remain unresolved. The original open-section and long-document capabilities remain intact. This is source-preserving semantic planning, not unrestricted new content synthesis.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51195704942/artifacts/17603324668) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51195704796): 872 dialogue turns (21 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51195704942): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51204179827/artifacts/17607579634) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51204179549): 893 dialogue turns (21 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51204179827): real general-index HTTPS on Linux and Windows, plus multi-source HTTP loopback.
 - The development goal is useful free natural-language conversation and document creation, not LLM replication or an aggregate benchmark score. [IFEval](c-beta/EVALUATION.md) remains a historical/optional diagnostic on manual dispatch only. No new IFEval run was performed for this revision. [Code-checked CoQA, Multi-IF and COLLIE observations](c-beta/BENCHMARKS.md#independent-code-checked-observations--2026-12-23-jst) record 23,510 original input turns on the earlier measured implementation, using public reference data and checkers without an LLM judge. Historical LLM-judged observations remain separate; scores are not development gates.
 
 ### Quick start (Linux, local PC with network access)
