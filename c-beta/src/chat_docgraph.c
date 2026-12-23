@@ -518,7 +518,8 @@ static unsigned human_gender(const DocGraph *g,const char *s){
     }
     return m!=f?(m?1u:2u):0u;
 }
-static const char *human_reference(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude){
+static const char *human_reference_from_clause(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude,bool *ambiguous){
+    if(ambiguous)*ambiguous=false;
     unsigned want=(chat_equal(pronoun,"he")||chat_equal(pronoun,"him")||chat_equal(pronoun,"his"))?1u:2u;
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,DEST,TOOL};
     for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
@@ -527,10 +528,31 @@ static const char *human_reference(const DocGraph *g,const Clause *p,const char 
            (exclude&&same(candidate,exclude))||!possible_person(g,candidate))continue;
         unsigned gender=human_gender(g,candidate);
         if(gender&&gender!=want)continue;
-        if(unique&&!same(unique,candidate))return NULL;
+        if(unique&&!same(unique,candidate)){if(ambiguous)*ambiguous=true;return NULL;}
         unique=candidate;
     }
     return unique;
+}
+static const char *human_reference(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude){
+    return human_reference_from_clause(g,p,pronoun,exclude,NULL);
+}
+/* Extend subject-reference lookup over intervening clauses that introduce
+ * no compatible person. A locally ambiguous clause or unresolved pronoun
+ * remains a hard boundary, so recency never overrides contrary evidence. */
+static const char *human_reference_chain(const DocGraph *g,const char *pronoun,const char *exclude){
+    size_t budget=8;
+    for(size_t i=g->n;i&&budget;i--,budget--){
+        const Clause*p=&g->v[i-1];
+        if(p->japanese||p->scope!=S_ASSERT||p->speech||
+           (p->role[COMP]&&p->complement!=C_RESULTATIVE)||p->role[PURPOSE])return NULL;
+        bool ambiguous=false;
+        const char*candidate=human_reference_from_clause(g,p,pronoun,exclude,&ambiguous);
+        if(ambiguous)return NULL;
+        if(candidate)return candidate;
+        unsigned subject=(p->aspect&A_PASSIVE)?THEME:ACTOR;
+        if(p->role[subject]&&pron(p->role[subject]))return NULL;
+    }
+    return NULL;
 }
 static const char *object_reference(const DocGraph *g,const Clause *p,const Clause *c,const char *pronoun){
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,TOOL};
@@ -575,7 +597,7 @@ static bool resolve(DocGraph *g,Clause *c){
         }else if(chat_equal(a,"they")){
             if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
         }else if(person_antecedent(g,p))prior=p->role[ACTOR];
-        if(!prior&&!g->observed&&(chat_equal(a,"he")||chat_equal(a,"she")))prior=human_reference(g,p,a,NULL);
+        if(!prior&&!g->observed&&(chat_equal(a,"he")||chat_equal(a,"she")))prior=human_reference_chain(g,a,NULL);
         char *owner=NULL;
         if(!prior&&(chat_equal(a,"he")||chat_equal(a,"she"))&&p->role[ACTOR]&&!p->role[RECIP]&&!p->role[DEST]&&!possible_person(g,p->role[THEME])){
             const char *poss=strstr(p->role[ACTOR],"'s ");
