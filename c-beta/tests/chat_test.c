@@ -836,14 +836,14 @@ static void productive_rewrite_acceptance(void){
 static void lexical_resource_acceptance(const MdChatConfig *config){
     Knowledge k={0};assert(kb_open(&k,config->knowledge_path,config->vocabulary_path,NULL));assert(k.lexicon);
     LexSenses x={0},y={0};
-    assert(lexicon_senses(k.lexicon,"SODIUM_CHLORIDE",LEX_EN,LEX_NOUN,&x)&&x.n==1);
-    assert(lexicon_senses(k.lexicon,"common salt",LEX_EN,LEX_NOUN,&y)&&y.n==1&&x.id[0]==y.id[0]);
-    assert(lexicon_equivalent(k.lexicon,"sodium chloride","common salt",LEX_EN,LEX_NOUN));
+    assert(lexicon_senses(k.lexicon,"ACETYLSALICYLIC_ACID",LEX_EN,LEX_NOUN,&x)&&x.n==1);
+    assert(lexicon_senses(k.lexicon,"aspirin",LEX_EN,LEX_NOUN,&y)&&y.n==1&&x.id[0]==y.id[0]);
+    assert(lexicon_equivalent(k.lexicon,"acetylsalicylic acid","aspirin",LEX_EN,LEX_NOUN));
     assert(!lexicon_equivalent(k.lexicon,"car","automobile",LEX_EN,LEX_NOUN));
     assert(lexicon_senses(k.lexicon,"銀行",LEX_JA,LEX_NOUN,&y)&&y.n);
     assert(lexicon_senses(k.lexicon,"zqxunknownlexeme",LEX_EN,LEX_ANY,&y)&&!y.n);
     char gloss[4096];assert(lexicon_gloss(k.lexicon,x.id[0],gloss,sizeof(gloss))&&*gloss);
-    ChatBuf labels={0},parents={0};assert(lexicon_labels(k.lexicon,x.id[0],LEX_EN,&labels)&&strstr(labels.s,"common salt"));
+    ChatBuf labels={0},parents={0};assert(lexicon_labels(k.lexicon,x.id[0],LEX_EN,&labels)&&strstr(labels.s,"aspirin"));
     assert(lexicon_parents(k.lexicon,x.id[0],LEX_EN,&parents)&&parents.s&&*parents.s);
     free(labels.s);free(parents.s);kb_close(&k);
     MdChat *c=md_chat_open(config);assert(c);
