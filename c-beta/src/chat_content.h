@@ -27,6 +27,9 @@ typedef struct {
     size_t units,derived,uninterpreted;
     bool complete,conflict,limited;
 } ContentOutput;
+/* Parse exactly one explicit named source operand using the same
+ * ownership grammar as integrated compositions. Caller owns out->name. */
+bool content_named_source(const char *scope,ContentRef *out,bool *recognized,bool *valid);
 bool content_request(const char *input,ContentRequest *p);
 void content_request_free(ContentRequest *p);
 bool content_compose(const Knowledge *k,const ContentRequest *request,const ContentSource *sources,size_t count,ContentOutput *out);

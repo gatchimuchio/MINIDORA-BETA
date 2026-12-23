@@ -1278,6 +1278,24 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
     Work w={0};MdDecisionResult d={0};char ticket[65]={0},*candidate=NULL,*observation=NULL;
     size_t changed=0,units=0,source_actions=0;bool ok=true,complete=true;char *selected_material=NULL;MdChatReply acquired={0};
     const ContentMaterial *selected_snapshot=p.owner==ART_DRAFT?c->document_material:NULL;
+    char *owner_label=NULL;ReferenceState *named_source=NULL;
+    if(p.valid&&(p.owner==ART_NAMED_REFERENCE||p.owner==ART_NAMED_REFERENCE_ANSWERS)){
+        ReferenceVersion *v=reference_version(reference_name(&c->references,p.source_name),p.source_revision);
+        if(v){
+            named_source=v->state;ChatBuf label={0};
+            ok=reference_store_label(&c->references,named_source,p.english,p.owner==ART_NAMED_REFERENCE_ANSWERS,&label);
+            if(ok){owner_label=cb_take(&label);ok=owner_label!=NULL;}else free(label.s);
+            if(p.owner==ART_NAMED_REFERENCE)source=named_source->doc.text;
+        }
+    }else if(p.valid&&p.owner==ART_NAMED_DRAFT){
+        size_t n=named_draft_find(&c->documents,p.source_name);
+        if(n!=SIZE_MAX){
+            const NamedDraft *draft=&c->documents.items[n];source=named_draft_version(draft,p.source_revision);selected_snapshot=named_draft_material(draft,p.source_revision);
+            if(source){ChatBuf label={0};ok=cb_fmt(&label,tr(p.english,"%s 第%zu版","%s version %zu"),draft->name,p.source_revision?p.source_revision:draft->revision);
+                if(ok){owner_label=cb_take(&label);ok=owner_label!=NULL;}else free(label.s);}
+        }
+    }
+    p.source_label=owner_label;
     ContentSource typed[CONTENT_SOURCES]={0};char typed_labels[CONTENT_SOURCES][48]={{0}};
     size_t typed_count=0,typed_facts=0;bool typed_semantic=false,typed_overflow=false;
     if(p.owner==ART_TASK&&p.valid){
@@ -1295,11 +1313,11 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
             }
         }
     }
-    if((p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS)&&p.valid){
-        bool ref=p.owner==ART_REFERENCE_ANSWERS;const ResultSet *answers=ref?&reference_current(&c->references)->index.accepted:&c->reading_index.accepted;
-        if(answers->complete&&answers->n){
+    if(ok&&(p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS||p.owner==ART_NAMED_REFERENCE_ANSWERS)&&p.valid){
+        bool ref=p.owner==ART_REFERENCE_ANSWERS;const ResultSet *answers=p.owner==ART_NAMED_REFERENCE_ANSWERS?(named_source?&named_source->index.accepted:NULL):ref?&reference_current(&c->references)->index.accepted:&c->reading_index.accepted;
+        if(answers&&answers->complete&&answers->n){
             ok=result_material(answers,p.english,&selected_material);source=selected_material;
-            typed[0]=(ContentSource){ref?tr(p.english,"参照資料の採用回答","Accepted reference answers"):tr(p.english,"提示資料の採用回答","Accepted passage answers"),NULL,NULL,answers};
+            typed[0]=(ContentSource){owner_label?owner_label:ref?tr(p.english,"参照資料の採用回答","Accepted reference answers"):tr(p.english,"提示資料の採用回答","Accepted passage answers"),NULL,NULL,answers};
             typed_count=1;typed_semantic=semantic_result(answers);typed_facts=semantic_facts(answers);
         }
     }
@@ -1309,11 +1327,11 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
         typed[0]=(ContentSource){p.english?"Previous accepted result":"直前の採用結果",c->last_answer,NULL,&c->result};
         typed_count=1;typed_semantic=semantic_result(&c->result);typed_facts=semantic_facts(&c->result);
     }
-    const char *failure=(p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS)?tr(p.english,"指定資料への採用回答が存在しないか、全件を保持できていません。","No complete retained answer set is available for the selected source."):p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
+    const char *failure=(p.owner==ART_NAMED_REFERENCE||p.owner==ART_NAMED_DRAFT)?tr(p.english,"指定した名前・版の資料を確認できません。","The specified named source or version is unavailable."):(p.owner==ART_PASSAGE_ANSWERS||p.owner==ART_REFERENCE_ANSWERS||p.owner==ART_NAMED_REFERENCE_ANSWERS)?tr(p.english,"指定資料への採用回答が存在しないか、全件を保持できていません。","No complete retained answer set is available for the selected source."):p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
     OutContract contract={0};ok=ok&&(format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract));
     /* A semantic edit of a selected draft keeps its prior accepted
        format unless the user explicitly changes those dimensions. */
-    const FormSnapshot *prior_form=p.op==ART_REPHRASE?(p.owner==ART_DRAFT?content_material_form(c->document_material):p.owner==ART_PREVIOUS?&c->answer_form:NULL):NULL;
+    const FormSnapshot *prior_form=p.op==ART_REPHRASE?(p.owner==ART_DRAFT?content_material_form(c->document_material):p.owner==ART_NAMED_DRAFT?content_material_form(selected_snapshot):p.owner==ART_PREVIOUS?&c->answer_form:NULL):NULL;
     if(ok&&prior_form&&prior_form->base){
         OutContract adopted={0};ok=contract_clone(&prior_form->format,&adopted)&&contract_update(&adopted,&contract);
         if(ok){contract_free(&contract);contract=adopted;source=prior_form->base;contract.english=chat_is_english(source);}
@@ -1377,7 +1395,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
         }else reply->text=chat_dup(failure);
         ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
-    result_free(&c->pending_result);free(candidate);free(observation);free(selected_material);md_chat_reply_free(&acquired);contract_free(&contract);artifact_free(&p);work_free(&w);md_decision_result_free(&d);
+    result_free(&c->pending_result);free(candidate);free(observation);free(selected_material);free(owner_label);md_chat_reply_free(&acquired);contract_free(&contract);artifact_free(&p);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }

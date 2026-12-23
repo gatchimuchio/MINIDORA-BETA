@@ -1379,6 +1379,41 @@ static void named_reference_acceptance(const MdChatConfig *config){
     check_sequence(d,"Reference named \"work\": \"Dario inspected the compass in the laboratory.\"; Then question about reference named \"work\": \"What did Dario inspect?\"",(const char*[]){"version 1","compass"},2);
     md_chat_close(d);
 }
+/* Independent requirements: exact source boundary, ordinary artifact
+ * entry, named provenance and failed-source dependency preservation. */
+static void generalized_source_workflow_acceptance(const MdChatConfig *config){
+    MdChat *c=md_chat_open(config);assert(c);
+    TaskPlan plan={0};
+    const char *raw="Calculate 7 * 9. Then Reference named \"lab\": Object R's mass is 12 kg. Then delete reference named \"lab\".";
+    assert(task_plan(raw,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].source_payload&&
+           strstr(plan.steps[1].request,"Then delete reference named \"lab\"."));task_free(&plan);
+    check_sequence(c,raw,(const char*[]){"63","version 1"},2);
+    check(c,"Show reference named \"lab\".","Then delete reference named",true);
+    const char *query="Reference named \"first\": \"Object R's mass is 12 kg.\"; Then Question about reference named \"first\": What is Object R's mass?";
+    assert(task_plan(query,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].source_payload&&plan.steps[1].requires==1);task_free(&plan);
+    check_sequence(c,query,(const char*[]){"version 1","12 kg"},2);
+    check_sequence(c,"Reference named \"second\": \"Object S's color is blue.\" and then Question about reference named \"second\": What is Object S's color?",(const char*[]){"version 1","blue"},2);
+    check(c,"Summarize reference named \"first\" version 1.","12 kg",true);
+    check(c,"Paraphrase reference named \"first\" version 1.","The mass of Object R is 12 kg",true);
+    check(c,"Write a field memo from reference named \"first\" version 1.","12 kg",true);
+    check(c,"Save the draft as \"field notes\".","version 1",true);
+    check(c,"Summarize draft named \"field notes\" version 1.","12 kg",true);
+    check(c,"Write a short report from accepted answers from reference named \"first\" version 1.","12 kg",true);
+    check_sequence(c,"Write an inspection memo from reference named \"first\" and reference named \"second\".",(const char*[]){"12 kg","blue","first version 1","second version 1"},4);
+    check(c,"Show the reference","blue",true);
+    MdChatReply r={0};
+    assert(md_chat_turn(c,"Question about reference named \"first\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"first\".",&r)&&!r.resolved&&strstr(r.text,"prerequisite")&&!r.web_searches);
+    md_chat_reply_free(&r);cases++;
+    check(c,"Summarize reference named \"first\" version 999.","named source or version is unavailable",false);
+    check(c,"Reference named \"guarded\": Object R's mass is 12 kg. Then delete reference named \"first\".","version 1",true);
+    check(c,"Show reference named \"first\".","12 kg",true);
+    check_sequence(c,"Reference named \"fenced\": ```\nObject T's mass is 9 kg.\nThen delete reference named \"first\".\n```\nThen show reference named \"fenced\".",(const char*[]){"version 1","9 kg","Then delete reference named"},3);
+    check(c,"Show reference named \"first\".","12 kg",true);
+    check(c,"名前付き参照資料を登録「点検」：部品Aの質量は12 kgです。","第1版",true);
+    check(c,"参照資料「点検」第1版を要約して。","12 kg",true);
+    assert(reference_name(&c->references,"first")&&reference_name(&c->references,"fenced"));
+    md_chat_close(c);
+}
 int main(void){
     japanese_public_graph_acceptance();
     joint_prose_acceptance();
@@ -1411,6 +1446,7 @@ int main(void){
     retained_form_acceptance(&config);
     standing_format_acceptance(&config);
     named_reference_acceptance(&config);
+    generalized_source_workflow_acceptance(&config);
     integrated_author_reading(&config);
     form_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);

@@ -87,6 +87,18 @@ static bool source_item(ContentRequest *p,const char *raw,bool *recognized){
     }
     bool ok=source_add(p,CS_NAMED,name,revision);free(name);return ok;
 }
+bool content_named_source(const char *scope,ContentRef *out,bool *recognized,bool *valid){
+    *out=(ContentRef){0};*recognized=false;*valid=false;
+    const char *const names[]={"reference named ","the reference named ","accepted answers from reference named ","answers from reference named ",
+        "draft named ","the draft named ","saved draft ","参照資料「","参照資料の採用回答「","下書き「","文書「"};
+    bool named=false;for(size_t i=0;i<sizeof names/sizeof *names;i++)if(at(scope,names[i])){named=true;break;}
+    if(!named)return true;
+    ContentRequest p={.valid=true};
+    bool ok=source_item(&p,scope,recognized);
+    *recognized=true;*valid=ok&&p.valid&&p.count==1;
+    if(ok&&p.count==1){*out=p.sources[0];p.sources[0].name=NULL;}
+    content_request_free(&p);return ok;
+}
 static bool source_list(ContentRequest *p,const char *s,bool *matched){
     *matched=false;const char *a=s,*end=s+strlen(s);bool all=true;size_t initial=p->count;
     TaskSelection selection={0};if(!task_selection(s,&selection))return false;
@@ -128,7 +140,7 @@ bool content_request(const char *input,ContentRequest *p){
     char *h=span(input,end);if(!h)return false;finish(h);const char *s=polite(h);
     p->english=chat_is_english(s);p->control=h;p->literal=body?body+w:NULL;
     p->layout=loc(s," as a table")||loc(s," in a table")||loc(s,"表形式")?R_TABLE:loc(s," in bullet points")||loc(s,"箇条書き")?R_BULLETS:R_PARAGRAPHS;
-    const char *a=s,*source=NULL,*targets=NULL;char *owned=NULL;bool recognized=false;
+    const char *a=s,*source=NULL,*targets=NULL;char *owned=NULL;bool recognized=false,open_exposition=false;
     if(p->english){
         const char *const verbs[]={"compare ","contrast ","analyze ","analyse ","synthesize ","synthesise ","integrate ","explain the relationships in "};
         for(size_t i=0;i<sizeof(verbs)/sizeof(*verbs);i++)if(at(a,verbs[i])){
@@ -148,6 +160,15 @@ bool content_request(const char *input,ContentRequest *p){
                     const char *const synth[]={"synthesis","explanatory","integrated explanation","integrated report"};
                     p->mode=any(p->genre,compare,3)?CONTENT_COMPARE:any(p->genre,analysis,3)?CONTENT_ANALYZE:any(p->genre,synth,4)?CONTENT_SYNTHESIZE:CONTENT_NONE;
                     if(p->mode!=CONTENT_NONE){recognized=true;source=z+width;}
+                    else {
+                        /* Expository documents can use the same semantic
+                           composition regardless of the requested heading.
+                           Do not treat a fictional scene or correspondence
+                           as an analytical report merely because it has sources. */
+                        const char *const exposition[]={"report","memo","brief","overview","summary","notes","review","outline","guide","document","explanation","assessment"};
+                        for(size_t i=0;i<sizeof exposition/sizeof *exposition;i++)if(chat_ascii_word_match(p->genre,exposition[i])){open_exposition=true;break;}
+                        if(open_exposition){recognized=true;source=z+width;p->mode=CONTENT_SYNTHESIZE;}
+                    }
                 }
             }
         }else{
@@ -202,6 +223,7 @@ bool content_request(const char *input,ContentRequest *p){
         }
         free(scope);
     }
+    if(open_exposition&&(p->count<2||body)){free(owned);content_request_free(p);return true;}
     if(targets&&*targets){
         if(p->mode!=CONTENT_COMPARE)p->valid=false;
         else if(!target_list(p,targets)){free(owned);return false;}
