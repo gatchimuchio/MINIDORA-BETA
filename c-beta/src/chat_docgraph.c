@@ -13,9 +13,9 @@ enum {T_ANY,T_PRESENT,T_PAST,T_FUTURE};
 enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
 enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
-    char lemma[80];char *role[ROLE_N],*source,*action,*alias;
+    char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
     unsigned tense,aspect,scope,complement;
-    bool negative,speech;
+    bool negative,speech,projection;
     char modal_word[16];
 } Clause;
 /* Directed, explicitly stated discourse relation; orientation is always
@@ -27,7 +27,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn;bool limited;Lexicon *lexicon;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited;Lexicon *lexicon;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -64,7 +64,7 @@ static const char *bare(const char *s){
 static bool same(const char *a,const char *b){return a&&b&&chat_equal(bare(a),bare(b));}
 static bool pron(const char *s){return s&&(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"it")||chat_equal(s,"they"));}
 static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)==s&&!pron(s);}
-static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);*c=(Clause){0};}
+static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
 static bool aux(const char *w){
@@ -290,6 +290,7 @@ bad:clause_free(c);return false;
 static bool append(DocGraph *g,Clause *c){
     if(g->n==DG_FRAMES){g->limited=true;clause_free(c);return true;}
     if(g->n==g->cap){size_t n=g->cap?g->cap*2:32;Clause *v=realloc(g->v,n*sizeof(*v));if(!v)return false;g->v=v;g->cap=n;}
+    if(c->relative_full)g->relative_count++;
     g->v[g->n++]=*c;*c=(Clause){0};return true;
 }
 static bool resolve(DocGraph *g,Clause *c){
@@ -421,9 +422,25 @@ bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscours
     }
     doc_graph_free(g);if(!ok)doc_discourse_observation_free(o);return ok;
 }
+/* Fully accounted relative projections share the strict realization grammar.
+ * The noun phrase remains the identity operand, not just its head. */
+typedef struct {
+    Clause main,relative;
+    char *head,*full,*main_text,*relative_text;
+    unsigned main_role,relative_role;
+    bool restrictive,recognized,subject_relative;
+} RelativePlan;
+static void relative_free(RelativePlan *p);
+static bool relative_parse(const Knowledge *k,const char *s,RelativePlan *p);
+static bool relative_atomic(const Knowledge *k,const char *raw,Clause *c);
+static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source);
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
+    RelativePlan rp={0};
+    if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
+    if(rp.recognized){bool ok=relative_publish(g,&rp,s);relative_free(&rp);return ok;}
+    relative_free(&rp);
     unsigned budget=512;
     /* A paired, nonrestrictive subject relative binds the same NP in
      * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
@@ -598,6 +615,26 @@ static bool named_candidate(const DocGraph *g,const char *label,const char *name
     for(;a<x->end&&!identity_order(name,g->identities[a].name);a++)if(!g->identities[a].denied)return true;
     return false;
 }
+/* A short definite reference binds to a restrictive description only
+ * when the document supplies one unambiguous relative referent. Literal
+ * full descriptions never collapse to the same noun head. */
+static RefMatch relative_match(const DocGraph *g,const char *a,const char *b,IdentityProof *proof){
+    if(!g->relative_count||!a||!b)return IDREF_NONE;
+    const char *head=NULL,*full=NULL,*source=NULL;
+    for(size_t i=0;i<g->n;i++){
+        const Clause *c=&g->v[i];if(!c->relative_full)continue;
+        if(same(c->relative_full,a)&&definite(b)&&same(c->relative_head,b)){head=c->relative_head;full=c->relative_full;source=c->source;break;}
+        if(same(c->relative_full,b)&&definite(a)&&same(c->relative_head,a)){head=c->relative_head;full=c->relative_full;source=c->source;break;}
+    }
+    if(!head)return IDREF_NONE;
+    for(size_t i=0;i<g->n;i++){
+        const Clause *c=&g->v[i];if(c->relative_full&&same(c->relative_head,head)&&!same(c->relative_full,full))return IDREF_AMBIGUOUS;
+        /* An unattached repetition may denote the same object or a
+           different one; do not manufacture a unique binding. */
+        for(size_t r=0;r<ROLE_N;r++)if((r==ACTOR||r==THEME||r==RECIP||r==DEST||r==ORIGIN) && c->role[r]&&same(c->role[r],head))return IDREF_AMBIGUOUS;
+    }
+    identity_proof(proof,source);return IDREF_MATCH;
+}
 static RefMatch identity_match(const DocGraph *g,const char *a,const char *b,unsigned tense,IdentityProof *proof){
     if(!a||!b)return a==b?IDREF_MATCH:IDREF_NONE;
     RefTarget x=referent(g,a,tense),y=referent(g,b,tense);
@@ -610,7 +647,7 @@ static RefMatch identity_match(const DocGraph *g,const char *a,const char *b,uns
            (x.name&&y.name&&(named_candidate(g,a,y.name,tense)||named_candidate(g,b,x.name,tense))))return IDREF_AMBIGUOUS;
         return IDREF_NONE;
     }
-    if(!same(x.name?x.name:a,y.name?y.name:b))return IDREF_NONE;
+    if(!same(x.name?x.name:a,y.name?y.name:b))return relative_match(g,a,b,proof);
     identity_proof(proof,x.source);identity_proof(proof,y.source);
     return IDREF_MATCH;
 }
@@ -722,7 +759,9 @@ static char *quantity(const DocGraph*g,const char *value,const char *name,Identi
 /* Class-constrained questions are bound only to explicitly described
  * participant classes. A named entity is not classified from its name. */
 static bool described_class(const DocGraph *g,const Clause *c,const char *value,const char *name,IdentityProof *proof){
-    if(class_matches(g,value,name,proof))return true;
+    const char *classified=value;
+    if(g->relative_count)for(size_t i=0;i<g->n;i++)if(g->v[i].relative_full&&same(g->v[i].relative_full,value)){classified=g->v[i].relative_head;identity_proof(proof,g->v[i].source);break;}
+    if(class_matches(g,classified,name,proof))return true;
     RefTarget target=referent(g,value,c->tense);
     if(target.ambiguous)return false;
     const char *actual=target.name?target.name:value;
@@ -740,6 +779,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
+        if(c->projection)r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
@@ -872,6 +912,13 @@ static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
     }
     *start=i;return true;
 }
+static bool query_np(const DocGraph *g,const Tokens *t,size_t a,size_t z){
+    if(np(t,a,z))return true;
+    if(!g->relative_count||a>=z)return false;
+    char *v=slice(t,a,z);if(!v)return false;
+    bool found=false;for(size_t i=0;i<g->n;i++)if(g->v[i].relative_full&&same(v,g->v[i].relative_full)){found=true;break;}
+    free(v);return found;
+}
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};if(!g||!g->n)return true;
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
@@ -911,7 +958,7 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
        only adopt a parse whose exact participant and predicate match
        source-local evidence. */
     for(size_t i=a+2;i<=z&&ok;i++){
-        if(!np(&t,a+1,i))continue;
+        if(!query_np(g,&t,a+1,i))continue;
         char *subject=slice(&t,a+1,i);if(!subject){ok=false;break;}
         ChatBuf b={0};cb_add(&b,subject);cb_add(&b," ");cb_add(&b,t.t[a].word);
         if(i<z){char *tail=slice(&t,i,z);if(!tail){free(subject);free(b.s);ok=false;break;}cb_add(&b," ");cb_add(&b,tail);free(tail);}
@@ -1099,13 +1146,42 @@ static bool strict_equal(const Clause *a,const Clause *b,bool polarity){
 }
 static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,size_t *front);
 void doc_observation_free(DocObservation *o){free(o->key);free(o->alternate);free(o->actor);*o=(DocObservation){0};}
+static bool relative_observation(const Knowledge *k,const char *source,DocObservation *o){
+    RelativePlan rp={0};if(!relative_parse(k,source,&rp))return false;
+    if(!rp.recognized){relative_free(&rp);return true;}
+    ChatBuf key={0};bool ok=cb_fmt(&key,"relative|restrictive=%d|matrix-slot=%u|gap-slot=%u|%zu:%s",
+        (int)rp.restrictive,rp.main_role,rp.relative_role,strlen(rp.full),rp.full);
+    const Clause *frames[]={&rp.main,&rp.relative};
+    for(size_t i=0;i<2&&ok;i++){
+        const Clause *c=frames[i];
+        ok=cb_fmt(&key,"|%s|%u|%u|%u|%d",c->lemma,c->tense,c->aspect,c->scope,(int)c->negative);
+        for(size_t r=0;r<ROLE_N&&ok;r++){const char *v=c->role[r]?c->role[r]:"";ok=cb_fmt(&key,"|%zu:%s",strlen(v),v);if(contextual_role(v))o->contextual=true;}
+    }
+    if(ok){o->key=cb_take(&key);o->actor=chat_dup(rp.main.role[ACTOR]?rp.main.role[ACTOR]:rp.head);ok=o->key&&o->actor;}else free(key.s);
+    /* The two observations are kept together. Their polarity is recorded
+       individually in the key, never reduced to one negation bit. */
+    o->qualified=true;
+    if(ok&&!rp.restrictive&&named(rp.head)&&!o->contextual){
+        /* A nonrestrictive supplement on a named referent licenses two
+           complete assertions. A restrictive modifier never licenses
+           this rewrite: it would lose referent selection. */
+        const char *first=rp.subject_relative?rp.relative_text:rp.main_text,*second=rp.subject_relative?rp.main_text:rp.relative_text;
+        Clause a={0},b={0};const Clause *x=rp.subject_relative?&rp.relative:&rp.main,*y=rp.subject_relative?&rp.main:&rp.relative;
+        if(relative_atomic(k,first,&a)&&relative_atomic(k,second,&b)&&strict_equal(x,&a,true)&&strict_equal(y,&b,true)&&x->aspect==a.aspect&&y->aspect==b.aspect){
+            ChatBuf v={0};ok=cb_fmt(&v,"%s. %s.",first,second);if(ok){o->alternate=cb_take(&v);ok=o->alternate!=NULL;}else free(v.s);
+        }
+        clause_free(&a);clause_free(&b);
+    }
+    if(ok)o->recognized=true;else doc_observation_free(o);
+    relative_free(&rp);return ok;
+}
 bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     *o=(DocObservation){0};
     if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
     Clause c={0},d={0};Pred p={0},q={0};char surface[80]={0},next[80]={0};
     bool reversible_voice=strict_clause(k,source,&c,&p,surface);size_t front=0;
     if(!reversible_voice){
-        if(!full_surface_clause(k,source,&c,&p,&front))return true;
+        if(!full_surface_clause(k,source,&c,&p,&front))return relative_observation(k,source,o);
         if(!c.role[ACTOR]||(!c.role[COMP]&&!c.role[PURPOSE]&&!c.role[TOPIC])){clause_free(&c);return true;}
     }
     ChatBuf key={0},alt={0};
@@ -1178,6 +1254,142 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
     return true;
 bad:clause_free(c);return false;
 }
+/* Relative syntax is compiled from reversible atomic projections. Each
+ * candidate accounts for all original tokens, and the gap is an actual
+ * role occupied by the modified noun phrase. No head-only world fact. */
+static void relative_free(RelativePlan *p){
+    clause_free(&p->main);clause_free(&p->relative);free(p->head);free(p->full);
+    free(p->main_text);free(p->relative_text);*p=(RelativePlan){0};
+}
+static bool relative_atomic(const Knowledge *k,const char *raw,Clause *c){
+    Pred p={0};size_t front=0;
+    if(!full_surface_clause(k,raw,c,&p,&front))return false;
+    if(front||c->scope!=S_ASSERT||c->speech||c->role[COMP]||c->role[PURPOSE]||c->role[TOPIC]||c->role[CAUSE]||c->role[MANNER]){
+        clause_free(c);return false;
+    }
+    return true;
+}
+static char *relative_join(const char *a,const char *b){
+    ChatBuf out={0};cb_fmt(&out,"%s %s",a,b);return cb_take(&out);
+}
+/* Verify a candidate in both subject-gap and object-gap orientation.
+ * The chosen orientation must be unique. No dropped or inserted content
+ * other than the explicit shared noun phrase is permitted. */
+static bool relative_gap(const Knowledge *k,const char *head,const char *tail,Clause *out,char **surface,unsigned *role,bool *found){
+    *found=false;*surface=NULL;*out=(Clause){0};
+    for(unsigned order=0;order<2;order++){
+        char *raw=order?relative_join(tail,head):relative_join(head,tail);if(!raw)return false;
+        Clause c={0};bool parsed=relative_atomic(k,raw,&c);
+        unsigned r=order?THEME:((c.aspect&A_PASSIVE)?THEME:ACTOR);
+        if(parsed&&(!c.role[r]||!same(c.role[r],head)))parsed=false;
+        if(parsed&&order&&(c.aspect&A_PASSIVE))parsed=false;
+        if(parsed&&order&&c.role[ACTOR]&&same(c.role[ACTOR],head))parsed=false;
+        if(parsed){
+            if(*found){free(raw);clause_free(&c);free(*surface);*surface=NULL;clause_free(out);*found=false;return true;}
+            *out=c;c=(Clause){0};*surface=raw;raw=NULL;*role=r;*found=true;
+        }
+        clause_free(&c);free(raw);
+    }
+    return true;
+}
+static bool relative_candidate(const Knowledge *k,const char *head,const char *full,const char *main_text,const char *tail,unsigned expected,bool restrictive,RelativePlan *p){
+    *p=(RelativePlan){0};if(!participant(head)||pron(head)||contextual_role(head))return true;
+    if(!relative_atomic(k,main_text,&p->main))return true;
+    unsigned r=expected==ROLE_N?((p->main.aspect&A_PASSIVE)?THEME:ACTOR):expected;
+    if(!p->main.role[r]||!same(p->main.role[r],head)){relative_free(p);return true;}
+    bool found=false;
+    if(!relative_gap(k,head,tail,&p->relative,&p->relative_text,&p->relative_role,&found)){relative_free(p);return false;}
+    if(!found){relative_free(p);return true;}
+    p->head=chat_dup(head);p->full=chat_dup(full);p->main_text=chat_dup(main_text);p->main_role=r;p->restrictive=restrictive;p->subject_relative=expected==ROLE_N;
+    if(!p->head||!p->full||!p->main_text){relative_free(p);return false;}
+    p->recognized=true;return true;
+}
+static bool relative_consider(RelativePlan *out,RelativePlan *trial,bool *ambiguous){
+    if(!trial->recognized){relative_free(trial);return true;}
+    if(out->recognized){*ambiguous=true;relative_free(out);relative_free(trial);}
+    else if(!*ambiguous){*out=*trial;*trial=(RelativePlan){0};}
+    else relative_free(trial);
+    return true;
+}
+static bool relative_parse(const Knowledge *k,const char *s,RelativePlan *p){
+    *p=(RelativePlan){0};
+    Tokens t;tokens(s,&t);size_t z=endpunct(&t,t.n);
+    if(t.limited||z<5)return true;
+    size_t m=z,commas=0;for(size_t j=0;j<z;j++){
+        if(t.t[j].quote||in(&t,j,"if|unless|whether|although|or|;|:|?"))return true;
+        if(eq(&t,j,","))commas++;
+        if(in(&t,j,"who|whom|which|that")){
+            if(m!=z)return true;
+            m=j;
+        }
+    }
+    if(m==z||!m||m+1>=z)return true;
+    bool restrictive=!eq(&t,m-1,",");size_t endhead=restrictive?m:m-1;
+    if(!endhead||(restrictive&&commas)||(!restrictive&&(commas<1||commas>2)))return true;
+    bool ok=true,ambiguous=false;
+    /* Relative phrase attached to the matrix subject. Enumerate only
+       finite boundaries after the relative predicate, not arbitrary
+       substring matching. An uncertain boundary cannot establish facts. */
+    if(np(&t,0,endhead)){
+        char *head=slice(&t,0,endhead);if(!head)return false;
+        for(size_t j=m+2;j<z&&ok&&!ambiguous;j++){
+            size_t re=j,ma=j;
+            if(!restrictive){if(!eq(&t,j,","))continue;ma=j+1;if(ma>=z)continue;}
+            Pred pred={0};if(!predicate(k,&t,ma,z,LX_BASE|LX_THIRD|LX_PAST,&pred))continue;
+            char *tail=slice(&t,m+1,re),*matrix=slice(&t,ma,z),*full=restrictive?slice(&t,0,re):chat_dup(head);
+            char *main=matrix?relative_join(head,matrix):NULL;
+            RelativePlan trial={0};
+            if(!tail||!matrix||!full||!main)ok=false;
+            else ok=relative_candidate(k,head,full,main,tail,ROLE_N,restrictive,&trial)&&relative_consider(p,&trial,&ambiguous);
+            free(tail);free(matrix);free(full);free(main);relative_free(&trial);
+        }free(head);
+    }
+    /* Relative phrase attached to a matrix object/recipient or explicit
+       passive agent. The role must coincide with the final NP span. */
+    if(ok&&!ambiguous&&(restrictive||commas==1)){
+        char *main=slice(&t,0,endhead),*tail=slice(&t,m+1,z);Clause c={0};
+        if(!main||!tail)ok=false;
+        else if(relative_atomic(k,main,&c)){
+            unsigned candidates[]={THEME,RECIP,ACTOR};
+            for(size_t j=0;j<sizeof candidates/sizeof *candidates&&ok&&!ambiguous;j++){
+                unsigned r=candidates[j];
+                if(r==ACTOR&&!(c.aspect&A_PASSIVE))continue;
+                if(r==THEME&&(c.aspect&A_PASSIVE))continue;
+                if(!c.role[r])continue;
+                Tokens h;tokens(c.role[r],&h);size_t q=0;
+                if(!h.n||h.n>=endhead||!strict_role_match(&t,endhead-h.n,endhead,c.role[r],&q)||q!=endhead)continue;
+                char *full=restrictive?slice(&t,endhead-h.n,z):chat_dup(c.role[r]);
+                RelativePlan trial={0};if(!full)ok=false;
+                else ok=relative_candidate(k,c.role[r],full,main,tail,r,restrictive,&trial)&&relative_consider(p,&trial,&ambiguous);
+                free(full);relative_free(&trial);
+            }
+        }
+        clause_free(&c);free(main);free(tail);
+    }
+    if(!ok||ambiguous)relative_free(p);
+    return ok;
+}
+static bool projection_metadata(Clause *c,const RelativePlan *p,unsigned role,const char *source){
+    if(!chat_text(&c->source,source))return false;
+    c->projection=true;
+    if(p->restrictive){
+        if(!chat_text(&c->role[role],p->full))return false;
+        c->relative_head=chat_dup(p->head);c->relative_full=chat_dup(p->full);
+        if(!c->relative_head||!c->relative_full)return false;
+    }return true;
+}
+static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source){
+    if(g->n>DG_FRAMES-2){g->limited=true;return true;}
+    /* A negative or future matrix does not establish the existence of
+       a restrictive referent. Preserve its predicate in a nonasserted
+       scope so a later unqualified question is not answered as fact. */
+    if(p->restrictive&&(p->main.negative||p->main.scope!=S_ASSERT||p->main.tense==T_FUTURE))p->relative.scope=S_REPORT;
+    if(!projection_metadata(&p->relative,p,p->relative_role,source)||!projection_metadata(&p->main,p,p->main_role,source))return false;
+    /* Main assertion last: discourse focus follows the matrix, not a
+       subordinate grammatical role. Both retain identical literal proof. */
+    return append(g,&p->relative)&&append(g,&p->main);
+}
+
 void doc_rewrite_variants_free(DocRewriteVariants *v){
     for(size_t i=0;i<v->n;i++)free(v->text[i]);
     *v=(DocRewriteVariants){0};

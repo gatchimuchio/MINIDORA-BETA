@@ -715,6 +715,29 @@ static void coordinated_reading_acceptance(void){
     MdChat *c=md_chat_open(&config);assert(c);
     check(c,"Passage: Neri, who calibrated a compass, polished a brass case.\nQuestion: What did Neri calibrate?","compass",true);
     check(c,"What did Neri polish?","brass case",true);
+    /* Open noun-phrase roles: both subject- and object-gap relatives
+       share their precise referent with the matrix. A competing head
+       must not select an arbitrary individual. */
+    check(c,"Passage: The conservator who cleaned a bronze mirror painted a wooden frame.\nQuestion: What did the conservator clean?","bronze mirror",true);
+    check(c,"What did the conservator paint?","wooden frame",true);
+    check(c,"What did the conservator who cleaned a bronze mirror paint?","wooden frame",true);
+    check(c,"Passage: Aya repaired the relay that Ora inspected.\nQuestion: What did Ora inspect?","relay",true);
+    check(c,"What did Aya repair?","relay",true);
+    check(c,"Passage: The operator who cleaned the valve inspected the sensor. The operator who polished the gasket opened the cabinet.\nQuestion: What did the operator inspect?","",false);
+    check(c,"What did the operator who cleaned the valve inspect?","sensor",true);
+    check(c,"What did the operator who polished the gasket open?","cabinet",true);
+    check(c,"Passage: Neri did not buy the tool that Ora inspected.\nQuestion: Did Ora inspect the tool?","",false);
+    check(c,"Passage: Pia greeted Neri, who repaired a telescope.\nQuestion: What did Neri repair?","telescope",true);
+    check(c,"Who did Pia greet?","Neri",true);
+    {
+        Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+        DocObservation obs={0};
+        assert(doc_observation(&k,"Neri, who calibrated a compass, polished a brass case.",&obs)&&obs.recognized&&obs.key&&obs.alternate);
+        assert(strstr(obs.alternate,"Neri calibrated a compass.")&&strstr(obs.alternate,"Neri polished a brass case."));
+        doc_observation_free(&obs);
+        assert(doc_observation(&k,"The conservator who cleaned a bronze mirror painted a wooden frame.",&obs)&&obs.recognized&&obs.key&&!obs.alternate);
+        doc_observation_free(&obs);kb_close(&k);
+    }
     check(c,"Passage: Lena cleaned a lens and repaired a stand and photographed a diagram.\nQuestion: What did Lena clean?","lens",true);
     check(c,"What did Lena repair?","stand",true);
     check(c,"What did Lena photograph?","diagram",true);
