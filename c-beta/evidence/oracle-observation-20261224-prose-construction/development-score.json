@@ -1,0 +1,326 @@
+{
+  "before": {
+    "passed": 1,
+    "total": 26,
+    "results": [
+      {
+        "prompt": "Write a sentence about a lantern.",
+        "answer": "Please provide the source text or specific topic.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Generate three sample sentences. Each sentence must contain exactly six words.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write two sentences using the word \"bridge\". The word \"bridge\" must appear exactly twice.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence including the words \"notebook\" and \"window\". Use exactly ten words.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. It must contain the word \"harbor\". It must be exactly eight words.",
+        "answer": "I cannot yet fulfill all of the requested output constraints.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Compose two creative paragraphs about a garden. Each paragraph must contain two sentences. Each sentence must contain at least six words.",
+        "answer": "Please provide the source text or specific topic.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write two sample sentences and use no commas. Use exactly twelve words.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write three sentences. Each sentence must start with \"Today\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write three example sentences. Include the word \"copper\" exactly twice. Avoid the word \"garden\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence with the word \"harbor\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence that contains the words \"orchard\" and \"river\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Generate two sentences. Use exactly five words in each sentence.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Include the word \"harbor\" exactly twice.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Use exactly two words. Include the words \"harbor\", \"rock\" and \"river\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence about a lighthouse.",
+        "answer": "Please provide the source text or specific topic.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Make it uppercase.",
+        "answer": "The specified prior output or formatting conditions could not be fulfilled.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Keep the previous requirements and add exactly eight words.",
+        "answer": "We can talk about Keep the previous requirements and add exactly eight words. Which aspect interests you most?",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Show the previous answer.",
+        "answer": "We can talk about Show the previous answer. Which aspect interests you most?",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "庭について例文を書いて",
+        "answer": "処理対象となる文章または具体的な主題を提示してください。",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "庭について例文を書いて、30文字以内で",
+        "answer": "処理対象となる文章または具体的な主題を提示してください。",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Include the word oak.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Include the words \"oak\" and \"stone\" each twice.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Avoid the word \"garden\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write a sentence. Use no commas. Use exactly four words.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write two sentences. Each sentence must contain the word \"path\".",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      },
+      {
+        "prompt": "Write two sentences. Include the word \"river\" in each sentence.",
+        "answer": "I cannot yet generate that document from the available content.",
+        "resolved": false,
+        "pass": false
+      }
+    ]
+  },
+  "after": {
+    "passed": 26,
+    "total": 26,
+    "results": [
+      {
+        "prompt": "Write a sentence about a lantern.",
+        "answer": "I noticed a lantern.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Generate three sample sentences. Each sentence must contain exactly six words.",
+        "answer": "I noticed the path at dawn. I remembered the notebook at dawn. I studied the window at dawn.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write two sentences using the word \"bridge\". The word \"bridge\" must appear exactly twice.",
+        "answer": "I noticed the bridge. I remembered the bridge.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence including the words \"notebook\" and \"window\". Use exactly ten words.",
+        "answer": "I noticed the notebook and the window during the break.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. It must contain the word \"harbor\". It must be exactly eight words.",
+        "answer": "I studied the harbor on my way home.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Compose two creative paragraphs about a garden. Each paragraph must contain two sentences. Each sentence must contain at least six words.",
+        "answer": "I noticed a garden at dawn. I remembered the subject at dawn. |  | I studied the subject at dawn. I considered the subject at dawn.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write two sample sentences and use no commas. Use exactly twelve words.",
+        "answer": "I noticed the path. I tried to learn more about the notebook.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write three sentences. Each sentence must start with \"Today\".",
+        "answer": "Today I noticed the path. Today I remembered the notebook. Today I studied the window.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write three example sentences. Include the word \"copper\" exactly twice. Avoid the word \"garden\".",
+        "answer": "I noticed the copper. I remembered the copper. I studied the window.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence with the word \"harbor\".",
+        "answer": "I noticed the harbor.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence that contains the words \"orchard\" and \"river\".",
+        "answer": "I noticed the orchard and the river.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Generate two sentences. Use exactly five words in each sentence.",
+        "answer": "I noticed the path again. I thought about the notebook.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Include the word \"harbor\" exactly twice.",
+        "answer": "I noticed the harbor and remembered the harbor.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Use exactly two words. Include the words \"harbor\", \"rock\" and \"river\".",
+        "answer": "Incomplete: not every requested dimension or output constraint is established.",
+        "resolved": false,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence about a lighthouse.",
+        "answer": "I noticed a lighthouse.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Make it uppercase.",
+        "answer": "I NOTICED A LIGHTHOUSE.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Keep the previous requirements and add exactly eight words.",
+        "answer": "The specified prior output or formatting conditions could not be fulfilled. sentences=1 required [1,1]; words=4 required [8,8]; unicode-case=yes",
+        "resolved": false,
+        "pass": true
+      },
+      {
+        "prompt": "Show the previous answer.",
+        "answer": "I NOTICED A LIGHTHOUSE.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "庭について例文を書いて",
+        "answer": "庭に気づいた。",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "庭について例文を書いて、30文字以内で",
+        "answer": "庭に気づいた。",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Include the word oak.",
+        "answer": "I noticed the oak.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Include the words \"oak\" and \"stone\" each twice.",
+        "answer": "I noticed the oak and the stone and remembered the oak and the stone.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Avoid the word \"garden\".",
+        "answer": "I noticed the path.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write a sentence. Use no commas. Use exactly four words.",
+        "answer": "I noticed the path.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write two sentences. Each sentence must contain the word \"path\".",
+        "answer": "I noticed the path. I remembered the path.",
+        "resolved": true,
+        "pass": true
+      },
+      {
+        "prompt": "Write two sentences. Include the word \"river\" in each sentence.",
+        "answer": "I noticed the river. I remembered the river.",
+        "resolved": true,
+        "pass": true
+      }
+    ]
+  }
+}

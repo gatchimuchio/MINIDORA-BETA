@@ -1,0 +1,26 @@
+1 Write a sentence about a lantern. => I noticed a lantern.
+1 Generate three sample sentences. Each sentence must contain exactly six words. => I noticed the path at dawn. I remembered the notebook at dawn. I studied the window at dawn.
+1 Write two sentences using the word "bridge". The word "bridge" must appear exactly twice. => I noticed the bridge. I remembered the bridge.
+1 Write a sentence including the words "notebook" and "window". Use exactly ten words. => I noticed the notebook and the window during the break.
+1 Write a sentence. It must contain the word "harbor". It must be exactly eight words. => I studied the harbor on my way home.
+1 Compose two creative paragraphs about a garden. Each paragraph must contain two sentences. Each sentence must contain at least six words. => I noticed a garden at dawn. I remembered the subject at dawn. |  | I studied the subject at dawn. I considered the subject at dawn.
+1 Write two sample sentences and use no commas. Use exactly twelve words. => I noticed the path. I tried to learn more about the notebook.
+1 Write three sentences. Each sentence must start with "Today". => Today I noticed the path. Today I remembered the notebook. Today I studied the window.
+1 Write three example sentences. Include the word "copper" exactly twice. Avoid the word "garden". => I noticed the copper. I remembered the copper. I studied the window.
+1 Write a sentence with the word "harbor". => I noticed the harbor.
+1 Write a sentence that contains the words "orchard" and "river". => I noticed the orchard and the river.
+1 Generate two sentences. Use exactly five words in each sentence. => I noticed the path again. I thought about the notebook.
+1 Write a sentence. Include the word "harbor" exactly twice. => I noticed the harbor and remembered the harbor.
+0 Write a sentence. Use exactly two words. Include the words "harbor", "rock" and "river". => Incomplete: not every requested dimension or output constraint is established.
+1 Write a sentence about a lighthouse. => I noticed a lighthouse.
+1 Make it uppercase. => I NOTICED A LIGHTHOUSE.
+0 Keep the previous requirements and add exactly eight words. => The specified prior output or formatting conditions could not be fulfilled. sentences=1 required [1,1]; words=4 required [8,8]; unicode-case=yes
+1 Show the previous answer. => I NOTICED A LIGHTHOUSE.
+1 庭について例文を書いて => 庭に気づいた。
+1 庭について例文を書いて、30文字以内で => 庭に気づいた。
+1 Write a sentence. Include the word oak. => I noticed the oak.
+1 Write a sentence. Include the words "oak" and "stone" each twice. => I noticed the oak and the stone and remembered the oak and the stone.
+1 Write a sentence. Avoid the word "garden". => I noticed the path.
+1 Write a sentence. Use no commas. Use exactly four words. => I noticed the path.
+1 Write two sentences. Each sentence must contain the word "path". => I noticed the path. I remembered the path.
+1 Write two sentences. Include the word "river" in each sentence. => I noticed the river. I remembered the river.

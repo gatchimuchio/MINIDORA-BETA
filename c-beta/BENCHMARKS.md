@@ -1015,3 +1015,21 @@ Implementation [`dbe6a1a8b09fd43aca4ed9f23b45e8690c9a2171`](https://github.com/g
 The original author-created development diagnostics improved basic passages 34/43 → 35/43 and three long passages 8/24 → 11/24 using the same prompts, closure and expected-substring checker. They are development observations, not held-out scores. Some expected substrings presuppose a completed event where the passage only states intention, so these diagnostics alone are not acceptance criteria. 33 additional ordinary-entry controls passed. Fixed benchmark aggregate scores remain unchanged, showing that the new functions have not generalized sufficiently. Complex contextual possessive/subject references, arbitrary long-document event extraction and compositional reasoning, free substantive content generation, language coverage, multi-turn requirement retention and constrained semantic generation remain major gaps. The next work must increase coverage of whole capability domains, including source grounding when full parsing fails, and generalized content/form construction and retained constraint composition. No official benchmark item, answer or checker adaptation was used. R01–R13 remain OPEN; BETA_COMPLETE=false.
 
 [Aggregate evidence and local diagnostic results](evidence/oracle-observation-20261224-discourse-roles).
+
+
+## Follow-up — original example and constrained prose construction (2026-12-24 JST)
+
+Implementation [`b0af71526a7a2c85e79c98cccc76e40115495970`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/b0af71526a7a2c85e79c98cccc76e40115495970). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51366545685): 1,736 requirement/regression turns; Linux, Windows, ASan/UBSan/leak verification passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51366545777): general-index, live HTTPS and Windows-local passed. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51366590330): all three scoring jobs passed at the exact implementation revision. All 23,510 input turns returned, zero API rejections, runtime WebRun calls or transport errors during the fixed-oracle run. The fixed datasets, public checker revisions, ordinary API driver source, WEB=0, knowledge/vocabulary digests and evaluation policy were unchanged.
+
+| Official evaluation | Previous main | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 1.0% | 1.0% |
+| Multi-IF pooled four-metric mean | 17.029173234564485% | 17.031691291051548% |
+| COLLIE | 102/2080 (4.903846153846154%) | 102/2080 (4.903846153846154%) |
+
+Multi-IF improved by 0.002518056487063 percentage points overall; its first- and second-turn averages fell (23.186146927825433 → 23.170159717593624, 17.204337117267194 → 17.172822695737462), while the third-turn average rose (11.635666117470755 → 11.673476900120868). Strict prompt compliance fell 7.652264445601249% → 7.644827842641481%. Internal closures: CoQA 124/7,983 unchanged; Multi-IF 1,232/13,447 → 1,064/13,447, a reduction of 168; COLLIE 0/2,080 unchanged. Closure is not correctness, and the cause of the aggregate closure loss has not been isolated. These results do not establish overall improvement or a regression-free release. No official benchmark item, answer or checker adaptation was used.
+
+27 additional ordinary API controls passed. A paired author-created development diagnostic (26 turns, including one deliberately impossible request and one rejected amendment) increased 1/26 → 26/26 using the same prompts and independent closure/count/literal/prior-surface checks; its evidence and rechecker are included. It is not held out and does not assess fluency, open-topic depth or general task success. The new construction remains bounded, with a narrow vocabulary of action and adjunct relations. The principal gaps remain semantic interpretation of unrestricted requests, coherent substantive prose spanning multiple sentences, source reasoning, general semantic amendments and retained constraints across turns. Maximum attainable scores and GPT-4-level natural-language dialogue requirements remain unmet. R01–R13 remain OPEN; BETA_COMPLETE=false.
+
+[Aggregate evidence and local paired diagnostics](evidence/oracle-observation-20261224-prose-construction).
