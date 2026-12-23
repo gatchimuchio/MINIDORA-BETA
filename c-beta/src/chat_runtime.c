@@ -2431,7 +2431,11 @@ static bool source_interrogative(const char *input){
     const char *a=reading_question_core(input);while(isspace((unsigned char)*a))a++;
     char first[16]={0};size_t n=0;while(isalpha((unsigned char)*a)&&n<sizeof first-1)first[n++]=(char)tolower((unsigned char)*a++);
     static const char *const heads[]={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and"};
-    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])&&!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your"))return true;
+    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])){
+        bool wh=chat_equal(first,"what")||chat_equal(first,"who")||chat_equal(first,"where")||
+            chat_equal(first,"when")||chat_equal(first,"why")||chat_equal(first,"which")||chat_equal(first,"how");
+        if(wh||(!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your")))return true;
+    }
     return false;
 }
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
