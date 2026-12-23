@@ -341,8 +341,27 @@ static int nominal_support(const Knowledge *k,const Tokens *t,size_t a,size_t z)
     if(z==a+1&&in(t,a,"i|you|he|she|it|we|they|me|him|her|us|them"))return 1;
     LexSenses nouns={0},adjs={0};LexVerb v={0};
     if(!lexicon_nominal_senses(k->lexicon,w,LEX_EN,&nouns)||nouns.limited)return 0;
-    if(nouns.n)return 1;
+    if(nouns.n){
+        /* A finite-only reading after an independently recognized noun
+           is not equal evidence for another compound. A genuine noun
+           homograph (e.g. noun compounds) remains licensed. Participial
+           premodifiers before the first nominal are allowed. This
+           applies independently to attached nominal operands. */
+        bool seen_headlike=false,uncertain=false;
+        for(size_t j=a;j<z;j++){
+            if(in(t,j,"of|with|without|in|on|at|from|for|by|near|under|over|and|or")){seen_headlike=false;continue;}
+            if(grammatical_function(t->t[j].word)||isdigit((unsigned char)t->t[j].word[0]))continue;
+            LexSenses ns={0};LexVerb finite={0};
+            if(!lexicon_nominal_senses(k->lexicon,t->t[j].word,LEX_EN,&ns)||ns.limited){uncertain=true;continue;}
+            if(ns.n){seen_headlike=true;continue;}
+            if(seen_headlike&&verb(k,t,j,LX_PAST|LX_THIRD,&finite))uncertain=true;
+        }
+        return uncertain?0:1;
+    }
     if(isupper((unsigned char)*t->t[h].a)&&(h>a||z==a+1))return 1;
+    /* A gerund is a grammatically possible nominal without an
+       independent dictionary noun entry. Its event is not asserted. */
+    if(z==a+1&&verb(k,t,h,LX_ING,&v))return 0;
     if(!lexicon_senses(k->lexicon,w,LEX_EN,LEX_ADJ,&adjs))return 0;
     if(adjs.n||verb(k,t,h,LX_BASE|LX_THIRD|LX_PAST|LX_PART|LX_ING,&v))return -1;
     return 0;
@@ -390,10 +409,9 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     if(subject){
         size_t i=a;while(i<z&&adverb(t->t[i].word))i++;
         unsigned forms=LX_PAST|LX_THIRD;
-        Tokens st;tokens(subject,&st);
-        bool plural=st.n&&(!named(subject)&&lexical_nominal_plural(st.t[st.n-1].word));
-        if(plural||chat_equal(subject,"I")||chat_equal(subject,"you")||chat_equal(subject,"we")||chat_equal(subject,"they")||chat_contains(subject," and "))forms|=LX_BASE;
-        if(predicate(k,t,i,z,forms,&p)){pi=i;subend=a;}
+        Tokens st;tokens(subject,&st);int person=phrase_person(k,&st,0,st.n);
+        if(person!=3)forms|=LX_BASE;
+        if(predicate(k,t,i,z,forms,&p)&&finite_person(k,t,&p,person)){pi=i;subend=a;}
     }
     else{
         int best=-1;bool ambiguous=false;
