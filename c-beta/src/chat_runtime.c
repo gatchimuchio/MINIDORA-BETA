@@ -1193,7 +1193,15 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
-        ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
+        DocAnswer discourse={0};
+        ok=doc_graph_discourse_query(&c->knowledge,index->graph,q,e,&discourse);
+        if(ok&&discourse.handled){
+            rd.handled=true;rd.conflict=discourse.conflict;rd.focus=discourse.focus;discourse.focus=NULL;
+            free(discourse.focus);
+            goto reading_decide;
+        }
+        free(discourse.focus);
+        if(ok)ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
         if(ok&&e->n)polar=rd.polar;
         if(ok&&!e->n&&!rd.conflict)ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count>1){
@@ -1247,6 +1255,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             free(da.focus);
         }
     }
+reading_decide:
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;

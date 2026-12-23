@@ -695,7 +695,27 @@ static void workflow_guard_acceptance(void){
     md_chat_close(c);
 }
 
+/* Discourse links keep the actual orientation and event ownership.
+ * Source order alone cannot establish chronology or causation. */
+static void discourse_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check(c,"Passage: Neri polished a mirror after Dario repaired a stand.\nQuestion: What happened before Neri polished a mirror?","Dario repaired a stand",true);
+    check(c,"What happened after Dario repaired a stand?","Neri polished a mirror",true);
+    check(c,"Passage: Before Lena painted a cabinet, Iona cleaned a lens.\nQuestion: What happened after Iona cleaned a lens?","Lena painted a cabinet",true);
+    check(c,"What did Iona clean?","lens",true);
+    check(c,"Passage: Dario repaired a stand because Neri broke a bracket.\nQuestion: What caused Dario to repair a stand?","Neri broke a bracket",true);
+    check(c,"What happened because Neri broke a bracket?","Dario repaired a stand",true);
+    check(c,"What did Neri break?","bracket",true);
+    check(c,"Passage: Neri polished a mirror. Dario repaired a stand.\nQuestion: What happened before Neri polished a mirror?","cannot be established",false);
+    check(c,"Passage: Neri may polish a mirror after Dario repaired a stand.\nQuestion: What happened before Neri polished a mirror?","cannot be established",false);
+    check(c,"Passage: Neri polished a mirror after Dario repaired a stand. Dario did not repair a stand.\nQuestion: What happened before Neri polished a mirror?","conflicting evidence",false);
+    check(c,"Passage: Neri polished a mirror when Dario repaired a stand.\nQuestion: What happened when Dario repaired a stand?","Neri polished a mirror",true);
+    check(c,"What happened before Dario repaired a stand?","cannot be established",false);
+    md_chat_close(c);
+}
 int main(void){
+    discourse_acceptance();
     workflow_guard_acceptance();
     workflow_owner_acceptance();
     coordinated_reading_acceptance();

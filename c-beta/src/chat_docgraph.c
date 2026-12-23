@@ -17,7 +17,12 @@ typedef struct {
     bool negative,speech;
     char modal_word[16];
 } Clause;
-struct DocGraph {Clause *v;size_t n,cap;bool limited;};
+/* Directed, explicitly stated discourse relation; orientation is always
+ * earlier->later, cause->effect, or subordinate->main (co-occurrence).
+ * Store exact source spans separately from semantic frame references. */
+typedef enum { EDGE_BEFORE,EDGE_CAUSE,EDGE_WHEN } EdgeKind;
+typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} DiscourseEdge;
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;bool limited;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -55,7 +60,7 @@ static bool same(const char *a,const char *b){return a&&b&&chat_equal(bare(a),ba
 static bool pron(const char *s){return s&&(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"it")||chat_equal(s,"they"));}
 static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)==s&&!pron(s);}
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);*c=(Clause){0};}
-void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);free(g->v);free(g);}
+void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->edges);free(g->v);free(g);}
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
 static bool aux(const char *w){
     return one(w,"am|is|are|was|were|has|have|had|do|does|did|will|shall|can|could|may|might|must|should|would|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|don't|doesn't|didn't|won't|can't|couldn't|mightn't|mustn't|shouldn't|wouldn't|shan't");
@@ -267,8 +272,68 @@ static bool append_chain(DocGraph *g,ClauseChain *chain){
     for(size_t i=0;i<chain->n&&ok;i++)ok=resolve(g,&chain->clauses[i])&&append(g,&chain->clauses[i]);
     chain_free(chain);return ok;
 }
+/* Split only two independently finite, actual clauses. A conditional,
+ * reported, modal, coordinated or negated premise is not evidence that its
+ * embedded event occurred. This is document-local semantic composition,
+ * not chronological inference from sentence order. */
+static bool discourse_operand(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c){
+    if(a>=z)return false;
+    for(size_t i=a;i<z;i++)if(t->t[i].quote||in(t,i,"and|or|but|if|unless|whether|although|because|before|after|when|while|that|who|which|,|;|:"))return false;
+    if(!clause(k,t,a,z,NULL,source,c))return false;
+    if(c->scope!=S_ASSERT||c->speech||c->negative||!c->role[ACTOR]||pron(c->role[ACTOR])||c->tense==T_FUTURE){
+        clause_free(c);return false;
+    }
+    return true;
+}
+static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
+    *used=false;
+    size_t split=z,comma=z;
+    for(size_t i=0;i<z;i++){
+        if(t->t[i].quote)return true;
+        if(in(t,i,"because|before|after|when")){
+            if(split!=z)return true;
+            split=i;
+        }
+        if(eq(t,i,",")){if(comma!=z)return true;comma=i;}
+    }
+    if(split==z)return true;
+    bool front=split==0;
+    if((front&&(comma<=1||comma+1>=z))||(!front&&(comma!=z||split+1>=z)))return true;
+    size_t sa=front?1:split+1,sz=front?comma:z;
+    size_t ma=front?comma+1:0,mz=front?z:split;
+    Clause sub={0},main={0};
+    bool parsed=discourse_operand(k,t,sa,sz,source,&sub)&&discourse_operand(k,t,ma,mz,source,&main);
+    EdgeKind kind=eq(t,split,"because")?EDGE_CAUSE:eq(t,split,"when")?EDGE_WHEN:EDGE_BEFORE;
+    if(parsed&&kind!=EDGE_CAUSE&&(sub.tense!=T_PAST||main.tense!=T_PAST))parsed=false;
+    if(!parsed){clause_free(&sub);clause_free(&main);return true;}
+    if(g->n>DG_FRAMES-2||g->en==DG_FRAMES){g->limited=true;clause_free(&sub);clause_free(&main);return true;}
+    char *sub_text=slice(t,sa,sz),*main_text=slice(t,ma,mz);
+    if(!sub_text||!main_text){free(sub_text);free(main_text);clause_free(&sub);clause_free(&main);return false;}
+    /* The governing event also retains its explicit reason/time role for
+       ordinary slot queries. Preserve the original preposition for time. */
+    unsigned role=kind==EDGE_CAUSE?CAUSE:TIME;
+    if(main.role[role]){free(sub_text);free(main_text);clause_free(&sub);clause_free(&main);return true;}
+    ChatBuf adjunct_text={0};
+    if(kind!=EDGE_CAUSE){cb_add(&adjunct_text,t->t[split].word);cb_add(&adjunct_text," ");}
+    cb_add(&adjunct_text,sub_text);main.role[role]=cb_take(&adjunct_text);
+    if(!main.role[role]){free(sub_text);free(main_text);clause_free(&sub);clause_free(&main);return false;}
+    if(g->en==g->ecap){
+        size_t cap=g->ecap?g->ecap*2:16;
+        DiscourseEdge *p=realloc(g->edges,cap*sizeof(*p));
+        if(!p){free(sub_text);free(main_text);clause_free(&sub);clause_free(&main);return false;}
+        g->edges=p;g->ecap=cap;
+    }
+    size_t a=g->n;
+    bool ok=append(g,&sub)&&append(g,&main);
+    clause_free(&sub);clause_free(&main);
+    if(!ok){free(sub_text);free(main_text);return false;}
+    bool reverse=eq(t,split,"before");
+    DiscourseEdge edge={reverse?a+1:a,reverse?a:a+1,kind,reverse?main_text:sub_text,reverse?sub_text:main_text};
+    g->edges[g->en++]=edge;*used=true;return true;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
+    bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
     unsigned budget=512;
     /* A paired, nonrestrictive subject relative binds the same NP in
      * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
@@ -402,6 +467,70 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     }
     if(r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;}
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
+    return true;
+}
+/* The anchor is parsed as a proposition, then bound to explicit edges.
+ * Missing constraints do not manufacture an ordering; contradictory source
+ * propositions block the result. No transitive causation is assumed. */
+static bool discourse_anchor(const Clause *c,const Clause *q){
+    if(c->scope!=S_ASSERT||c->negative!=q->negative||(q->tense!=T_ANY&&c->tense!=q->tense)||!chat_equal(c->lemma,q->lemma)||
+       (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return false;
+    for(size_t i=0;i<ROLE_N;i++)if(q->role[i]&&!same(c->role[i],q->role[i]))return false;
+    return true;
+}
+static bool opposed(const DocGraph *g,const Clause *c){
+    for(size_t i=0;i<g->n;i++){
+        const Clause *p=&g->v[i];
+        if(p->scope!=S_ASSERT||p->negative==c->negative||p->tense!=c->tense||!chat_equal(p->lemma,c->lemma)||
+           (p->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))continue;
+        bool equal=true;
+        for(size_t j=0;j<ROLE_N;j++)if(j!=CAUSE&&j!=TIME&&((p->role[j]||c->role[j])&&!same(p->role[j],c->role[j])))equal=false;
+        if(equal)return true;
+    }
+    return false;
+}
+bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
+    *r=(DocAnswer){0};
+    if(!g)return true;
+    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n),a=0;bool reverse=false;
+    EdgeKind kind=EDGE_BEFORE;
+    if(z>3&&eq(&t,0,"what")&&in(&t,1,"happened|occurred")){
+        if(in(&t,2,"before|after|when")){kind=eq(&t,2,"when")?EDGE_WHEN:EDGE_BEFORE;reverse=eq(&t,2,"before");a=3;}
+        else if(z>4&&eq(&t,2,"because")&&eq(&t,3,"of")){kind=EDGE_CAUSE;a=4;}
+        else if(eq(&t,2,"because")){kind=EDGE_CAUSE;a=3;}
+    }else if(z>2&&eq(&t,0,"what")&&eq(&t,1,"caused")){kind=EDGE_CAUSE;reverse=true;a=2;}
+    if(!a)return true;
+    Clause q={0};
+    bool parsed=false;
+    if(kind==EDGE_CAUSE&&reverse){
+        /* "What caused <subject> to <base verb> ...?" is an
+           infinitival anchor, not a claim about a specific tense. */
+        for(size_t i=a+1;i+1<z;i++)if(eq(&t,i,"to")&&np(&t,a,i)){
+            char *sub=slice(&t,a,i),*tail=slice(&t,i+1,z);ChatBuf b={0};
+            if(!sub||!tail){free(sub);free(tail);return false;}
+            cb_fmt(&b,"%s did %s",sub,tail);free(sub);free(tail);
+            if(b.failed){free(b.s);return false;}
+            Tokens st;tokens(b.s,&st);
+            parsed=discourse_operand(k,&st,0,st.n,question,&q);free(b.s);
+            if(parsed){q.tense=T_ANY;break;}
+        }
+    }else parsed=discourse_operand(k,&t,a,z,question,&q);
+    if(!parsed)return true;
+    r->handled=true;
+    for(size_t i=0;i<g->en;i++){
+        const DiscourseEdge *ed=&g->edges[i];if(ed->kind!=kind)continue;
+        unsigned orientations=kind==EDGE_WHEN?2u:1u;
+        for(unsigned j=0;j<orientations;j++){
+            bool rev=j?!reverse:reverse;
+            const Clause *anchor=&g->v[rev?ed->to:ed->from],*answer=&g->v[rev?ed->from:ed->to];
+            if(!discourse_anchor(anchor,&q))continue;
+            if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
+            if(!evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",anchor->source,"discourse-edge-v1")||
+               !set_focus(r,answer->role[ACTOR])){clause_free(&q);return false;}
+        }
+    }
+    clause_free(&q);
+    if(r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;}
     return true;
 }
 static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
