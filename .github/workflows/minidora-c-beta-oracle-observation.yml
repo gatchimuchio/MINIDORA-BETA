@@ -1,0 +1,101 @@
+name: C beta independent fixed-oracle observation
+on:
+  push:
+    branches:
+      - c-beta-verify-oracle-discourse-edges
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [coqa, multi-if, collie]
+    env:
+      PYTHONHASHSEED: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0dc6167b47c762c8d8f3645cc8756d9e25cca767
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile the fixed product revision
+        run: |
+          make -C c-beta WEB=0 -j2
+          cc -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror -Ic-beta/include c-beta/tests/benchmark_driver.c c-beta/build/libminidora-chat.a c-beta/build/libminidora-decision.a -lm -o "$RUNNER_TEMP/minidora-bench"
+      - name: Acquire fixed independent checker and dataset
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/external"
+          mkdir -p "$d"
+          case "$KIND" in
+            coqa)
+              curl -fsSL --retry 3 https://downloads.cs.stanford.edu/nlp/data/coqa/coqa-dev-v1.0.json -o "$d/data.json"
+              curl -fsSL --retry 3 https://downloads.cs.stanford.edu/nlp/data/coqa/evaluate-v1.0.py -o "$d/evaluate-v1.0.py"
+              (cd "$d"; printf '%s\n' 'dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a  data.json' 'd42f70d686abc724a9169947a487f4509087ee69804277cc73950682cb700b4d  evaluate-v1.0.py' | sha256sum -c)
+              echo "DATAFILE=$d/data.json" >> "$GITHUB_ENV"
+              ;;
+            multi-if)
+              git init "$d/checker"
+              git -C "$d/checker" remote add origin https://github.com/facebookresearch/Multi-IF.git
+              git -C "$d/checker" fetch --depth=1 origin 1cdb53ed18499ad729e0766e5d3099dd5344406f
+              git -C "$d/checker" checkout --detach FETCH_HEAD
+              curl -fsSL --retry 3 https://huggingface.co/datasets/facebook/Multi-IF/resolve/main/multiIF_20241018.csv -o "$d/data.csv"
+              (cd "$d"; printf '%s\n' '6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018  data.csv' | sha256sum -c)
+              python -m pip install nltk==3.9.1 langdetect==1.0.9 pythainlp==5.1.2 emoji==2.14.1 numpy scipy pandas rich==13.9.4 absl-py
+              metrics="$(find "$d/checker" -name metrics.py -print -quit)"
+              test -n "$metrics"
+              echo "PYTHONPATH=$(dirname "$metrics"):$d/checker" >> "$GITHUB_ENV"
+              echo "DATAFILE=$d/data.csv" >> "$GITHUB_ENV"
+              ;;
+            collie)
+              git init "$d/checker"
+              git -C "$d/checker" remote add origin https://github.com/princeton-nlp/Collie.git
+              git -C "$d/checker" fetch --depth=1 origin efce1c882e995cca65e1244545167a95dba72df9
+              git -C "$d/checker" checkout --detach FETCH_HEAD
+              (cd "$d/checker"; printf '%s\n' 'd8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009  data/all_data.dill' | sha256sum -c)
+              python -m pip install dill==0.3.8 rich==13.9.4 nltk==3.9.1 numpy scipy pandas
+              echo "PYTHONPATH=$d/checker:$d/checker/src" >> "$GITHUB_ENV"
+              echo "DATAFILE=$d/checker/data/all_data.dill" >> "$GITHUB_ENV"
+              ;;
+          esac
+          if [ "$KIND" != coqa ]; then
+            python -m nltk.downloader -q -d "$RUNNER_TEMP/nltk" punkt punkt_tab
+            echo "NLTK_DATA=$RUNNER_TEMP/nltk" >> "$GITHUB_ENV"
+          fi
+      - name: Observe exact ordinary-entry responses
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          python c-beta/tests/oracle_benchmark_execute.py --kind "$KIND" --data "$DATAFILE" --driver "$RUNNER_TEMP/minidora-bench" --knowledge c-beta/data/knowledge.tsv --vocabulary c-beta/data/vocabulary.tsv --out "$RUNNER_TEMP/observation" --revision "$(git rev-parse HEAD)" --workers 4
+      - name: Score unmodified responses with public checker
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/observation"
+          if [ "$KIND" = coqa ]; then
+            python c-beta/tests/oracle_coqa_predictions.py --responses "$out/responses.jsonl" --out "$out/predictions.json"
+            python "$RUNNER_TEMP/external/evaluate-v1.0.py" --data-file "$DATAFILE" --pred-file "$out/predictions.json" | tee "$out/score.json"
+          else
+            python c-beta/tests/oracle_benchmark_score.py --kind "$KIND" --data "$DATAFILE" --responses "$out/responses.jsonl" --out "$out/score.json"
+          fi
+          python -m json.tool "$out/score.json" >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oracle-${{ matrix.kind }}
+          path: |
+            ${{ runner.temp }}/observation/execution.json
+            ${{ runner.temp }}/observation/score.json
+          if-no-files-found: error
