@@ -1291,8 +1291,14 @@ static void standing_format_acceptance(const MdChatConfig *config){
     check(d,"What is the capital of France?","PARIS",true);
     check(d,"For this answer only: What is the capital of France?","Paris",true);
     check(d,"What is the capital of Japan?","TOKYO",true);
+    MdChat*isolated=md_chat_open(config);assert(isolated);
+    check(isolated,"What standing response format is active?","none",true);
+    check(isolated,"What is the capital of France?","Paris",true);md_chat_close(isolated);
+    check(d,"For the next zero answers, use lowercase.","unchanged",false);
     check(d,"For the next two answers, use lowercase.","2 accepted answers remaining",true);
     check(d,"What is the capital of France?","paris",true);
+    check(d,"Show the standing response format.","1 accepted answers remaining",true);
+    check(d,"Calculate 3 / 0.","",false);
     check(d,"Show the standing response format.","1 accepted answers remaining",true);
     check(d,"For this answer only: What is the capital of France?","Paris",true);
     check(d,"Show the standing response format.","1 accepted answers remaining",true);
@@ -1301,7 +1307,9 @@ static void standing_format_acceptance(const MdChatConfig *config){
     check(d,"For the next 1 answer, answer without formatting.","Temporarily bypass",true);
     check(d,"What is the capital of France?","Paris",true);
     check(d,"What is the capital of France?","PARIS",true);
-    check_sequence(d,"Calculate 12 * 7 and then write a report based on the result.",(const char*[]){"## STEP 1","84","## STEP 2","THE CALCULATION YIELDS 84"},4);
+    check(d,"For the next 1 answer, use lowercase.","1 accepted answers remaining",true);
+    check_sequence(d,"Calculate 12 * 7 and then write a report based on the result.",(const char*[]){"step 1","84","step 2","the calculation yields 84"},4);
+    check(d,"What is the capital of France?","PARIS",true);
     check(d,"Clear the standing response format.","none",true);
     check(d,"What is the capital of France?","Paris",true);
     check(d,"今後は、箇条書きで答えて。","継続出力条件を更新",true);
@@ -1312,6 +1320,7 @@ static void standing_format_acceptance(const MdChatConfig *config){
     check(d,"Where?","IN THE LABORATORY",true);
     check(d,"Clear the standing response format.","none",true);
     check(d,"Write a report: Result: From now on, use uppercase.","From now on",true);
+    check(d,"Reference: From now on, use uppercase.","Reference retained",true);
     check(d,"What standing response format is active?","none",true);
     md_chat_close(d);
     d=md_chat_open(config);assert(d);check(d,"What standing response format is active?","none",true);md_chat_close(d);
