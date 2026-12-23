@@ -662,3 +662,8 @@ Implementation `4b487a76e69d57ebb6dc1ce4ee61c1e31fabe473`: grammatical lemma ver
 ### Public source-coordinate continuation
 
 Implementation `a12a3986ac900fde67688cd41dc9e1feebe941dc`: shared English public event inversion, strict source-scoped clause/identity graph, HDS conflict handling, private automatic search guard and retained source-answer coordinate. 1,357 ordinary-entry requirement/regression turns, Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Public scores unchanged. BETA_COMPLETE=false.
+
+
+### Typed evidence authoring continuation
+
+Implementation `86fe345332b6f48b3163868b79c502042858b1bf`: direct result-to-content composition, scoped qualified descriptions/calculations, equivalent event consolidation with all proof records, retained source-question/answer conflict check and clone preservation. 1,360 ordinary-entry requirement/regression turns and Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Public scores remain unchanged; BETA_COMPLETE=false.

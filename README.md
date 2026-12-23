@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [a12a398](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a12a3986ac900fde67688cd41dc9e1feebe941dc) integrates [public source coordinates and retained answer provenance](c-beta/README.md#public-source-coordinates-and-retained-answer-provenance). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [86fe345](https://github.com/gatchimuchio/MINIDORA-BETA/commit/86fe345332b6f48b3163868b79c502042858b1bf) integrates [typed evidence and document composition](c-beta/README.md#typed-evidence-and-document-composition). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51297601766/artifacts/17645839440) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51297601862): 1,357 dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51297601766): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--public-source-coordinates-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51297890118](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51297890118). Benchmarks are verification gates, not development purposes.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51300552984/artifacts/17649255466) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51300552942): 1,360 dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51300552984): all jobs passed after retrying the general-index job following an HTTP 202 response.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--typed-evidence-and-document-composition-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51300878357](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51300878357). Benchmarks are verification gates, not development purposes.
 
 ### Broader source capability inventory
 
