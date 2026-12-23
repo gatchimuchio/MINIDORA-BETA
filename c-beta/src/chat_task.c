@@ -109,6 +109,8 @@ static bool indirect_question(const char *s,char **out){
 bool request_surface_compile(const Knowledge *k,const char *input,char **surface){
     (void)k;*surface=NULL;
     if(!input||!*input||strlen(input)>CHAT_INPUT_MAX)return true;
+    if(!doc_question_surface(input,surface))return false;
+    if(*surface)return true;
     const char *a=polite(input);const ActionWord *v=english_action(a,false);
     if(at(input,"would you mind ")){
         const char *body=input+15;v=english_action(body,true);

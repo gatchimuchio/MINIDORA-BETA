@@ -933,7 +933,11 @@ static void clause_group_acceptance(void){
     {Knowledge k={0};DocGraph *graph=NULL;Evidence ev={0};DocAnswer a={0};
      assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
      assert(doc_graph_build(&k,"Neri gave Dario a compass. Iona gave Neri a lantern.",&graph));
-     bool ok=doc_graph_query(&k,graph,"To whom did Iona give a lantern?",&ev,&a);
+     DocObservation observed={0};assert(doc_observation(&k,"Iona gave Neri a lantern.",&observed));
+     bool ok=doc_graph_query(&k,graph,"Who did Iona give a lantern to?",&ev,&a);
+     if(!ok||!ev.n){fprintf(stderr,"FAIL stranded role coordinate: observed=%s handled=%d n=%zu\n",observed.key?observed.key:"(none)",(int)a.handled,ev.n);abort();}
+     doc_observation_free(&observed);free(a.focus);evidence_free(&ev);a=(DocAnswer){0};
+     ok=doc_graph_query(&k,graph,"To whom did Iona give a lantern?",&ev,&a);
      if(!ok||!ev.n){fprintf(stderr,"FAIL fronted role coordinate: ok=%d handled=%d conflict=%d blocked=%d n=%zu\n",(int)ok,(int)a.handled,(int)a.conflict,(int)a.blocked,ev.n);abort();}
      free(a.focus);evidence_free(&ev);doc_graph_free(graph);kb_close(&k);}
     check(c,"To whom did Iona give a lantern?","Neri",true);

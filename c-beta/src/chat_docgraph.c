@@ -992,22 +992,25 @@ static bool query_np(const DocGraph *g,const Tokens *t,size_t a,size_t z){
     bool found=false;for(size_t i=0;i<g->n;i++)if(g->v[i].relative_full&&same(v,g->v[i].relative_full)){found=true;break;}
     free(v);return found;
 }
+/* Pied-piping and stranding share one predicate/role grammar. Preserve
+ * the original participant and predicate spans; only the interrogative
+ * pronoun's case and its governing preposition can move. */
+bool doc_question_surface(const char *question,char **out){
+    *out=NULL;Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);
+    if(t.limited||z<4||!in(&t,0,"to|from|by|with")||!in(&t,1,"who|whom|what|which|where")||in(&t,2,"extent|degree"))return true;
+    size_t a=2;while(a<z&&!aux(t.t[a].word)&&!punct(&t,a))a++;
+    if(a+2>=z)return true;
+    for(size_t j=0;j<z;j++)if(t.t[j].quote||in(&t,j,";|:|?"))return true;
+    char *body=slice(&t,eq(&t,1,"whom")?2:1,z);if(!body)return false;
+    ChatBuf b={0};bool ok=cb_fmt(&b,"%s%s %s?",eq(&t,1,"whom")?"Who ":"",body,t.t[0].word);
+    free(body);if(ok){*out=cb_take(&b);ok=*out!=NULL;}else free(b.s);
+    return ok;
+}
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};if(!g||!g->n)return true;
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
-    /* Pied-piped and stranded prepositions are alternative forms of
-       the same requested argument. Compile both through the one
-       inverted-clause grammar (not separate answer heuristics). */
-    if(z>3&&in(&t,0,"to|from|by|with")&&in(&t,1,"who|whom|what|which|where")&&!in(&t,2,"extent|degree")){
-        size_t auxpos=2;while(auxpos<z&&!aux(t.t[auxpos].word)&&!punct(&t,auxpos))auxpos++;
-        if(auxpos+2<z){
-            char *body=slice(&t,eq(&t,1,"whom")?2:1,z);
-            if(!body)return false;
-            ChatBuf normalized={0};bool ok=cb_fmt(&normalized,"%s%s %s?",eq(&t,1,"whom")?"Who ":"",body,t.t[0].word);
-            free(body);if(!ok){free(normalized.s);return false;}
-            ok=doc_graph_query(k,g,normalized.s,e,r);free(normalized.s);return ok;
-        }
-    }
+    char *normalized=NULL;if(!doc_question_surface(question,&normalized))return false;
+    if(normalized){bool ok=doc_graph_query(k,g,normalized,e,r);free(normalized);return ok;}
     DQuery pattern={0};size_t a=0;if(!interrogative(&t,&a,&pattern)){dg_query_free(&pattern);return false;}
     if(a>=z){dg_query_free(&pattern);return true;}
     bool ok=true;

@@ -3,6 +3,7 @@
 #define MD_CHAT_DOCGRAPH_H
 typedef struct DocGraph DocGraph;
 typedef struct {bool handled,polar,conflict,blocked,focus_ambiguous,identity_used,identity_blocked,lexical_used,semantic_used;char *focus;} DocAnswer;
+bool doc_question_surface(const char *question,char **out);
 bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out);
 void doc_graph_free(DocGraph *g);
 bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
