@@ -1421,6 +1421,44 @@ static void generalized_source_workflow_acceptance(const MdChatConfig *config){
     assert(reference_name(&c->references,"first")&&reference_name(&c->references,"fenced"));
     md_chat_close(c);
 }
+/* Independent cross-owner questions: the result is source evidence, not
+ * a merged world claim or an execution of material. */
+static void cross_source_read_acceptance(const MdChatConfig *config){
+    MdChat *c=md_chat_open(config);assert(c);MdChatReply r={0};TaskPlan plan={0};
+    check(c,"Reference named \"inspection\": Object R's mass is 12 kg.","version 1",true);
+    check(c,"Reference named \"handover\": Object R's mass is 14 kg.","version 1",true);
+    ReferenceState *selected=reference_current(&c->references);
+    ReferenceVersion *a=reference_version(reference_name(&c->references,"inspection"),1),*b=reference_version(reference_name(&c->references,"handover"),1);
+    assert(a&&b&&a->state!=b->state&&selected==b->state);
+    check_sequence(c,"Question about each of reference named \"inspection\" and reference named \"handover\": What is Object R's mass?",(const char*[]){"inspection version 1","12 kg","handover version 1","14 kg"},4);
+    assert(reference_current(&c->references)==selected&&a->state->index.accepted.n&&b->state->index.accepted.n&&c->result.complete&&c->result.n>=2);
+    assert(strstr(c->result.items[0].origin,"inspection version 1")&&strstr(c->result.items[1].origin,"handover version 1"));
+    assert(md_chat_turn(c,"Question common to reference named \"inspection\" and reference named \"handover\": What is Object R's mass?",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"12 kg")&&strstr(r.text,"14 kg")&&strstr(r.text,"common answer cannot"));md_chat_reply_free(&r);cases++;
+    check(c,"Update reference named \"handover\": Object R's mass is 12 kg.","version 2",true);
+    check_sequence(c,"Find a common answer in reference named \"inspection\" version 1 and reference named \"handover\" version 2: What is Object R's mass?",(const char*[]){"inspection version 1","12 kg","handover version 2","Same answer in all selected sources"},4);
+    check(c,"Reference named \"other\": Object S's mass is 90 kg.","version 1",true);
+    assert(md_chat_turn(c,"Answer separately from reference named \"inspection\" and reference named \"other\": What is Object R's mass?",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"12 kg")&&strstr(r.text,"other version 1")&&!strstr(r.text,"90 kg"));md_chat_reply_free(&r);cases++;
+    check(c,"Question about each of reference named \"inspection\" version 99 and reference named \"other\": What is Object R's mass?","could not be established",false);
+    check(c,"Select reference named \"inspection\".","selected",true);
+    check(c,"Question about each of the reference and reference named \"inspection\" version 1: What is Object R's mass?","could not be established",false);
+    check(c,"Write a report: Object R's mass is 12 kg.","12 kg",true);
+    check(c,"Save the draft as \"measurements\".","version 1",true);
+    check_sequence(c,"Read each of reference named \"inspection\" and draft named \"measurements\": What is Object R's mass?",(const char*[]){"Reference inspection version 1","12 kg","Draft measurements version 1","12 kg"},4);
+    assert(reference_current(&c->references)==a->state&&c->documents.active_valid&&c->last_document&&strstr(c->last_document,"12 kg"));
+    check_sequence(c,"Write an integrated report from accepted answers from reference named \"inspection\" and accepted answers from reference named \"handover\" version 2.",(const char*[]){"inspection version 1","handover version 2","12 kg"},3);
+    const char *failed="Question about each of reference named \"inspection\" and reference named \"other\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"inspection\".";
+    assert(task_plan(failed,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].requires==1);task_free(&plan);
+    check(c,failed,"Not executed",false);assert(c->tasks.records[0].state==TASK_UNRESOLVED&&c->tasks.records[1].state==TASK_BLOCKED);
+    const char *load="Reference named \"field\": \"Object R's mass is 12 kg.\"; Then question about each of reference named \"field\" and reference named \"inspection\": What is Object R's mass?";
+    assert(task_plan(load,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].source_payload&&plan.steps[1].requires==1);task_free(&plan);
+    check_sequence(c,load,(const char*[]){"field version 1","12 kg","inspection version 1","12 kg"},4);
+    assert(md_chat_turn(c,"Question about each of reference named \"inspection\" and reference named \"field\": What is Object R's mass? Then delete reference named \"field\".",&r)&&r.web_searches==0);md_chat_reply_free(&r);cases++;
+    assert(reference_name(&c->references,"field"));
+    check(c,"名前付き参照資料を登録「第一」：部品Aの質量は12 kgです。","第1版",true);
+    check(c,"名前付き参照資料を登録「第二」：部品Aの質量は15 kgです。","第1版",true);
+    check_sequence(c,"資料ごとの質問 参照資料「第一」と参照資料「第二」：部品Aの質量は何ですか？",(const char*[]){"第一 第1版","12 kg","第二 第1版","15 kg"},4);
+    md_chat_close(c);
+}
 int main(void){
     japanese_public_graph_acceptance();
     joint_prose_acceptance();
@@ -1454,6 +1492,7 @@ int main(void){
     standing_format_acceptance(&config);
     named_reference_acceptance(&config);
     generalized_source_workflow_acceptance(&config);
+    cross_source_read_acceptance(&config);
     integrated_author_reading(&config);
     form_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);

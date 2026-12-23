@@ -1068,7 +1068,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
 /* Scoped document interaction: the source is immutable until another
  * explicit reference registration or clear command. Do not consult the
  * global knowledge base or WebRun for reference-only questions. */
-static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply);
+static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record);
 /* Registry transitions, unlike content answers, cannot replace the user's
  * previous accepted answer. Prepare all allocations and bind the selected
  * revision and exact source hashes before adopting a state change. */
@@ -1081,7 +1081,7 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
     size_t revision=0;ChatBuf proof={0},candidate={0};char digest[65]={0},ticket[65]={0};
     const char *failure=tr(r->english,"指定した参照資料・版・操作を確認できません。","The specified reference, version or operation could not be established.");
     if(valid&&r->kind==NR_ASK&&target){
-        return scoped_read_answer(c,input,r->payload,&target->doc,&target->index,&target->events,reply);
+        return scoped_read_answer(c,input,r->payload,&target->doc,&target->index,&target->events,reply,true);
     }
     if(valid)switch(r->kind){
         case NR_SET:case NR_UPDATE:
@@ -1172,7 +1172,7 @@ static bool reference_turn(MdChat *c,const char *input,ReferenceRequest req,MdCh
     else if(req.kind==REF_ASK){
         char *question=chat_trim(req.payload);if(!question)return false;
         if(strlen(question)<=CHAT_TEXT_MAX){
-            ok=scoped_read_answer(c,input,question,&reference_current(&c->references)->doc,&reference_current(&c->references)->index,&reference_current(&c->references)->events,reply);free(question);return ok;
+            ok=scoped_read_answer(c,input,question,&reference_current(&c->references)->doc,&reference_current(&c->references)->index,&reference_current(&c->references)->events,reply,true);free(question);return ok;
         }
         free(question);failure=tr(req.english,"参照資料への質問が処理範囲を超えています。","The reference question exceeds the supported scope.");
     }else if(req.kind==REF_SHOW){candidate=chat_dup(source);ok=candidate!=NULL;}
@@ -1470,6 +1470,82 @@ static bool named_draft_turn(MdChat *c,const char *input,MdChatReply *reply,bool
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
+/* Cross-owner reading observes one independently built local index at a time.
+ * Fresh question scope prevents a pronoun or cursor from a previous document
+ * from silently binding the same question to different entities. Retained
+ * reference archives receive only individually adopted source coordinates;
+ * the active reference, draft and existing read cursor do not change. */
+static bool cross_source_read(MdChat *c,const char *input,const ContentRequest *p,const ContentSource *sources,ReferenceState *const *owners,size_t count,bool valid,const OutContract *format,MdChatReply *reply){
+    bool en=p->english,common=p->mode==CONTENT_READ_COMMON,ok=true,complete=valid,agree=true;
+    size_t actions=0;char *first_answer=NULL,*question=p->literal?chat_trim(p->literal):NULL;
+    ChatBuf body={0},proof={0};ResultSet combined={.complete=true};
+    if(p->literal&&!question)ok=false;
+    if(!question||!*question||strlen(question)>CHAT_TEXT_MAX)complete=valid=false;
+    if(valid&&ok)ok=cb_fmt(&proof,"mode=%d; sources=%zu; question=%s\n",(int)p->mode,count,question);
+    for(size_t i=0;i<count&&ok&&valid;i++){
+        const ContentSource *src=&sources[i];
+        ReferenceState *scope=calloc(1,sizeof(*scope));MdChatReply local={0};char digest[65]={0};ChatBuf label={0};
+        if(!scope){ok=false;break;}
+        bool reference=owners[i]!=NULL;
+        ok=cb_fmt(&label,tr(en,reference?"参照資料 %s":"下書き %s",reference?"Reference %s":"Draft %s"),src->label)&&
+            md_sha256((const unsigned char*)src->text,strlen(src->text),digest)==MD_OK&&
+            reference_state_build(&c->knowledge,src->text,scope);
+        result_free(&c->pending_result);
+        if(ok)ok=scoped_read_answer(c,input,question,&scope->doc,&scope->index,&scope->events,&local,false);
+        if(ok){
+            actions+=local.decision_actions;
+            const ResultSet *accepted=&scope->index.accepted;
+            bool retained=local.resolved&&accepted->complete&&accepted->n;
+            complete=complete&&retained;
+            ok=cb_fmt(&body,"%s%s:\n%s\n",i?"\n":"",label.s,local.text)&&
+               cb_fmt(&proof,"owner=%s; sha256=%s; accepted=%d; response=%s\n",label.s,digest,(int)retained,local.text);
+            if(ok&&retained){
+                if(reference)ok=reading_record_results(&owners[i]->index,accepted);
+                for(size_t j=0;j<accepted->n&&ok;j++){
+                    const ResultItem *x=&accepted->items[j];ChatBuf origin={0};
+                    ok=cb_fmt(&origin,"%s; sha256=%s; %s",label.s,digest,x->origin)&&
+                       cb_fmt(&proof,"coordinate=%s; relation=%s; value=%s; evidence=%s; source=%s\n",x->subject,x->relation,x->value,x->origin,x->document?x->document:"");
+                    if(ok)ok=x->kind==RESULT_SOURCE_ANSWER?result_add_source_answer(&combined,x->subject,x->value,origin.s,x->document):
+                        result_add(&combined,x->kind,x->subject,x->relation,x->value,origin.s,true);
+                    free(origin.s);
+                }
+                if(!first_answer){first_answer=chat_dup(local.text);ok=ok&&first_answer!=NULL;}
+                else if(strcmp(first_answer,local.text))agree=false;
+            }
+            if(!retained&&ok)ok=cb_add(&body,tr(en,"（この資料の回答は根拠を含めて確定していません。）\n","(The answer from this source is not fully established with retained evidence.)\n"));
+        }
+        md_chat_reply_free(&local);result_free(&c->pending_result);reference_state_free(scope);free(scope);free(label.s);
+    }
+    complete=complete&&combined.complete&&combined.n>0;
+    if(valid&&ok){
+        if(common&&complete&&agree)ok=cb_fmt(&body,tr(en,"\n各資料の回答が一致：%s\n","\nSame answer in all selected sources: %s\n"),first_answer);
+        else if(common&&complete&&!agree)ok=cb_add(&body,tr(en,"\n各資料の回答が異なります。共通回答は確定できません。","\nThe source answers differ; a common answer cannot be established."));
+        else if(!complete)ok=cb_add(&body,tr(en,"\n一部の資料への回答を確定できません。","\nAn answer could not be established for every source."));
+        if(common&&!agree)complete=false;
+        /* A common answer is identical returned content for this question,
+           not proof of common world identity, truth or equivalent wording. */
+    }else if(ok)ok=cb_add(&body,tr(en,"指定した資料・版・質問を確認できません。","The selected sources, versions or question could not be established."));
+    if(ok&&format&&format->handled&&complete){
+        char *candidate=NULL,*observation=NULL;bool fulfilled=false;
+        ok=contract_realize(format,body.s,&candidate,&fulfilled,&observation);
+        if(ok&&(!fulfilled||!candidate||strcmp(candidate,body.s))){
+            complete=false;ok=cb_add(&body,tr(en,"\n資料の根拠を保持したまま出力条件を成立させられません。","\nThe output conditions cannot be satisfied while preserving the source evidence."));
+        }
+        free(candidate);free(observation);
+    }
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *ev=ok?coordinate(&w,"利用者要求","資料別回答の採用と共通回答の判定"):NULL;
+    ok=ok&&ev&&document_evidence(ev,input,proof.s,complete?body.s:NULL,ticket)&&decide(c,&w,&d);
+    if(ok){
+        reply->decision_actions=actions+d.actions;reply->resolved=document_selected(&d,ticket);
+        reply->text=cb_take(&body);ok=reply->text!=NULL;
+        if(ok&&reply->resolved){c->pending_result=combined;combined=(ResultSet){0};}
+        if(ok)history_add(c,input,reply->text);
+    }
+    free(first_answer);free(question);free(body.s);free(proof.s);result_free(&combined);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 /* Source-owner binding for content synthesis. All material stays local,
  * with no conversion of a document body into a new user command. */
 static bool content_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
@@ -1477,6 +1553,7 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
     *handled=p.handled;if(!p.handled){content_request_free(&p);return true;}
     ContentSource sources[CONTENT_SOURCES]={0};char *labels[CONTENT_SOURCES]={0};
     ReferenceState *reference_owners[CONTENT_SOURCES]={0};bool reference_answer[CONTENT_SOURCES]={0};
+    bool read=p.mode==CONTENT_READ_EACH||p.mode==CONTENT_READ_COMMON;
     bool ok=true,valid=p.valid;ContentOutput content={0};
     const char *failure=tr(p.english,"指定した資料・名前・版・比較対象を確認できません。","The specified source, document name/version or comparison target could not be established.");
     size_t count=0;
@@ -1514,7 +1591,14 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
             }
             if(answers&&(!src->result||!src->result->complete||!src->result->n)){valid=false;failure=tr(p.english,"指定資料への採用回答が存在しないか、全件を保持できていません。","No complete retained answer set is available for the selected source.");}
         }
-        else if(r->owner==CS_DRAFT){src->label=tr(p.english,"選択中の下書き","Current draft");src->text=c->last_document;src->material=c->document_material;}
+        else if(r->owner==CS_DRAFT){
+            src->label=tr(p.english,"選択中の下書き","Current draft");src->text=c->last_document;src->material=c->document_material;
+            if(read&&c->documents.active_valid&&c->documents.active<c->documents.n){
+                const NamedDraft *x=&c->documents.items[c->documents.active];ChatBuf label={0};
+                ok=cb_fmt(&label,tr(p.english,"%s 第%zu版","%s version %zu"),x->name,x->revision);
+                if(ok){labels[count]=cb_take(&label);ok=labels[count]!=NULL;src->label=labels[count];}else free(label.s);
+            }
+        }
         else if(r->owner==CS_PREVIOUS&&c->last_resolved){src->label=tr(p.english,"直前の採用結果","Previous accepted result");src->text=c->last_answer;src->result=&c->result;}
         else if(r->owner==CS_NAMED){
             size_t j=named_draft_find(&c->documents,r->name);
@@ -1525,7 +1609,13 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
             }
         }
         if(!(src->text&&*src->text)&&!(src->result&&src->result->complete&&src->result->n))valid=false;
+        if(read&&src->label&&!reference_owners[count])for(size_t j=0;j<count;j++)if(!reference_owners[j]&&sources[j].label&&!strcmp(src->label,sources[j].label))valid=false;
         count++;
+    }
+    if(read){
+        if(ok)ok=cross_source_read(c,input,&p,sources,reference_owners,count,valid,format,reply);
+        for(size_t i=0;i<count;i++)free(labels[i]);content_request_free(&p);
+        return ok;
     }
     OutContract contract={0};if(ok)ok=format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract);
     const char *const strict[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
@@ -1573,7 +1663,7 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * Resolve a requested coordinate rather than requiring every irrelevant
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
-static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply){
+static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
@@ -1626,7 +1716,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count>1){
             /* Multiple coordinates retain the established structured
              * rendering and complete per-coordinate decision. */
-            ok=semantic_turn(c,&sp,input,reply,&doc->passage,true);
+            ok=semantic_turn(c,&sp,input,reply,&doc->passage,record);
             if(ok&&reply->resolved){
                 const char *subjects[SEM_MAX]={0},*relation=NULL;size_t n=0;bool homogeneous=true;
                 for(size_t i=0;i<sp.count;i++)if(sp.frames[i].op!=SEM_REVERSE){
@@ -1717,7 +1807,7 @@ reading_decide:
                 }
             }
         }else reply->text=chat_dup((rd.conflict||d.items[0].kind==MD_DECISION_CONFLICT)?tr(en,"資料の記述が競合し、回答を確定できません。","The passage contains conflicting evidence; the answer cannot be established."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
-        ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+        ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
@@ -1738,7 +1828,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     ReferenceDoc *doc=fresh?&next:&c->reading;bool ok=events!=NULL;
     ReadIndex next_index={0},*index=fresh?&next_index:&c->reading_index;
     if(fresh&&ok)ok=reference_build(&c->knowledge,body,doc)&&reading_index_build(&c->knowledge,body,index,events);
-    if(ok)ok=scoped_read_answer(c,input,question,doc,index,events,reply);
+    if(ok)ok=scoped_read_answer(c,input,question,doc,index,events,reply,true);
     if(ok&&fresh&&doc->text){
         reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);
         c->reading=next;next=(ReferenceDoc){0};c->reading_events=*events;*events=(EventGraph){0};c->reading_index=next_index;next_index=(ReadIndex){0};

@@ -458,6 +458,10 @@ static bool question_contract(const char *input,const char *question,OutContract
     free(h.request);h.request=joined;*c=h;return true;
 }
 bool contract_parse(const char *input,OutContract *c){
+    /* The multi-source question is an opaque operand, not a standalone
+       output instruction. Standing formatting is evaluated on the final
+       result by the aggregate reader. */
+    if(content_question_mode(input,NULL,NULL,NULL)!=CONTENT_NONE){*c=(OutContract){0};return true;}
     const char *q=passage_question_payload(input);if(q)return question_contract(input,q,c);
     NamedReferenceRequest nr=named_reference_parse(input);
     if(nr.kind!=NR_NONE){if(nr.valid&&nr.kind==NR_ASK)return question_contract(input,nr.payload,c);*c=(OutContract){0};return true;}

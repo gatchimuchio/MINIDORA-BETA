@@ -72,6 +72,7 @@ static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
 }
 static RequestAction strict_action(const char *s){
     const char *a=polite(s);
+    if(content_question_mode(a,NULL,NULL,NULL)!=CONTENT_NONE)return RA_READ;
     bool previous=false;if(revision_scope(a,&previous)==REV_LITERAL)return RA_EDIT;
     const char *const draft_controls[]={"下書きを保存：","下書きを保存:","下書きを選択：","下書きを選択:","下書きを表示：","下書きを表示:","下書きを復元：","下書きを復元:","下書きを削除：","下書きを削除:"};
     if(head(a,draft_controls,sizeof draft_controls/sizeof *draft_controls))return RA_STATE;
@@ -116,6 +117,7 @@ static bool indirect_question(const char *s,char **out){
 bool request_surface_compile(const Knowledge *k,const char *input,char **surface){
     (void)k;*surface=NULL;
     if(!input||!*input||strlen(input)>CHAT_INPUT_MAX)return true;
+    if(content_question_mode(input,NULL,NULL,NULL)!=CONTENT_NONE)return true;
     if(!doc_question_surface(input,surface))return false;
     if(*surface)return true;
     const char *a=polite(input);const ActionWord *v=english_action(a,false);
@@ -281,7 +283,7 @@ static bool source_payload_shell(const char *s,bool *local){
     bool ok=artifact_plan(s,&art)&&content_request(s,&content);
     *local=(named.valid&&(named.kind==NR_SET||named.kind==NR_UPDATE||named.kind==NR_ASK))||
         (reference.kind==REF_SET||reference.kind==REF_ASK||reference.kind==REF_FIND)||
-        passage_header(s)||(content.handled&&content.valid&&content.count==1&&content.sources[0].owner==CS_INLINE)||
+        passage_header(s)||content.mode==CONTENT_READ_EACH||content.mode==CONTENT_READ_COMMON||(content.handled&&content.valid&&content.count==1&&content.sources[0].owner==CS_INLINE)||
         (art.handled&&art.valid&&art.owner==ART_INLINE);
     artifact_free(&art);content_request_free(&content);
     if(ok&&!*local){
@@ -677,6 +679,26 @@ static bool bind_edges(TaskPlan *p){
                     if((r->owner==CS_NAMED_REFERENCE||r->owner==CS_NAMED_REFERENCE_ANSWERS)&&r->name&&!strcmp(r->name,prev.name)&&
                        (state||(read&&r->owner==CS_NAMED_REFERENCE_ANSWERS&&(!r->revision||!prev.revision||r->revision==prev.revision))))dependency=true;
                 }
+            }
+            if(content_question_mode(p->steps[j].request,NULL,NULL,NULL)!=CONTENT_NONE){
+                ContentRequest earlier={0};
+                if(!content_request(p->steps[j].request,&earlier)){
+                    content_request_free(&earlier);named_draft_request_free(&current_draft);
+                    free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;
+                }
+                for(size_t z=0;z<earlier.count;z++){
+                    const ContentRef *r=&earlier.sources[z];
+                    if(r->owner!=CS_REFERENCE&&r->owner!=CS_NAMED_REFERENCE)continue;
+                    if(reference_answers)dependency=true;
+                    if(a.owner==ART_NAMED_REFERENCE_ANSWERS&&a.source_name&&
+                       (r->owner==CS_REFERENCE||(r->name&&!strcmp(a.source_name,r->name)&&(!a.source_revision||!r->revision||a.source_revision==r->revision))))dependency=true;
+                    for(size_t v=0;v<c.count;v++){
+                        const ContentRef *dest=&c.sources[v];
+                        if(dest->owner==CS_NAMED_REFERENCE_ANSWERS&&dest->name&&
+                           (r->owner==CS_REFERENCE||(r->name&&!strcmp(dest->name,r->name)&&(!dest->revision||!r->revision||dest->revision==r->revision))))dependency=true;
+                    }
+                }
+                content_request_free(&earlier);
             }
             NamedDraftRequest nd={0};
             if(!named_draft_parse(p->steps[j].request,&nd)){

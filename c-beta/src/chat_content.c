@@ -117,6 +117,22 @@ static bool source_list(ContentRequest *p,const char *s,bool *matched){
     if(!all&&p->count>initial)p->valid=false;
     return true;
 }
+/* Recognize the outer operation before any question text is inspected.
+ * The same typed source list is shared with authoring and comparison. */
+ContentMode content_question_mode(const char *input,const char **scope,const char **end,const char **question){
+    const char *a=polite(input);
+    const char *const each[]={"question about each of ","answer separately from ","read each of ","資料ごとの質問 ","資料別の質問 "};
+    const char *const common[]={"question common to ","find a common answer in ","answer in common from ","資料共通の質問 ","共通回答の質問 "};
+    ContentMode mode=CONTENT_NONE;
+    for(size_t i=0;i<sizeof each/sizeof *each;i++)if(at(a,each[i])){a+=strlen(each[i]);mode=CONTENT_READ_EACH;break;}
+    if(mode==CONTENT_NONE)for(size_t i=0;i<sizeof common/sizeof *common;i++)if(at(a,common[i])){a+=strlen(common[i]);mode=CONTENT_READ_COMMON;break;}
+    if(mode==CONTENT_NONE)return mode;
+    const char *const delims[]={":","："};size_t w=0;const char *z=first(a,delims,2,&w);
+    if(scope)*scope=a;
+    if(end)*end=z?z:a+strlen(a);
+    if(question)*question=z?z+w:NULL;
+    return mode;
+}
 static bool target_list(ContentRequest *p,const char *s){
     const char *a=s,*end=s+strlen(s);size_t n=0;
     while(a<end){
@@ -134,6 +150,21 @@ static bool target_list(ContentRequest *p,const char *s){
 }
 bool content_request(const char *input,ContentRequest *p){
     *p=(ContentRequest){0};p->valid=true;
+    const char *scope_start=NULL,*scope_end=NULL,*question=NULL;
+    ContentMode read=content_question_mode(input,&scope_start,&scope_end,&question);
+    if(read!=CONTENT_NONE){
+        p->mode=read;p->handled=true;p->english=chat_is_english(polite(input));p->literal=question;
+        p->control=span(input,scope_end);if(!p->control)return false;
+        if(!question||!*question||scope_end-scope_start>CHAT_TEXT_MAX){p->valid=false;return true;}
+        char *scope=span(scope_start,scope_end);if(!scope)return false;
+        bool matched=false,ok=source_list(p,scope,&matched);free(scope);if(!ok)return false;
+        p->valid=p->valid&&matched&&p->count>=2;
+        for(size_t i=0;i<p->count;i++){
+            ContentOwner o=p->sources[i].owner;
+            if(o!=CS_REFERENCE&&o!=CS_NAMED_REFERENCE&&o!=CS_DRAFT&&o!=CS_NAMED)p->valid=false;
+        }
+        return true;
+    }
     size_t w=0;const char *const delims[]={":","："};const char *body=first(input,delims,2,&w);
     const char *end=body?body:input+strlen(input);
     if((size_t)(end-input)>CHAT_TEXT_MAX)return true;

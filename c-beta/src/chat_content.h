@@ -5,7 +5,7 @@
  * scoped to their owner, not global facts or executable requests. */
 #define CONTENT_SOURCES 8
 #define CONTENT_TARGETS 16
-typedef enum {CONTENT_NONE,CONTENT_COMPARE,CONTENT_ANALYZE,CONTENT_SYNTHESIZE} ContentMode;
+typedef enum {CONTENT_NONE,CONTENT_COMPARE,CONTENT_ANALYZE,CONTENT_SYNTHESIZE,CONTENT_READ_EACH,CONTENT_READ_COMMON} ContentMode;
 typedef enum {CS_INLINE,CS_REFERENCE,CS_DRAFT,CS_PREVIOUS,CS_NAMED,CS_TASK,CS_PASSAGE_ANSWERS,CS_REFERENCE_ANSWERS,CS_NAMED_REFERENCE,CS_NAMED_REFERENCE_ANSWERS} ContentOwner;
 typedef struct {ContentOwner owner;char *name;size_t revision;TaskSelection selection;} ContentRef;
 typedef struct {
@@ -30,6 +30,8 @@ typedef struct {
 /* Parse exactly one explicit named source operand using the same
  * ownership grammar as integrated compositions. Caller owns out->name. */
 bool content_named_source(const char *scope,ContentRef *out,bool *recognized,bool *valid);
+/* A local multi-source question owns its entire question operand. */
+ContentMode content_question_mode(const char *input,const char **scope,const char **end,const char **question);
 bool content_request(const char *input,ContentRequest *p);
 void content_request_free(ContentRequest *p);
 bool content_compose(const Knowledge *k,const ContentRequest *request,const ContentSource *sources,size_t count,ContentOutput *out);
