@@ -1,0 +1,27 @@
+input=What is a device that contains the word 'Cedar'?
+handled=0 owner=0 rules=0 unparsed=0 request=What is a device that contains the word 'Cedar'?
+
+input=Write a report about a device that contains the word 'Cedar'.
+handled=0 owner=0 rules=0 unparsed=0 request=Write a report about a device that contains the word 'Cedar'.
+
+input=Write a report about a device including the word 'Cedar'.
+handled=1 owner=0 rules=1 unparsed=0 request=Write a report about a device
+
+input=Write a sentence that contains the word 'Cedar'.
+handled=1 owner=0 rules=1 unparsed=0 request=Write a sentence
+
+input=Write a sentence using the word 'Cedar'.
+handled=1 owner=0 rules=1 unparsed=0 request=Write a sentence
+
+input=Explain pump. It should withstand pressure.
+handled=1 owner=0 rules=0 unparsed=1 request=Explain pump. It should withstand pressure.
+
+input=Write a paragraph about pump. It must contain exactly six words.
+handled=1 owner=0 rules=0 unparsed=0 request=Write a paragraph about pump.
+
+input=Compare two devices with the word 'Cedar'.
+handled=0 owner=0 rules=0 unparsed=0 request=Compare two devices with the word 'Cedar'.
+
+input=Write a report: Result: Use exactly two words.
+handled=0 owner=0 rules=0 unparsed=0 request=Write a report: Result: Use exactly two words.
+

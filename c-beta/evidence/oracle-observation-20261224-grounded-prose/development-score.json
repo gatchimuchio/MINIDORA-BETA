@@ -1,0 +1,434 @@
+{
+  "before": {
+    "passed": 13,
+    "total": 30,
+    "results": [
+      {
+        "request": "I'd like a paragraph about transformer.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "We can talk about I'd like a paragraph about transformer. Which aspect interests you most?",
+        "pass": false
+      },
+      {
+        "request": "Would it be possible to produce a passage about pump?",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "A machine adding energy to a fluid to change flow or pressure.\nEvidence: 内蔵一般知識（編集版）",
+        "pass": true
+      },
+      {
+        "request": "Can I get a brief overview of the Moon?",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "Moon / Can I get a brief overview: I don't have sufficient evidence.",
+        "pass": false
+      },
+      {
+        "request": "Compose two paragraphs about carbon dioxide.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## two paragraphs\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded classification of carbon dioxide is 化合物. [S1.2] The recorded composition of carbon dioxide is CO₂. [S1.3]\n\n## Other scoped findings\n\nRecorded description: carbon dioxide / definition: The compound CO₂, a greenhouse gas. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] carbon dioxide / definition: The compound CO₂, a greenhouse gas. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] carbon dioxide / classification: 化合物 (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] carbon dioxide / composition: CO₂ (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)",
+        "pass": false
+      },
+      {
+        "request": "Write a paragraph about oxygen. Use exactly two sentences.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "## paragraph\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded classification of oxygen is 元素. [S1.2]\n\n## Other scoped findings\n\nRecorded description: oxygen / definition: Element 8; molecular oxygen O₂ is a major component of ordinary air. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] oxygen / definition: Element 8; molecular oxygen O₂ is a major component of ordinary air. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] oxygen / classification: 元素 (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n\nIncomplete: the requested constraints or full meaning-preserving transformation could not be established. sentences=11 required [2,2]",
+        "pass": false
+      },
+      {
+        "request": "水について文章を書いて",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## 文書\n\n以下は提示された1件の資料の範囲での記述・分析である。\n\n## 対象ごとの統合記述\n\n資料では水の分類は化合物と記録されている。 [S1.2]資料では水の構成はH₂Oと記録されている。 [S1.3]\n\n## その他の範囲限定記述\n\n記録された記述：水 / 定義：水素と酸素からなる化合物H₂O。通常の地上条件では液体として存在する。 [S1.1]\n\n## 根拠となる資料記述\n\n**S1 — 取得した主題資料**\n- [S1.1] 水 / 定義：水素と酸素からなる化合物H₂O。通常の地上条件では液体として存在する。（根拠：取得した主題資料 [1]: 内蔵一般知識（編集版））\n- [S1.2] 水 / 分類：化合物（根拠：取得した主題資料 [2]: 内蔵一般知識（編集版））\n- [S1.3] 水 / 構成：H₂O（根拠：取得した主題資料 [3]: 内蔵一般知識（編集版））",
+        "pass": true
+      },
+      {
+        "request": "太陽について説明文をお願いします",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "そうなんですね。「太陽について説明文をお願いします」という話、もう少し聞かせてください。",
+        "pass": false
+      },
+      {
+        "request": "I'd appreciate it if you could write a short overview of the pump.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "We can talk about I'd appreciate it if you could write a short overview of the pump. Which aspect interests you most?",
+        "pass": false
+      },
+      {
+        "request": "I need a paragraph about platypus.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "You mentioned \"I need a paragraph about platypus\". What part of that stands out to you?",
+        "pass": false
+      },
+      {
+        "request": "Please write a paragraph about an undocumented experimental object ZZKQ.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "Please provide the source text or specific topic.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about transformer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## paragraph\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded principle of transformer is electromagnetic induction. [S1.2] The recorded classification of transformer is 電気機器. [S1.3]\n\n## Other scoped findings\n\nRecorded description: transformer / definition: An electrical device changing AC voltage and current through electromagnetic induction. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] transformer / definition: An electrical device changing AC voltage and current through electromagnetic induction. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] transformer / principle: electromagnetic induction (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] transformer / classification: 電気機器 (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)",
+        "pass": false
+      },
+      {
+        "request": "Do the same for pump.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "Incomplete: the topic, audience, dimensions, selected edit owner or additional conditions cannot be fully interpreted.",
+        "pass": false
+      },
+      {
+        "request": "Make the previous answer uppercase.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "The specified prior output or formatting conditions could not be fulfilled.",
+        "pass": false
+      },
+      {
+        "request": "Show the previous answer.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "There is no document to revise yet.",
+        "pass": false
+      },
+      {
+        "request": "Write a paragraph about the Moon.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## paragraph\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded principle of Moon is reflection of sunlight. [S1.2] The recorded classification of Moon is 衛星. [S1.3]\n\n## Other scoped findings\n\nRecorded description: Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] Moon / principle: reflection of sunlight (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] Moon / classification: 衛星 (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)",
+        "pass": false
+      },
+      {
+        "request": "Show the previous answer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## paragraph\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded principle of Moon is reflection of sunlight. [S1.2] The recorded classification of Moon is 衛星. [S1.3]\n\n## Other scoped findings\n\nRecorded description: Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] Moon / principle: reflection of sunlight (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] Moon / classification: 衛星 (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)",
+        "pass": false
+      },
+      {
+        "request": "I need a pump.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "You mentioned \"I need a pump\". What part of that stands out to you?",
+        "pass": true
+      },
+      {
+        "request": "Explain pump. It should withstand pressure.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "pump: A machine adding energy to a fluid to change flow or pressure. use: transport, pressurization and circulation of fluid. classification: machine.\nEvidence: 内蔵一般知識（編集版）\n\nAdditional output constraints not fully satisfied: ; additional instruction remains unparsed. The requested content or purpose has not been fully fulfilled.",
+        "pass": true
+      },
+      {
+        "request": "What is a device that contains the word 'Cedar'?",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "a device / definition: Dictionary meaning of a device (WordNet):\n1. [noun] any clever maneuver; \"he would stoop to any device to win a point\"; \"it was a great sales gimmick\"; \"a cheap promotions gimmick for greedy businessmen\"  \n2. [noun] an instrumentality invented for a particular purpose; \"the device is small enough to wear on your wrist\"; \"a device intended to conserve water\"  \n3. [noun] an emblematic design (especially in heraldry); \"he was recognized by the device on his shield\"  \n4. [noun] any ornamental pattern or design (as in embroidery)  \n5. [noun] something in an artistic work designed to achieve a particular effect  \nMeaning depends on context.\nEvidence: WordNet 3.0 / Japanese WordNet (lexical observation)\n\nAdditional output constraints not fully satisfied: whole text word \"Cedar\": 0/1 units satisfy [1,unbounded] (actual 0). The requested content or purpose has not been fully fulfilled.",
+        "pass": true
+      },
+      {
+        "request": "Write a report about a device that contains the word 'Cedar'.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "Please provide the source text or specific topic.",
+        "pass": true
+      },
+      {
+        "request": "Write a sentence that contains the word 'Cedar'.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "I noticed Cedar.",
+        "pass": true
+      },
+      {
+        "request": "TrialValveR's mass is 9 kg.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / mass is 9 kg. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "TrialValveR's color is orange.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / color is orange. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "Could I have a paragraph about TrialValveR?",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "I don't have sufficient evidence.",
+        "pass": false
+      },
+      {
+        "request": "TrialValveR's mass is 11 kg.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / mass is 11 kg. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about TrialValveR.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "Please provide the source text or specific topic.",
+        "pass": false
+      },
+      {
+        "request": "Write a paragraph about transformer. Use exactly two paragraphs.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "## paragraph\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded principle of transformer is electromagnetic induction. [S1.2] The recorded classification of transformer is 電気機器. [S1.3]\n\n## Other scoped findings\n\nRecorded description: transformer / definition: An electrical device changing AC voltage and current through electromagnetic induction. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] transformer / definition: An electrical device changing AC voltage and current through electromagnetic induction. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] transformer / principle: electromagnetic induction (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] transformer / classification: 電気機器 (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)\n\nIncomplete: the requested constraints or full meaning-preserving transformation could not be established. paragraphs=8 required [2,2]",
+        "pass": true
+      },
+      {
+        "request": "月についての段落を書いて",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## 文書\n\n以下は提示された1件の資料の範囲での記述・分析である。\n\n## 対象ごとの統合記述\n\n資料では月の原理は太陽光の反射と記録されている。 [S1.2]資料では月の分類は衛星と記録されている。 [S1.3]\n\n## その他の範囲限定記述\n\n記録された記述：月 / 定義：地球の天然衛星。地球を公転し、太陽光を反射する。 [S1.1]\n\n## 根拠となる資料記述\n\n**S1 — 取得した主題資料**\n- [S1.1] 月 / 定義：地球の天然衛星。地球を公転し、太陽光を反射する。（根拠：取得した主題資料 [1]: 内蔵一般知識（編集版））\n- [S1.2] 月 / 原理：太陽光の反射（根拠：取得した主題資料 [2]: 内蔵一般知識（編集版））\n- [S1.3] 月 / 分類：衛星（根拠：取得した主題資料 [3]: 内蔵一般知識（編集版））",
+        "pass": false
+      },
+      {
+        "request": "Write an article about the Moon.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "## article\n\nThe following findings are limited to the 1 supplied source(s).\n\n## Integrated descriptions\n\nThe recorded principle of Moon is reflection of sunlight. [S1.2] The recorded classification of Moon is 衛星. [S1.3]\n\n## Other scoped findings\n\nRecorded description: Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. [S1.1]\n\n## Source statements\n\n**S1 — Acquired topic material**\n- [S1.1] Moon / definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. (Evidence: Acquired topic material [1]: 内蔵一般知識（編集版）)\n- [S1.2] Moon / principle: reflection of sunlight (Evidence: Acquired topic material [2]: 内蔵一般知識（編集版）)\n- [S1.3] Moon / classification: 衛星 (Evidence: Acquired topic material [3]: 内蔵一般知識（編集版）)",
+        "pass": true
+      },
+      {
+        "request": "Now do the same for the Sun.",
+        "expected_resolved": true,
+        "resolved": false,
+        "answer": "Incomplete: the topic, audience, dimensions, selected edit owner or additional conditions cannot be fully interpreted.",
+        "pass": false
+      }
+    ]
+  },
+  "after": {
+    "passed": 28,
+    "total": 30,
+    "results": [
+      {
+        "request": "I'd like a paragraph about transformer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term transformer refers to an electrical device changing AC voltage and current through electromagnetic induction. Its principle is electromagnetic induction. Its classification is electrical equipment.",
+        "pass": true
+      },
+      {
+        "request": "Would it be possible to produce a passage about pump?",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term pump refers to a machine adding energy to a fluid to change flow or pressure. Its use is transport, pressurization and circulation of fluid. Its classification is machine.",
+        "pass": true
+      },
+      {
+        "request": "Can I get a brief overview of the Moon?",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Moon — definition: Earth's natural satellite, orbiting Earth and reflecting sunlight.\n\nIts principle is reflection of sunlight.\n\nIts classification is satellite.",
+        "pass": true
+      },
+      {
+        "request": "Compose two paragraphs about carbon dioxide.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term carbon dioxide refers to the compound CO₂, a greenhouse gas.\n\nIts composition is CO₂. Its classification is compound.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about oxygen. Use exactly two sentences.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "oxygen — definition: Element 8; molecular oxygen O₂ is a major component of ordinary air. Its classification is element.",
+        "pass": true
+      },
+      {
+        "request": "水について文章を書いて",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "水の定義：水素と酸素からなる化合物H₂O。通常の地上条件では液体として存在する。\n\n水の構成：H₂O。\n\n水の分類：化合物。",
+        "pass": true
+      },
+      {
+        "request": "太陽について説明文をお願いします",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "そうなんですね。「太陽について説明文をお願いします」という話、もう少し聞かせてください。",
+        "pass": false
+      },
+      {
+        "request": "I'd appreciate it if you could write a short overview of the pump.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term pump refers to a machine adding energy to a fluid to change flow or pressure.\n\nIts use is transport, pressurization and circulation of fluid.\n\nIts classification is machine.",
+        "pass": true
+      },
+      {
+        "request": "I need a paragraph about platypus.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "platypus — definition: Dictionary meaning of platypus (WordNet):\n1. [noun] small densely furred aquatic monotreme of Australia and Tasmania having a broad bill and tail and webbed feet; only species in the family Ornithorhynchidae  .",
+        "pass": false
+      },
+      {
+        "request": "Please write a paragraph about an undocumented experimental object ZZKQ.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "# an undocumented experimental object ZZKQ\n\n## definition\nInsufficient evidence.\n\n\n\nIncomplete: not every requested dimension or output constraint is established.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about transformer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term transformer refers to an electrical device changing AC voltage and current through electromagnetic induction. Its principle is electromagnetic induction. Its classification is electrical equipment.",
+        "pass": true
+      },
+      {
+        "request": "Do the same for pump.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term pump refers to a machine adding energy to a fluid to change flow or pressure. Its use is transport, pressurization and circulation of fluid. Its classification is machine.",
+        "pass": true
+      },
+      {
+        "request": "Make the previous answer uppercase.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "THE TERM PUMP REFERS TO A MACHINE ADDING ENERGY TO A FLUID TO CHANGE FLOW OR PRESSURE. ITS USE IS TRANSPORT, PRESSURIZATION AND CIRCULATION OF FLUID. ITS CLASSIFICATION IS MACHINE.",
+        "pass": true
+      },
+      {
+        "request": "Show the previous answer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "THE TERM PUMP REFERS TO A MACHINE ADDING ENERGY TO A FLUID TO CHANGE FLOW OR PRESSURE. ITS USE IS TRANSPORT, PRESSURIZATION AND CIRCULATION OF FLUID. ITS CLASSIFICATION IS MACHINE.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about the Moon.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "the Moon — definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. Its principle is reflection of sunlight. Its classification is satellite.",
+        "pass": true
+      },
+      {
+        "request": "Show the previous answer.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "the Moon — definition: Earth's natural satellite, orbiting Earth and reflecting sunlight. Its principle is reflection of sunlight. Its classification is satellite.",
+        "pass": true
+      },
+      {
+        "request": "I need a pump.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "You mentioned \"I need a pump\". What part of that stands out to you?",
+        "pass": true
+      },
+      {
+        "request": "Explain pump. It should withstand pressure.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "pump: A machine adding energy to a fluid to change flow or pressure. use: transport, pressurization and circulation of fluid. classification: machine.\n\npressure: Normal force per unit area, measured in pascals. unit: Pa (pascal). formula: p = F / A.\nEvidence: 内蔵一般知識（編集版）\n\nAdditional output constraints not fully satisfied: ; additional instruction remains unparsed. The requested content or purpose has not been fully fulfilled.",
+        "pass": true
+      },
+      {
+        "request": "What is a device that contains the word 'Cedar'?",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "I don't have sufficient evidence.",
+        "pass": true
+      },
+      {
+        "request": "Write a report about a device that contains the word 'Cedar'.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "# a device that contains the word 'Cedar'\n\n## definition\nInsufficient evidence.\n\n\n\nIncomplete: not every requested dimension or output constraint is established.",
+        "pass": true
+      },
+      {
+        "request": "Write a sentence that contains the word 'Cedar'.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "I noticed Cedar.",
+        "pass": true
+      },
+      {
+        "request": "TrialValveR's mass is 9 kg.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / mass is 9 kg. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "TrialValveR's color is orange.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / color is orange. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "Could I have a paragraph about TrialValveR?",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "TrialValveR — mass: speaker statement: 9 kg (Source: TrialValveR's mass is 9 kg.). TrialValveR — color: speaker statement: orange (Source: TrialValveR's color is orange.).",
+        "pass": true
+      },
+      {
+        "request": "TrialValveR's mass is 11 kg.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Understood. You have stated that TrialValveR / mass is 11 kg. I will use it as a stated value in this conversation.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about TrialValveR.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "# TrialValveR\n\n## mass\nConflicting evidence; not established.\n- 11 kg\n- 9 kg\n\n## color\nSpeaker statement: orange\nEvidence: TrialValveR's color is orange.\n\n\n\nIncomplete: not every requested dimension or output constraint is established.",
+        "pass": true
+      },
+      {
+        "request": "Write a paragraph about transformer. Use exactly two paragraphs.",
+        "expected_resolved": false,
+        "resolved": false,
+        "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n## is_a\nelectrical equipment\nEvidence: 内蔵一般知識（編集版）\n\n\n\nIncomplete: not every requested dimension or output constraint is established. Output constraints not fully satisfied. paragraphs=4 required [2,1]; contradictory constraints",
+        "pass": true
+      },
+      {
+        "request": "月についての段落を書いて",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "月の定義：地球の天然衛星。地球を公転し、太陽光を反射する。月の原理：太陽光の反射。月の分類：衛星。",
+        "pass": true
+      },
+      {
+        "request": "Write an article about the Moon.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "Moon — definition: Earth's natural satellite, orbiting Earth and reflecting sunlight.\n\nIts principle is reflection of sunlight.\n\nIts classification is satellite.",
+        "pass": true
+      },
+      {
+        "request": "Now do the same for the Sun.",
+        "expected_resolved": true,
+        "resolved": true,
+        "answer": "The term Sun refers to the star at the center of the Solar System, powered by nuclear fusion.\n\nIts principle is nuclear fusion.\n\nIts classification is star.",
+        "pass": true
+      }
+    ]
+  }
+}
