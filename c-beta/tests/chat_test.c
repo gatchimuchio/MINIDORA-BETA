@@ -925,6 +925,7 @@ static void clause_group_acceptance(void){
     check(c,"Paraphrase the following in exactly 3 sentences: Neri cleaned a lens, repaired a stand, and polished a rail.","Neri cleaned a lens. Neri repaired a stand. Neri polished a rail.",true);
     check(c,"Paraphrase the following in exactly 1 sentence: Neri cleaned a lens. Dario repaired a stand. Iona polished a rail.","and Iona polished a rail.",true);
     check(c,"Paraphrase the following: Neri cleaned a lens but Dario polished a rail.","However, Dario polished a rail.",true);
+    check(c,"Passage: Neri cleaned a lens. However, Dario polished a rail.\nQuestion: Who polished a rail?","Dario",true);
     check(c,"Passage: Neri gave Dario a compass. Iona gave Neri a lantern.\nQuestion: Who did Neri give a compass to?","Dario",true);
     check(c,"What did Neri give Dario?","compass",true);
     check(c,"To whom did Iona give a lantern?","Neri",true);

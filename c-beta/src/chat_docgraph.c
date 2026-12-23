@@ -276,7 +276,8 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     *c=(Clause){0};while(z>a&&in(t,z-1,".|?|!|;|,"))z--;
     if(a>=z||t->limited)return false;
     size_t start=a,front_end=a;int front_role=-1;
-    if(in(t,a,"if|unless|whether|although")){c->scope=S_CONDITION;for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){a=i+1;break;}if(a==start)return false;}
+    if(eq(t,a,"however")&&eq(t,a+1,",")&&a+2<z){a+=2;}
+    else if(in(t,a,"if|unless|whether|although")){c->scope=S_CONDITION;for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){a=i+1;break;}if(a==start)return false;}
     else if(in(t,a,"because|after|before|in|on|at|yesterday|today|tomorrow|during|so")){
         for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){front_role=(in(t,a,"in|so")&&a+2<i&&in(t,a+1,"order|as")&&eq(t,a+2,"to")&&infinitive_start(k,t,a,i,true))?PURPOSE:eq(t,a,"because")?CAUSE:timephrase(t,a,i)?TIME:PLACE;front_end=i;a=i+1;break;}
     }
@@ -1651,7 +1652,8 @@ static bool group_parse(const Knowledge *k,const char *source,ClauseGroup *out){
 }
 static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool *used){
     *used=false;ClauseGroup p={0};if(!group_parse(k,source,&p))return false;
-    if(!p.n)return true;*used=true;
+    if(!p.n)return true;
+    *used=true;
     if(p.n>DG_FRAMES-g->n){g->limited=true;group_free(&p);return true;}
     bool ok=true;
     for(size_t i=0;i<p.n&&ok;i++){
