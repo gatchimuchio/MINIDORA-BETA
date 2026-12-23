@@ -4343,9 +4343,44 @@ static bool reading_governed_content(const Knowledge*k,const char*body,const cha
     free(parts);if(limited)evidence_free(e);if(e->n)*polar=yesno;return ok;
 }
 
+/* Explicit document-wide questions own the whole supplied passage,
+ * not a missing property of one event. Return a source-extractive
+ * overview or the protagonist supported by recurrent actor relations. */
+static bool reading_document_query(const DocGraph*g,const char*body,const char*question,Evidence*e){
+    SpanWord q[48];size_t n=span_words(question,q,48);
+    if(n<3||n==48)return true;
+    bool doc=false,topic=false,main=false,person=false,about=false;
+    for(size_t j=0;j<n;j++){
+        if(span_raw_is(q+j,"passage")||span_raw_is(q+j,"story")||span_raw_is(q+j,"text")||span_raw_is(q+j,"article")||span_raw_is(q+j,"narrative")||span_raw_is(q+j,"document"))doc=true;
+        if(span_raw_is(q+j,"topic")||span_raw_is(q+j,"subject")||span_raw_is(q+j,"theme")||span_raw_is(q+j,"idea")||span_raw_is(q+j,"summary"))topic=true;
+        if(span_raw_is(q+j,"main")||span_raw_is(q+j,"central")||span_raw_is(q+j,"primary")||span_raw_is(q+j,"overall"))main=true;
+        if(span_raw_is(q+j,"character")||span_raw_is(q+j,"protagonist"))person=true;
+        if(span_raw_is(q+j,"about"))about=true;
+        if(span_raw_is(q+j,"why")||span_raw_is(q+j,"not")||span_raw_is(q+j,"or")||span_raw_is(q+j,"which")||span_raw_is(q+j,"first")||span_raw_is(q+j,"last")||span_raw_is(q+j,"paragraph"))return true;
+    }
+    if(!doc)return true;
+    /* Only a complete question about the supplied document qualifies;
+       a named character or other predicate makes it a local question. */
+    for(size_t j=0;j<n;j++){
+        if(span_raw_is(q+j,"what")||span_raw_is(q+j,"who")||span_article(q+j)||read_aux_be(q+j)||
+           span_raw_is(q+j,"this")||span_raw_is(q+j,"that")||span_raw_is(q+j,"of")||span_raw_is(q+j,"in")||
+           span_raw_is(q+j,"about")||span_raw_is(q+j,"is")||span_raw_is(q+j,"was")||
+           span_raw_is(q+j,"passage")||span_raw_is(q+j,"story")||span_raw_is(q+j,"text")||span_raw_is(q+j,"article")||span_raw_is(q+j,"narrative")||span_raw_is(q+j,"document")||
+           span_raw_is(q+j,"main")||span_raw_is(q+j,"central")||span_raw_is(q+j,"primary")||span_raw_is(q+j,"overall")||
+           span_raw_is(q+j,"topic")||span_raw_is(q+j,"subject")||span_raw_is(q+j,"theme")||span_raw_is(q+j,"idea")||span_raw_is(q+j,"summary")||
+           span_raw_is(q+j,"character")||span_raw_is(q+j,"protagonist"))continue;
+        return true;
+    }
+    if(span_raw_is(q,"who")&&(person||about))return doc_graph_narrative_focus(g,body,e);
+    if(!span_raw_is(q,"what")||(!about&&!topic)||person||(!about&&!main&&!topic))return true;
+    char *summary=NULL;bool ok=summary_document(body,&summary);
+    if(ok&&summary&&*summary)ok=evidence_add(e,summary,"提示資料（原文の要点抽出）",body,"reading-document-topic-v1");
+    free(summary);return ok;
+}
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
-    bool ok=reading_measure_query(k,body,q,e);
+    bool ok=reading_document_query(g,body,q,e);
+    if(ok&&!e->n)ok=reading_measure_query(k,body,q,e);
     if(!ok||e->n){r->handled=e->n>0;return ok;}
     ok=doc_graph_partial_query(k,g,body,q,e,r);
     if(!ok||e->n||r->blocked||r->conflict)return ok;

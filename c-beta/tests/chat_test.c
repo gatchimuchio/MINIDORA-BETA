@@ -3184,6 +3184,7 @@ int main(void){
     check(extended,"Passage: A regulator is a device that maintains constant pressure.\nQuestion: What does a regulator maintain?","constant pressure",true);
     check(extended,"Passage: The module is a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","electrical resistance",true);
     check(extended,"Passage: The module was not a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","cannot be established",false);
+    check(extended,"Passage: The city expanded its rail network. The new line connects the airport to the central station.\nQuestion: What is this article about?","The city expanded its rail network.",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
@@ -3192,6 +3193,9 @@ int main(void){
     check(status,"What is the capital of ZzzUnknown? Do not use commas.","sufficient evidence",false);
     check(status,"Also answer in JSON.","{\"answer\":",false);
     check(status,"Also use no commas.","{\"answer\":",false);
+    check(status,"What is the capital of ZzzUnknown? Do not use commas.","sufficient evidence",false);
+    check(status,"Also use exactly 100 paragraphs.","Some output conditions remain unmet",false);
+    check(status,"Also wrap your answer in double quotes.","sufficient evidence",false);
     md_chat_close(status);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);

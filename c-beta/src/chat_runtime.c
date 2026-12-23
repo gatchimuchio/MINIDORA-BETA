@@ -2012,6 +2012,57 @@ static bool retry_form_set(MdChat *c,const char *base,const OutContract *format,
     else{form_snapshot_free(&snapshot);result_free(&result);}
     return ok;
 }
+/* An unresolved content response is still a meaningful status document.
+   If a later conjunctive presentation request is only partly realizable,
+   preserve the original status and compatible representations. The
+   entire requested contract is retained separately, including failures.
+   No partially formatted diagnostic becomes an accepted answer. */
+static bool status_projection(const OutContract*requested,const char*source,
+                              char**surface,char**proof,bool*selected){
+    *surface=*proof=NULL;*selected=false;
+    if(!source||requested->contradictory)return true;
+    ChatBuf base={0};
+    bool ok=cb_add(&base,source)&&cb_add(&base,chat_is_english(source)?
+        " Some output conditions remain unmet.":" 一部の出力条件は未適合です。");
+    if(!ok){free(base.s);return false;}
+    OutContract p={0};p.handled=true;p.english=chat_is_english(source);
+    /* Envelope and exact boundaries are independent of the requested
+       semantic content. Discrete layout/lexical axes are added only
+       when the same status text supports them without inventing facts. */
+    p.json=requested->json;p.quoted=requested->quoted;p.no_comma=requested->no_comma;
+    p.uppercase=requested->uppercase;p.lowercase=requested->lowercase;
+    if(requested->prefix)ok=chat_text(&p.prefix,requested->prefix);
+    if(ok&&requested->suffix)ok=chat_text(&p.suffix,requested->suffix);
+    if(ok)ok=contract_realize(&p,base.s,surface,selected,proof);
+    if(ok&&!*selected){
+        /* JSON serialization has an independent ownership contract.
+           It remains valid even when a textual boundary conflicts. */
+        free(*surface);free(*proof);*surface=*proof=NULL;
+        contract_free(&p);p.handled=true;p.english=chat_is_english(source);p.json=requested->json;
+        ok=contract_realize(&p,base.s,surface,selected,proof);
+    }
+    if(ok&&*selected){
+        for(size_t j=0;j<OUT_UNITS;j++){
+            if(!requested->range[j].active)continue;
+            OutContract trial={0};ok=contract_clone(&p,&trial);if(!ok)break;
+            trial.range[j]=requested->range[j];char*x=NULL,*y=NULL;bool pass=false;
+            ok=contract_realize(&trial,base.s,&x,&pass,&y);
+            if(ok&&pass){contract_free(&p);p=trial;trial=(OutContract){0};free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;}
+            contract_free(&trial);free(x);free(y);if(!ok)break;
+        }
+        for(size_t j=0;j<requested->rule_count&&ok;j++){
+            /* The borrowed source literal is copied by contract_update. */
+            OutContract delta={0},trial={0};delta.handled=delta.additive=true;delta.english=p.english;
+            delta.rules[0]=requested->rules[j];delta.rule_count=1;
+            ok=contract_clone(&p,&trial)&&contract_update(&trial,&delta);
+            char*x=NULL,*y=NULL;bool pass=false;
+            if(ok)ok=contract_realize(&trial,base.s,&x,&pass,&y);
+            if(ok&&pass){contract_free(&p);p=trial;trial=(OutContract){0};free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;}
+            contract_free(&trial);free(x);free(y);
+        }
+    }
+    contract_free(&p);free(base.s);return ok;
+}
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
     const bool draft=contract->owner==2;
     const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
@@ -2031,9 +2082,14 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
             else ok=contract_realize(&adopted,source,&candidate,&fulfilled,&observation);
         }else ok=contract_realize(&adopted,source,&candidate,&fulfilled,&observation);
     }
+    bool projected=false;
+    if(ok&&status&&source&&!fulfilled){
+        free(candidate);free(observation);candidate=observation=NULL;
+        ok=status_projection(&adopted,source,&candidate,&observation,&projected);
+    }
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};
     Evidence *e=ok?coordinate(&w,"利用者要求","既存出力の形式変更"):NULL;
-    ok=ok&&e&&document_evidence(e,input,source,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
+    ok=ok&&e&&document_evidence(e,input,source,(fulfilled||projected)?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;bool format_selected=document_selected(&d,ticket);
         reply->resolved=format_selected&&!status;
@@ -2493,10 +2549,12 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
        in the explicitly requested format without fabricating a result.
        Do not promote a diagnostic to accepted source or document content. */
     if(!reply->resolved){
-        if(!reply->text||contract->owner||contract->contradictory||contract->unparsed_constraint)return true;
+        if(!reply->text||contract->owner||contract->contradictory)return true;
         if(!form_snapshot_set(&c->status_form,reply->text,contract))return false;
         char *surface=NULL,*obs=NULL;bool pass=false;
         bool ok=contract_realize(contract,reply->text,&surface,&pass,&obs);
+        if(ok&&!pass){free(surface);free(obs);surface=obs=NULL;
+            ok=status_projection(contract,reply->text,&surface,&obs,&pass);}
         if(ok&&pass&&surface&&strcmp(surface,reply->text)){
             Work w={0};MdDecisionResult d={0};char ticket[65]={0};
             Evidence *e=coordinate(&w,"利用者要求","未解決状態を保った応答形式");

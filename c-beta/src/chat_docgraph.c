@@ -459,6 +459,37 @@ static bool person_antecedent(const DocGraph *g,const Clause *p){
     return named(p->role[ACTOR])&&!possible_person(g,p->role[RECIP])&&!possible_person(g,p->role[DEST])&&
         !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
 }
+/* Document-scale narrative prominence is a different question from an
+ * event slot. Count distinct asserted source events for each explicit
+ * participant, not the number of parser projections or answer tokens.
+ * A unique recurrent protagonist is a source interpretation; equal
+ * prominence leaves the narrative question unresolved. */
+static bool plural_ref(const char *s);
+static unsigned human_gender(const DocGraph*g,const char*s);
+bool doc_graph_narrative_focus(const DocGraph*g,const char*body,Evidence*e){
+    if(!g||g->observed||g->limited||!body)return true;
+    typedef struct {const char *actor;size_t count;bool human;} Focus;
+    Focus f[128]={0};size_t n=0;
+    for(size_t i=0;i<g->n;i++){
+        const Clause*c=g->v+i;const char *a=c->role[ACTOR];
+        if(!a||c->japanese||c->speech||c->scope!=S_ASSERT||c->negative||c->aspect&A_PASSIVE||pron(a)||plural_ref(a))continue;
+        if(!possible_person(g,a))continue;
+        bool duplicate=false;
+        for(size_t j=0;j<i;j++)if(same(a,g->v[j].role[ACTOR])&&chat_equal(c->source,g->v[j].source)&&chat_equal(c->lemma,g->v[j].lemma)){duplicate=true;break;}
+        if(duplicate)continue;
+        size_t j=0;while(j<n&&!same(f[j].actor,a))j++;
+        if(j==n){if(n==128)return true;f[n++].actor=a;}
+        f[j].count++;
+        if(human_gender(g,a)||one(c->lemma,"think|remember|decide|want|hope|wonder|smile|laugh|cry|dream|sleep|eat|drink|read|write|wear|marry|learn|study|teach|play|walk|run|speak"))f[j].human=true;
+    }
+    size_t winner=SIZE_MAX,best=0,second=0;
+    for(size_t j=0;j<n;j++)if(f[j].count>best){second=best;best=f[j].count;winner=j;}else if(f[j].count>second)second=f[j].count;
+    if(winner==SIZE_MAX||best<2||best<=second||!f[winner].human)return true;
+    /* Competing protagonists with nearly equal event presence do not
+       become a single main character by an arbitrary tie-break. */
+    if(second&&best<second+2)return true;
+    return evidence_add(e,f[winner].actor,"提示資料（物語全体の主体出現と行為関係）",body,"reading-narrative-prominence-v1");
+}
 static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
     ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
     char *r=cb_take(&b);if(!r)return false;free(c->role[role]);c->role[role]=r;return true;
