@@ -192,16 +192,27 @@ static bool terminal_surface(const char *s,size_t z);
  * the supplied sentences. Prefer a structurally complete quotation
  * and a sentence boundary to a split through a quoted clause.
  * An equal structural rank is still an unresolved ambiguity. */
+/* Literal punctuation is not required to be a complete sentence surface.
+ * A quote after a word is a closer; a quote before a word is an opener.
+ * In a swallowed list, treating the closer of one literal as the opener of
+ * a long quotation spanning the following delimiter is structurally wrong.
+ * Compare directional orphan quotes before preserving parallel list size. */
 static size_t quote_rank(const CgPlan *p){
     if(!p->end_paragraph)return 0;
-    size_t unmatched=0,unfinished=0;
+    size_t orphans=0;
     for(size_t j=0;j<p->nt;j++){
-        const char *s=p->end[j];size_t n=strlen(s),quotes=0;
-        for(size_t i=0;i<n;i++)if(s[i]=='"'&&(i==0||s[i-1]!='\\'))quotes++;
-        unmatched+=quotes%2;
-        if(!terminal_surface(s,n))unfinished++;
+        const char *s=p->end[j];size_t n=strlen(s);bool open=false;
+        for(size_t i=0;i<n;i++)if(s[i]=='"'&&(i==0||s[i-1]!='\\')){
+            unsigned char before=i?(unsigned char)s[i-1]:0,after=(unsigned char)s[i+1];
+            bool left=before&&(isalnum(before)||strchr(".?!,;:)]",before));
+            bool right=after&&(isalnum(after)||strchr("([{",after));
+            if(left&&!right){if(!open)orphans++;else open=false;}
+            else if(right&&!left){if(open)orphans++;open=true;}
+            else open=!open;
+        }
+        if(open)orphans++;
     }
-    return unmatched*(CG_LIT+1)+unfinished;
+    return orphans*(CG_LIT+1)+(CG_LIT-p->nt);
 }
 typedef struct {CgTokens *tokens;CgPlan *chosen,*trial;size_t budget,rank;bool found,ambiguous,limited;} QuoteSearch;
 static void quote_search(QuoteSearch *q,const char *p,size_t count){
@@ -246,7 +257,7 @@ static void quote_search(QuoteSearch *q,const char *p,size_t count){
 }
 static bool alternate_parse(const char *input,CgTokens *t,CgPlan *p){
     CgPlan *trial=calloc(1,sizeof *trial);if(!trial)return false;
-    memset(p,0,sizeof *p);QuoteSearch q={t,p,trial,4096,SIZE_MAX,false,false,false};
+    memset(p,0,sizeof *p);QuoteSearch q={t,p,trial,32768,SIZE_MAX,false,false,false};
     quote_search(&q,input,0);free(trial);
     return q.found&&!q.ambiguous&&!q.limited;
 }
@@ -606,6 +617,14 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
     *result=NULL;*recognized=false;if(strlen(input)>32768)return true;CgTokens*t=calloc(1,sizeof(*t));CgPlan*p=calloc(1,sizeof(*p));if(!t||!p){free(t);free(p);return false;}
     bool valid=tokenise(input,t)&&parse(t,p);
     if(valid&&p->end_paragraph&&p->nt&&p->whole[CG_PARAGRAPHS].set&&!in(p->whole[CG_PARAGRAPHS],p->nt))valid=false;
+    if(valid&&p->end_paragraph&&p->nt==1&&strstr(input,"respectively")&&
+       (!p->whole[CG_PARAGRAPHS].set||p->whole[CG_PARAGRAPHS].min>1)){
+        /* A plural parallel-list instruction cannot be silently reduced to
+           one operand simply because its delimiter was also literal text. */
+        CgPlan *other=calloc(1,sizeof(*other));if(!other){free(t);free(p);return false;}
+        if(alternate_parse(input,t,other)&&other->end_paragraph&&other->nt>1)*p=*other;
+        free(other);
+    }
     if(!valid&&t->n){size_t lead=eq(t->t[0].text,"please")?1:0;const char *head=lead<t->n?t->t[lead].text:"";if(eq(head,"generate")||eq(head,"write")||eq(head,"create")||eq(head,"compose")||eq(head,"produce"))valid=alternate_parse(input,t,p);}free(t);if(!valid){free(p);return true;}*recognized=true;
     if(p->invalid){free(p);return true;}
     bool ok=true;ChatBuf b={0};

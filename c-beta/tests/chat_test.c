@@ -2712,6 +2712,20 @@ int main(void){
     check(extended,"Generate a passage with exactly 3 paragraphs, each ending in \"He said \"Yes.\"\", \"She said \"No.\"\", \"They left.\", respectively.","He said \"Yes.\"\n\n",true);
     const char *nested[]={"Someone said \"yes\", \"no\" and \"maybe\".\n\n","Then we left.\n\n","The day ended."};
     check_sequence(extended,"Generate a passage with exactly 3 paragraphs, with paragraphs having the last sentence to be \"Someone said \"yes\", \"no\" and \"maybe\".\", \"Then we left.\", \"The day ended.\", respectively.",nested,3);
+    /* Parallel literal cardinality is derived from the supplied operands
+       even when the user does not repeat an explicit paragraph count. */
+    check_sequence(extended,"Generate a passage with paragraphs having the last sentence to be \"Someone said \"yes\", \"no\" and \"maybe\".\", \"Then we left.\", \"The day ended.\", respectively; with all paragraphs having at least 2 sentences.",nested,3);
+    {const char *ends[]={"She said \"Go!\"","We left.","He waited."};MdChatReply r={0};
+     const char *q="Generate a passage with paragraphs having the last sentence to be \"She said \"Go!\"\", \"We left.\", \"He waited.\", respectively; with all paragraphs having at least 2 sentences.";
+     assert(md_chat_turn(extended,q,&r)&&r.resolved&&r.text&&r.decision_actions);
+     const char *a=r.text;for(size_t j=0;j<3;j++){
+        const char *z=strstr(a,"\n\n");if(j==2){assert(!z);z=a+strlen(a);}else assert(z);
+        size_t len=strlen(ends[j]);assert((size_t)(z-a)>len&&!memcmp(z-len,ends[j],len));
+        assert(memchr(a,'.',(size_t)(z-len-a)));
+        a=j==2?z:z+2;
+     }
+     md_chat_reply_free(&r);cases++;}
+    check_sequence(extended,"Generate a passage with paragraphs having the last sentence to be \"She said \"Wait.\", \"The sun rose.\", \"He went.\", respectively; with all paragraphs having at least 2 sentences.",(const char*[]){"She said \"Wait.\n\n","The sun rose.\n\n","He went."},3);
     /* Source-local attributes, attribution boundaries, and ambiguous
        referents. These are independently authored language fixtures. */
     check(extended,"Passage: A red bicycle was parked next to a green mailbox in front of a blue house.\nQuestion: What color was the bicycle?","red",true);
