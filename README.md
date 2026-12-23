@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`2afb69a`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2afb69a89807588027442f099b2ba4121694a986) migrates the [registered canonical meaning coordinates to Japanese](c-beta/JAPANESE_BASIS.md), retaining original source text and the legacy custom bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`4be360b`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4be360be28572cdfcd85ec6de86af2b52f0235f7) extends discourse and role extraction and constraint composition, retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy custom bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435826/artifacts/17701872427) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435883): 1,940 requirement/regression dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435826): all jobs passed; the live-HTTPS job was retried after an invalid external response.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--japanese-canonical-semantic-coordinates-2026-12-24-jst): 23,510 inputs; CoQA EM 1.4%, F1 2.2%, Multi-IF pooled average 17.2116%, COLLIE **100%** (2,080/2,080). All group scores retained. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424484456). CoQA and Multi-IF targets not yet met.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51428407318/artifacts/17702527461) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51428407286): 1,992 requirement/regression dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51428407318): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--japanese-canonical-discourse-and-role-extraction-2026-12-24-jst): 23,510 inputs; CoQA EM 1.6%, F1 2.5%, Multi-IF pooled average 17.2610%, COLLIE **100%** (2,080/2,080). All previous main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51428449825). CoQA and Multi-IF targets not yet met.
 
 ### Broader source capability inventory
 
