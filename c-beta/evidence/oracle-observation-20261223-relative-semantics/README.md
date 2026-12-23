@@ -1,0 +1,3 @@
+# Fixed-oracle observation — relative-clause semantics
+
+Product: `99710890562f9f3a7f8125e7d7ab08ddd0955a3c`. [Independent fixed-oracle workflow 51282480293](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282480293). Multi-IF and COLLIE succeeded using unchanged official datasets and checkers. CoQA first attempt failed at acquisition (curl 52: empty reply from server), before executing any benchmark input; the failed job alone was restarted. CoQA is pending; do not transfer a result from a prior revision. Only aggregate logs accessed, no input/answer or item-level responses inspected during development. C17 CPU WEB=0 for fixed checks; actual WebRun tested separately. Lexicon digest verified. Maximum scores unmet; BETA_COMPLETE=false.

@@ -642,3 +642,8 @@ Implementation `fbc0ba7a19524da6fabe5543920491a865889ad6`: attributed and intent
 ### Productive composition continuation
 
 Implementation `382bf973b31211892dc3f7168ef204b1e62f8566`: ordered meaning units, lexical scene-role selection, independent contract verification of full candidate surfaces, bounded product search, shared with explicit practical authoring. 1,302 independent ordinary-entry turns and all native, sanitizer and actual WebRun CI jobs passed. Legacy implementations unchanged. The public scores remain unchanged; BETA_COMPLETE=false.
+
+
+### Relative-clause projection continuation
+
+Implementation `99710890562f9f3a7f8125e7d7ab08ddd0955a3c`: restrictive subject/object-gap reference binding, nonrestrictive supplements and content-plan observation, scope/ambiguity preservation. 1,313 independent normal-entry turns and all native, sanitizer and live WebRun jobs passed. Frozen systems unchanged. BETA_COMPLETE=false.

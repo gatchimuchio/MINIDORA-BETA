@@ -756,3 +756,17 @@ All 23,510 inputs returned; zero API rejections, runtime WebRun calls or transpo
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. Internal closures unchanged: 111/7,983, 1,235/13,447, 0/2,080. Internal closure is not correctness. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-productive-generation). No benchmark question, answer, individual response or checker-specific adaptation used in construction.
+
+
+## Follow-up — relative-clause semantics (2026-12-23 JST)
+
+[99710890](https://github.com/gatchimuchio/MINIDORA-BETA/commit/99710890562f9f3a7f8125e7d7ab08ddd0955a3c) passed 1,313 independent ordinary-entry dialogue requirements/regressions. [Independent fixed-oracle CI 51282480293](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51282480293) uses unchanged official datasets, checker code, seed, normal API and lexical digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | Pending |
+| CoQA F1 | 0.9% | Pending |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 15,527 inputs of the two successful jobs returned, zero API rejections/runtime WebRun calls/transport errors. Internal closures unchanged: 1,235/13,447 and 0/2,080. CoQA acquisition failed before observation (curl 52, empty reply from server); failed job alone restarted, no current score asserted. [Aggregate evidence](evidence/oracle-observation-20261223-relative-semantics). Maximum attainable scores unmet and product not complete.
