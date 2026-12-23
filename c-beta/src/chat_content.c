@@ -280,12 +280,13 @@ typedef struct {
     size_t source,ordinal;
     ConvRelation link;
     DocEdgeKind discourse;
+    DocDiscourseSet relations;
     long double number;
     bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
     unsigned scoped_result; /* 0: none; 1: calculation; 2: analysis; 3: qualified coordinate; 4: multi-proposition source answer */
 } Unit;
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
-static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
+static void unit_free(Unit *u){doc_discourse_set_free(&u->relations);free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
 struct ContentMaterial {Corpus c;AuthorPlan *author;FormSnapshot form;};
 const FormSnapshot *content_material_form(const ContentMaterial *m){return m&&m->form.base?&m->form:NULL;}
@@ -309,12 +310,12 @@ bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
 }
 void content_material_free(ContentMaterial *m){if(m){form_snapshot_free(&m->form);corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
-    *out=*in;
+    *out=*in;out->relations=(DocDiscourseSet){0};
     out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=out->source_question=out->source_answer=NULL;
 #define CLONE(field) if(in->field&&!(out->field=chat_dup(in->field)))return false
     CLONE(raw);CLONE(subject);CLONE(relation);CLONE(value);CLONE(q_unit);CLONE(left);CLONE(right);CLONE(origin);CLONE(event_key);CLONE(event_actor);CLONE(event_alt);CLONE(source_question);CLONE(source_answer);
 #undef CLONE
-    return true;
+    return doc_discourse_set_clone(&in->relations,&out->relations);
 }
 bool content_material_clone(const ContentMaterial *m,ContentMaterial **copy){
     *copy=NULL;if(!m)return true;
@@ -394,15 +395,20 @@ static bool bind_link(const Knowledge *k,Unit *u){
     }
     conv_free(&p);return ok;
 }
+static ConvRelation discourse_link(DocEdgeKind kind){
+    return kind==DOC_EDGE_CAUSE?CV_REASON:kind==DOC_EDGE_CONTRAST?CV_CONTRAST:CV_SEQUENCE;
+}
 static bool bind_discourse(const Knowledge *k,Unit *u){
     if(u->property||u->recognized)return true;
-    DocDiscourseObservation o={0};bool ok=doc_discourse_observation(k,u->raw,&o);
-    if(ok&&o.kind!=DOC_EDGE_NONE){
-        u->discourse=o.kind;u->link=o.kind==DOC_EDGE_CAUSE?CV_REASON:CV_SEQUENCE;
-        u->left=o.from;u->right=o.to;o.from=o.to=NULL;
+    if(!doc_discourse_set(k,u->raw,&u->relations))return false;
+    if(u->relations.n){
+        DocDiscourseObservation *o=&u->relations.v[0];
+        u->discourse=o->kind;u->link=discourse_link(o->kind);
+        u->left=chat_dup(o->from);u->right=chat_dup(o->to);
+        if(!u->left||!u->right)return false;
         u->linked=u->recognized=true;
     }
-    doc_discourse_observation_free(&o);return ok;
+    return true;
 }
 static bool bind_event(const Knowledge *k,Unit *u){
     if(u->property||u->linked||u->recognized)return true;
@@ -763,13 +769,27 @@ static bool link_display(ChatBuf *b,const Unit *u,bool en){
  * shown separately; a cycle is not an independent explanation.
  * No cross-document anaphor or generic object identity is assumed. */
 static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,ContentOutput *out){
-    size_t edges[CC_EDGES],n=0;bool ok=true,en=c->english;
-    for(size_t i=0;i<c->n;i++)if(c->u[i].linked){if(n==CC_EDGES){out->limited=true;break;}edges[n++]=i;}
+    /* Independent edge views retain the original source unit and its
+       proof address. A single sentence can contribute several relations
+       without splitting its stored material or duplicating its evidence. */
+    Unit edges[CC_EDGES];size_t n=0;bool ok=true,en=c->english;
+    for(size_t i=0;i<c->n;i++)if(c->u[i].linked){
+        const Unit *u=&c->u[i];size_t count=u->relations.n?u->relations.n:1;
+        for(size_t j=0;j<count;j++){
+            if(n==CC_EDGES){out->limited=true;break;}
+            edges[n]=*u;
+            if(u->relations.n){
+                const DocDiscourseObservation *o=&u->relations.v[j];
+                edges[n].left=o->from;edges[n].right=o->to;edges[n].discourse=o->kind;edges[n].link=discourse_link(o->kind);
+            }
+            n++;
+        }
+    }
     if(!n)return true;
     bool *joins=calloc(n*n,sizeof(*joins));if(!joins)return false;
-    bool *covered=calloc(c->n,sizeof(*covered));if(!covered){free(joins);return false;}
+    bool *covered=calloc(n,sizeof(*covered));if(!covered){free(joins);return false;}
     for(size_t i=0;i<n;i++)for(size_t j=0;j<n;j++){
-        const Unit *a=&c->u[edges[i]],*z=&c->u[edges[j]];
+        const Unit *a=&edges[i],*z=&edges[j];
         if(i!=j&&!a->negative&&!z->negative&&a->source==z->source&&a->link==z->link&&(a->link==CV_REASON||a->link==CV_CONDITION)&&same_proposition(k,a->right,z->left,en))joins[i*n+j]=true;
     }
     ok=cb_add(b,en?"\n\n## Relationships and explanation":"\n\n## 関係と説明");
@@ -791,11 +811,11 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
                 path[len++]=next;
             }
             if(cycle){out->limited=true;continue;}
-            const Unit *a=&c->u[edges[start]];
+            const Unit *a=&edges[start];
             ok=cb_add(b,a->link==CV_REASON?(en?"\n\nThe stated causal explanation connects ":"\n\n資料中の因果説明を接続すると、"):(en?"\n\nThe stated conditions form a dependency from ":"\n\n資料中の条件関係を接続すると、"));
             if(ok)ok=cb_fmt(b,en?"\"%s\"":"「%s」",a->left);
             for(size_t j=0;j<len&&ok;j++){
-                const Unit *u=&c->u[edges[path[j]]];covered[edges[path[j]]]=true;
+                const Unit *u=&edges[path[j]];covered[path[j]]=true;
                 ok=cb_fmt(b,en?" to \"%s\"":"から「%s」へ",u->right)&&cite_unit(b,u);
             }
             if(ok)ok=cb_add(b,a->link==CV_REASON?(en?". These are the source's causal claims, not an independent causal proof.":"とつながる。これは資料が述べる因果関係であり、独立に実証した因果ではない。"):(en?". The consequent is conditional on the initial premise, not an established outcome.":"と依存する。帰結は最初の前提が成立する場合のもので、成立済みの事実ではない。"));
@@ -805,8 +825,8 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
     /* Include standalone relations and branches not in a composed chain.
        A negative relation remains the literal, not a positive link. */
     for(size_t i=0;i<n&&ok;i++){
-        const Unit *u=&c->u[edges[i]];
-        if(!covered[edges[i]]){
+        const Unit *u=&edges[i];
+        if(!covered[i]){
             ok=cb_add(b,"\n\n")&&(u->negative?(cb_add(b,u->raw)&&cite_unit(b,u)):link_display(b,u,en));
             if(ok&&u->discourse)out->derived++;
         }
@@ -815,7 +835,7 @@ static bool relationship_render(const Knowledge *k,const Corpus *c,ChatBuf *b,Co
        the same stated coordinates in one document cannot establish a
        unique chronology; separate documents need context to compare. */
     for(size_t i=0;i<n&&ok;i++)for(size_t j=i+1;j<n&&ok;j++){
-        const Unit *a=&c->u[edges[i]],*z=&c->u[edges[j]];
+        const Unit *a=&edges[i],*z=&edges[j];
         if(a->source==z->source&&a->discourse==DOC_EDGE_BEFORE&&z->discourse==DOC_EDGE_BEFORE&&
            same_proposition(k,a->left,z->right,en)&&same_proposition(k,a->right,z->left,en)){
             out->conflict=true;

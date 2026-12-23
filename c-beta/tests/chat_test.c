@@ -953,6 +953,33 @@ static void shared_discourse_acceptance(void){
     check(c,"Write an integrated report from these notes: Dario repaired a stand after Arin cleaned a lens.","places",true);
     md_chat_close(c);
 }
+/* Normal-entry requirement controls: the complete proposition graph
+ * is shared between reading, source composition and retained drafts.
+ * These are authored contract tests, independent of evaluation corpora. */
+static void composed_source_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check(c,"Passage: After the valve was lubricated, because Mira verified the pressure, the supervisor approved the restart on Friday.\nQuestion: What happened before the supervisor approved the restart?","the valve was lubricated",true);
+    check(c,"What happened because Mira verified the pressure?","the supervisor approved the restart on Friday",true);
+    check_sequence(c,"When did the supervisor approve the restart?",(const char*[]){"Friday","after the valve was lubricated"},2);
+    check(c,"Why did the supervisor approve the restart?","Mira verified the pressure",true);
+    check(c,"Who lubricated the valve?","cannot be established",false);
+    check(c,"Passage: Although Mira did not repair the stand, Dario cleaned a lens.\nQuestion: Did Mira repair the stand?","No",true);
+    check(c,"What did Dario clean?","lens",true);
+    check(c,"Passage: The instrument was calibrated by Mira. It was stored in a cabinet.\nQuestion: Where was the instrument stored?","in a cabinet",true);
+    check(c,"Who calibrated the instrument?","Mira",true);
+    check(c,"Passage: The stand was repaired by Mira on Monday.\nQuestion: Who repaired the stand?","Mira",true);
+    check(c,"When was it repaired?","Monday",true);
+    check(c,"Passage: Sofia walked to the garden. There she met Daniel, who had already watered the vegetable beds.\nQuestion: Who did Sofia meet?","Daniel",true);
+    check(c,"What had Daniel watered?","vegetable beds",true);
+    check(c,"Passage: If the valve was lubricated, because Mira verified the pressure, the supervisor might approve the restart.\nQuestion: What happened before the supervisor approved the restart?","cannot be established",false);
+    check(c,"Passage: Mira claimed that the valve was lubricated before the restart was approved.\nQuestion: What happened before the restart was approved?","cannot be established",false);
+    check_sequence(c,"Write an integrated report from these notes: After the valve was lubricated, because Mira verified the pressure, the supervisor approved the restart on Friday.",(const char*[]){"attributes","Mira verified the pressure","places","the valve was lubricated","[S1.1]"},5);
+    check(c,"Save the draft as \"restart report\".","version 1",true);
+    check_sequence(c,"Restore draft named \"restart report\" version 1.",(const char*[]){"attributes","places","Friday"},3);
+    check(c,"Write an integrated report from these notes: Daniel had already watered the vegetable beds.","had already watered",true);
+    md_chat_close(c);
+}
 /* Independent source identity requirements. Definite descriptions can
  * bind across clauses only from an explicit unique source relationship;
  * no global class or gender assumptions, and no question as a claim. */
@@ -1510,6 +1537,7 @@ int main(void){
     source_identity_acceptance();
     shared_discourse_acceptance();
     discourse_acceptance();
+    composed_source_acceptance();
     workflow_guard_acceptance();
     workflow_owner_acceptance();
     request_compilation_acceptance();

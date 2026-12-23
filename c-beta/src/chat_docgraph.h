@@ -23,8 +23,12 @@ void doc_graph_free(DocGraph *g);
 bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
-typedef enum { DOC_EDGE_NONE,DOC_EDGE_CAUSE,DOC_EDGE_BEFORE,DOC_EDGE_WHEN } DocEdgeKind;
+typedef enum { DOC_EDGE_NONE,DOC_EDGE_CAUSE,DOC_EDGE_BEFORE,DOC_EDGE_WHEN,DOC_EDGE_CONTRAST } DocEdgeKind;
 typedef struct {DocEdgeKind kind;char *from,*to;} DocDiscourseObservation;
+typedef struct {DocDiscourseObservation *v;size_t n;} DocDiscourseSet;
+bool doc_discourse_set(const Knowledge *k,const char *source,DocDiscourseSet *out);
+bool doc_discourse_set_clone(const DocDiscourseSet *s,DocDiscourseSet *out);
+void doc_discourse_set_free(DocDiscourseSet *s);
 bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o);
 void doc_discourse_observation_free(DocDiscourseObservation *o);
 /* A deliberately stricter observation uses the same clause grammar

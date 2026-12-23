@@ -13,7 +13,7 @@ enum {T_ANY,T_PRESENT,T_PAST,T_FUTURE};
 enum {A_SIMPLE=0,A_PROGRESS=1,A_PERFECT=2,A_PASSIVE=4};
 enum {C_NONE,C_INFINITIVE,C_DECLARATIVE,C_INTERROGATIVE,C_QUOTATION};
 typedef struct {
-    char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full;
+    char lemma[80];char *role[ROLE_N],*source,*action,*alias,*relative_head,*relative_full,*predicate_qualifier;
     unsigned tense,aspect,scope,complement,multiple_roles;
     bool negative,speech,projection,dative,japanese;
     char modal_word[16];
@@ -21,7 +21,7 @@ typedef struct {
 /* Directed, explicitly stated discourse relation; orientation is always
  * earlier->later, cause->effect, or subordinate->main (co-occurrence).
  * Store exact source spans separately from semantic frame references. */
-typedef enum { EDGE_BEFORE,EDGE_CAUSE,EDGE_WHEN } EdgeKind;
+typedef enum { EDGE_BEFORE,EDGE_CAUSE,EDGE_WHEN,EDGE_CONTRAST } EdgeKind;
 typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} DiscourseEdge;
 /* A description is a candidate identity link scoped to a source and a
  * stated temporal form. It is not a global class->person mapping. */
@@ -68,7 +68,7 @@ static bool named(const char *s){
     Tokens t;tokens(s,&t);
     return t.n&&!in(&t,0,"his|her|its|their|my|your|our|he|she|it|they|we|i|you|him|them|us|this|that|these|those")&&!strstr(s,"'s ");
 }
-static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);*c=(Clause){0};}
+static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);free(c->predicate_qualifier);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
 /* Adjunct coordinates are nonexclusive: a clause can specify a day
  * and a time, nested locations or several instruments. Preserve every
@@ -77,7 +77,7 @@ void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_f
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){
     if(a>=z)return true;
     if(!c->role[role]){c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
-    if(role!=TIME&&role!=PLACE&&role!=MANNER&&role!=TOOL)return false;
+    if(role!=TIME&&role!=PLACE&&role!=MANNER&&role!=TOOL&&role!=CAUSE)return false;
     char *part=slice(t,a,z);if(!part)return false;
     ChatBuf b={0};bool ok=cb_add(&b,c->role[role])&&cb_add(&b,"\n")&&cb_add(&b,part);free(part);
     char *joined=ok?cb_take(&b):NULL;if(!joined){free(b.s);return false;}
@@ -395,6 +395,9 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
         else if(i<pi&&in(t,i,"not|never"))c->negative=true;
     }
     if(!c->speech&&c->scope==S_ASSERT)for(size_t i=p.end;i<embedded;i++)if(t->t[i].quote){c->scope=S_REPORT;break;}
+    /* Keep qualified auxiliary chains as an independent exact coordinate.
+       A rewrite may move another adjunct, but cannot discard this span. */
+    if(p.modified){c->predicate_qualifier=slice(t,pi,p.end);if(!c->predicate_qualifier)goto bad;}
     c->source=chat_dup(source);c->action=slice(t,pi,z);
     if(!c->source||!c->action)goto bad;
     return true;
@@ -420,7 +423,7 @@ static bool possible_person(const DocGraph *g,const char *s){
     return false;
 }
 static bool person_antecedent(const DocGraph *g,const Clause *p){
-    return named(p->role[ACTOR])&&!p->role[RECIP]&&!p->role[DEST]&&
+    return named(p->role[ACTOR])&&!possible_person(g,p->role[RECIP])&&!possible_person(g,p->role[DEST])&&
         !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
 }
 static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
@@ -435,7 +438,9 @@ static bool resolve(DocGraph *g,Clause *c){
     bool changed=false;
     if(a&&pron(a)){
         if(chat_equal(a,"it")){
-            if(p->role[THEME]&&named(p->role[ACTOR])&&!named(p->role[THEME])&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[PLACE])prior=p->role[THEME];
+            if((p->aspect&A_PASSIVE)&&p->role[THEME]&&!possible_person(g,p->role[THEME])&&
+               (!p->role[ACTOR]||possible_person(g,p->role[ACTOR]))&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[TOOL])prior=p->role[THEME];
+            else if(p->role[THEME]&&named(p->role[ACTOR])&&!named(p->role[THEME])&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[PLACE])prior=p->role[THEME];
             else if(p->role[ACTOR]&&bare(p->role[ACTOR])!=p->role[ACTOR]&&!p->role[THEME]&&!p->role[RECIP]&&!p->role[DEST]&&
                 !possible_person(g,p->role[ACTOR]))prior=p->role[ACTOR];
         }else if(chat_equal(a,"they")){
@@ -522,14 +527,39 @@ static bool append_chain(DocGraph *g,ClauseChain *chain){
  * not chronological inference from sentence order. */
 static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,size_t *front);
 static bool strict_clause(const Knowledge *k,const char *s,Clause *c,Pred *p,char original[80]);
-static bool discourse_operand(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c){
+/* A grammatical passive subject is the patient, not an invented agent.
+ * An atomic operand may retain an ordinary temporal prepositional
+ * phrase, but must never absorb an unparsed finite subordinate clause. */
+static bool discourse_atom(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c,bool contrast){
     if(a>=z)return false;
-    for(size_t i=a;i<z;i++)if(t->t[i].quote||in(t,i,"and|or|but|if|unless|whether|although|because|before|after|when|while|that|who|which|,|;|:"))return false;
-    if(!clause(k,t,a,z,NULL,source,c))return false;
-    if(c->scope!=S_ASSERT||c->speech||c->role[COMP]||c->role[PURPOSE]||c->negative||!c->role[ACTOR]||pron(c->role[ACTOR])||c->tense==T_FUTURE){
+    bool temporal=false;
+    for(size_t i=a;i<z;i++){
+        if(t->t[i].quote||in(t,i,"and|or|but|if|unless|whether|although|because|when|while|that|who|which|,|;|:"))return false;
+        if(in(t,i,"before|after")){
+            Clause tail={0};
+            bool finite=clause(k,t,i+1,z,NULL,source,&tail);
+            clause_free(&tail);if(finite)return false;
+            temporal=true;
+        }
+    }
+    if(temporal){
+        /* Require full token accounting for a non-clausal time phrase. */
+        char *raw=slice(t,a,z);if(!raw)return false;
+        Pred p={0};size_t front=0;
+        bool ok=full_surface_clause(k,raw,c,&p,&front);free(raw);
+        if(!ok)return false;
+        if(!chat_text(&c->source,source)){clause_free(c);return false;}
+    }else if(!clause(k,t,a,z,NULL,source,c))return false;
+    const char *subject=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];
+    if(c->scope!=S_ASSERT||c->speech||c->role[COMP]||c->role[PURPOSE]||(!contrast&&c->negative)||
+       !subject||pron(subject)||c->tense==T_FUTURE||
+       (c->role[ACTOR]&&pron(c->role[ACTOR]))){
         clause_free(c);return false;
     }
     return true;
+}
+static bool discourse_operand(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,Clause *c){
+    return discourse_atom(k,t,a,z,source,c,false);
 }
 /* External propositions use the same parser, but cannot be grounded
  * by the permissive extraction fallback. */
@@ -542,7 +572,7 @@ static bool observed_operand(const Knowledge *k,const Tokens *t,size_t a,size_t 
     }
     return true;
 }
-static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
+static bool observed_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
     *used=false;
     size_t split=z,comma=z;
     for(size_t i=0;i<z;i++){
@@ -589,23 +619,170 @@ static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t
     DiscourseEdge edge={reverse?a+1:a,reverse?a:a+1,kind,reverse?main_text:sub_text,reverse?sub_text:main_text};
     g->edges[g->en++]=edge;*used=true;return true;
 }
+/* Source composition is planned before any frame is published. Each
+ * node owns the exact atomic surface, each relation references nodes,
+ * and matrix identifies the governing event of a composed span.
+ * Fronted clauses with explicit commas bind recursively to that matrix.
+ * Unpunctuated competing attachments are not selected by token order.
+ * External observations retain their independent stricter pair grammar. */
+typedef struct {Clause c;size_t a,z;} DiscourseNode;
+typedef struct {size_t sub,main,marker;EdgeKind kind;bool reverse;} PlannedEdge;
+typedef struct {
+    DiscourseNode nodes[DG_CHAIN];PlannedEdge edges[DG_CHAIN];
+    size_t n,en,matrix;
+} DiscoursePlan;
+static void discourse_plan_free(DiscoursePlan *p){
+    for(size_t i=0;i<p->n;i++)clause_free(&p->nodes[i].c);
+    *p=(DiscoursePlan){0};
+}
+static bool discourse_marker(const Tokens *t,size_t i){return in(t,i,"because|before|after|when|although");}
+static EdgeKind discourse_kind(const Tokens *t,size_t i){
+    return eq(t,i,"because")?EDGE_CAUSE:eq(t,i,"when")?EDGE_WHEN:eq(t,i,"although")?EDGE_CONTRAST:EDGE_BEFORE;
+}
+static bool discourse_leaf(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,DiscoursePlan *p){
+    Clause c={0};
+    if(!discourse_atom(k,t,a,z,source,&c,true))return false;
+    p->nodes[0]=(DiscourseNode){c,a,z};p->n=1;p->matrix=0;return true;
+}
+static bool discourse_join(const Tokens *t,size_t marker,DiscoursePlan *sub,DiscoursePlan *main,DiscoursePlan *out){
+    if(sub->n+main->n>DG_CHAIN||sub->en+main->en+1>=DG_CHAIN)return false;
+    Clause *s=&sub->nodes[sub->matrix].c,*m=&main->nodes[main->matrix].c;
+    EdgeKind kind=discourse_kind(t,marker);
+    if(kind!=EDGE_CONTRAST&&(s->negative||m->negative))return false;
+    if((kind==EDGE_BEFORE||kind==EDGE_WHEN)&&(s->tense!=T_PAST||m->tense!=T_PAST))return false;
+    size_t offset=sub->n;
+    for(size_t i=0;i<sub->n;i++)out->nodes[i]=sub->nodes[i];
+    for(size_t i=0;i<main->n;i++)out->nodes[offset+i]=main->nodes[i];
+    out->n=offset+main->n;out->matrix=offset+main->matrix;
+    for(size_t i=0;i<sub->en;i++)out->edges[out->en++]=sub->edges[i];
+    for(size_t i=0;i<main->en;i++){
+        PlannedEdge e=main->edges[i];e.sub+=offset;e.main+=offset;out->edges[out->en++]=e;
+    }
+    out->edges[out->en++]=(PlannedEdge){sub->matrix,out->matrix,marker,kind,eq(t,marker,"before")};
+    *sub=(DiscoursePlan){0};*main=(DiscoursePlan){0};return true;
+}
+static bool discourse_plan(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *source,DiscoursePlan *out,unsigned depth,unsigned *budget){
+    if(a>=z||depth>=DG_CHAIN||!*budget)return false;
+    --*budget;
+    if(discourse_marker(t,a)){
+        /* A fronted finite operand must end at an actual comma. A
+         * compound governing expression is then parsed independently. */
+        for(size_t i=a+2;i+2<z;i++)if(eq(t,i,",")){
+            DiscoursePlan sub={0},main={0};
+            bool ok=discourse_plan(k,t,a+1,i,source,&sub,depth+1,budget)&&
+                discourse_plan(k,t,i+1,z,source,&main,depth+1,budget)&&discourse_join(t,a,&sub,&main,out);
+            discourse_plan_free(&sub);discourse_plan_free(&main);
+            if(ok)return true;
+            /* Do not search across another possible attachment comma. */
+            break;
+        }
+    }
+    /* A postposed relation requires two atomic operands. Multiple
+       successful candidate attachments are ambiguity, not extra facts. */
+    bool ambiguous=false;DiscoursePlan chosen={0};
+    for(size_t i=a+2;i+2<z&&*budget;i++)if(discourse_marker(t,i)){
+        --*budget;
+        DiscoursePlan sub={0},main={0},candidate={0};
+        bool ok=discourse_leaf(k,t,a,i,source,&main)&&discourse_leaf(k,t,i+1,z,source,&sub)&&
+            discourse_join(t,i,&sub,&main,&candidate);
+        discourse_plan_free(&sub);discourse_plan_free(&main);
+        if(ok){
+            if(chosen.n){ambiguous=true;discourse_plan_free(&candidate);break;}
+            chosen=candidate;
+        }
+    }
+    if(ambiguous||!*budget){discourse_plan_free(&chosen);return false;}
+    if(chosen.n){*out=chosen;return true;}
+    return discourse_leaf(k,t,a,z,source,out);
+}
+static bool discourse_pair(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
+    *used=false;
+    if(g->observed)return observed_pair(k,g,t,z,source,used);
+    bool marked=false;
+    for(size_t i=0;i<z;i++){if(t->t[i].quote)return true;if(discourse_marker(t,i))marked=true;}
+    if(!marked)return true;
+    unsigned budget=128;DiscoursePlan p={0};
+    if(!discourse_plan(k,t,0,z,source,&p,0,&budget)||!p.en){discourse_plan_free(&p);return true;}
+    if(g->n+p.n>DG_FRAMES||g->en+p.en>DG_FRAMES){g->limited=true;discourse_plan_free(&p);return true;}
+    /* Stage exact endpoint spans and governing adjuncts before adoption. */
+    DiscourseEdge prepared[DG_CHAIN]={0};bool ok=true;
+    for(size_t i=0;i<p.en&&ok;i++){
+        PlannedEdge *e=&p.edges[i];DiscourseNode *s=&p.nodes[e->sub],*m=&p.nodes[e->main];
+        char *sub=slice(t,s->a,s->z),*main=slice(t,m->a,m->z);
+        if(!sub||!main){free(sub);free(main);ok=false;break;}
+        prepared[i]=(DiscourseEdge){g->n+(e->reverse?e->main:e->sub),g->n+(e->reverse?e->sub:e->main),e->kind,e->reverse?main:sub,e->reverse?sub:main};
+        if(e->kind!=EDGE_CONTRAST){
+            unsigned role=e->kind==EDGE_CAUSE?CAUSE:TIME;
+            ChatBuf b={0};
+            if(m->c.role[role])ok=cb_add(&b,m->c.role[role])&&cb_add(&b,"\n");
+            if(ok&&e->kind!=EDGE_CAUSE)ok=cb_add(&b,t->t[e->marker].word)&&cb_add(&b," ");
+            if(ok)ok=cb_add(&b,sub);
+            char *v=ok?cb_take(&b):NULL;if(!v){free(b.s);ok=false;break;}
+            if(m->c.role[role])m->c.multiple_roles|=1u<<role;
+            free(m->c.role[role]);m->c.role[role]=v;
+        }
+    }
+    if(ok&&g->n+p.n>g->cap){
+        size_t cap=g->cap?g->cap:32;while(cap<g->n+p.n)cap*=2;
+        Clause *v=realloc(g->v,cap*sizeof(*v));if(!v)ok=false;else{g->v=v;g->cap=cap;}
+    }
+    if(ok&&g->en+p.en>g->ecap){
+        size_t cap=g->ecap?g->ecap:16;while(cap<g->en+p.en)cap*=2;
+        DiscourseEdge *v=realloc(g->edges,cap*sizeof(*v));if(!v)ok=false;else{g->edges=v;g->ecap=cap;}
+    }
+    if(ok){
+        for(size_t i=0;i<p.n;i++){g->v[g->n++]=p.nodes[i].c;p.nodes[i].c=(Clause){0};}
+        for(size_t i=0;i<p.en;i++){g->edges[g->en++]=prepared[i];prepared[i]=(DiscourseEdge){0};}
+        g->bridge=true;*used=true;
+    }
+    for(size_t i=0;i<p.en;i++){free(prepared[i].from_text);free(prepared[i].to_text);}
+    discourse_plan_free(&p);return ok;
+}
 /* Authoring and dialogue consume the same verified edge semantics.
  * This observation describes supplied text only, never global truth. */
 void doc_discourse_observation_free(DocDiscourseObservation *o){
     free(o->from);free(o->to);*o=(DocDiscourseObservation){0};
 }
-bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o){
-    *o=(DocDiscourseObservation){0};
+void doc_discourse_set_free(DocDiscourseSet *s){
+    for(size_t i=0;i<s->n;i++)doc_discourse_observation_free(&s->v[i]);
+    free(s->v);*s=(DocDiscourseSet){0};
+}
+bool doc_discourse_set_clone(const DocDiscourseSet *s,DocDiscourseSet *out){
+    *out=(DocDiscourseSet){0};if(!s->n)return true;
+    out->v=calloc(s->n,sizeof(*out->v));if(!out->v)return false;
+    out->n=s->n;
+    for(size_t i=0;i<s->n;i++){
+        out->v[i]=(DocDiscourseObservation){s->v[i].kind,chat_dup(s->v[i].from),chat_dup(s->v[i].to)};
+        if(!out->v[i].from||!out->v[i].to){doc_discourse_set_free(out);return false;}
+    }
+    return true;
+}
+bool doc_discourse_set(const Knowledge *k,const char *source,DocDiscourseSet *out){
+    *out=(DocDiscourseSet){0};
     if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
     Tokens t;tokens(source,&t);if(t.limited)return true;
     size_t z=endpunct(&t,t.n);if(!z)return true;
     DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;
     bool used=false,ok=discourse_pair(k,g,&t,z,source,&used);
-    if(ok&&used&&g->en==1){
-        DiscourseEdge *ed=&g->edges[0];o->from=ed->from_text;o->to=ed->to_text;ed->from_text=ed->to_text=NULL;
-        o->kind=ed->kind==EDGE_CAUSE?DOC_EDGE_CAUSE:ed->kind==EDGE_BEFORE?DOC_EDGE_BEFORE:DOC_EDGE_WHEN;
+    if(ok&&used&&g->en){
+        out->v=calloc(g->en,sizeof(*out->v));if(!out->v)ok=false;
+        else{
+            out->n=g->en;
+            for(size_t i=0;i<g->en;i++){
+                DiscourseEdge *ed=&g->edges[i];DocDiscourseObservation *o=&out->v[i];
+                o->from=ed->from_text;o->to=ed->to_text;ed->from_text=ed->to_text=NULL;
+                o->kind=ed->kind==EDGE_CAUSE?DOC_EDGE_CAUSE:ed->kind==EDGE_BEFORE?DOC_EDGE_BEFORE:ed->kind==EDGE_WHEN?DOC_EDGE_WHEN:DOC_EDGE_CONTRAST;
+            }
+        }
     }
-    doc_graph_free(g);if(!ok)doc_discourse_observation_free(o);return ok;
+    doc_graph_free(g);if(!ok)doc_discourse_set_free(out);return ok;
+}
+/* The two-operand rewrite engine must never drop another relation. */
+bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o){
+    *o=(DocDiscourseObservation){0};DocDiscourseSet s={0};
+    bool ok=doc_discourse_set(k,source,&s);
+    if(ok&&s.n==1){*o=s.v[0];s.v[0]=(DocDiscourseObservation){0};}
+    doc_discourse_set_free(&s);return ok;
 }
 /* Fully accounted relative projections share the strict realization grammar.
  * The noun phrase remains the identity operand, not just its head. */
@@ -889,7 +1066,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
 typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
-typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count;} IdentityProof;
+typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count,context;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
     if(!p||!source)return;
@@ -1037,9 +1214,11 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
             const Clause *prior=&g->v[g->cursor.frame];
             /* An omitted participant refers to that event's explicit
                corresponding role, never the previously printed value. */
-            if(same(prior->lemma,c->lemma)&&prior->scope==S_ASSERT&&prior->role[i]&&!pron(prior->role[i])){
+            if(same(prior->lemma,c->lemma)&&prior->scope==S_ASSERT&&prior->role[i]&&!pron(prior->role[i])&&
+               (!chat_equal(x->role[i],"it")||!possible_person(g,prior->role[i]))&&
+               (!one(x->role[i],"he|she")||possible_person(g,prior->role[i]))){
                 m=identity_match(g,c->role[i],prior->role[i],c->tense,proof);
-                if(m==IDREF_MATCH)identity_proof(proof,prior->source);
+                if(m==IDREF_MATCH){identity_proof(proof,prior->source);if(proof)proof->context=true;}
             }
         }
         if(m==IDREF_NONE)return IDREF_NONE;
@@ -1080,6 +1259,7 @@ static bool set_focus(DocAnswer *a,const char *s){
 }
 static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
     if(a->japanese!=b->japanese||!predicate_match(g,a->lemma,b->lemma,NULL)||a->tense!=b->tense||a->complement!=b->complement||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
+    if((a->predicate_qualifier||b->predicate_qualifier)&&!same(a->predicate_qualifier,b->predicate_qualifier))return false;
     for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&role_match(g,i,a->role[i],b->role[i],a->tense,NULL)!=IDREF_MATCH)return false;
     return true;
 }
@@ -1221,7 +1401,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
-        if(c->japanese||c->projection||c->dative||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
+        if(c->japanese||c->projection||c->dative||c->multiple_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         if(q->open&&cursor_unbound(c)){r->identity_blocked=true;continue;}
@@ -1256,8 +1436,10 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         bool added=document&&(r->conflict||limited||evidence_add(plural?&members:e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
         free(literal);free(document);free(qty);if(!added){evidence_free(&members);return false;}
         if(proof.n)r->identity_used=true;
+        if(proof.context)r->context_used=true;
         if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
-        const char *focus=c->role[ACTOR]?c->role[ACTOR]:c->role[THEME];
+        const char *focus=c->role[q->passive?THEME:ACTOR];
+        if(!focus)focus=c->role[THEME];
         RefTarget f=referent(g,focus,c->tense);
         if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus)){evidence_free(&members);return false;}
     }
@@ -1425,7 +1607,7 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
             if(m==IDREF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
             if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
             char *document=identity_document(g,anchor->source,&proof);
-            bool ok=document&&evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",document,"discourse-edge-v2")&&set_focus(r,answer->role[ACTOR]);
+            bool ok=document&&evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",document,"discourse-edge-v2")&&set_focus(r,answer->role[(answer->aspect&A_PASSIVE)?THEME:ACTOR]);
             free(document);if(!ok){clause_free(&q);return false;}
             if(proof.n)r->identity_used=true;
             if(proof.predicate_a||proof.class_term)r->lexical_used=true;
@@ -1502,7 +1684,7 @@ static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer 
             bool had=e->n&&!r->conflict,got=local.n&&!next.conflict&&!next.blocked;
             if(next.conflict){
                 r->handled=r->conflict=true;r->identity_blocked|=next.identity_blocked;
-                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;r->context_used|=next.context_used;
                 evidence_free(e);free(r->focus);r->focus=NULL;
             }else if(got&&!r->conflict){
                 if(!had){
@@ -1519,14 +1701,14 @@ static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer 
                         if(e->n==CHAT_EVIDENCE_MAX){r->blocked=r->handled=true;evidence_free(e);break;}
                         ok=evidence_add(e,v->value,v->origin,v->document,"docgraph-v2");
                     }
-                    r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                    r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;r->context_used|=next.context_used;
                     if(!cursor_equal(&r->cursor,&next.cursor)){r->cursor.valid=false;r->cursor.ambiguous=true;}
                     if(next.focus_ambiguous){free(r->focus);r->focus=NULL;r->focus_ambiguous=true;}
                     else if(ok&&next.focus)ok=set_focus(r,next.focus);
                 }
             }else if(!had&&!r->conflict){
                 r->handled|=next.handled;r->blocked|=next.blocked;r->identity_blocked|=next.identity_blocked;
-                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;
+                r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;r->context_used|=next.context_used;
             }else r->semantic_used|=next.semantic_used;
         }
         evidence_free(&local);free(next.focus);return ok;
@@ -1799,6 +1981,7 @@ static bool realize_voice(const Knowledge *k,const Clause *c,const char *observe
 }
 static bool strict_equal(const Clause *a,const Clause *b,bool polarity){
     if(strcmp(a->lemma,b->lemma)||a->scope!=b->scope||a->tense!=b->tense||a->complement!=b->complement||strcmp(a->modal_word,b->modal_word)||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT))||(polarity&&a->negative!=b->negative))return false;
+    if((a->predicate_qualifier||b->predicate_qualifier)&&!same(a->predicate_qualifier,b->predicate_qualifier))return false;
     for(unsigned r=0;r<ROLE_N;r++){
         const char *x=a->role[r],*y=b->role[r];if(!x&&!y)continue;if(!x||!y)return false;
         if(r==ACTOR||r==THEME){x=pron_case(x,true);y=pron_case(y,true);}
@@ -1818,6 +2001,7 @@ static bool relative_observation(const Knowledge *k,const char *source,DocObserv
     for(size_t i=0;i<2&&ok;i++){
         const Clause *c=frames[i];
         ok=cb_fmt(&key,"|%s|%u|%u|%u|%d",c->lemma,c->tense,c->aspect,c->scope,(int)c->negative);
+        if(ok&&c->predicate_qualifier)ok=cb_fmt(&key,"|qualified:%zu:%s",strlen(c->predicate_qualifier),c->predicate_qualifier);
         for(size_t r=0;r<ROLE_N&&ok;r++){const char *v=c->role[r]?c->role[r]:"";ok=cb_fmt(&key,"|%zu:%s",strlen(v),v);if(contextual_role(v))o->contextual=true;}
     }
     if(ok){o->key=cb_take(&key);o->actor=chat_dup(rp.main.role[ACTOR]?rp.main.role[ACTOR]:rp.head);ok=o->key&&o->actor;}else free(key.s);
@@ -1875,12 +2059,13 @@ bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     }
     ChatBuf key={0},alt={0};
     cb_fmt(&key,"%s|%u|%u|%u|%s|%u",c.lemma,c.tense,c.aspect&(A_PROGRESS|A_PERFECT),c.scope,c.modal_word,c.complement);
+    if(c.predicate_qualifier)cb_fmt(&key,"|qualified:%zu:%s",strlen(c.predicate_qualifier),c.predicate_qualifier);
     for(unsigned r=0;r<ROLE_N;r++){
         const char *v=c.role[r]?c.role[r]:"";if(r==ACTOR||r==THEME)v=pron_case(v,true);
         if(contextual_role(v))o->contextual=true;
         cb_fmt(&key,"|%zu:%s",strlen(v),v);
     }
-    o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]?c.role[ACTOR]:c.role[THEME]);o->negative=c.negative;o->qualified=c.scope!=S_ASSERT||c.role[COMP]||c.role[PURPOSE];
+    o->key=cb_take(&key);o->actor=chat_dup(c.role[ACTOR]?c.role[ACTOR]:c.role[THEME]);o->negative=c.negative;o->qualified=c.scope!=S_ASSERT||c.role[COMP]||c.role[PURPOSE]||c.predicate_qualifier;
     bool ok=o->key&&o->actor;
     if(ok&&reversible_voice&&realize_voice(k,&c,surface,&alt)&&strict_clause(k,alt.s,&d,&q,next)&&strict_equal(&c,&d,true)&&((c.aspect^d.aspect)&A_PASSIVE)){
         o->alternate=cb_take(&alt);ok=o->alternate!=NULL;
@@ -1914,6 +2099,10 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
     if(!participant(subject))goto bad;
     size_t a=comma<z?comma+1:0,pi=0;
     bool used[ROLE_N]={false};used[(c->aspect&A_PASSIVE)?THEME:ACTOR]=true;
+    if(comma==z&&in(&t,0,"there|here|then")&&c->role[eq(&t,0,"then")?TIME:PLACE]){
+        unsigned role=eq(&t,0,"then")?TIME:PLACE;size_t end=0;
+        if(strict_role_match(&t,0,z,c->role[role],&end)&&end==1){a=end;used[role]=true;}
+    }
     if(comma<z){
         size_t pos=0,nfront=0;
         while(pos<comma){
@@ -1924,8 +2113,14 @@ static bool full_surface_clause(const Knowledge *k,const char *s,Clause *c,Pred 
             if(!found)goto bad;
         }
     }
-    if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||p->modified||
+    if(!strict_role_match(&t,a,z,subject,&pi)||pi>=z||!predicate(k,&t,pi,z,LX_BASE|LX_PAST|LX_THIRD,p)||
        strcmp(c->lemma,p->lemma)||p->negative!=c->negative||p->aspect!=c->aspect)goto bad;
+    if(p->modified){
+        /* These aspectual particles qualify an actual event. Other
+           modifiers may change assertion scope or quantified frequency. */
+        if(!c->predicate_qualifier)goto bad;
+        for(size_t j=pi;j<p->end;j++)if(adverb(t.t[j].word)&&!in(&t,j,"not|already|still|just"))goto bad;
+    }
     if(!finite_agreement(k,&t,p,subject))goto bad;
     for(size_t j=a+1;j<pi;j++){
         Pred other={0};if(!np(&t,a,j)||!predicate(k,&t,j,z,LX_PAST|LX_THIRD,&other)||other.end>=pi)continue;
@@ -2079,6 +2274,9 @@ static bool relative_publish(DocGraph *g,RelativePlan *p,const char *source){
     if(!projection_metadata(&p->relative,p,p->relative_role,source)||!projection_metadata(&p->main,p,p->main_role,source))return false;
     /* Main assertion last: discourse focus follows the matrix, not a
        subordinate grammatical role. Both retain identical literal proof. */
+    /* Resolve the matrix in the prior source context, before the
+       supplement introduces a new discourse participant. */
+    if(!resolve(g,&p->main))return false;
     return append(g,&p->relative)&&append(g,&p->main);
 }
 
@@ -2160,6 +2358,9 @@ static bool discourse_variants(const Knowledge *k,const char *source,DocRewriteV
             }else if(d.kind==DOC_EDGE_BEFORE){
                 if(!i){cb_add(&b,"Before ");rewrite_case(&b,d.to,false);cb_add(&b,", ");rewrite_case(&b,d.from,false);}
                 else{rewrite_case(&b,d.to,true);cb_add(&b," after ");rewrite_case(&b,d.from,false);}
+            }else if(d.kind==DOC_EDGE_CONTRAST){
+                if(!i){cb_add(&b,"Although ");rewrite_case(&b,d.from,false);cb_add(&b,", ");rewrite_case(&b,d.to,false);}
+                else{rewrite_case(&b,d.to,true);cb_add(&b," although ");rewrite_case(&b,d.from,false);}
             }else{
                 if(!i){cb_add(&b,"When ");rewrite_case(&b,d.from,false);cb_add(&b,", ");rewrite_case(&b,d.to,false);}
                 else{rewrite_case(&b,d.to,true);cb_add(&b," when ");rewrite_case(&b,d.from,false);}
@@ -2293,6 +2494,7 @@ static bool group_key(const ClauseGroup *p,DocObservation *o){
         const Clause *c=&p->u[i].c;const char *a=c->role[ACTOR]?c->role[ACTOR]:c->role[THEME];
         if(!actor)actor=a;else if(!a||!chat_equal(actor,a))multi=true;
         ok=cb_fmt(&key,"|edge=%u|%s|%u|%u|%u|%d|%s|%u",(unsigned)p->u[i].link,c->lemma,c->tense,c->aspect&(A_PROGRESS|A_PERFECT),c->scope,(int)c->negative,c->modal_word,c->complement);
+        if(ok&&c->predicate_qualifier)ok=cb_fmt(&key,"|qualified:%zu:%s",strlen(c->predicate_qualifier),c->predicate_qualifier);
         for(unsigned j=0;j<ROLE_N&&ok;j++){
             const char *v=c->role[j]?c->role[j]:"";if(j==ACTOR||j==THEME)v=pron_case(v,true);
             if(contextual_role(v))o->contextual=true;

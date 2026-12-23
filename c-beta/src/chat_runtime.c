@@ -1697,7 +1697,16 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
            an actual identity or lexical relation proof, or identity ambiguity, overrides legacy paths. */
         if(ok){
             DocAnswer identity={0};Evidence ie={0};
-            ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
+            /* Before legacy focal-string substitution, give the original
+               role-bearing question its accepted source-event context. */
+            if(!chat_equal(question,q)){
+                ok=doc_graph_identity_query(&c->knowledge,index->graph,question,&ie,&identity);
+                if(ok&&!identity.context_used){evidence_free(&ie);free(identity.focus);identity=(DocAnswer){0};}
+            }
+            if(ok&&!identity.context_used)ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
+            if(ok&&identity.context_used){
+                context_used=true;ok=doc_graph_cursor_label(index->graph,&identity.cursor,question,&coordinate_label);
+            }
             if(ok&&(identity.cursor.valid||identity.cursor.ambiguous)&&!identity.blocked&&!identity.conflict&&ie.n){
                 cursor=identity.cursor;cursor_value=chat_dup(ie.e[0].value);ok=cursor_value!=NULL;cursor_polar=identity.polar;
                 for(size_t i=1;i<ie.n;i++)if(!chat_equal(ie.e[i].value,ie.e[0].value))cursor.valid=false;
@@ -1705,7 +1714,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
-                typed_read=identity.semantic_used&&(!en||identity.identity_used);
+                typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
                 evidence_free(&ie);free(identity.focus);goto reading_decide;
             }
             evidence_free(&ie);free(identity.focus);
