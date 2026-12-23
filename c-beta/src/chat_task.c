@@ -205,7 +205,8 @@ bool task_plan(const char *input,TaskPlan *p){
     if(p->n<2)p->valid=false;
     if(p->valid&&!bind_edges(p)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
 done:
-    for(size_t i=0;i<n;i++)free(parts[i]);return true;
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    return true;
 }
 void artifact_free(ArtifactPlan *p){free(p->genre);free(p->topic);free(p->control);*p=(ArtifactPlan){0};}
 static const char *delimiter(const char *s,size_t *w){
