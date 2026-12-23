@@ -1291,6 +1291,17 @@ static void standing_format_acceptance(const MdChatConfig *config){
     check(d,"What is the capital of France?","PARIS",true);
     check(d,"For this answer only: What is the capital of France?","Paris",true);
     check(d,"What is the capital of Japan?","TOKYO",true);
+    check(d,"For the next two answers, use lowercase.","2 accepted answers remaining",true);
+    check(d,"What is the capital of France?","paris",true);
+    check(d,"Show the standing response format.","1 accepted answers remaining",true);
+    check(d,"For this answer only: What is the capital of France?","Paris",true);
+    check(d,"Show the standing response format.","1 accepted answers remaining",true);
+    check(d,"What is the capital of Japan?","tokyo",true);
+    check(d,"What is the capital of Japan?","TOKYO",true);
+    check(d,"For the next 1 answer, answer without formatting.","Temporarily bypass",true);
+    check(d,"What is the capital of France?","Paris",true);
+    check(d,"What is the capital of France?","PARIS",true);
+    check_sequence(d,"Calculate 12 * 7 and then write a report based on the result.",(const char*[]){"## STEP 1","84","## STEP 2","THE CALCULATION YIELDS 84"},4);
     check(d,"Clear the standing response format.","none",true);
     check(d,"What is the capital of France?","Paris",true);
     check(d,"今後は、箇条書きで答えて。","継続出力条件を更新",true);

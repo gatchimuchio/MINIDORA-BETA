@@ -48,8 +48,8 @@ bool contract_compose(const OutContract *c,const SurfacePlan *p,char **base,char
 /* Explicit session-local response format. A standing control never
  * becomes conversation content, source evidence, or a saved draft. */
 typedef enum { STANDING_NONE,STANDING_CHANGE,STANDING_REPLACE,STANDING_CLEAR,
-               STANDING_STATUS,STANDING_ONCE,STANDING_INVALID } StandingKind;
-typedef struct {StandingKind kind;OutContract change;char *request;bool english;} StandingRequest;
+               STANDING_STATUS,STANDING_ONCE,STANDING_TEMPORARY,STANDING_CANCEL_TEMP,STANDING_INVALID } StandingKind;
+typedef struct {StandingKind kind;OutContract change;char *request;size_t remaining;bool english;} StandingRequest;
 bool standing_request(const char *input,StandingRequest *r);
 void standing_request_free(StandingRequest *r);
 /* Stable predicate description for the HDS state transition; no source

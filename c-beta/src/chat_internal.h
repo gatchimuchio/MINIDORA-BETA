@@ -123,7 +123,7 @@ struct MdChat {
     EventGraph reading_events,reference_events;ReadIndex reading_index,reference_index;bool reading_active;
     ResultSet result,pending_result,answer_form_result;
     FormSnapshot answer_form,pending_form;
-    OutContract session_format;char *session_format_source;size_t session_format_revision;
+    OutContract session_format,session_temporary;char *session_format_source,*session_temporary_source;size_t session_format_revision,session_remaining;
     bool answer_form_document,pending_form_document;
     TaskArchive tasks;
     bool last_resolved;

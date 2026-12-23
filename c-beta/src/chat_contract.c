@@ -479,18 +479,35 @@ bool standing_request(const char *input,StandingRequest *r){
     }
     clean(raw);
     if(chat_equal(a,"clear the standing response format")||chat_equal(a,"clear standing response format")||chat_equal(a,"reset the standing response format")||chat_equal(a,"継続出力条件を解除")||chat_equal(a,"継続出力条件を解除して")){r->kind=STANDING_CLEAR;free(raw);return true;}
+    if(chat_equal(a,"cancel the temporary response format")||chat_equal(a,"clear the temporary response format")||chat_equal(a,"一時出力条件を解除")||chat_equal(a,"一時出力条件を解除して")){r->kind=STANDING_CANCEL_TEMP;free(raw);return true;}
     if(chat_equal(a,"what standing response format is active")||chat_equal(a,"show the standing response format")||chat_equal(a,"継続出力条件を確認")||chat_equal(a,"継続出力条件を表示して")){r->kind=STANDING_STATUS;free(raw);return true;}
     const char *const replace[]={"replace the standing response format with ","継続出力条件をこれに変更：","継続出力条件を変更："};
     const char *const add[]={"add to the standing response format:","継続出力条件に追加："};
-    const char *const scope[]={"from now on,","from now on:","for this conversation,","for this conversation:","for all future answers,","for all future responses,","今後は、","今後は","以降は、","以降は","この会話では、","この会話では"};
+    const char *const scope[]={"from now on,","from now on:","for this conversation,","for this conversation:","for all future answers,","for all future responses,","always ","for the rest of this conversation,","from this point onward,","今後は、","今後は","以降は、","以降は","この会話では、","この会話では"};
     bool explicit_control=false,additive=false;const char *body=NULL;
-    for(size_t j=0;j<sizeof(replace)/sizeof(*replace);j++)if(at(a,replace[j])){body=a+strlen(replace[j]);r->kind=STANDING_REPLACE;explicit_control=true;break;}
+    /* Finite lifetime is counted in accepted top-level content answers,
+       not control acknowledgements or internal workflow steps. */
+    const char *duration=at(a,"for the next ")?a+13:at(a,"次の")?a+strlen("次の"):NULL;
+    if(duration){
+        const char *p=duration;size_t count=0;
+        if(quantity(&p,&count)){
+            const char *const bounds[]={" successful answers,"," successful answer,"," answers,"," answer,"," responses,"," response,"," successful answers:"," answers:"," responses:","回の回答は、","回の回答は","回答は、","回答は"};
+            for(size_t j=0;j<sizeof(bounds)/sizeof(*bounds);j++)if(at(p,bounds[j])){
+                body=p+strlen(bounds[j]);r->kind=STANDING_TEMPORARY;r->remaining=count;explicit_control=true;break;
+            }
+        }
+        if(body&&!r->remaining){r->kind=STANDING_INVALID;free(raw);return true;}
+    }
+    if(!body)for(size_t j=0;j<sizeof(replace)/sizeof(*replace);j++)if(at(a,replace[j])){body=a+strlen(replace[j]);r->kind=STANDING_REPLACE;explicit_control=true;break;}
     if(!body)for(size_t j=0;j<sizeof(add)/sizeof(*add);j++)if(at(a,add[j])){body=a+strlen(add[j]);r->kind=STANDING_CHANGE;explicit_control=additive=true;break;}
     if(!body)for(size_t j=0;j<sizeof(scope)/sizeof(*scope);j++)if(at(a,scope[j])){body=a+strlen(scope[j]);r->kind=STANDING_CHANGE;break;}
     if(!body){free(raw);return true;}
     while(isspace((unsigned char)*body))body++;
     if(at(body,"also ")){additive=true;body+=5;}else if(at(body,"additionally ")){additive=true;body+=13;}
-    if(reset_surface(body)||chat_equal(body,"書式なしで答えて")||chat_equal(body,"answer without formatting")){r->kind=STANDING_CLEAR;free(raw);return true;}
+    if(reset_surface(body)||chat_equal(body,"書式なしで答えて")||chat_equal(body,"answer without formatting")){
+        if(r->kind==STANDING_TEMPORARY){r->change.handled=true;r->change.reset=true;free(raw);return true;}
+        r->kind=STANDING_CLEAR;free(raw);return true;
+    }
     bool ok=contract_controls(body,&r->change);
     if(ok&&(r->change.unparsed_constraint||!contract_predicates(&r->change))){
         /* A future-time statement is not necessarily a response

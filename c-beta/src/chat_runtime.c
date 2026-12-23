@@ -265,7 +265,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);contract_free(&c->session_format);free(c->session_format_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -1895,17 +1895,40 @@ static bool publish_answer_form(MdChat *c,const MdChatReply *reply,bool retain){
 /* Standing response controls are a separate decision coordinate. They
  * cannot replace the previous content owner or be sent to WebRun. An
  * invalid change leaves the previously adopted policy untouched. */
+/* Base and finite-lifetime overlay are independent owners. Overlay
+ * precedence is explicit and expires without changing the base. */
+static bool standing_effective(const OutContract*base,const OutContract*temporary,size_t remaining,OutContract*out){
+    if(!contract_clone(base,out))return false;
+    if(remaining&&!contract_update(out,temporary)){contract_free(out);return false;}
+    return true;
+}
+static bool standing_description(const OutContract*base,const OutContract*temporary,size_t remaining,ChatBuf*b,bool en){
+    if(!contract_description(base,b,en))return false;
+    if(!remaining)return true;
+    if(!cb_fmt(b,tr(en,"\n一時条件：残り %zu 件の成立回答\n","\nTemporary format: %zu accepted answers remaining\n"),remaining))return false;
+    if(temporary->reset)return cb_add(b,tr(en,"一時的に基底条件を適用しない","Temporarily bypass the base conditions"));
+    return contract_description(temporary,b,en);
+}
 static bool standing_turn(MdChat*c,const char*input,const StandingRequest*p,MdChatReply*reply){
-    OutContract next={0};ChatBuf previous={0},candidate={0},message={0};Work w={0};MdDecisionResult d={0};
+    OutContract next={0},temporary={0},effective={0};ChatBuf previous={0},candidate={0},message={0};Work w={0};MdDecisionResult d={0};
     char ticket[65]={0};char *new_origin=NULL;
+    size_t remaining=c->session_remaining;
     bool change=p->kind!=STANDING_STATUS,valid=p->kind!=STANDING_INVALID;
-    bool ok=contract_description(&c->session_format,&previous,true);
-    if(ok&&c->session_format_source)ok=cb_fmt(&previous,"\nlast control [%zu bytes]: %s",strlen(c->session_format_source),c->session_format_source);
+    bool base_change=p->kind==STANDING_CHANGE||p->kind==STANDING_REPLACE||p->kind==STANDING_CLEAR;
+    bool temp_change=p->kind==STANDING_TEMPORARY||p->kind==STANDING_CANCEL_TEMP||p->kind==STANDING_CLEAR;
+    bool ok=standing_description(&c->session_format,&c->session_temporary,c->session_remaining,&previous,true);
+    if(ok&&c->session_format_source)ok=cb_fmt(&previous,"\nbase control [%zu bytes]: %s",strlen(c->session_format_source),c->session_format_source);
+    if(ok&&c->session_temporary_source)ok=cb_fmt(&previous,"\ntemporary control [%zu bytes]: %s",strlen(c->session_temporary_source),c->session_temporary_source);
     if(ok&&valid){
-        if(p->kind==STANDING_CHANGE||p->kind==STANDING_STATUS)ok=contract_clone(&c->session_format,&next);
+        if(p->kind!=STANDING_REPLACE&&p->kind!=STANDING_CLEAR)ok=contract_clone(&c->session_format,&next);
         if(ok&&(p->kind==STANDING_CHANGE||p->kind==STANDING_REPLACE))ok=contract_update(&next,&p->change);
-        valid=ok&&!next.contradictory&&!next.unparsed_constraint&&(!change||c->session_format_revision<SIZE_MAX);
-        if(ok&&valid)ok=contract_description(&next,&candidate,true)&&cb_fmt(&candidate,"\nrevision: %zu",c->session_format_revision+(change?1u:0u));
+        if(ok&&p->kind==STANDING_TEMPORARY){remaining=p->remaining;ok=contract_clone(&p->change,&temporary);}
+        else if(ok&&temp_change)remaining=0;
+        else if(ok)ok=contract_clone(&c->session_temporary,&temporary);
+        if(ok)ok=standing_effective(&next,&temporary,remaining,&effective);
+        valid=ok&&!next.contradictory&&!next.unparsed_constraint&&!temporary.contradictory&&!temporary.unparsed_constraint&&
+            !effective.contradictory&&!effective.unparsed_constraint&&!(effective.json&&effective.uppercase)&&(!change||c->session_format_revision<SIZE_MAX);
+        if(ok&&valid)ok=standing_description(&next,&temporary,remaining,&candidate,true)&&cb_fmt(&candidate,"\nrevision: %zu",c->session_format_revision+(change?1u:0u));
         if(ok&&valid&&change){new_origin=chat_dup(input);ok=new_origin!=NULL;}
     }
     Evidence *e=ok?coordinate(&w,"利用者要求","会話の継続出力条件"):NULL;
@@ -1913,15 +1936,24 @@ static bool standing_turn(MdChat*c,const char*input,const StandingRequest*p,MdCh
     if(ok){
         bool adopted=document_selected(&d,ticket);reply->decision_actions=d.actions;reply->resolved=adopted;
         if(adopted){
-            if(change){contract_free(&c->session_format);c->session_format=next;next=(OutContract){0};free(c->session_format_source);c->session_format_source=new_origin;new_origin=NULL;c->session_format_revision++;}
+            /* Allocate the complete acknowledgement before modifying the
+               adopted state. Control operations are atomic. */
             ok=cb_add(&message,change?tr(p->english,"継続出力条件を更新しました。","Standing response format updated."):tr(p->english,"現在の継続出力条件です。","Standing response format status."))&&
-               cb_fmt(&message,tr(p->english," 改訂 %zu。\n"," Revision %zu.\n"),c->session_format_revision)&&contract_description(&c->session_format,&message,p->english);
-        }else ok=cb_add(&message,tr(p->english,"継続出力条件を成立させられません。従来の条件は変更していません。","Standing response format could not be adopted. The existing conditions are unchanged."));
-        /* A policy acknowledgement is not the next content operand. */
+                cb_fmt(&message,tr(p->english," 改訂 %zu。\n"," Revision %zu.\n"),c->session_format_revision+(change?1u:0u))&&standing_description(&next,&temporary,remaining,&message,p->english);
+            if(ok){reply->text=cb_take(&message);ok=reply->text!=NULL;}
+            if(ok&&change){
+                if(base_change){contract_free(&c->session_format);c->session_format=next;next=(OutContract){0};free(c->session_format_source);c->session_format_source=new_origin;new_origin=NULL;}
+                if(temp_change){contract_free(&c->session_temporary);c->session_temporary=temporary;temporary=(OutContract){0};free(c->session_temporary_source);c->session_temporary_source=remaining?new_origin:NULL;if(remaining)new_origin=NULL;c->session_remaining=remaining;}
+                c->session_format_revision++;
+            }
+        }else{
+            ok=cb_add(&message,tr(p->english,"継続出力条件を成立させられません。従来の条件は変更していません。","Standing response format could not be adopted. The existing conditions are unchanged."));
+            if(ok){reply->text=cb_take(&message);ok=reply->text!=NULL;}
+        }
         c->conversation_used=true;c->events.used=true;
-        if(ok){reply->text=cb_take(&message);ok=reply->text!=NULL;}
     }
-    free(new_origin);free(previous.s);free(candidate.s);free(message.s);contract_free(&next);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+    free(new_origin);free(previous.s);free(candidate.s);free(message.s);contract_free(&next);contract_free(&temporary);contract_free(&effective);
+    work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
 static bool standing_conflict(MdChat*c,const char*input,const OutContract*contract,MdChatReply*reply){
     Work w={0};MdDecisionResult d={0};ChatBuf observed={0};
@@ -2023,13 +2055,13 @@ static bool workflow_format(MdChat *c,const TaskPlan *p,const char *input,ChatBu
     work_free(&w);md_decision_result_free(&d);free(candidate);free(observation);return ok;
 }
 
-static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply,bool standing){
+static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply,const OutContract *standing){
     if(!reply)return false;
     *reply=(MdChatReply){0};
     if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
     TaskPlan p={0};if(!task_plan(input,&p))return false;
-    if(!p.handled){task_free(&p);return chat_turn_unit_with(c,input,standing?&c->session_format:NULL,standing&&c->session_format.handled,reply);}
-    if(standing&&c->session_format.handled){p.aggregate.english=p.english;if(!contract_intersect(&p.aggregate,&c->session_format)){task_free(&p);return false;}if(p.aggregate.contradictory){bool ok=standing_conflict(c,input,&p.aggregate,reply);task_free(&p);return ok;}}
+    if(!p.handled){task_free(&p);return chat_turn_unit_with(c,input,standing,standing&&standing->handled,reply);}
+    if(standing&&standing->handled){p.aggregate.english=p.english;if(!contract_intersect(&p.aggregate,standing)){task_free(&p);return false;}if(p.aggregate.contradictory){bool ok=standing_conflict(c,input,&p.aggregate,reply);task_free(&p);return ok;}}
     Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};char *shown[TASK_MAX]={0},*aggregate_base=NULL;
     bool ok=cb_fmt(&plan,"each-scope=%d; aggregate-scope=%d\n",(int)p.each.handled,(int)p.aggregate.handled);
     for(size_t i=0;i<p.n&&ok;i++){
@@ -2127,8 +2159,9 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
     *reply=(MdChatReply){0};
     if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
     StandingRequest policy={0};if(!standing_request(input,&policy))return false;
-    bool ok=true;
-    if(policy.kind==STANDING_NONE)ok=chat_turn_with_contract(c,input,reply,true);
+    bool ok=true,ordinary=policy.kind==STANDING_NONE;
+    OutContract effective={0};
+    if(ordinary)ok=standing_effective(&c->session_format,&c->session_temporary,c->session_remaining,&effective)&&chat_turn_with_contract(c,input,reply,&effective);
     else if(policy.kind==STANDING_ONCE){
         /* Bind the exact one-turn exception before dispatch. A normal
            request never suspends the user's standing contract by guess. */
@@ -2137,7 +2170,7 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
         ok=e&&document_evidence(e,input,policy.request,policy.request,ticket)&&decide(c,&w,&d);
         if(ok&&document_selected(&d,ticket)){
             size_t actions=d.actions;
-            ok=chat_turn_with_contract(c,policy.request,reply,false);
+            ok=chat_turn_with_contract(c,policy.request,reply,NULL);
             if(ok){
                 reply->decision_actions+=actions;
                 if(c->turn_count&&chat_equal(c->last_input,policy.request))ok=chat_text(&c->last_input,input)&&chat_text(&c->history[c->turn_count-1].input,input);
@@ -2145,10 +2178,16 @@ bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
         }else if(ok){reply->decision_actions=d.actions;reply->text=chat_dup(tr(policy.english,"今回限りの例外を成立させられません。","The one-turn exception could not be established."));ok=reply->text!=NULL;c->conversation_used=true;c->events.used=true;}
         work_free(&w);md_decision_result_free(&d);
     }else ok=standing_turn(c,input,&policy,reply);
-    standing_request_free(&policy);
+    standing_request_free(&policy);contract_free(&effective);
     if(!ok)md_chat_reply_free(reply);
     if(ok&&reply->resolved&&c->document_candidate){ok=named_draft_commit(&c->documents,&c->last_document,&c->document_material,reply->text,c->document_update_selected,&c->pending_material);if(!ok)md_chat_reply_free(reply);}
     if(c){content_material_free(c->pending_material);c->pending_material=NULL;}
+    /* The adopted finite scope advances exactly once after an accepted
+       top-level content answer. Failed answers and explicit exceptions
+       do not consume it, and internal steps cannot advance it. */
+    if(ok&&ordinary&&reply->resolved&&c->session_remaining){
+        if(!--c->session_remaining){contract_free(&c->session_temporary);free(c->session_temporary_source);c->session_temporary_source=NULL;}
+    }
     if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);if(!c->events.used)c->events.focus_valid=false;reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }
