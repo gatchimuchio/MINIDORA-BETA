@@ -726,7 +726,33 @@ static void shared_discourse_acceptance(void){
     check(c,"Write an integrated report from these notes: Dario repaired a stand after Arin cleaned a lens.","places",true);
     md_chat_close(c);
 }
+/* Independent source identity requirements. Definite descriptions can
+ * bind across clauses only from an explicit unique source relationship;
+ * no global class or gender assumptions, and no question as a claim. */
+static void source_identity_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check(c,"Passage: Mira, a technician, repaired a stand. The technician calibrated a compass.\nQuestion: What did Mira calibrate?","compass",true);
+    check(c,"Who calibrated a compass?","Mira",true);
+    check(c,"Which technician calibrated a compass?","Mira",true);
+    check(c,"Passage: Iona was a supervisor. The supervisor inspected a valve. Dario repaired a lens.\nQuestion: What did Iona inspect?","valve",true);
+    check(c,"Who inspected a valve?","Iona",true);
+    check(c,"Passage: Neri, a technician, repaired a stand. Mira, a technician, cleaned a lens. The technician calibrated a compass.\nQuestion: What did Neri calibrate?","cannot be established",false);
+    check(c,"Who calibrated a compass?","cannot be established",false);
+    check(c,"What did Mira clean?","lens",true);
+    check(c,"Passage: Neri was a technician. Neri was not a technician. The technician calibrated a compass.\nQuestion: What did Neri calibrate?","cannot be established",false);
+    check(c,"Passage: Neri, a technician, repaired a stand. Dario consulted a technician. The technician cleaned a lens.\nQuestion: What did Neri clean?","cannot be established",false);
+    check(c,"Passage: Iona is a supervisor. The supervisor inspected a valve.\nQuestion: What did Iona inspect?","cannot be established",false);
+    check(c,"Passage: Dario, an engineer, repaired a stand. Neri consulted the engineer.\nQuestion: Who did Neri consult?","Dario",true);
+    check(c,"Passage: Neri, a technician, repaired a stand. The technician calibrated a compass after Iona cleaned a lens.\nQuestion: What happened before Neri calibrated a compass?","Iona cleaned a lens",true);
+    check(c,"Passage: Neri's color is violet?\nQuestion: What is Neri's color?","cannot be established",false);
+    check(c,"Passage: Neri was a technician?\nQuestion: Who was a technician?","cannot be established",false);
+    check(c,"Passage: Neri calibrated a compass?\nQuestion: What did Neri calibrate?","cannot be established",false);
+    check(c,"資料：機器Qの質量は3 kgですか？\n質問：機器Qの質量は何？","確定できません",false);
+    md_chat_close(c);
+}
 int main(void){
+    source_identity_acceptance();
     shared_discourse_acceptance();
     discourse_acceptance();
     workflow_guard_acceptance();

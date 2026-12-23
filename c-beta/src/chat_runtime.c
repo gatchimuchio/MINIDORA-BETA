@@ -1201,6 +1201,19 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             goto reading_decide;
         }
         free(discourse.focus);
+        /* Explicit source-local identity bindings can reconcile all
+           participant coordinates, unlike a literal slot lookup. Only
+           an actual identity proof or ambiguity overrides legacy paths. */
+        if(ok){
+            DocAnswer identity={0};Evidence ie={0};
+            ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
+            if(ok&&(identity.identity_used||identity.identity_blocked)){
+                *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
+                rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
+                evidence_free(&ie);free(identity.focus);goto reading_decide;
+            }
+            evidence_free(&ie);free(identity.focus);
+        }
         if(ok)ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
         if(ok&&e->n)polar=rd.polar;
         if(ok&&!e->n&&!rd.conflict)ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);

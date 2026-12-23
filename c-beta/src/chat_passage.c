@@ -9,6 +9,7 @@ static void trim(char *s){char *t=chat_trim(s);if(t){memmove(s,t,strlen(t)+1);fr
 static void strip_article(char *s){if(at(s,"the ")){memmove(s,s+4,strlen(s+4)+1);trim(s);}}
 bool passage_fact(const Knowledge *k,Knowledge *out,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;
+    if(strchr(s,'?')||chat_contains(s,"？")){free(s);return false;}
     const char *const punct[]={"。","！",".","!"};for(size_t i=0;i<4;i++)if(suffix(s,punct[i]))break;
     char *a=NULL,*r=NULL,*v=NULL;
     if(chat_is_english(s)){

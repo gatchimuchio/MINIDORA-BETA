@@ -17,7 +17,7 @@ static bool safe_subject(const char *s){
 }
 static bool safe_clause(const char *s){
     const char *const blocked[]={"if ","unless ","although ","whether "," said "," says "," told "," claimed "," claims "," might "," may "," could "," would "," supposed "," reportedly "," probably "," possibly "," allegedly "," hypothetical ","もし","なら","場合","と述べ","と言っ"};
-    if(strpbrk(s,"[]#*\"\r\n")||chat_contains(s,"「")||chat_contains(s,"『")||chat_contains(s,"“"))return false;
+    if(strpbrk(s,"[]#*\"?\r\n")||chat_contains(s,"？")||chat_contains(s,"「")||chat_contains(s,"『")||chat_contains(s,"“"))return false;
     for(size_t i=0;i<sizeof(blocked)/sizeof(*blocked);i++)if(chat_ascii_word_match(s,blocked[i])||find(s,blocked[i]))return false;
     return true;
 }
