@@ -59,7 +59,7 @@ typedef enum {
     CHAT_FACT,CHAT_COMPARE,CHAT_CALCULATE,CHAT_SUMMARIZE,CHAT_REMEMBER,CHAT_FORGET,CHAT_SEARCH,
     CHAT_PROVE,CHAT_RECALL,CHAT_SOCIAL,CHAT_CLARIFY
 } ChatIntent;
-typedef struct {ChatIntent intent;char *subject,*other,*relation,*text,*value;bool english;} ChatQuery;
+typedef struct {ChatIntent intent;char *subject,*other,*relation,*text,*value;bool english,lexical_definition,lexical_class;} ChatQuery;
 void query_free(ChatQuery *q);
 bool language_parse(const Knowledge *k,const char *input,const char *last_topic,const char *last_relation,ChatQuery *out);
 bool calculation(const char *text,Evidence *ev);

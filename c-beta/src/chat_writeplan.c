@@ -157,7 +157,7 @@ const char *writeplan_relation(const Knowledge *k,const char *axis){
     const char *canonical=kb_alias(k,"relation",axis);
     if(!chat_equal(canonical,axis))return canonical;
     static const struct {const char *alias,*relation;} map[]={
-        {"what it is","definition"},{"meaning","definition"},{"定義","definition"},
+        {"what it is","definition"},{"meaning","definition"},{"定義","definition"},{"classification","is_a"},{"category","is_a"},{"broader concepts","is_a"},{"分類","is_a"},{"上位概念","is_a"},
         {"mechanism","principle"},{"working principle","principle"},{"how it works","principle"},{"動作原理","principle"},
         {"inputs","input"},{"outputs","output"},{"用途","use"},{"uses","use"},{"applications","use"},
         {"example","example"},{"examples","example"},{"具体例","example"},{"benefits","benefit"},{"advantages","benefit"},{"利点","benefit"},

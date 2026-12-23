@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include <limits.h>
-struct Lexicon {FILE *f;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
+typedef struct {char key[128];unsigned lang,pos;LexSenses senses;} LexCache;
+#define LEX_CACHE 256u
+struct Lexicon {LexCache cache[LEX_CACHE];FILE *f;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
 static bool bytes(Lexicon*l,uint64_t at,void *out,size_t n){
     return l&&at<=(uint64_t)LONG_MAX&&fseek(l->f,(long)at,SEEK_SET)==0&&fread(out,1,n,l->f)==n;
 }
@@ -58,6 +60,12 @@ static bool word_order(Lexicon*l,uint32_t i,const char*key,unsigned lang,int *cm
 bool lexicon_senses(Lexicon*l,const char*text,unsigned lang,unsigned pos,LexSenses*s){
     *s=(LexSenses){0};if(!l||!text||lang>LEX_JA||pos>LEX_ADV)return true;
     char key[4096];if(!key_make(text,key))return true;
+    uint32_t hash=2166136261u;
+    for(const unsigned char *p=(const unsigned char*)key;*p;p++)hash=(hash^*p)*16777619u;
+    hash=(hash^lang)*16777619u;hash=(hash^pos)*16777619u;
+    LexCache *cache=&l->cache[hash%LEX_CACHE];
+    bool cacheable=strlen(key)<sizeof(cache->key);
+    if(cacheable&&cache->lang==lang&&cache->pos==pos&&!strcmp(cache->key,key)){*s=cache->senses;return true;}
     uint32_t lo=0,hi=l->nw,r[4];int cmp;
     while(lo<hi){uint32_t m=lo+(hi-lo)/2;if(!word_order(l,m,key,lang,&cmp,r))return false;if(cmp<0)lo=m+1;else hi=m;}
     for(uint32_t i=lo;i<l->nw;i++){
@@ -67,7 +75,9 @@ bool lexicon_senses(Lexicon*l,const char*text,unsigned lang,unsigned pos,LexSens
         if(s->n&&s->id[s->n-1]==r[2])continue;
         if(s->n==LEX_SENSE_MAX){s->limited=true;break;}
         s->id[s->n++]=r[2];
-    }return true;
+    }
+    if(cacheable){strcpy(cache->key,key);cache->lang=lang;cache->pos=pos;cache->senses=*s;}
+    return true;
 }
 bool lexicon_equivalent(Lexicon*l,const char*a,const char*b,unsigned lang,unsigned pos){
     LexSenses x,y;
@@ -119,6 +129,220 @@ static bool prefix(const char*s,const char*p){
         if(!a||a!=b)return false;
     }return true;
 }
+/* The lexical graph is finite. Traversals preserve exact synset IDs and
+ * explicit hypernym arrows. If an inventory or traversal is truncated,
+ * absence is not a proof. */
+#define TAX_MAX 256u
+typedef struct {uint32_t id;size_t prev;unsigned depth;} TaxNode;
+typedef struct {TaxNode v[TAX_MAX];size_t n;bool limited;} TaxGraph;
+static size_t tax_find(const TaxGraph*g,uint32_t id){
+    for(size_t i=0;i<g->n;i++)if(g->v[i].id==id)return i;
+    return SIZE_MAX;
+}
+static bool taxonomy(Lexicon*l,uint32_t start,TaxGraph*g){
+    *g=(TaxGraph){0};g->v[g->n++]=(TaxNode){start,0,0};
+    for(size_t j=0;j<g->n;j++){
+        uint32_t a=0,z=l->ne,r[3],id=g->v[j].id;
+        while(a<z){uint32_t m=a+(z-a)/2;if(!row(l,l->edge,m,3,r))return false;if(r[0]<id)a=m+1;else z=m;}
+        for(uint32_t i=a;i<l->ne;i++){
+            if(!row(l,l->edge,i,3,r))return false;
+            if(r[0]!=id)break;
+            if((r[2]!=1&&r[2]!=2)||tax_find(g,r[1])!=SIZE_MAX)continue;
+            if(g->n==TAX_MAX){g->limited=true;continue;}
+            g->v[g->n++]=(TaxNode){r[1],j,g->v[j].depth+1};
+        }
+    }return true;
+}
+static unsigned word_lang(const char*s){return chat_is_english(s)?LEX_EN:LEX_JA;}
+static const char *nominal_text(const char*s,unsigned lang){
+    if(lang==LEX_EN){
+        if(prefix(s,"a "))return s+2;
+        if(prefix(s,"an "))return s+3;
+        if(prefix(s,"the "))return s+4;
+    }return s;
+}
+static void sense_merge(LexSenses*s,const LexSenses*x){
+    if(x->limited)s->limited=true;
+    for(size_t i=0;i<x->n;i++){
+        size_t a=0;while(a<s->n&&s->id[a]<x->id[i])a++;
+        if(a<s->n&&s->id[a]==x->id[i])continue;
+        if(s->n==LEX_SENSE_MAX){s->limited=true;continue;}
+        memmove(s->id+a+1,s->id+a,(s->n-a)*sizeof(*s->id));s->id[a]=x->id[i];s->n++;
+    }
+}
+bool lexicon_nominal_senses(Lexicon*l,const char*text,unsigned lang,LexSenses*s){
+    *s=(LexSenses){0};if(!text||!l)return true;
+    text=nominal_text(text,lang);
+    if(!lexicon_senses(l,text,lang,LEX_NOUN,s))return false;
+    if(lang!=LEX_EN||s->n||s->limited)return true;
+    /* Do not let a modifier disappear: inflect the last word in the full
+       phrase, and preserve all lexically licensed plural interpretations. */
+    char key[4096];if(!key_make(text,key))return true;
+    size_t n=strlen(key);const char *last=strrchr(key,' ');last=last?last+1:key;
+    if(strlen(last)<2||lexical_nominal_number(last)!=2)return true;
+    char b[4096];LexSenses x;
+    const struct {const char *pl,*sg;} irregular[]={{"people","person"},{"men","man"},{"women","woman"},{"children","child"},{"mice","mouse"},{"geese","goose"},{"teeth","tooth"},{"feet","foot"},{"knives","knife"},{"leaves","leaf"},{"wolves","wolf"},{"analyses","analysis"},{"criteria","criterion"},{"phenomena","phenomenon"}};
+    for(size_t i=0;i<sizeof irregular/sizeof *irregular;i++)if(!strcmp(last,irregular[i].pl)){
+        size_t offset=(size_t)(last-key);strcpy(b,key);if(offset+strlen(irregular[i].sg)>=sizeof b)return true;
+        strcpy(b+offset,irregular[i].sg);if(!lexicon_senses(l,b,lang,LEX_NOUN,&x))return false;sense_merge(s,&x);return true;
+    }
+    if(n<=2||key[n-1]!='s')return true;
+    strcpy(b,key);b[n-1]=0;
+    if(!lexicon_senses(l,b,lang,LEX_NOUN,&x))return false;
+    sense_merge(s,&x);
+    if(n>3&&key[n-2]=='e'){
+        b[n-2]=0;
+        if(lexical_noun_equal(last,b+(last-key))){
+            if(!lexicon_senses(l,b,lang,LEX_NOUN,&x))return false;
+            sense_merge(s,&x);
+        }
+        if(n>4&&key[n-3]=='i'){
+            b[n-3]='y';b[n-2]=0;
+            if(!lexicon_senses(l,b,lang,LEX_NOUN,&x))return false;
+            sense_merge(s,&x);
+        }
+    }return true;
+}
+static bool term_inventory(Lexicon*l,const char*term,LexSenses*s){
+    return lexicon_nominal_senses(l,term,word_lang(term),s);
+}
+/* Use the shortest observed explicit path for each source sense.
+ * The proof is descriptive, not a substitute for the evidence source. */
+static bool tax_print(const TaxGraph*g,size_t goal,ChatBuf*b){
+    size_t path[TAX_MAX],n=0;
+    for(size_t i=goal;;i=g->v[i].prev){path[n++]=i;if(!i)break;}
+    for(size_t i=n;i>0;i--)cb_fmt(b,"%s%u",i==n?"":" -> ",(unsigned)g->v[path[i-1]].id);
+    return !b->failed;
+}
+bool lexicon_classify(Lexicon*l,const char*term,const char*category,LexClassResult*r,ChatBuf*proof){
+    *r=LEX_UNOBSERVED;
+    if(!l||!term||!category)return true;
+    LexSenses from,to;
+    if(!term_inventory(l,term,&from)||!term_inventory(l,category,&to))return false;
+    if(!from.n||!to.n)return true;
+    TaxGraph g;
+    size_t hits[LEX_SENSE_MAX]={0};bool any=false;
+    for(size_t i=0;i<from.n;i++){
+        if(!taxonomy(l,from.id[i],&g))return false;
+        for(size_t j=0;j<to.n;j++)if(tax_find(&g,to.id[j])!=SIZE_MAX){hits[j]++;any=true;}
+    }
+    if(any)*r=LEX_PARTIAL;
+    if(from.limited||to.limited)return true;
+    size_t target=SIZE_MAX;
+    for(size_t j=0;j<to.n;j++)if(hits[j]==from.n){
+        if(target!=SIZE_MAX)return true; /* ambiguous category sense */
+        target=j;
+    }
+    if(target==SIZE_MAX)return true;
+    *r=LEX_CONFIRMED;
+    if(proof){
+        cb_fmt(proof,"WordNet 3.0 / Japanese WordNet: %s -> %s (synset %u; all %zu source noun senses).",term,category,(unsigned)to.id[target],from.n);
+        for(size_t i=0;i<from.n;i++){
+            if(!taxonomy(l,from.id[i],&g))return false;
+            size_t z=tax_find(&g,to.id[target]);if(z==SIZE_MAX)return false;
+            cb_add(proof,"\n");tax_print(&g,z,proof);
+        }
+        if(proof->failed)return false;
+    }
+    return true;
+}
+bool lexicon_narrow(Lexicon*l,const char*term,const char*category,LexSenses*s){
+    *s=(LexSenses){0};
+    if(!l||!term||!category)return true;
+    LexSenses from,to;
+    if(!term_inventory(l,term,&from)||!term_inventory(l,category,&to))return false;
+    s->limited=from.limited||to.limited;
+    for(size_t i=0;i<from.n;i++){
+        TaxGraph g;if(!taxonomy(l,from.id[i],&g))return false;
+        bool matched=false;
+        for(size_t j=0;j<to.n;j++)if(tax_find(&g,to.id[j])!=SIZE_MAX)matched=true;
+        if(matched)s->id[s->n++]=from.id[i];
+        else if(g.limited)s->limited=true;
+    }return true;
+}
+/* Compare concepts only on the dimensions actually supplied by the
+ * corpus. No invented features or claims that a lexical gap proves
+ * absence. Restrict a common-category assertion to complete, singleton
+ * term inventories. */
+bool lexicon_compare(Lexicon*l,const char*a,const char*b,bool en,char**out){
+    *out=NULL;if(!l||!a||!b)return true;
+    LexSenses x,y;if(!term_inventory(l,a,&x)||!term_inventory(l,b,&y))return false;
+    if(x.n!=1||y.n!=1||x.limited||y.limited)return true;
+    TaxGraph g,h;if(!taxonomy(l,x.id[0],&g)||!taxonomy(l,y.id[0],&h))return false;
+    if(g.limited||h.limited)return true;
+    unsigned best=UINT_MAX;size_t found=SIZE_MAX;bool tie=false;
+    for(size_t i=0;i<g.n;i++){
+        size_t j=tax_find(&h,g.v[i].id);if(j==SIZE_MAX)continue;
+        unsigned cost=g.v[i].depth+h.v[j].depth;
+        if(cost<best){best=cost;found=i;tie=false;}else if(cost==best)tie=true;
+    }
+    if(found==SIZE_MAX||tie)return true;
+    uint32_t id=g.v[found].id;
+    ChatBuf labels={0},result={0};bool ok=lexicon_labels(l,id,en?LEX_EN:LEX_JA,&labels);
+    if(ok&&!labels.n)ok=lexicon_labels(l,id,LEX_EN,&labels);
+    if(ok&&labels.n){
+        cb_fmt(&result,en?"Shared lexical category of %s and %s: %s (WordNet synset %u).":"%s と %s の共通語義分類: %s（WordNet 語義ID %u）。",a,b,labels.s,(unsigned)id);
+        if(x.id[0]==y.id[0])cb_add(&result,en?" Both terms denote the same dictionary sense; entity identity is not asserted.":" 同一語義です。実在する対象の同一性までは示しません。");
+        else cb_add(&result,en?" These are distinct senses within that category.":" 同じ分類の異なる語義です。");
+        cb_add(&result,"\n");tax_print(&g,found,&result);cb_add(&result,"\n");tax_print(&h,tax_find(&h,id),&result);
+        *out=cb_take(&result);ok=*out!=NULL;
+    }
+    free(labels.s);return ok;
+}
+/* Bounded compact fact candidate for the shared semantic and authorship
+ * paths. Every displayed sense has a source gloss; truncation is explicit.
+ * This is a lexical observation, not a claim about a particular referent. */
+static bool render_definition(Lexicon*l,const char*term,const LexSenses*s,bool en,char**out){
+    *out=NULL;if(!s->n)return true;
+    ChatBuf b={0};
+    cb_fmt(&b,en?"Dictionary meaning of %s (WordNet):":"%s の辞書語義（WordNet・日本語WordNet、英語原義併記）:",term);
+    size_t shown=0;
+    const char*en_pos[]={"","noun","verb","adjective","adverb"};
+    const char*ja_pos[]={"","名詞","動詞","形容詞","副詞"};
+    for(size_t i=0;i<s->n;i++){
+        char gloss[4096];unsigned pos=s->id[i]%8;
+        if(!pos||pos>LEX_ADV||!lexicon_gloss(l,s->id[i],gloss,sizeof gloss)){free(b.s);return false;}
+        ChatBuf line={0},label={0};
+        if(!en&&!lexicon_labels(l,s->id[i],LEX_JA,&label)){free(b.s);free(label.s);return false;}
+        cb_fmt(&line,"\n%zu. [%s] %s",i+1,en?en_pos[pos]:ja_pos[pos],gloss);
+        if(label.n)cb_fmt(&line,"（対応語: %s）",label.s);
+        free(label.s);
+        if(line.failed){free(line.s);free(b.s);return false;}
+        if(b.n+line.n>2800){free(line.s);break;}
+        cb_add(&b,line.s);free(line.s);shown++;
+    }
+    if(!shown){free(b.s);return true;}
+    if(s->n>1||s->limited)cb_add(&b,en?"\nMeaning depends on context.":"\n文脈によって語義が異なります。");
+    if(shown<s->n||s->limited)cb_add(&b,en?" Additional senses not displayed.":" その他の語義は表示上限外です。");
+    *out=cb_take(&b);return *out!=NULL;
+}
+bool lexicon_definition(Lexicon*l,const char*term,bool en,char**out){
+    *out=NULL;if(!l||!term||!*term||strlen(term)>160||strpbrk(term,"\r\n;:?!\""))return true;
+    unsigned lang=word_lang(term);const char*nominal=nominal_text(term,lang);LexSenses senses;
+    if(nominal==term){if(!lexicon_senses(l,term,lang,LEX_ANY,&senses))return false;}else senses=(LexSenses){0};
+    if(!senses.n&&!lexicon_nominal_senses(l,term,lang,&senses))return false;
+    return render_definition(l,term,&senses,en,out);
+}
+bool lexicon_categories(Lexicon*l,const char*term,bool en,char**out){
+    *out=NULL;if(!l||!term||!*term||strlen(term)>160)return true;
+    LexSenses s;if(!term_inventory(l,term,&s))return false;
+    if(!s.n)return true;
+    ChatBuf b={0};size_t n=0;
+    cb_fmt(&b,en?"Broader dictionary concepts of %s:":"%s の辞書上の上位概念:",term);
+    for(size_t i=0;i<s.n;i++){
+        ChatBuf parents={0};
+        bool ok=lexicon_parents(l,s.id[i],en?LEX_EN:LEX_JA,&parents);
+        if(ok&&!parents.n&&!en)ok=lexicon_parents(l,s.id[i],LEX_EN,&parents);
+        if(!ok){free(parents.s);free(b.s);return false;}
+        if(parents.n){
+            if(b.n+parents.n>2500){free(parents.s);break;}
+            cb_fmt(&b,"\n- [%u] %s",(unsigned)s.id[i],parents.s);n++;
+        }free(parents.s);
+    }
+    if(!n){free(b.s);return true;}
+    if(s.n>1||s.limited)cb_add(&b,en?"\nCategories are separated by dictionary sense, not asserted for every use.":"\n語義ごとの分類であり、全用法に共通する分類ではありません。");
+    *out=cb_take(&b);return *out!=NULL;
+}
 static char *span(const char *s,size_t n){
     char *p=chat_slice(s,n);if(!p)return NULL;
     char *t=chat_trim(p);free(p);if(!t)return NULL;
@@ -153,6 +377,22 @@ bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
     if(!start||!end||end<=start)return true;
     char*word=span(start,(size_t)(end-start));if(!word)return false;
     if(!*word||strlen(word)>160||strpbrk(word,"\";:?!")||strstr(word," and ")||strstr(word," or ")){free(word);return true;}
+    /* Explicit category constraint is a meaning coordinate. Only select
+       senses licensed by an actual taxonomy path, never by word overlap. */
+    char*context=strstr(word," in the sense of ");
+    if(context&&target<0){
+        *context=0;context+=strlen(" in the sense of ");
+        LexSenses selected;
+        bool ok=lexicon_narrow(l,word,context,&selected);
+        if(ok&&selected.n&&!selected.limited){
+            ok=render_definition(l,word,&selected,en,out);
+            if(ok&&*out){
+                ChatBuf b={0};cb_fmt(&b,en?"Under the explicitly requested category %s:\n":"指定された語義分類 %s:\n",context);
+                cb_add(&b,*out);free(*out);*out=cb_take(&b);ok=*out!=NULL;*handled=ok;
+            }
+        }
+        free(word);return ok;
+    }
     unsigned lang=chat_is_english(word)?LEX_EN:LEX_JA;
     if(target>=0&&lang==(unsigned)target){free(word);return true;}
     LexSenses senses;if(!lexicon_senses(l,word,lang,LEX_ANY,&senses)){free(word);return false;}

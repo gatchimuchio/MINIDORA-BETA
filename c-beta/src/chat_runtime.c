@@ -10,13 +10,21 @@ static Evidence *coordinate(Work *w,const char *s,const char *r){
     w->qs[i]=(MdDecisionQuery){w->subjects[i],w->relations[i],"対話","現在",w->evidence[i].e,0};
     return &w->evidence[i];
 }
-static bool fact(Work *w,const Knowledge *k,const char *s,const char *r,bool english){
+static bool fact_mode(Work *w,const Knowledge *k,const char *s,const char *r,bool english,bool lexical){
     Evidence *e=coordinate(w,s,r);if(!e)return false;
     if(english){ChatBuf b={0};cb_fmt(&b,"%s_en",r);char *rel=cb_take(&b);bool ok=rel&&kb_collect(k,s,rel,e);free(rel);if(!ok)return false;}
     if(!e->n&&!kb_collect(k,s,r,e))return false;
-    if(!e->n&&!strcmp(r,"definition"))return kb_collect(k,s,"memory",e);
+    if(!e->n&&!strcmp(r,"definition")&&!kb_collect(k,s,"memory",e))return false;
+    if(!e->n&&lexical&&k->lexicon){
+        char *value=NULL;bool ok=true;
+        if(!strcmp(r,"definition"))ok=lexicon_definition(k->lexicon,s,english,&value);
+        else if(!strcmp(r,"is_a"))ok=lexicon_categories(k->lexicon,s,english,&value);
+        if(ok&&value)ok=evidence_add(e,value,"WordNet 3.0 / Japanese WordNet (lexical observation)",value,"lexicon-v1");
+        free(value);return ok;
+    }
     return true;
 }
+static bool fact(Work *w,const Knowledge *k,const char *s,const char *r,bool english){return fact_mode(w,k,s,r,english,true);}
 static const char *tr(bool en,const char *ja,const char *english){return en?english:ja;}
 static bool render(ChatBuf *b,const Knowledge *k,const Work *w,const MdDecisionResult *d,bool en,bool labeled){
     for(size_t i=0;i<d->count;i++){
@@ -218,6 +226,14 @@ void md_chat_reply_free(MdChatReply *r){if(r){free(r->text);*r=(MdChatReply){0};
 static bool compare_work(MdChat *c,Work *w,const ChatQuery *q){
     if(!q->subject||!q->other||chat_equal(q->subject,q->other))return coordinate(w,"比較対象","指定")!=NULL;
     if(!fact(w,&c->knowledge,q->subject,"definition",q->english)||!fact(w,&c->knowledge,q->other,"definition",q->english))return false;
+    /* Only supply a lexical comparison when at least one definition is
+       actually dictionary-derived; existing factual comparisons retain
+       their established evidence coordinates. */
+    bool lexical=false;
+    for(size_t i=0;i<w->n;i++)for(size_t j=0;j<w->evidence[i].n;j++)
+        if(chat_contains(w->evidence[i].e[j].origin,"lexical observation"))lexical=true;
+    if(lexical){char *value=NULL;if(!lexicon_compare(c->knowledge.lexicon,q->subject,q->other,q->english,&value))return false;
+        if(value){Evidence *e=coordinate(w,"比較対象","共通語義分類");bool ok=e&&evidence_add(e,value,"WordNet 3.0 / Japanese WordNet",value,"lexicon-v1");free(value);if(!ok)return false;}}
     char *a[64]={0},*b[64]={0};kb_properties(&c->knowledge,q->subject,a,64);kb_properties(&c->knowledge,q->other,b,64);
     bool ok=true;
     for(size_t i=0;i<64&&a[i]&&w->n<8&&ok;i++){
@@ -763,14 +779,20 @@ static bool turn_one(MdChat *c,const char *input,MdChatReply *reply,bool record)
     Work w={0};MdDecisionResult d={0};ChatBuf b={0};bool ok=true,en=q.english,fresh_unresolved=false;Evidence *e=NULL;size_t web_actions=0;ChatBuf supp={0};
     switch(q.intent){
     case CHAT_FACT:
-        ok=fact(&w,&c->knowledge,q.subject,q.relation,en);
-        if(ok&&q.other&&!chat_equal(q.subject,q.other))ok=fact(&w,&c->knowledge,q.other,q.relation,en);
+        ok=fact_mode(&w,&c->knowledge,q.subject,q.relation,en,q.lexical_definition);
+        if(ok&&q.other&&!chat_equal(q.subject,q.other))ok=fact_mode(&w,&c->knowledge,q.other,q.relation,en,q.lexical_definition);
         if(ok&&q.subject&&chat_contains(input,q.subject))ok=retrieve_missing(c,&w,input,en,&supp,&web_actions,&fresh_unresolved);
         break;
     case CHAT_COMPARE:ok=compare_work(c,&w,&q);if(ok&&q.subject&&q.other&&chat_contains(input,q.subject)&&chat_contains(input,q.other))ok=retrieve_missing(c,&w,input,en,&supp,&web_actions,&fresh_unresolved);break;
     case CHAT_CALCULATE:e=coordinate(&w,"数式","計算結果");ok=e!=NULL;if(e)calculation(q.text,e);break;
     case CHAT_SUMMARIZE:e=coordinate(&w,"原文","要点抽出");ok=e!=NULL;if(e)summarize(*q.text?q.text:c->last_answer,e);break;
-    case CHAT_PROVE:e=coordinate(&w,q.subject,"分類証明");ok=e&&kb_is_a(&c->knowledge,q.subject,q.other,e);break;
+    case CHAT_PROVE:
+        e=coordinate(&w,q.subject,"分類証明");ok=e&&kb_is_a(&c->knowledge,q.subject,q.other,e);
+        if(ok&&!e->n&&q.lexical_class){
+            LexClassResult result;ChatBuf proof={0};ok=lexicon_classify(c->knowledge.lexicon,q.subject,q.other,&result,&proof);
+            if(ok&&result==LEX_CONFIRMED&&proof.s)ok=evidence_add(e,proof.s,"WordNet lexical taxonomy (not individual entity identity)",proof.s,"lexicon-v1");
+            free(proof.s);
+        }break;
     case CHAT_SEARCH:ok=search_work(c,&w,q.text,en,&b);break;
     case CHAT_RECALL:e=coordinate(&w,"対話履歴","直前の質問");ok=e!=NULL;if(e&&c->last_input)ok=evidence_add(e,c->last_input,"対話履歴",c->last_input,"session-v1");break;
     case CHAT_REMEMBER:case CHAT_FORGET:ok=remember_turn(&q,input,&w);break;
@@ -1232,11 +1254,11 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         free(discourse.focus);
         /* Explicit source-local identity bindings can reconcile all
            participant coordinates, unlike a literal slot lookup. Only
-           an actual identity proof or ambiguity overrides legacy paths. */
+           an actual identity or lexical relation proof, or identity ambiguity, overrides legacy paths. */
         if(ok){
             DocAnswer identity={0};Evidence ie={0};
             ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
-            if(ok&&(identity.identity_used||identity.identity_blocked)){
+            if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 evidence_free(&ie);free(identity.focus);goto reading_decide;

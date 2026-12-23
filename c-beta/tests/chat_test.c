@@ -855,6 +855,38 @@ static void lexical_resource_acceptance(const MdChatConfig *config){
     md_chat_close(c);
 }
 
+static void compositional_lexical_acceptance(const MdChatConfig *config){
+    Knowledge k={0};assert(kb_open(&k,config->knowledge_path,config->vocabulary_path,NULL));assert(k.lexicon);
+    LexClassResult r;ChatBuf proof={0};
+    assert(lexicon_classify(k.lexicon,"narwhal","mammal",&r,&proof)&&r==LEX_CONFIRMED&&proof.s&&strstr(proof.s,"all 1 source noun senses"));
+    free(proof.s);
+    assert(lexicon_classify(k.lexicon,"bank","financial institution",&r,NULL)&&r==LEX_PARTIAL);
+    assert(lexicon_classify(k.lexicon,"narwhal","plant",&r,NULL)&&r!=LEX_CONFIRMED);
+    assert(lexicon_classify(k.lexicon,"the narwhals","mammals",&r,NULL)&&r==LEX_CONFIRMED);
+    LexSenses x,y;
+    assert(lexicon_nominal_senses(k.lexicon,"bank",LEX_EN,&x)&&x.n>1);
+    assert(lexicon_narrow(k.lexicon,"bank","financial institution",&y)&&y.n==1&&!y.limited&&y.n<x.n);
+    char *value=NULL;
+    assert(lexicon_compare(k.lexicon,"cello","violin",true,&value)&&value&&strstr(value,"Shared lexical category"));
+    free(value);
+    assert(lexicon_definition(k.lexicon,"narwhal",true,&value)&&value&&strstr(value,"WordNet"));free(value);
+    assert(lexicon_categories(k.lexicon,"narwhal",true,&value)&&value&&strstr(value,"Broader dictionary concepts"));free(value);
+    kb_close(&k);
+    MdChat *c=md_chat_open(config);assert(c);
+    check(c,"What is a narwhal?","WordNet",true);
+    check(c,"カワウソとは何？","WordNet",true);
+    check(c,"Is a narwhal a mammal?","WordNet",true);
+    check(c,"Is a bank a financial institution?","sufficient evidence",false);
+    check(c,"Define the word bank in the sense of financial institution.","explicitly requested category",true);
+    check(c,"Compare cello and violin.","Shared lexical category",true);
+    check(c,"Write an article about narwhal covering definition and classification.","Broader dictionary concepts",true);
+    check(c,"Passage: A narwhal approached a buoy. A seagull flew over a boat.\nQuestion: Which mammal approached a buoy?","narwhal",true);
+    check(c,"Passage: Iona observed a narwhal. Dario observed a lamp.\nQuestion: Which mammal did Iona observe?","narwhal",true);
+    check(c,"Passage: Iona inspected a bank.\nQuestion: Which financial institution did Iona inspect?","cannot be established",false);
+    check(c,"Passage: Rose inspected a valve.\nQuestion: Which flower inspected a valve?","cannot be established",false);
+    md_chat_close(c);
+}
+
 int main(void){
     productive_rewrite_acceptance();
     source_identity_acceptance();
@@ -873,6 +905,7 @@ int main(void){
     long_document_acceptance();
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     lexical_resource_acceptance(&config);
+    compositional_lexical_acceptance(&config);
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     retained_form_acceptance(&config);

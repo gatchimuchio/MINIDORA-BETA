@@ -178,6 +178,11 @@ static bool strip_request(char *s,const char *const *suffix,size_t n){for(size_t
 static const char *possessive(const Knowledge *k,const char *s,size_t *w){
     static const char *const sep[]={"についての","について","の"};return separator(k,s,sep,3,false,w);
 }
+static bool lexical_topic(const Knowledge*k,const char*s){
+    if(!k->lexicon||!*s||strlen(s)>160||strpbrk(s,"\r\n:;?!\""))return false;
+    unsigned lang=chat_is_english(s)?LEX_EN:LEX_JA;LexSenses a;
+    return (lexicon_nominal_senses(k->lexicon,s,lang,&a)&&a.n)||(lexicon_senses(k->lexicon,s,lang,LEX_ANY,&a)&&a.n);
+}
 static bool ja_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,unsigned depth){
     if(depth>SEM_MAX){p->ambiguous=true;p->handled=true;return true;}
     clean_end(s);
@@ -209,6 +214,7 @@ static bool ja_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
     }
     /* Separate question/imperative ending from semantic slots. */
     static const char *const request[]={"を説明してください","について教えてください","を教えてください","とは何ですか","は何ですか","はどこですか","はいつですか","とは何","って何","について教えて","について説明して","を説明して","を教えて","を知りたい","は何","はどこ","はいつ","とは","について","は"};
+    bool lexical_form=ends(s,"とは何ですか")||ends(s,"とは何")||ends(s,"って何")||ends(s,"とは")||ends(s,"について教えて")||ends(s,"について教えてください")||ends(s,"について説明して");
     bool elliptical=ends(s,"は")&&!ends(s,"とは");
     bool ask=strip_request(s,request,sizeof(request)/sizeof(*request));
     trim_inplace(s);
@@ -255,7 +261,7 @@ static bool ja_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
         }else if(ask||known_entity(k,s)){
             /* A bare known topic plus は inherits the preceding property.
                Explicit definitions never inherit another relation. */
-            if(known_entity(k,s)&&*s){
+            if((known_entity(k,s)||(lexical_form&&lexical_topic(k,s)))&&*s){
                 ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),elliptical&&focus->relation?focus->relation:"definition",NULL,false);
             }
         }
@@ -267,6 +273,7 @@ static bool en_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
     if(depth>SEM_MAX){p->ambiguous=true;p->handled=true;return true;}
     clean_end(s);trim_inplace(s);
     static const char *const prefix[]={"what are ","what is ","what's ","what’s ","tell me ","explain ","give me ","show me ","list ","and ","what about "};
+    bool lexical_form=at(s,"what is ")||at(s,"what are ")||at(s,"what's ")||at(s,"what’s ")||at(s,"explain ")||at(s,"define ")||at(s,"tell me about ");
     bool verify=at(s,"is ")||at(s,"are ");
     if(verify){size_t n=at(s,"is ")?3:4;memmove(s,s+n,strlen(s+n)+1);}
     else for(size_t i=0;i<sizeof(prefix)/sizeof(*prefix);i++)if(at(s,prefix[i])){size_t n=strlen(prefix[i]);memmove(s,s+n,strlen(s+n)+1);break;}
@@ -318,7 +325,7 @@ static bool en_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
         if(ok){p->handled=true;if(!p->ambiguous)ok=cross(p,&subs,&rels,expected,negative);}
     }else if(known_rel(k,s)&&!known_entity(k,s)){
         p->contextual=true;p->handled=true;if(!focus->active_valid)p->ambiguous=true;else ok=add(p,SEM_LOOKUP,focus->subjects[focus->active],kb_alias(k,"relation",s),NULL,false);
-    }else if(known_entity(k,s)){
+    }else if(known_entity(k,s)||(!verify&&lexical_form&&lexical_topic(k,s))){
         ok=add(p,SEM_LOOKUP,kb_alias(k,"entity",s),"definition",NULL,false);
     }else if(ref_words(focus,s,&subs,&p->ambiguous)){
         p->contextual=true;p->handled=true;if(!p->ambiguous)for(size_t i=0;i<subs.n&&ok;i++)ok=add(p,SEM_LOOKUP,subs.v[i],focus->relation?focus->relation:"definition",NULL,false);

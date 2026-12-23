@@ -507,7 +507,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
 typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
-typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b;} IdentityProof;
+typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b,*class_term,*class_name;bool category_count;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
     if(!p||!source)return;
@@ -546,12 +546,19 @@ static RefMatch identity_match(const DocGraph *g,const char *a,const char *b,uns
     identity_proof(proof,x.source);identity_proof(proof,y.source);
     return IDREF_MATCH;
 }
-static char *identity_document(const char *source,const IdentityProof *proof){
+static char *identity_document(const DocGraph*g,const char *source,const IdentityProof *proof){
     ChatBuf b={0};cb_add(&b,source);
     for(size_t i=0;i<proof->n;i++)if(!chat_equal(source,proof->docs[i])){
         cb_add(&b,"\nIdentity evidence (same document): ");cb_add(&b,proof->docs[i]);
     }
     if(proof->predicate_a&&proof->predicate_b)cb_fmt(&b,"\nWordNet 3.0 predicate sense: %s = %s (unique shared verb sense)",proof->predicate_a,proof->predicate_b);
+    if(proof->category_count)cb_add(&b,"\nWordNet lexical taxonomy: explicit quantity belongs to the requested class.");
+    if(proof->class_term&&proof->class_name){
+        LexClassResult r;ChatBuf p={0};
+        bool ok=lexicon_classify(g->lexicon,proof->class_term,proof->class_name,&r,&p);
+        if(!ok||r!=LEX_CONFIRMED){free(p.s);free(b.s);return NULL;}
+        cb_add(&b,"\n");cb_add(&b,p.s);free(p.s);
+    }
     return cb_take(&b);
 }
 static bool predicate_match(const DocGraph*g,const char*a,const char*b,IdentityProof*proof){
@@ -581,9 +588,18 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
     }
     return ambiguous?IDREF_AMBIGUOUS:IDREF_MATCH;
 }
-static bool class_matches(const char *value,const char *name){
+static bool class_matches(const DocGraph*g,const char *value,const char *name,IdentityProof*proof){
     if(!name||!*name)return true;
-    const char *b=bare(value),*p=strrchr(b,' ');return same(b,name)||lexical_noun_equal(p?p+1:b,name);
+    const char *b=bare(value),*p=strrchr(b,' ');
+    if(same(b,name)||lexical_noun_equal(p?p+1:b,name))return true;
+    /* Taxonomic substitution uses only the complete explicit noun phrase.
+       Never use the final noun alone: toy car and former president are
+       not licensed by the bare heads. No named entity classification. */
+    if(named(value)||!*b)return false;
+    LexClassResult r;
+    if(!lexicon_classify(g->lexicon,b,name,&r,NULL)||r!=LEX_CONFIRMED)return false;
+    if(proof){proof->class_term=b;proof->class_name=name;}
+    return true;
 }
 static const char *answer_role(const Clause *c,const DQuery *q){
     if(q->open)return c->action;
@@ -603,16 +619,30 @@ static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
     return true;
 }
 /* Exact explicit quantity only; no inferred count from a list. */
-static char *quantity(const char *value,const char *name){
+static char *quantity(const DocGraph*g,const char *value,const char *name,IdentityProof*proof){
     if(!value||!name)return NULL;
     Tokens t;tokens(value,&t);
     size_t a=0;
     while(a<t.n){
         size_t z=a;while(z<t.n&&!in(&t,z,"and|,"))z++;
-        if(z>a+1&&lexical_noun_equal(t.t[z-1].word,name)){
+        if(z>a+1){
             size_t j=a;
-            while(j<z-1&&(isdigit((unsigned char)t.t[j].word[0])||one(t.t[j].word,"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|zero")))j++;
-            if(j>a)return slice(&t,a,j);
+            while(j<z-1&&(isdigit((unsigned char)t.t[j].word[0])||one(t.t[j].word,"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|hundred|thousand|million|zero")))j++;
+            if(j>a){
+                if(lexical_noun_equal(t.t[z-1].word,name))return slice(&t,a,j);
+                /* For graph-backed classification, the exact complete
+                   noun phrase is used, not its head or an invented sum. */
+                char *term=slice(&t,j,z);
+                if(!term)return NULL;
+                LexClassResult r;bool ok=lexicon_classify(g->lexicon,term,name,&r,NULL);
+                free(term);
+                if(ok&&r==LEX_CONFIRMED){
+                    /* The original value is retained in the evidence;
+                       no dangling pointers to the sliced term. */
+                    if(proof)proof->category_count=true;
+                    return slice(&t,a,j);
+                }
+            }
         }
         a=z+1;
     }
@@ -621,13 +651,13 @@ static char *quantity(const char *value,const char *name){
 /* Class-constrained questions are bound only to explicitly described
  * participant classes. A named entity is not classified from its name. */
 static bool described_class(const DocGraph *g,const Clause *c,const char *value,const char *name,IdentityProof *proof){
-    if(class_matches(value,name))return true;
+    if(class_matches(g,value,name,proof))return true;
     RefTarget target=referent(g,value,c->tense);
     if(target.ambiguous)return false;
     const char *actual=target.name?target.name:value;
     for(size_t i=0;i<g->idn;i++){
         const IdentityBinding *b=&g->identities[i];
-        if(!b->denied&&b->tense==c->tense&&same(b->name,actual)&&class_matches(b->description,name)&&!binding_denied(b)){
+        if(!b->denied&&b->tense==c->tense&&same(b->name,actual)&&!binding_denied(b)&&class_matches(g,b->description,name,proof)){
             identity_proof(proof,b->source);identity_proof(proof,target.source);return true;
         }
     }
@@ -652,16 +682,17 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
             if(target.ambiguous){r->identity_blocked=true;continue;}
             if(target.name){val=target.name;identity_proof(&proof,target.source);}
         }
-        char *qty=q->count?quantity(val,q->class_name):NULL;
+        char *qty=q->count?quantity(g,val,q->class_name,&proof):NULL;
         if(q->count&&!qty)continue;
         if(qty)val=qty;
         if(!q->polar)for(size_t j=0;j<g->n;j++)if(g->v[j].scope==S_ASSERT&&g->v[j].negative!=c->negative&&same_fact(g,c,&g->v[j])){r->conflict=true;break;}
         exact=true;r->handled=true;r->polar=q->polar;
         const char *shown=q->polar||q->ask!=THEME||q->open||c->speech?val:bare(val);
-        char *document=identity_document(c->source,&proof);
+        char *document=identity_document(g,c->source,&proof);
         bool added=document&&(r->conflict||evidence_add(e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
         free(document);free(qty);if(!added)return false;
-        if(proof.n||proof.predicate_a)r->identity_used=true;
+        if(proof.n)r->identity_used=true;
+        if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
         const char *focus=q->ask==ACTOR?c->role[ACTOR]:q->c.role[ACTOR]?q->c.role[ACTOR]:c->role[ACTOR];
         RefTarget f=referent(g,focus,c->tense);
         if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus))return false;
@@ -734,10 +765,11 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
             if(m==IDREF_NONE)continue;
             if(m==IDREF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
             if(opposed(g,anchor)||opposed(g,answer)){r->conflict=true;continue;}
-            char *document=identity_document(anchor->source,&proof);
+            char *document=identity_document(g,anchor->source,&proof);
             bool ok=document&&evidence_add(e,rev?ed->from_text:ed->to_text,"提示資料（節間関係）",document,"discourse-edge-v2")&&set_focus(r,answer->role[ACTOR]);
             free(document);if(!ok){clause_free(&q);return false;}
             if(proof.n)r->identity_used=true;
+            if(proof.predicate_a||proof.class_term)r->lexical_used=true;
         }
     }
     clause_free(&q);
@@ -838,7 +870,7 @@ bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,E
 }
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
-    if(!g||!g->idn)return true;
+    if(!g||(!g->idn&&!g->lexicon))return true;
     return doc_graph_query(k,g,question,e,r);
 }
 

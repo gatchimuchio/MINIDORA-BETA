@@ -48,6 +48,33 @@ static bool math_like(const char *s){
 }
 static char *trim_after_colon(const char *p){if(!p)return NULL;while(*p==' '||*p==':')p++;if(starts(p,"："))p+=3;return chat_trim(p);}
 void query_free(ChatQuery *q){free(q->subject);free(q->other);free(q->relation);free(q->text);free(q->value);*q=(ChatQuery){0};}
+static bool lexical_class_request(const Knowledge*k,const char*s,ChatQuery*q){
+    if(!k->lexicon)return false;
+    const char *a=s,*sep=NULL,*end=s+strlen(s);size_t width=0;
+    if(starts(s,"is ")){a=s+3; /* the subject may have its own article */
+        if(starts(a,"a "))a+=2;else if(starts(a,"an "))a+=3;else if(starts(a,"the "))a+=4;
+        for(const char*p=a;*p;p++){
+            if(starts(p," a ")){sep=p;width=3;break;}
+            if(starts(p," an ")){sep=p;width=4;break;}
+        }
+    }else{
+        sep=strstr(s,"は");if(sep)width=strlen("は");
+        const char*tail[]={"の一種ですか","の一種でしょうか","の一種か","に属しますか","に属するか"};
+        bool found=false;
+        for(size_t i=0;i<sizeof tail/sizeof *tail;i++)if(ends(s,tail[i])){end-=strlen(tail[i]);found=true;break;}
+        if(!found)sep=NULL;
+    }
+    if(!sep||sep<=a||sep+width>=end)return false;
+    char*x=chat_slice(a,(size_t)(sep-a)),*y=chat_slice(sep+width,(size_t)(end-sep-width));
+    if(!x||!y){free(x);free(y);return false;}
+    LexSenses xs,ys;
+    bool ok=lexicon_nominal_senses(k->lexicon,x,chat_is_english(x)?LEX_EN:LEX_JA,&xs)&&
+        lexicon_nominal_senses(k->lexicon,y,chat_is_english(y)?LEX_EN:LEX_JA,&ys)&&xs.n&&ys.n;
+    if(ok){q->intent=CHAT_PROVE;q->subject=x;q->other=y;q->lexical_class=true;}
+    else{free(x);free(y);}
+    return ok;
+}
+
 bool language_parse(const Knowledge *k,const char *input,const char *topic,const char *last_relation,ChatQuery *q){
     *q=(ChatQuery){0};q->english=chat_is_english(input);
     char *s=clean_question(input);if(!s)return false;
@@ -112,6 +139,7 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
         for(size_t i=0;i<n;i++)free(entities[i]);
         free(s);return true;
     }
+    if(lexical_class_request(k,s,q)){for(size_t i=0;i<n;i++)free(entities[i]);free(s);return true;}
     q->intent=CHAT_FACT;
     const char *rel=kb_relation(k,s);
     if(rel)chat_text(&q->relation,rel);
@@ -129,15 +157,15 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
     for(size_t i=0;i<n;i++)free(entities[i]);
     const char *follow[]={"それ","その","これ","もう少し","詳しく","続き","it","that","more detail","and its"};
     if(!q->subject&&topic&&contains_any(s,follow,10)){
-        q->subject=chat_dup(topic);
+        q->subject=chat_dup(topic);q->lexical_definition=true;
         if(!rel&&last_relation&&strcmp(last_relation,"definition"))chat_text(&q->relation,last_relation);
     }
     if(!q->subject){
         const char *enprefix[]={"what is ","what are ","who is ","tell me about ","define ","explain ","why is ","what's ","what’s "};
-        for(size_t i=0;i<sizeof(enprefix)/sizeof(*enprefix)&&!q->subject;i++)if(starts(s,enprefix[i])){char *t=after_prefix(s,enprefix[i]);if(t){take_subject(q,k,t);free(t);}}
+        for(size_t i=0;i<sizeof(enprefix)/sizeof(*enprefix)&&!q->subject;i++)if(starts(s,enprefix[i])){char *t=after_prefix(s,enprefix[i]);if(t){take_subject(q,k,t);q->lexical_definition=i!=2&&i!=6;free(t);}}
         const char *jasuffix[]={"について教えてください","について教えて","について説明して","とは何ですか","とは何","って何","とは","は何ですか","は何","を教えてください","を教えて"};
         for(size_t i=0;i<11&&!q->subject;i++)if(ends(s,jasuffix[i])){
-            char *t=chat_slice(s,strlen(s)-strlen(jasuffix[i]));if(t){split_property(k,t,q);free(t);}
+            char *t=chat_slice(s,strlen(s)-strlen(jasuffix[i]));if(t){split_property(k,t,q);q->lexical_definition=i<=6||i>=9;free(t);}
         }
         if(!q->subject&&strstr(s,"の")){
             char *t=before(s,"の");if(t){take_subject(q,k,t);free(t);}

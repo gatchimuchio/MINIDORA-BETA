@@ -15,5 +15,17 @@ bool lexicon_equivalent(Lexicon *l,const char *a,const char *b,unsigned lang,uns
 bool lexicon_gloss(Lexicon *l,uint32_t id,char *out,size_t cap);
 bool lexicon_labels(Lexicon *l,uint32_t id,unsigned lang,ChatBuf *b);
 bool lexicon_parents(Lexicon *l,uint32_t id,unsigned lang,ChatBuf *b);
+/* No returned sense is a named-world-entity assertion. */
+bool lexicon_nominal_senses(Lexicon *l,const char *text,unsigned lang,LexSenses *s);
+typedef enum {LEX_UNOBSERVED,LEX_PARTIAL,LEX_CONFIRMED} LexClassResult;
+/* A common target sense must subsume every possible source sense.
+ * Partial overlap never establishes a class or negation. */
+bool lexicon_classify(Lexicon *l,const char *term,const char *category,LexClassResult *r,ChatBuf *proof);
+/* Explicit class context narrows the candidate inventory, but is not a
+ * factual claim that this is what the speaker intended. */
+bool lexicon_narrow(Lexicon *l,const char *term,const char *category,LexSenses *s);
+bool lexicon_compare(Lexicon *l,const char *a,const char *b,bool english,char **out);
+bool lexicon_categories(Lexicon *l,const char *term,bool english,char **out);
+bool lexicon_definition(Lexicon *l,const char *term,bool english,char **out);
 bool lexicon_request(Lexicon *l,const char *input,char **out,bool *handled);
 #endif
