@@ -647,3 +647,8 @@ Implementation `382bf973b31211892dc3f7168ef204b1e62f8566`: ordered meaning units
 ### Relative-clause projection continuation
 
 Implementation `99710890562f9f3a7f8125e7d7ab08ddd0955a3c`: restrictive subject/object-gap reference binding, nonrestrictive supplements and content-plan observation, scope/ambiguity preservation. 1,313 independent normal-entry turns and all native, sanitizer and live WebRun jobs passed. Frozen systems unchanged. BETA_COMPLETE=false.
+
+
+### Outer request and composite-output continuation
+
+Implementation `50165f49dff54d56814d53790d92ad380e31eb7a`: outer speech-act compilation, independent implicit workflow edges, owned source-list disambiguation, per-step and aggregate contract intersection and compact calculation surface. 1,326 independent dialogue turns and Linux/Windows/ASan/UBSan/leak detection passed. Actual WebRun: all jobs passed. Frozen systems unchanged. BETA_COMPLETE=false.
