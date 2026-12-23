@@ -1675,15 +1675,43 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * Resolve a requested coordinate rather than requiring every irrelevant
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
+static const char *reading_question_core(const char *input){
+    const char *s=input;
+    while(isspace((unsigned char)*s))s++;
+    static const char *const discourse[]={
+        "and ","and, ","so ","so, ","then ","then, ","well ","well, ",
+        "now ","now, ","but ","but, ","okay ","okay, ","all right ","all right, "
+    };
+    static const char *const request[]={
+        "can you tell me ","could you tell me ","would you tell me ","will you tell me ",
+        "please tell me ","do you know ","do you remember ","tell me "
+    };
+    for(size_t pass=0;pass<3;pass++){
+        bool changed=false;
+        for(size_t i=0;i<sizeof discourse/sizeof *discourse;i++){
+            size_t n=strlen(discourse[i]);bool match=true;
+            for(size_t j=0;j<n;j++){if(!s[j]){match=false;break;}if(tolower((unsigned char)s[j])!=discourse[i][j]){match=false;break;}}
+            if(match){s+=n;while(isspace((unsigned char)*s))s++;changed=true;break;}
+        }
+        if(changed)continue;
+        for(size_t i=0;i<sizeof request/sizeof *request;i++){
+            size_t n=strlen(request[i]);bool match=true;
+            for(size_t j=0;j<n;j++){if(!s[j]){match=false;break;}if(tolower((unsigned char)s[j])!=request[i][j]){match=false;break;}}
+            if(match){s+=n;while(isspace((unsigned char)*s)||*s==',')s++;changed=true;break;}
+        }
+        if(!changed)break;
+    }
+    return s;
+}
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
-    const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
+    const char *surface=reading_question_core(question),*q=surface;
     bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
-        DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
+        DocAnswer context={0};ok=doc_graph_context_query(index->graph,surface,e,&context);
         if(ok&&context.handled&&context.blocked&&!context.conflict&&!index->recent_answer&&!chat_equal(question,q)){
             /* The prior query was not established, but a complete
                explicit proposition may license an independent role
@@ -1717,8 +1745,8 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             DocAnswer identity={0};Evidence ie={0};
             /* Before legacy focal-string substitution, give the original
                role-bearing question its accepted source-event context. */
-            if(!chat_equal(question,q)){
-                ok=doc_graph_identity_query(&c->knowledge,index->graph,question,&ie,&identity);
+            if(!chat_equal(surface,q)){
+                ok=doc_graph_identity_query(&c->knowledge,index->graph,surface,&ie,&identity);
                 if(ok&&!identity.context_used){evidence_free(&ie);free(identity.focus);identity=(DocAnswer){0};}
             }
             if(ok&&!identity.context_used)ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
@@ -1862,7 +1890,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&e->n){typed_read=true;polar=literal_polar;use_event=false;}
     }
     if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
-        char *alternate=reading_question_reference(&c->knowledge,index,question);
+        char *alternate=reading_question_reference(&c->knowledge,index,surface);
         if(alternate){
             bool alt_polar=false;
             ok=reading_polar_exact(&c->knowledge,doc->text,alternate,e);alt_polar=e->n>0;
@@ -1883,7 +1911,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         free(extracted.focus);
     }
     if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
-        char *bound=reading_question_reference(&c->knowledge,index,question);
+        char *bound=reading_question_reference(&c->knowledge,index,surface);
         if(bound&&!chat_equal(bound,q)){
             DocAnswer extracted={0};
             ok=reading_semantic_candidates(&c->knowledge,index->graph,doc->text,bound,e,&extracted);
@@ -2400,10 +2428,14 @@ static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool 
 }
 
 static bool source_interrogative(const char *input){
-    const char *a=input;while(isspace((unsigned char)*a))a++;
+    const char *a=reading_question_core(input);while(isspace((unsigned char)*a))a++;
     char first[16]={0};size_t n=0;while(isalpha((unsigned char)*a)&&n<sizeof first-1)first[n++]=(char)tolower((unsigned char)*a++);
-    static const char *const heads[]={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","and"};
-    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])&&!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your"))return true;
+    static const char *const heads[]={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and"};
+    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])){
+        bool wh=chat_equal(first,"what")||chat_equal(first,"who")||chat_equal(first,"where")||
+            chat_equal(first,"when")||chat_equal(first,"why")||chat_equal(first,"which")||chat_equal(first,"how");
+        if(wh||(!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your")))return true;
+    }
     return false;
 }
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){

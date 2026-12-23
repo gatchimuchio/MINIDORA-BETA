@@ -27,6 +27,8 @@ bool doc_graph_open_event(const Knowledge*k,const DocGraph*g,const char*question
 bool doc_graph_relative_question(const Knowledge*k,const DocGraph*g,const char*question,Evidence*out);
 bool doc_graph_auxiliary_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*out);
 bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);
+/* Directional lexical event entailment shared by document and question reading. */
+bool doc_verb_event_entails(const char*general,const char*specific);
 bool doc_graph_role_polar(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);
 bool doc_graph_reparse_query(const Knowledge*k,const char*body,const char*question,Evidence*out);
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e);

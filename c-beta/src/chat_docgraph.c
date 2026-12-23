@@ -261,6 +261,7 @@ static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Cl
     if(infinitive_start(k,t,i,z,infinitiveverb(c->lemma)))return infinitiveverb(c->lemma)&&eq(t,i,"to")?COMP:PURPOSE;
     if(eq(t,i,"about")&&contentverb(c->lemma))return TOPIC;
     if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
+    if(in(t,i,"into|onto"))return DEST;
     if(i+1<z&&in(t,i,"shortly|immediately|just|early|late|directly")&&
        in(t,i+1,"before|after|during|since|until"))return TIME;
     if(in(t,i,"every|each|last|next|this")&&i+1<z&&timeword(t->t[i+1].word))return TIME;
@@ -337,6 +338,7 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
         else while(j<z&&!punct(t,j)&&(tail_slot(k,t,j,z,c)<0||(role==TIME&&(timeword(t->t[j].word)||
             (j==b+1&&in(t,b,"shortly|immediately|just|early|late|directly")&&in(t,j,"before|after|during|since|until"))))))j++;
         if(role==ACTOR&&eq(t,start,"by"))start++;
+        if(role==DEST&&in(t,start,"into|onto"))start++;
         if(role==CAUSE&&eq(t,start,"because"))start++;
         if(role==RECIP&&eq(t,start,"to"))start++;
         size_t split=role==THEME?double_object_boundary(k,t,start,j,c):j;
@@ -455,9 +457,12 @@ static bool possible_person(const DocGraph *g,const char *s){
     if(t.n&&lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED)return true;
     return false;
 }
+static bool human_candidate(const DocGraph *g,const char *s);
 static bool person_antecedent(const DocGraph *g,const Clause *p){
-    return named(p->role[ACTOR])&&!possible_person(g,p->role[RECIP])&&!possible_person(g,p->role[DEST])&&
-        !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
+    const char *actor=p->role[ACTOR];
+    return human_candidate(g,actor)&&!human_candidate(g,p->role[RECIP])&&
+        !human_candidate(g,p->role[DEST])&&!human_candidate(g,p->role[THEME])&&
+        !human_candidate(g,p->role[TOOL]);
 }
 static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
     ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
@@ -503,6 +508,15 @@ static bool plural_ref(const char *s){
     if(!s)return false;
     Tokens t;tokens(s,&t);return t.n&&(lexical_nominal_plural(t.t[t.n-1].word)||strstr(s," and "));
 }
+static bool human_candidate(const DocGraph *g,const char *s){
+    if(!s)return false;
+    Tokens t;tokens(s,&t);
+    if(t.n>1&&in(&t,0,"the|a|an")){
+        LexClassResult r=LEX_UNOBSERVED;
+        return lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED;
+    }
+    return possible_person(g,s);
+}
 /* Resolve human reference by compatible nominal senses rather than
  * treating every human participant as interchangeable. Unknown gender
  * remains compatible with both and therefore blocks a competing candidate.
@@ -525,19 +539,42 @@ static unsigned human_gender(const DocGraph *g,const char *s){
     }
     return m!=f?(m?1u:2u):0u;
 }
-static const char *human_reference(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude){
+static const char *human_reference_from_clause(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude,bool *ambiguous){
+    if(ambiguous)*ambiguous=false;
     unsigned want=(chat_equal(pronoun,"he")||chat_equal(pronoun,"him")||chat_equal(pronoun,"his"))?1u:2u;
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,DEST,TOOL};
     for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
+        if(roles[j]==THEME&&one(p->lemma,"be"))continue;
         const char *candidate=p->role[roles[j]];
         if(!candidate||pron(candidate)||object_pronoun(candidate)||plural_ref(candidate)||
-           (exclude&&same(candidate,exclude))||!possible_person(g,candidate))continue;
+           (exclude&&same(candidate,exclude))||!human_candidate(g,candidate))continue;
         unsigned gender=human_gender(g,candidate);
         if(gender&&gender!=want)continue;
-        if(unique&&!same(unique,candidate))return NULL;
+        if(unique&&!same(unique,candidate)){if(ambiguous)*ambiguous=true;return NULL;}
         unique=candidate;
     }
     return unique;
+}
+static const char *human_reference(const DocGraph *g,const Clause *p,const char *pronoun,const char *exclude){
+    return human_reference_from_clause(g,p,pronoun,exclude,NULL);
+}
+/* Extend subject-reference lookup over intervening clauses that introduce
+ * no compatible person. A locally ambiguous clause or unresolved pronoun
+ * remains a hard boundary, so recency never overrides contrary evidence. */
+static const char *human_reference_chain(const DocGraph *g,const char *pronoun,const char *exclude){
+    size_t budget=8;
+    for(size_t i=g->n;i&&budget;i--,budget--){
+        const Clause*p=&g->v[i-1];
+        if(p->japanese||p->scope!=S_ASSERT||p->speech||
+           (p->role[COMP]&&p->complement!=C_RESULTATIVE)||p->role[PURPOSE])return NULL;
+        bool ambiguous=false;
+        const char*candidate=human_reference_from_clause(g,p,pronoun,exclude,&ambiguous);
+        if(ambiguous)return NULL;
+        if(candidate)return candidate;
+        unsigned subject=(p->aspect&A_PASSIVE)?THEME:ACTOR;
+        if(p->role[subject]&&pron(p->role[subject]))return NULL;
+    }
+    return NULL;
 }
 static const char *object_reference(const DocGraph *g,const Clause *p,const Clause *c,const char *pronoun){
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,TOOL};
@@ -582,7 +619,7 @@ static bool resolve(DocGraph *g,Clause *c){
         }else if(chat_equal(a,"they")){
             if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
         }else if(person_antecedent(g,p))prior=p->role[ACTOR];
-        if(!prior&&!g->observed&&(chat_equal(a,"he")||chat_equal(a,"she")))prior=human_reference(g,p,a,NULL);
+        if(!prior&&!g->observed&&(chat_equal(a,"he")||chat_equal(a,"she")))prior=human_reference_chain(g,a,NULL);
         char *owner=NULL;
         if(!prior&&(chat_equal(a,"he")||chat_equal(a,"she"))&&p->role[ACTOR]&&!p->role[RECIP]&&!p->role[DEST]&&!possible_person(g,p->role[THEME])){
             const char *poss=strstr(p->role[ACTOR],"'s ");
@@ -3438,6 +3475,59 @@ bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*ques
     DocGraph view=*g;view.reading_semantic=true;
     return doc_graph_anchor_query(k,&view,question,e);
 }
+/* Directional event inclusion is shared with span-based reading. A
+ * source-specific action may entail a broader requested action. Pairs
+ * that are lexical equivalents are listed in both directions. */
+bool doc_verb_event_entails(const char*general,const char*specific){
+    static const struct {const char*general,*specific;} relations[]={
+        {"go","walk"},{"go","run"},{"go","travel"},{"go","drive"},{"go","ride"},{"go","fly"},{"go","sail"},{"go","head"},{"go","proceed"},{"go","return"},{"go","arrive"},
+        {"travel","go"},
+        {"get","receive"},{"get","obtain"},{"get","acquire"},{"get","buy"},{"get","purchase"},{"get","collect"},{"get","retrieve"},
+        {"receive","get"},{"obtain","get"},{"acquire","get"},
+        {"buy","purchase"},{"purchase","buy"},
+        {"repair","fix"},{"fix","repair"},{"repair","mend"},{"mend","repair"},
+        {"put","place"},{"place","put"},
+        {"make","create"},{"make","produce"},{"make","construct"},{"make","build"},{"make","manufacture"},
+        {"say","reply"},{"say","answer"},{"say","respond"},{"say","whisper"},{"say","shout"},{"say","exclaim"},{"say","remark"},{"say","announce"},{"say","mention"},
+        {"speak","talk"},{"speak","converse"},{"speak","address"},{"help","assist"},{"help","aid"},{"give","donate"},{"give","present"},
+        {"eat","consume"},{"drink","sip"},{"look","glance"},{"look","stare"},{"look","gaze"},
+        {"see","notice"},{"see","observe"},{"see","spot"},{"work","labor"},{"work","labour"},
+        {"leave","depart"},{"arrive","reach"},{"start","begin"},{"finish","complete"},{"stop","cease"}
+    };
+    if(!general||!specific)return false;
+    for(size_t i=0;i<sizeof relations/sizeof *relations;i++)
+        if(chat_equal(general,relations[i].general)&&chat_equal(specific,relations[i].specific))return true;
+    return false;
+}
+static bool receiver_predicate(const char*s){return one(s,"receive|get|obtain|acquire");}
+static bool transfer_predicate(const char*s){return one(s,"give|hand|offer|award|grant|lend|sell|supply|deliver|present");}
+static unsigned polar_subject_role(const Knowledge*k,const DocGraph*g,const Clause*c,const Tokens*q,size_t verb,bool copula){
+    if(copula)return !strcmp(c->lemma,"be")?ACTOR:ROLE_N;
+    bool exact=false;
+    if(slot_predicate(k,g,c,q->t+verb,LX_BASE,&exact)&&exact)return ACTOR;
+    LexVerbs forms={0};bool equivalent=false;
+    if(lexical_verbs(k,q->t[verb].word,&forms)&&!forms.limited)
+        for(size_t j=0;j<forms.count;j++)if((forms.candidates[j].forms&LX_BASE)&&
+            lexicon_equivalent(g->lexicon,forms.candidates[j].lemma,c->lemma,LEX_EN,LEX_VERB))equivalent=true;
+    if(equivalent||doc_verb_event_entails(q->t[verb].word,c->lemma))return ACTOR;
+    if(!receiver_predicate(q->t[verb].word)||!transfer_predicate(c->lemma))return ROLE_N;
+    if(c->role[RECIP])return RECIP;
+    if(c->role[DEST])return DEST;
+    return ROLE_N;
+}
+static bool enters_by_motion(const Clause*c,const Tokens*q,size_t verb){
+    if(!c->source||!chat_equal(q->t[verb].word,"enter")||
+       !one(c->lemma,"walk|run|move|go|travel")||(!c->role[DEST]&&!c->role[PLACE]))return false;
+    Tokens source;tokens(c->source,&source);
+    for(size_t i=0;i<source.n;i++)if(in(&source,i,"into|inside"))return true;
+    return false;
+}
+static bool polar_subject_match(const DocGraph*g,const Clause*c,const Tokens*q,size_t start,size_t end,unsigned role){
+    if(anchor_actor_match(g,c,q,start,end,(int)role))return true;
+    if(end!=start+1||!one(q->t[start].word,"he|she"))return false;
+    const char*referent=human_reference_chain(g,q->t[start].word,NULL);
+    return referent&&identity_match(g,c->role[role],referent,c->tense,NULL)==IDREF_MATCH;
+}
 /* 肯否質問も抽出質問と同じ役割束縛で照合する。
  * 肯定の具体的事象は要求された部分命題を支持するが、否定は
  * 追加条件のない同じ事象を限定した場合だけ反証として使う。 */
@@ -3456,40 +3546,45 @@ bool doc_graph_role_polar(const Knowledge *k,const DocGraph *g,const char *quest
         if(!valid)continue;
         const char *unique=NULL;bool competing=false;
         for(size_t i=0;i<g->n;i++){
-            const Clause *c=g->v+i;
-            if(c->scope!=S_ASSERT||!c->role[ACTOR]||pron(c->role[ACTOR])||!anchor_actor_match(g,c,&q,1,end,ACTOR))continue;
-            if(unique&&!same(unique,c->role[ACTOR]))competing=true;
-            else unique=c->role[ACTOR];
+            const Clause*c=g->v+i;
+            if(c->scope!=S_ASSERT||c->tense!=tense(q.t[0].word)||c->speech||
+               (c->aspect&&!(receiver_predicate(q.t[v].word)&&(c->aspect&A_PASSIVE)&&transfer_predicate(c->lemma))))continue;
+            unsigned role=polar_subject_role(k,g,c,&q,v,copula);
+            bool entry=enters_by_motion(c,&q,v);
+            if(entry)role=ACTOR;
+            if(role==ROLE_N||!c->role[role]||!polar_subject_match(g,c,&q,1,end,role))continue;
+            if(unique&&!same(unique,c->role[role]))competing=true;
+            else unique=c->role[role];
         }
         if(!unique||competing)continue;
         for(size_t i=0;i<g->n&&ok;i++){
             const Clause*c=g->v+i;
-            if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->predicate_qualifier||
-               c->tense!=tense(q.t[0].word)||!c->role[ACTOR]||pron(c->role[ACTOR])||!anchor_actor_match(g,c,&q,1,end,ACTOR))continue;
-            if(copula){if(strcmp(c->lemma,"be"))continue;}
-            else{
-                bool exact=false;
-                if(!slot_predicate(k,g,c,q.t+v,LX_BASE,&exact))continue;
-                if(!exact){
-                    LexVerbs verbs={0};bool synonymous=false;
-                    if(lexical_verbs(k,q.t[v].word,&verbs)&&!verbs.limited)
-                        for(size_t j=0;j<verbs.count;j++)if((verbs.candidates[j].forms&LX_BASE)&&
-                            lexicon_equivalent(g->lexicon,verbs.candidates[j].lemma,c->lemma,LEX_EN,LEX_VERB))synonymous=true;
-                    if(!synonymous)continue;
-                }
+            if(c->japanese||c->scope!=S_ASSERT||c->speech||c->predicate_qualifier||
+               c->tense!=tense(q.t[0].word)||
+               (c->aspect&&!(receiver_predicate(q.t[v].word)&&(c->aspect&A_PASSIVE)&&transfer_predicate(c->lemma))))continue;
+            unsigned source_role=polar_subject_role(k,g,c,&q,v,copula);
+            bool entry=enters_by_motion(c,&q,v);
+            if(entry)source_role=ACTOR;
+            if(source_role==ROLE_N||!c->role[source_role]||
+               !polar_subject_match(g,c,&q,1,end,source_role))continue;
+            size_t suffix=v+(copula?0:1);unsigned used=1u<<source_role;
+            if(entry&&suffix<z){
+                unsigned location_role=c->role[DEST]?DEST:PLACE;
+                if(!anchor_role_match(g,c->role[location_role],&q,suffix,z))continue;
+                used|=1u<<location_role;suffix=z;
             }
-            unsigned used=1u<<ACTOR,budget=128;
-            if(!anchor_tail_search(g,c,&q,v+(copula?0:1),z,-1,used,0,&budget,&used))continue;
+            unsigned budget=128;
+            if(!anchor_tail_search(g,c,&q,suffix,z,-1,used,0,&budget,&used))continue;
             if(c->negative||neg){
                 bool missing=false;
                 for(unsigned j=0;j<ROLE_N;j++)if(c->role[j]&&!(used&(1u<<j)))missing=true;
                 if(missing)continue;
             }
             if(opposed(g,c)){ambiguous=true;continue;}
-            if(actor&&!same(actor,c->role[ACTOR]))ambiguous=true;
-            else actor=c->role[ACTOR];
+            if(actor&&!same(actor,c->role[source_role]))ambiguous=true;
+            else actor=c->role[source_role];
             if(e->n==CHAT_EVIDENCE_MAX){ambiguous=true;break;}
-            ok=evidence_add(e,c->negative==neg?"一致":"反証","提示資料（肯否と全要求役割の照合）",c->source,"reading-polar-roles-v2");
+            ok=evidence_add(e,c->negative==neg?"一致":"反証","提示資料（肯否・意味関係・項役割の照合）",c->source,"reading-polar-roles-v3");
         }
     }
     if(ambiguous)evidence_free(e);

@@ -587,6 +587,9 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Inez entered the room and opened the window. Question: What did Inez open?","window");
     exact_document(d,"Passage: Inez repaired a radio. She recorded the reading. Question: Who recorded the reading?","Inez");
     exact_document(d,"What did she repair?","radio");
+    exact_document(d,"Passage: Mira carried a parcel to the market. Question: Who carried a parcel?","Mira");
+    exact_document(d,"Could you tell me what Mira carried?","parcel");
+    exact_document(d,"Passage: You carried a lantern to the station. Question: What did you carry?","lantern");
     /* Source-bound query snapshots: change the requested coordinate or
        the unique constrained participant without copying a transcript. */
     exact_document(d,"Passage: Neri calibrated the compass at noon in the workshop. Dario calibrated the lens on Tuesday in the laboratory. Question: What did Neri calibrate?","compass");
@@ -2939,7 +2942,7 @@ int main(void){
     check(extended,"Passage: A veterinarian repaired the fence.\nQuestion: What did the doctor repair?","fence",true);
     check(extended,"Passage: Emilia was a librarian.\nQuestion: What was the name of the librarian?","Emilia",true);
     check(extended,"Passage: Anna Mercer repaired a copper pipe. Daniel Mercer repaired a tap.\nQuestion: What did Mercer repair?","cannot be established",false);
-    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","cannot be established",false);
+    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","Yes",true);
     check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: What did the red-haired gardener carry?","watering can",true);
     check(extended,"Passage: The old red wooden boat sailed to the harbor.\nQuestion: Where did the red boat sail to?","harbor",true);
     check(extended,"Passage: The tall young French student purchased a bicycle.\nQuestion: What did the tall French student buy?","bicycle",true);
@@ -3122,6 +3125,9 @@ int main(void){
     check(extended,"Passage: Dario is a carpenter. Emilia is a carpenter.\nQuestion: Who's the carpenter?","cannot be established",false);
     check(extended,"Passage: Mira carried a basket. She opened the cabinet. She repaired the latch.\nQuestion: What did Mira repair?","latch",true);
     check(extended,"Passage: Mira carried a basket. She met Dario. She repaired the latch.\nQuestion: What did Mira repair?","cannot be established",false);
+    check(extended,"Passage: Mira carried a basket. The basket was blue. She repaired the latch.\nQuestion: Did Mira repair the latch?","Yes",true);
+    check(extended,"Passage: Mira did not repair the stand. The stand was blue.\nQuestion: Did she repair the stand?","No",true);
+    check(extended,"Passage: Mira repaired the stand. The stand was blue.\nQuestion: Did she repair the stand?","Yes",true);
     check(extended,"Passage: Dario Mercer repaired a copper valve.\nQuestion: What did Dario repair?","copper valve",true);
     check(extended,"Passage: Dario Mercer repaired a copper valve. Dario Selby repaired a glass panel.\nQuestion: What did Dario repair?","cannot be established",false);
     check(extended,"Passage: A narwhal reached the buoy.\nQuestion: Which mammal reached the buoy?","narwhal",true);
@@ -3144,6 +3150,19 @@ int main(void){
     check(extended,"Passage: Mira went to the old stone warehouse.\nQuestion: Where did Mira go from?","cannot be established",false);
     check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
     check(extended,"Passage: The train arrived in the mountain village.\nQuestion: Where did the train arrive?","village",true);
+    /* Directional event meaning and recipient roles share source-frame alignment. */
+    check(extended,"Passage: Lina purchased a telescope.\nQuestion: Did Lina buy a telescope?","Yes",true);
+    check(extended,"Passage: Lina did not purchase a telescope.\nQuestion: Did Lina buy a telescope?","No",true);
+    check(extended,"Passage: Lina repaired the machine.\nQuestion: Did Lina fix the machine?","Yes",true);
+    check(extended,"Passage: Lina talked to Omar.\nQuestion: Did Lina speak to Omar?","Yes",true);
+    check(extended,"Passage: Lina traveled to Paris.\nQuestion: Did Lina go to Paris?","Yes",true);
+    check(extended,"Passage: Omar gave a parcel to Lina.\nQuestion: Did Lina receive a parcel?","Yes",true);
+    check(extended,"Passage: Omar gave a parcel to Ada.\nQuestion: Did Lina receive a parcel?","cannot be established",false);
+    check(extended,"Passage: Lina walked into the station.\nQuestion: Did Lina enter the station?","Yes",true);
+    check(extended,"Passage: Lina walked to the station.\nQuestion: Did Lina enter the station?","cannot be established",false);
+    check(extended,"Passage: The pilot repaired a radio. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","Yes",true);
+    check(extended,"Passage: The pilot met the mechanic. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","cannot be established",false);
+    check(extended,"Passage: Lina placed a book on the shelf.\nQuestion: What did Lina put on the shelf?","book",true);
     check(extended,"Passage: The old reservoir is maintained by the municipal water board.\nQuestion: Who maintains the reservoir?","municipal water board",true);
     check(extended,"Passage: The wooden bridge was restored by a local carpenter.\nQuestion: What did the carpenter restore?","bridge",true);
     check(extended,"Passage: The wooden bridge was restored.\nQuestion: Who restored the bridge?","cannot be established",false);
