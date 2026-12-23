@@ -741,6 +741,27 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    {const char *const controls[]={
+        "The whole output should be surrounded by double quotation marks.",
+        "Veuillez encadrer toute la réponse de guillemets doubles.",
+        "Coloque la respuesta completa entre comillas dobles.",
+        "La risposta deve essere avvolta tra virgolette doppie.",
+        "Envolva todo o texto em aspas duplas.",
+        "Ответ должен быть окружен двойными кавычками.",
+        "请把整个回复用双引号包裹。",
+        "अपने पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें।"
+    };
+    for(size_t j=0;j<sizeof controls/sizeof *controls;j++){
+        OutContract c={0};char *output=NULL,*obs=NULL;bool pass=false;
+        assert(contract_parse(controls[j],&c)&&c.quoted&&contract_realize(&c,"Check the switch.",&output,&pass,&obs)&&pass&&!strcmp(output,"\"Check the switch.\""));
+        free(output);free(obs);contract_free(&c);
+    }
+    OutContract c={0};
+    assert(contract_parse("Explain why the output is enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("The answer should not be enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("Please describe how to wrap the answer in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    }
+
     {OutContract c={0};char *obs=NULL;bool pass=true;
      assert(contract_parse("Write a note. Use exactly three words. Do not use commas.",&c)&&c.no_comma);
      assert(contract_verify(&c,"Check, please.",&pass,&obs)&&!pass&&obs&&!strchr(obs,',')&&strstr(obs,"[3..3]"));
@@ -819,6 +840,7 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("Rédigez une note. Je veux une réponse au format JSON.","Vérifiez le relais.","{\"answer\":\"Vérifiez le relais.\"}",true);
     form_case("Write a note. The result must have exactly three words.","Inspect the relay.",NULL,true);
     form_case("Write a note. Your output should be in uppercase.","Inspect the relay.","INSPECT THE RELAY.",true);
+
     MdChat *d=md_chat_open(config);assert(d);
     exact_document(d,"Write a message to Kira asking her to inspect a panel. Use exactly six words.","Hi Kira,\n\nPlease inspect a panel.");
     check(d,"Save the draft as \"inspection\".","version 1",true);
@@ -2959,6 +2981,12 @@ int main(void){
     check(extended,"Passage: Nora did not repair the relay on Monday.\nQuestion: Did Nora repair the relay on Tuesday?","cannot be established",false);
     check(extended,"Passage: Nora did not repair the copper relay.\nQuestion: Did Nora repair the copper relay?","No",true);
     check(extended,"Passage: Nora hoped to repair the copper relay.\nQuestion: Did Nora repair the copper relay?","cannot be established",false);
+    check(extended,"Passage: Mira met the daughter of the gardener (Nia) at the station.\nQuestion: Who is the daughter of the gardener?","Nia",true);
+    check(extended,"Passage: Mira met Nia, the daughter of the gardener, at the station.\nQuestion: Who is the daughter of the gardener?","Nia",true);
+    check(extended,"Passage: Mira visited the North Valley Observatory (NVO).\nQuestion: What does NVO stand for?","North Valley Observatory",true);
+    check(extended,"Passage: NVO (North Valley Observatory) opened in May.\nQuestion: What is NVO short for?","North Valley Observatory",true);
+    check(extended,"Passage: Mira visited the North Valley Observatory (ABC).\nQuestion: What does ABC stand for?","cannot be established",false);
+
 
 
 

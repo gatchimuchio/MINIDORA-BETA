@@ -516,6 +516,50 @@ static bool rich_format(OutContract *c,const char *a){
 /* Language-specific surface grammar maps only complete, explicit
  * formatting directives to the same language-neutral predicates.
  * The content is never translated or inferred by this table. */
+/* An output-envelope request is composed from a response owner, a
+ * grammatical control operator and a wrapping operation, independently
+ * of the subject matter. Locale lexemes are input adapters to the same
+ * predicate, not separate realization paths or complete request strings. */
+static bool control_lexeme(const char*s,const char*alternatives,bool leading){
+    for(const char*p=alternatives;*p;){
+        const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        if(n&&n<128){
+            char term[128];memcpy(term,p,n);term[n]=0;
+            if(leading?at(s,term):find(s,term)!=NULL)return true;
+        }
+        if(!z)break;
+        p=z+1;
+    }
+    return false;
+}
+static bool quotation_control_folded(OutContract*c,const char*s){
+    /* A separate quote-bearing source, an explanation about quotes or
+       an instruction with a conditional/negative scope is not a request
+       to serialize the entire output. */
+    if(strlen(s)>320||strpbrk(s,"\"?:;!\r\n")||find(s,"“")||find(s,"”")||find(s,"？")||find(s,"："))return false;
+    static const char *const polite[]={"please ","veuillez ","por favor ","per favore ","пожалуйста ","пожалуйста, ","请","請","कृपया "};
+    for(size_t j=0;j<sizeof polite/sizeof *polite;j++)if(at(s,polite[j])){s+=strlen(polite[j]);break;}
+        typedef struct {const char*imperative,*declarative,*modal,*owner,*wrapper,*quotes,*excluded;} QuoteGrammar;
+    static const QuoteGrammar rules[]={
+        {"wrap |enclose |put |surround |place ","your |the |this |all of |entire |whole "," must | should | shall | needs to | has to ","response|answer|output|result|text","wrap|enclos|surround|put |place ","double quotes|double quotation marks"," not | without | if | unless | because | why | example | single quotes"},
+        {"entour|encadr|mettez |mets |placez |enveloppez ","votre |ta |la |l'ensemble |le "," doit | devrait | faut ","réponse|texte|résultat|sortie","entour|encadr|mett|plac|envelopp","guillemets doubles|doubles guillemets"," pas | sans | si | parce que | exemple"},
+        {"envuelv|encierra|encierre|pon |ponga |coloca|coloque ","tu |su |la |toda |todo |el "," debe | debería | deberá | tiene que ","respuesta|texto|resultado|salida","envuelv|envolv|encerr|encierra|pon |ponga|coloc|coloqu","comillas dobles|dobles comillas"," no | sin | si | porque | ejemplo"},
+        {"racchiud|racchiudi |avvolg|metti |metta |includi ","la |l'intera |tutta |il |la tua "," deve | dovrebbe | dovrà ","risposta|testo|risultato|output","racchiud|racchius|avvolg|avvolt|mett|includ","virgolette doppie|doppie virgolette"," non | senza | se | perché | esempio"},
+        {"coloque |ponha |envolva |enquadre |cerque ","sua |a |toda |todo |o "," deve | deverá | deveria | precisa ","resposta|texto|resultado|saída","coloc|ponha|envolv|enquadr|cerqu","aspas duplas|duplas aspas"," não | sem | se | porque | exemplo"},
+        {"заключ|оберн|помест|возьм|окруж","ваш |весь |вся |ответ |всю |полный |результат "," должен | должна | должно | следует | необходимо ","ответ|текст|результат","заключ|оберн|обёрн|помест|возьм|взят|окруж","двойные кавычки|двойных кавычек|двойными кавычками"," не | без | если | потому что | пример"},
+        {"将|將|用|把","整个|整個|你的|您的|回答|回复|回覆|答案|输出|輸出","必须|必須|应该|應該|需要|应当|應當|要","回答|回复|回覆|答案|输出|輸出|响应|響應","括|包裹|围|圍|封闭|封閉","双引号|雙引號","不要|不得|不应|不應|无需|無需|不必|禁止|例如|如果"},
+        {"अपने|अपना|पूरे|पूरा","उत्तर|प्रतिक्रिया|जवाब|आपका|आपके","चाहिए|ज़रूरी|आवश्यक|अनिवार्य","उत्तर|प्रतिक्रिया|जवाब|आउटपुट","रखें|रखा|बंद|घेर|लपेट|संलग्न|करें","दोहरे उद्धरण|दोहरा उद्धरण|डबल कोट|दोहरे कोट","नहीं|मत |बिना|यदि|उदाहरण"}
+    };
+    for(size_t j=0;j<sizeof rules/sizeof *rules;j++){
+        const QuoteGrammar*r=rules+j;
+        bool directive=control_lexeme(s,r->imperative,true)||(control_lexeme(s,r->declarative,true)&&control_lexeme(s,r->modal,false));
+        if(directive&&control_lexeme(s,r->owner,false)&&control_lexeme(s,r->wrapper,false)&&control_lexeme(s,r->quotes,false)&&!control_lexeme(s,r->excluded,false)){
+            c->quoted=c->handled=true;return true;
+        }
+    }
+    return false;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -536,7 +580,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
-    bool ok=false;
+    bool ok=quotation_control_folded(c,fold);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
         const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;
