@@ -1376,7 +1376,7 @@ static void named_reference_acceptance(const MdChatConfig *config){
     assert(!reference_name(&d->references,"second")&&reference_name(&d->references,"first"));
     md_chat_close(d);
     d=md_chat_open(config);assert(d);check(d,"List saved references.","none",true);
-    check_sequence(d,"Reference named \"work\": \"Dario inspected the compass in the laboratory.\"; Then question about reference named \"work\": What did Dario inspect?",(const char*[]){"version 1","compass"},2);
+    check_sequence(d,"Reference named \"work\": \"Dario inspected the compass in the laboratory.\"; Then question about reference named \"work\": \"What did Dario inspect?\"",(const char*[]){"version 1","compass"},2);
     md_chat_close(d);
 }
 int main(void){

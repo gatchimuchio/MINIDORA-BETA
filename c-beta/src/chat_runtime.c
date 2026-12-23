@@ -1149,6 +1149,7 @@ static bool named_reference_turn(MdChat *c,const char *input,const NamedReferenc
             }else if(r->kind==NR_SELECT)s->active=target;
             else if(r->kind==NR_WORKING)s->active=&s->working;
             else if(r->kind==NR_DELETE)reference_store_delete(s,name,r->revision);
+            if(s->active!=current&&r->kind!=NR_LIST&&r->kind!=NR_SHOW&&r->kind!=NR_ASK)c->reading_active=false;
         }
         if(ok&&(r->kind==NR_SHOW||r->kind==NR_ASK)&&r->valid)history_add(c,input,reply->text);
     }
