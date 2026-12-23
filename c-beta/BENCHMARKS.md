@@ -882,3 +882,10 @@ First candidate `1d3402e1142e1622e955f21b7fd72d20655a9c29` and corrected candida
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 Internal closures CoQA 110 → 76 → 89 / 7,983; Multi-IF 1,235/13,447 and COLLIE 0/2,080 unchanged. Internal closure is not correctness. Zero API rejections, runtime WebRun calls or transport errors in these offline evaluations. No individual examples, outputs or reference answers consulted; no modified dataset/checker or item adaptation. Maximum attainable scores unmet (CoQA EM ceiling 98.4373042715771%). [Candidate aggregate evidence](evidence/oracle-observation-20261223-source-hypotheses).
+
+
+## Candidate — Source-bound query cursors and answer archives
+
+[Fixed-oracle CI 51322169566](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51322169566) returned all 23,510 inputs. CoQA EM 0.4%, F1 0.8%, internal closure 86/7,983; Multi-IF 17.01160254990843% (1,235/13,447 internal closures); COLLIE 102/2,080 (4.903846153846154%, 0 internal closures). Compared with main, CoQA remains lower; the new functionality is also evaluated separately against the existing stable main implementation. No examples, reference answers, evaluator or dataset were used as implementation material.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-source-cursors-candidate). Candidate remains separate from main.

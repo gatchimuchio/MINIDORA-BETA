@@ -4,7 +4,9 @@
 
 [English entry and quick start](README.en.md)
 
-### Verification branch candidate (not merged)
+### Verification branch candidates (not merged)
+
+[Fixed-oracle CI 51322169566](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51322169566) returned all 23,510 inputs. CoQA EM 0.4%, F1 0.8%, internal closure 86/7,983; Multi-IF 17.01160254990843% (1,235/13,447 internal closures); COLLIE 102/2,080 (4.903846153846154%, 0 internal closures). Compared with main, CoQA remains lower; the new functionality is also evaluated separately against the existing stable main implementation. No examples, reference answers, evaluator or dataset were used as implementation material.
 
 [Independent fixed-oracle CI 51317747844](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51317747844) returned all 23,510 inputs: CoQA EM 0.4%, F1 0.8% (prior main 0.5%, 0.9%; first candidate 0.3%, 0.7%), Multi-IF pooled average 17.0116%, COLLIE 4.9038% (both unchanged). The candidate improves the independently tested semantics, but has not regained the prior aggregate score. Main retained. [Candidate evidence](c-beta/evidence/oracle-observation-20261223-source-hypotheses). The last main-verified build below remains current on main.
 
