@@ -190,3 +190,13 @@ a verification gate in addition to (not in place of) R01–R13. CoQA's official
 leave-one-reference-out EM/F1 scoring has intrinsically non-perfect reference
 agreement; see BENCHMARKS.md for the mathematical audit. No R01–R13 row is
 closed by benchmark performance. Whole product remains IN PROGRESS.
+
+Verification of implementation 65fc7db: all 989 native dialogue turns and
+core tests passed; Linux, Windows, leak-enabled sanitizer and intentional
+leak-control CI [51231328811](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51231328811)
+and actual HTTPS / general-index / Windows and loopback WebRun CI
+[51231328819](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51231328819)
+all succeeded. Official code-checked reevaluation is still far below the
+requested maximum (CoQA F1 0.5%, Multi-IF 17.0042%, COLLIE 4.9038%);
+see BENCHMARKS.md and the aggregate evidence directory. No product
+completion claimed.

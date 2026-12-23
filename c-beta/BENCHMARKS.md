@@ -271,3 +271,35 @@ This is a limitation of the scoring rule, not of the product. It does not
 excuse any gap below the ceiling. No references, questions, answer strings,
 or scoring labels from the audit are used for implementation; the checker
 and dataset are unchanged. No altered scoring is called an official score.
+
+## Follow-up — integrated source composition, reading and format contracts
+
+Implementation [65fc7db](https://github.com/gatchimuchio/MINIDORA-BETA/commit/65fc7dbfd636b9e4ea17edc62b5c43328bdb801a)
+and local tested revision `eada6532a80bf40aeb88ea4ec46ce616e80f8fd8` share
+the exact source tree `aa8f1557f031304cb0b5276c7eca2e54fbb4ddb2`.
+The native public API was evaluated on the same complete public released
+datasets, with the same driver source, official checkers, inputs and
+seeds, no external retrieval, no answer repair, and no reference history.
+
+| Evaluation | Prior | Current | Difference |
+|---|---:|---:|---:|
+| CoQA EM | 0.0% | 0.1% | +0.1 pp |
+| CoQA F1 | 0.6% | 0.5% | -0.1 pp |
+| Multi-IF pooled four-metric mean | 17.0042% | 17.0042% | 0 pp |
+| COLLIE pass | 102/2080 (4.9038%) | 102/2080 (4.9038%) | 0 |
+
+All 23,510 turns produced replies; no transport rejects or WebRun calls.
+CoQA publishes metrics rounded to one decimal. This implementation has
+not achieved the requested benchmark results: the official CoQA F1
+decreased slightly despite additional local reading functionality, while
+the other evaluations are unchanged. The reading implementation handles
+explicit attribute/event coordinates, not arbitrary source narratives;
+bilingual generation and finite contract solving are far short of diverse
+multilingual and general constraint satisfaction. The observed failure is
+retained rather than redefining the scores, switching evaluators, or adding
+benchmark-specific paths. The functional completion ledger remains open.
+
+[Aggregate reproducibility records](evidence/oracle-observation-20261223-source-composition)
+include the unchanged data hashes, exact driver and output hashes, counts,
+scores and aggregate scoring ceiling. Neither raw requests nor references
+nor model replies are committed.
