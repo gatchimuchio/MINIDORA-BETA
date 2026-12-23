@@ -1,0 +1,237 @@
+{
+  "ALL": {
+    "total": 2080,
+    "pass": 1781,
+    "pass_percent": 85.625
+  },
+  "wiki_c14": {
+    "total": 87,
+    "pass": 74,
+    "pass_percent": 85.05747126436782
+  },
+  "c14": {
+    "total": 228,
+    "pass": 149,
+    "pass_percent": 65.35087719298245
+  },
+  "guten_c14": {
+    "total": 68,
+    "pass": 26,
+    "pass_percent": 38.23529411764706
+  },
+  "ccnews_c04": {
+    "total": 36,
+    "pass": 36,
+    "pass_percent": 100
+  },
+  "c04": {
+    "total": 113,
+    "pass": 113,
+    "pass_percent": 100
+  },
+  "ccnews_c05": {
+    "total": 90,
+    "pass": 59,
+    "pass_percent": 65.55555555555556
+  },
+  "c05": {
+    "total": 279,
+    "pass": 185,
+    "pass_percent": 66.30824372759857
+  },
+  "ccnews_c06a": {
+    "total": 41,
+    "pass": 41,
+    "pass_percent": 100
+  },
+  "c06a": {
+    "total": 108,
+    "pass": 108,
+    "pass_percent": 100
+  },
+  "ccnews_c07": {
+    "total": 78,
+    "pass": 59,
+    "pass_percent": 75.64102564102564
+  },
+  "c07": {
+    "total": 267,
+    "pass": 195,
+    "pass_percent": 73.03370786516854
+  },
+  "guten_c08": {
+    "total": 11,
+    "pass": 11,
+    "pass_percent": 100
+  },
+  "c08": {
+    "total": 36,
+    "pass": 36,
+    "pass_percent": 100
+  },
+  "guten_c09": {
+    "total": 92,
+    "pass": 92,
+    "pass_percent": 100
+  },
+  "c09": {
+    "total": 274,
+    "pass": 274,
+    "pass_percent": 100
+  },
+  "guten_c10": {
+    "total": 97,
+    "pass": 97,
+    "pass_percent": 100
+  },
+  "c10": {
+    "total": 286,
+    "pass": 286,
+    "pass_percent": 100
+  },
+  "guten_c11": {
+    "total": 23,
+    "pass": 23,
+    "pass_percent": 100
+  },
+  "c11": {
+    "total": 55,
+    "pass": 54,
+    "pass_percent": 98.18181818181819
+  },
+  "guten_c12": {
+    "total": 59,
+    "pass": 57,
+    "pass_percent": 96.61016949152543
+  },
+  "c12": {
+    "total": 229,
+    "pass": 212,
+    "pass_percent": 92.5764192139738
+  },
+  "wiki_c08": {
+    "total": 9,
+    "pass": 9,
+    "pass_percent": 100
+  },
+  "wiki_c09": {
+    "total": 94,
+    "pass": 94,
+    "pass_percent": 100
+  },
+  "wiki_c10": {
+    "total": 93,
+    "pass": 93,
+    "pass_percent": 100
+  },
+  "wiki_c11": {
+    "total": 18,
+    "pass": 17,
+    "pass_percent": 94.44444444444444
+  },
+  "wiki_c12": {
+    "total": 89,
+    "pass": 80,
+    "pass_percent": 89.88764044943821
+  },
+  "english_c01": {
+    "total": 100,
+    "pass": 100,
+    "pass_percent": 100
+  },
+  "c01": {
+    "total": 100,
+    "pass": 100,
+    "pass_percent": 100
+  },
+  "english_c02": {
+    "total": 98,
+    "pass": 63,
+    "pass_percent": 64.28571428571429
+  },
+  "c02": {
+    "total": 98,
+    "pass": 63,
+    "pass_percent": 64.28571428571429
+  },
+  "english_c03": {
+    "total": 7,
+    "pass": 6,
+    "pass_percent": 85.71428571428571
+  },
+  "c03": {
+    "total": 7,
+    "pass": 6,
+    "pass_percent": 85.71428571428571
+  },
+  "ccnews_c08": {
+    "total": 16,
+    "pass": 16,
+    "pass_percent": 100
+  },
+  "ccnews_c09": {
+    "total": 88,
+    "pass": 88,
+    "pass_percent": 100
+  },
+  "ccnews_c10": {
+    "total": 96,
+    "pass": 96,
+    "pass_percent": 100
+  },
+  "ccnews_c11": {
+    "total": 14,
+    "pass": 14,
+    "pass_percent": 100
+  },
+  "ccnews_c12": {
+    "total": 81,
+    "pass": 75,
+    "pass_percent": 92.5925925925926
+  },
+  "guten_c04": {
+    "total": 39,
+    "pass": 39,
+    "pass_percent": 100
+  },
+  "guten_c05": {
+    "total": 91,
+    "pass": 56,
+    "pass_percent": 61.53846153846154
+  },
+  "guten_c06a": {
+    "total": 38,
+    "pass": 38,
+    "pass_percent": 100
+  },
+  "guten_c07": {
+    "total": 95,
+    "pass": 67,
+    "pass_percent": 70.52631578947368
+  },
+  "wiki_c04": {
+    "total": 38,
+    "pass": 38,
+    "pass_percent": 100
+  },
+  "wiki_c05": {
+    "total": 98,
+    "pass": 70,
+    "pass_percent": 71.42857142857143
+  },
+  "wiki_c06a": {
+    "total": 29,
+    "pass": 29,
+    "pass_percent": 100
+  },
+  "wiki_c07": {
+    "total": 94,
+    "pass": 69,
+    "pass_percent": 73.40425531914893
+  },
+  "ccnews_c14": {
+    "total": 73,
+    "pass": 49,
+    "pass_percent": 67.12328767123287
+  }
+}

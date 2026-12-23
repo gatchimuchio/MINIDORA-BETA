@@ -17,7 +17,7 @@ Implementation commit [`cd7e15a`](https://github.com/gatchimuchio/MINIDORA-BETA/
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016/artifacts/17682548158) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638035): 1,786 requirement/regression dialogue turns; all jobs passed.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379638016): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-lexical-and-nested-output-constraints-2026-12-24-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0348%, COLLIE **17.7885%** (previous 4.9038%). CoQA and Multi-IF unchanged. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51379508982). Immediate development targets: attainable CoQA ceiling, 100% Multi-IF and COLLIE; not yet met.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--enumerated-and-quantified-compositional-constraints-2026-12-24-jst): 23,510 inputs; CoQA EM 0.5%, F1 1.0%, Multi-IF pooled average 17.0348%, COLLIE **85.625%** (1,781/2,080; previous 17.7885%). CoQA and Multi-IF unchanged. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51382013998). Immediate development targets: attainable CoQA ceiling, 100% Multi-IF and COLLIE; not yet met.
 
 ### Quick start (Linux, local PC with network access)
 
