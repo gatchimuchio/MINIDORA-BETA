@@ -69,6 +69,36 @@ static void constraint_generation_acceptance(const MdChatConfig *cfg){
         if(!ok){fprintf(stderr,"CONSTRAINT GENERATION FAIL %zu: %s => %s\n",j,examples[j].q,r.text?r.text:"(error)");abort();}
         md_chat_reply_free(&r);md_chat_close(c);cases++;
     }
+    /* Enumeration, positional lists and quantified nested structures.
+       No official prompt values or answer strings are embedded. */
+    static const char*const compound[]={
+        "Please generate a word:\n1) with exactly 8 characters;\n2) with the 2nd, 4th, 7th characters to be 'a', 'g', 'e' respectively.",
+        "Please generate a word:\n1) with exactly 8 characters;\n2) with the last character to be 'n'.",
+        "Please generate a sentence:\n1) with exactly 10 words;\n2) with the 2nd, 5th, 10th words to be 'found', 'in', 'garden' respectively.",
+        "Please generate a sentence:\n1) with at least 17 words;\n2) with all words having at most 5 characters.",
+        "Please generate a paragraph with all sentences having the 1st word to be 'They'.",
+        "Please generate a paragraph:\n1) with exactly 5 sentences;\n2) not containing the word 'and';\n3) not containing the word 'of';\n4) not containing the word 'the'.",
+        "Please generate a paragraph:\n1) with exactly 3 sentences;\n2) with all sentences having at least 10 words;\n3) with all sentences having at most 13 words.",
+        "Please generate a paragraph:\n1) with at least 3 sentences;\n2) with all sentences having at least 16 words.",
+        "Please generate a paragraph:\n1) with exactly 3 sentences;\n2) with sentences having the last word to be 'book', 'tree', 'road', respectively.",
+        "Please generate a passage:\n1) with paragraphs having the last sentence to be 'I watched the lake', 'We returned home', 'The rain stopped', respectively;\n2) with all paragraphs having at least 4 sentences."
+    };
+    for(size_t j=0;j<sizeof compound/sizeof *compound;j++){
+        MdChat*c=md_chat_open(cfg);assert(c);MdChatReply r={0};size_t n[OUT_UNITS]={0};bool words=false;
+        bool ok=md_chat_turn(c,compound[j],&r)&&r.resolved&&r.decision_actions&&r.text&&contract_measure(r.text,n,&words)&&words;
+        if(ok&&j==0)ok=strlen(r.text)==8&&r.text[1]=='a'&&r.text[3]=='g'&&r.text[6]=='e';
+        if(ok&&j==1)ok=strlen(r.text)==8&&r.text[7]=='n';
+        if(ok&&j==2)ok=n[OUT_WORDS]==10&&n[OUT_SENTENCES]==1&&strstr(r.text," found ")&&strstr(r.text," in ")&&strstr(r.text,"garden.");
+        if(ok&&j==3)ok=n[OUT_WORDS]>=17&&n[OUT_SENTENCES]==1;
+        if(ok&&j==4)ok=!strncmp(r.text,"They ",5)&&strstr(r.text,". They ")!=NULL;
+        if(ok&&j==5)ok=n[OUT_SENTENCES]==5&&!chat_ascii_word_match(r.text,"the")&&!chat_ascii_word_match(r.text,"of")&&!chat_ascii_word_match(r.text,"and");
+        if(ok&&j==6)ok=n[OUT_SENTENCES]==3&&n[OUT_WORDS]>=30&&n[OUT_WORDS]<=39;
+        if(ok&&j==7)ok=n[OUT_SENTENCES]>=3&&n[OUT_WORDS]>=n[OUT_SENTENCES]*16;
+        if(ok&&j==8)ok=n[OUT_SENTENCES]==3&&strstr(r.text,"book.")&&strstr(r.text,"tree.")&&strstr(r.text,"road.");
+        if(ok&&j==9)ok=n[OUT_PARAGRAPHS]==3&&n[OUT_SENTENCES]>=12&&strstr(r.text,"I watched the lake.\n\n")&&strstr(r.text,"We returned home.\n\n")&&strstr(r.text,"The rain stopped.");
+        if(!ok){fprintf(stderr,"COMPOUND GENERATION FAIL %zu: %s => %s\n",j,compound[j],r.text?r.text:"(error)");abort();}
+        md_chat_reply_free(&r);md_chat_close(c);cases++;
+    }
     MdChat*c=md_chat_open(cfg);assert(c);
     MdChatReply r={0};assert(md_chat_turn(c,"Generate a word with exactly 3 letters and exactly 6 letters.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
     md_chat_close(c);
