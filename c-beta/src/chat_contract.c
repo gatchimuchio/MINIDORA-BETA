@@ -51,6 +51,11 @@ bool form_snapshot_equal(const FormSnapshot *a,const FormSnapshot *b){
     return true;
 }
 static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
+    for(size_t i=0;i<c->rule_count;i++)if(r->measure==OM_PARA_DIVIDER&&c->rules[i].measure==OM_PARA_DIVIDER&&!rule_same(&c->rules[i],r)){
+        if(!replace){c->contradictory=c->handled=true;return true;}
+        char *value=chat_dup(r->literal);if(!value)return false;
+        free(c->rules[i].literal);c->rules[i]=*r;c->rules[i].literal=value;c->handled=true;return true;
+    }
     for(size_t i=0;i<c->rule_count;i++)if(rule_same(&c->rules[i],r)){
         OutRange *v=&c->rules[i].range;
         if(replace)*v=r->range;else{if(r->range.min>v->min)v->min=r->range.min;if(r->range.max<v->max)v->max=r->range.max;}
@@ -178,7 +183,7 @@ static bool literal(OutContract *c,char **slot,const char *s){
     /* Require an explicit quoted literal so semantic prose is never
        silently removed as a formatting phrase. */
     const char *close=NULL;size_t z=0;
-    if(at(s,"\"")){close="\"";z=1;}else if(at(s,"“")){close="”";z=3;}else if(at(s,"「")){close="」";z=3;}else if(at(s,"'")){close="'";z=1;}
+    if(at(s,"\"")){close="\"";z=1;}else if(at(s,"“")){close="”";z=3;}else if(at(s,"「")){close="」";z=3;}else if(at(s,"『")){close="』";z=3;}else if(at(s,"‘")){close="’";z=3;}else if(at(s,"«")){close="»";z=2;}else if(at(s,"'")){close="'";z=1;}
     if(!close)return false;
     size_t n=strlen(s);if(n<=z+strlen(close)||!end(s,close))return false;
     char *v=chat_slice(s+z,n-z-strlen(close));if(!v)return false;if(strstr(v,close)){free(v);return false;}
@@ -190,9 +195,9 @@ static bool literal(OutContract *c,char **slot,const char *s){
  * phrase, character or exact substring, with independent cardinality. */
 static bool extract_literal(const char *s,char **value,const char **tail){
     *value=NULL;*tail=NULL;const char *close=NULL;
-    if(at(s,"\""))close="\"";else if(at(s,"“"))close="”";else if(at(s,"「"))close="」";else if(at(s,"'"))close="'";
+    if(at(s,"\""))close="\"";else if(at(s,"“"))close="”";else if(at(s,"「"))close="」";else if(at(s,"『"))close="』";else if(at(s,"‘"))close="’";else if(at(s,"«"))close="»";else if(at(s,"'"))close="'";
     if(!close)return false;
-    size_t start=at(s,"“")||at(s,"「")?3:1;const char *z=s+start;
+    size_t start=at(s,"“")||at(s,"「")||at(s,"『")||at(s,"‘")?3:at(s,"«")?2:1;const char *z=s+start;
     while(*z&&!at(z,close))z++;
     if(!*z||z==s+start)return false;
     *value=chat_slice(s+start,(size_t)(z-s-start));if(!*value)return false;
@@ -331,7 +336,88 @@ static bool parse_case(OutContract *c,const char *raw){
 /* Complete typed declarative and imperative forms. All literal values
  * are supplied by the current user; explanatory examples are syntax,
  * not content to reproduce. */
+/* Response-scoped controls are compositional. Match the owner and
+ * operation separately; literal payloads remain in their original bytes.
+ * A complete quoted literal or explicit exact-phrase delimiter is required
+ * for a response boundary, never an arbitrary trailing topic phrase. */
+static bool response_boundary(OutContract*c,const char*raw){
+    static const struct {const char*lead;bool prefix;} heads[]={
+        {"finish your response with ",false},{"finish your answer with ",false},{"end your response with ",false},{"end your answer with ",false},{"your response must end with ",false},{"your answer must end with ",false},{"the response should end with ",false},{"the answer should end with ",false},
+        {"begin your response with ",true},{"begin your answer with ",true},{"start your response with ",true},{"start your answer with ",true},{"your response must begin with ",true},{"your answer must start with ",true},
+        {"termina tu respuesta con ",false},{"termine su respuesta con ",false},{"finaliza tu respuesta con ",false},{"tu respuesta debe terminar con ",false},{"la respuesta debe terminar con ",false},
+        {"comienza tu respuesta con ",true},{"tu respuesta debe comenzar con ",true},
+        {"termina la tua risposta con ",false},{"concludi la tua risposta con ",false},{"la tua risposta deve terminare con ",false},{"la risposta deve finire con ",false},
+        {"inizia la tua risposta con ",true},{"la tua risposta deve iniziare con ",true},
+        {"termine sua resposta com ",false},{"finalize sua resposta com ",false},{"a sua resposta deve terminar com ",false},{"sua resposta deve terminar com ",false},{"a resposta deve terminar com ",false},
+        {"comece sua resposta com ",true},{"sua resposta deve começar com ",true},
+        {"закончите свой ответ ",false},{"завершите свой ответ ",false},{"завершите ответ ",false},{"ваш ответ должен заканчиваться ",false},{"ответ должен заканчиваться ",false},
+        {"начните свой ответ ",true},{"ваш ответ должен начинаться ",true},
+        {"请用以下短语结束回答",false},{"用以下短语结束你的回答",false},{"回答必须以以下短语结尾",false},
+        {"अपना उत्तर इस वाक्यांश से समाप्त करें",false},{"अपने उत्तर को इस वाक्यांश के साथ समाप्त करें",false},{"उत्तर का अंत इस वाक्यांश से करें",false}
+    };
+    static const char*const exact[]={"this exact phrase","the exact phrase","the following phrase","this phrase","the following words","the exact words","the phrase","the words","the word","cette phrase exacte","la phrase exacte","la phrase suivante","les mots suivants","cette phrase","esta frase exacta","la frase exacta","la siguiente frase","esta frase","questa frase esatta","la frase esatta","la seguente frase","questa frase","esta frase exata","a frase exata","a seguinte frase","esta frase","следующей фразой","точной фразой","этой фразой","следующими словами","以下短语","以下文字"};
+    char*fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    /* The byte offset of a folded prefix is valid only if its original
+       prefix folds to the same string with the same byte length. */
+    bool ok=false;
+    for(size_t i=0;i<sizeof heads/sizeof *heads&&!ok;i++){
+        size_t width=strlen(heads[i].lead);if(!at(fold,heads[i].lead)||strlen(raw)<width)continue;
+        char *origprefix=chat_uc_map(raw,width,UC_TO_FOLD);bool same=origprefix&&!strcmp(origprefix,heads[i].lead);free(origprefix);if(!same)continue;
+        const char*a=raw+width,*f=fold+width;bool delimited=false;
+        while(isspace((unsigned char)*a)&&isspace((unsigned char)*f)){a++;f++;}
+        for(size_t j=0;j<sizeof exact/sizeof *exact;j++)if(at(f,exact[j])){
+            size_t n=strlen(exact[j]);if(strlen(a)<n)continue;
+            char *orig=chat_uc_map(a,n,UC_TO_FOLD);bool equal=orig&&!strcmp(orig,exact[j]);free(orig);if(!equal)continue;
+            if(f[n]&&f[n]!=' '&&f[n]!=':'&&!at(f+n,"："))continue;
+            a+=n;f+=n;delimited=true;break;
+        }
+        while(isspace((unsigned char)*a))a++;
+        if(*a==':'||at(a,"：")){a+=*a==':'?1:3;delimited=true;}
+        while(isspace((unsigned char)*a))a++;
+        char *value=NULL;const char*tail=NULL;
+        if(extract_literal(a,&value,&tail)){
+            while(isspace((unsigned char)*tail))tail++;
+            if(*tail){free(value);continue;}
+        }else if(delimited)value=chat_trim(a);
+        if(!value||!*value||strlen(value)>512){free(value);continue;}
+        char **slot=heads[i].prefix?&c->prefix:&c->suffix;
+        if(*slot&&strcmp(*slot,value))c->contradictory=true;
+        else if(!*slot){if(!chat_text(slot,value)){free(value);break;}}
+        c->handled=true;ok=true;free(value);
+    }
+    free(fold);return ok;
+}
+/* Explicit horizontal-rule paragraph layout. The marker is a
+ * user-supplied literal, not part of the paragraph content. */
+static const char *divider_clause(const char *a, char marker[4]){
+    const char *const heads[]={
+        "paragraphs are separated with ", "paragraphs are separated by ",
+        "paragraphs must be separated with ", "paragraphs must be separated by ",
+        "separate paragraphs with ", "separate each paragraph with ",
+        "separate the paragraphs with "};
+    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(at(a,heads[j])){
+        const char *p=a+strlen(heads[j]);if(at(p,"the "))p+=4;if(at(p,"a "))p+=2;
+        const char *const kinds[]={"markdown divider","markdown horizontal rule","horizontal rule","divider"};
+        for(size_t k=0;k<sizeof kinds/sizeof *kinds;k++)if(at(p,kinds[k])){
+            const char *v=p+strlen(kinds[k]);if(*v==':')v++;
+            while(*v==' '||*v=='\t')v++;
+            char quote=(*v=='`'||*v=='"'||*v==39)?*v++:0;
+            if(!at(v,"***")&&!at(v,"---")&&!at(v,"___"))continue;
+            memcpy(marker,v,3);marker[3]=0;v+=3;
+            if(quote){if(*v!=quote)continue;v++;}
+            if(*v=='.')v++;
+            if(*v&&!isspace((unsigned char)*v))continue;
+            return v;
+        }
+    }
+    return NULL;
+}
 static bool rich_format(OutContract *c,const char *a){
+    char divider[4];const char *divider_end=divider_clause(a,divider);
+    if(divider_end&&!*divider_end){
+        OutRule r={OS_ALL,OM_PARA_DIVIDER,0,divider,{1,1,true}};
+        return rule_insert(c,&r,false);
+    }
     if(chat_equal(a,"entire output should be wrapped in JSON format")||chat_equal(a,"entire output should be wrapped in JSON format. You can use markdown ticks such as ```")){
         c->json=c->handled=true;return true;
     }
@@ -406,7 +492,7 @@ static bool rich_format(OutContract *c,const char *a){
         p=a+(at(a,"in your response,")?strlen("in your response, the "):strlen("in your answer, the "));
         return parse_lexical(c,p,OS_ALL);
     }
-    return false;
+    return response_boundary(c,a);
 }
 /* Language-specific surface grammar maps only complete, explicit
  * formatting directives to the same language-neutral predicates.
@@ -449,7 +535,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     for(size_t j=0;j<sizeof json/sizeof *json&&!ok;j++)if(chat_equal(fold,json[j])){c->json=c->handled=ok=true;}
     for(size_t j=0;j<sizeof comma/sizeof *comma&&!ok;j++)if(chat_equal(fold,comma[j])){c->no_comma=c->handled=ok=true;}
     static const char *const quote[]={
-        "entourez votre réponse de guillemets doubles","mettez toute votre réponse entre guillemets doubles","encierra toda tu respuesta entre comillas dobles","pon toda tu respuesta entre comillas dobles","racchiudi l'intera risposta tra virgolette doppie","racchiudi tutta la risposta tra virgolette doppie","coloque toda a sua resposta entre aspas duplas","coloque sua resposta inteira entre aspas duplas","将整个回答用双引号括起来","用双引号包裹整个回答","पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें"
+        "entourez votre réponse de guillemets doubles","mettez toute votre réponse entre guillemets doubles","encierra toda tu respuesta entre comillas dobles","pon toda tu respuesta entre comillas dobles","racchiudi l'intera risposta tra virgolette doppie","racchiudi tutta la risposta tra virgolette doppie","coloque toda a sua resposta entre aspas duplas","coloque sua resposta inteira entre aspas duplas","заключите весь ответ в двойные кавычки","оберните весь ответ в двойные кавычки","поместите весь ответ в двойные кавычки","весь ответ должен быть заключен в двойные кавычки","将整个回答用双引号括起来","用双引号包裹整个回答","पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें"
     };
     for(size_t j=0;j<sizeof quote/sizeof *quote&&!ok;j++)if(chat_equal(fold,quote[j]))c->quoted=c->handled=ok=true;
     static const char *const upper[]={"écrivez entièrement en majuscules","écrivez votre réponse en majuscules","escribe toda tu respuesta en mayúsculas","scrivi tutta la risposta in maiuscolo","escreva toda a resposta em letras maiúsculas"};
@@ -477,7 +563,7 @@ static bool parse_clause(OutContract *c,const char *raw){
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
     else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"use no commas")||chat_equal(a,"without commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
-    else if(chat_equal(a,"wrap your response in double quotation marks")||chat_equal(a,"wrap your entire response with double quotation marks")||chat_equal(a,"wrap your whole response with double quotation marks")||chat_equal(a,"enclose the answer in double quotation marks")){c->quoted=true;c->handled=true;}
+    else if(chat_equal(a,"put your entire response in double quotes")||chat_equal(a,"put your answer in double quotes")||chat_equal(a,"enclose your entire response in double quotes")||chat_equal(a,"enclose your entire answer in double quotation marks")||chat_equal(a,"your entire response must be enclosed in double quotes")||chat_equal(a,"the entire answer should be enclosed in double quotation marks")||chat_equal(a,"wrap your response in double quotes")||chat_equal(a,"wrap your response in double quotation marks")||chat_equal(a,"wrap your entire response with double quotation marks")||chat_equal(a,"wrap your whole response with double quotation marks")||chat_equal(a,"enclose the answer in double quotation marks")){c->quoted=true;c->handled=true;}
     else if(at(a,"start with "))ok=literal(c,&c->prefix,a+11);
     else if(at(a,"end with "))ok=literal(c,&c->suffix,a+9);
     else if(parse_lexical(c,lex,OS_ALL)||(predicate!=lex&&parse_lexical(c,predicate,OS_ALL))){}
@@ -519,6 +605,8 @@ static size_t control_quote(const char *base,const char *p,const char **close){
     if(at(p,"“")){*close="”";return 3;}
     if(at(p,"「")){*close="」";return 3;}
     if(at(p,"『")){*close="』";return 3;}
+    if(at(p,"‘")){*close="’";return 3;}
+    if(at(p,"«")){*close="»";return 2;}
     if(*p=='\''&&(p==base||!isalnum((unsigned char)p[-1]))&&strchr(p+1,'\'')){*close="'";return 1;}
     return 0;
 }
@@ -597,7 +685,7 @@ static bool previous_contract(const char *input,OutContract *c){
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
     const char *const standalone[]={ "entire output should be ","there should be ","paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
-    OutContract localized={0};if(localized_clause(&localized,a)){
+    OutContract localized={0};if(localized_clause(&localized,a)||response_boundary(&localized,a)){
         localized.english=c->english;localized.owner=1;localized.deictic=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);
@@ -623,6 +711,7 @@ static bool localized_request_head(const char *input){
         "escribe ","escriba ","redacta ","explica ","explique ","describe ","describa ","dame ","proporciona ","resume ","¿","qué ","cuál ","cuáles ","cómo ","por qué ",
         "scrivi ","scriva ","redigi ","spiega ","descrivi ","fornisci ","elenca ","riassumi ","che cosa ","cosa ","quale ","quali ","come ","perché ",
         "escreva ","escreve ","redija ","explique ","descreva ","forneça ","liste ","resuma ","o que ","qual ","quais ","como ","por que ",
+        "напишите ","напиши ","объясните ","объясни ","опишите ","опиши ","расскажите ","расскажи ","перечислите ","составьте ","предоставьте ","что ","как ","почему ","какие ","какой ","какая ","пожалуйста ",
         "请","写","解释","描述","列出","总结","什么","如何","为什么","怎样","给出","介绍",
         "कृपया ","लिखिए ","बताइए ","समझाइए ","वर्णन ","क्या ","कैसे ","क्यों "
     };
@@ -654,7 +743,23 @@ const char *contract_continuation_body(const char *input){
     return NULL;
 }
 static bool eligible(const char *input){
-    return !outer_colon(input)&&request_head(input);
+    if(!request_head(input))return false;
+    if(!outer_colon(input))return true;
+    const char *quote=NULL,*segment=input;
+    for(const char*p=input;*p;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
+        if(*p==':'||at(p,"：")){
+            if(segment==input)return false; /* ordinary source payload */
+            OutContract c={0};bool ok=response_boundary(&c,segment);
+            contract_free(&c);return ok;
+        }
+        if((*p=='.'||*p=='?'||*p=='!'||*p=='\n')&&isspace((unsigned char)p[1])){
+            segment=p+1;while(isspace((unsigned char)*segment))segment++;
+        }
+        p++;
+    }
+    return false;
 }
 /* Peel complete, independently meaningful prefix controls. Nothing
  * downstream is scanned until the prefix is recognized. A prefix
@@ -806,6 +911,11 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
         if(p==input||(isspace((unsigned char)p[-1]))){
+            char marker[4];const char *end=divider_clause(p,marker);
+            if(end){
+                OutRule r={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};
+                *left=p;*right=end;return rule_insert(c,&r,false);
+            }
             const char *q=p;size_t n=0;
             const char *const repeat_forms[]={
                 "First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)",
@@ -1052,7 +1162,7 @@ bool contract_description(const OutContract*c,ChatBuf*b,bool english){
     if(ok&&c->prefix)ok=cb_fmt(b,english?"\nstart [%zu bytes]: %s":"\n冒頭 [%zu bytes]：%s",strlen(c->prefix),c->prefix);
     if(ok&&c->suffix)ok=cb_fmt(b,english?"\nend [%zu bytes]: %s":"\n末尾 [%zu bytes]：%s",strlen(c->suffix),c->suffix);
     static const char *const scope[]={"all","sentence","paragraph","line","item"};
-    static const char *const measure[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start"};
+    static const char *const measure[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider"};
     for(size_t j=0;j<c->rule_count&&ok;j++){
         const OutRule*r=&c->rules[j];if((unsigned)r->scope>=sizeof(scope)/sizeof(*scope)||(unsigned)r->measure>=sizeof(measure)/sizeof(*measure))return false;
         ok=cb_fmt(b,"\n%s/%s/%d [%zu bytes]: %s ",scope[r->scope],measure[r->measure],r->unit,r->literal?strlen(r->literal):0,r->literal?r->literal:"")&&describe_range(b,&r->range);

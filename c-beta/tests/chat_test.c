@@ -741,6 +741,15 @@ static void form_acceptance(const MdChatConfig *config){
               "Part 1\nMina inspected the relay. The alarm was silent.\n\nPart 2\nInez reset the switch. The lamp turned green.",true);
     form_case("Write a report. Add a postscript starting with NOTE",
               "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nNOTE The spare is in storage.",true);
+    form_case("Write a report. There should be 3 paragraphs. Separate paragraphs with the Markdown divider: ***",
+        "The relay closed. The lamp lit. The motor turned.",
+        "The relay closed.\n\n***\n\nThe lamp lit.\n\n***\n\nThe motor turned.",true);
+    form_case("Write a report. There should be 2 paragraphs. Paragraphs must be separated by the horizontal rule: ---",
+        "The relay closed. The lamp lit.","The relay closed.\n\n---\n\nThe lamp lit.",true);
+    form_case("Write a report. There should be 3 paragraphs. Paragraphs are separated with the markdown divider: ***",
+        "The relay closed. The lamp lit.",NULL,false);
+    form_case("Write a report. Separate paragraphs with a divider: ***. Separate paragraphs with a divider: ---",
+        "The relay closed.\n\nThe lamp lit.",NULL,false);
     form_case("Write a report. There should be 2 paragraphs. Paragraphs and only paragraphs are separated with each other by two new lines as if it was '\\n\\n' in python. Paragraph 2 must start with word reserve.",
               "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
     form_case("Write a report. There should be 2 paragraphs. Paragraph 2 must start with word reserve.",
@@ -2726,6 +2735,21 @@ int main(void){
      }
      md_chat_reply_free(&r);cases++;}
     check_sequence(extended,"Generate a passage with paragraphs having the last sentence to be \"She said \"Wait.\", \"The sun rose.\", \"He went.\", respectively; with all paragraphs having at least 2 sentences.",(const char*[]){"She said \"Wait.\n\n","The sun rose.\n\n","He went."},3);
+    /* Output-format control recognizes response owner, boundary
+       operation and the user literal in different surface languages. */
+    {OutContract f={0};
+     assert(contract_parse("Explain generator. End your answer with the following phrase: All done",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"All done"));contract_free(&f);cases++;
+     assert(contract_parse("Explique el motor. Tu respuesta debe terminar con \"Listo\".",&f)&&f.handled&&f.suffix&&!strcmp(f.suffix,"Listo"));contract_free(&f);cases++;
+     assert(contract_parse("Объясните принцип работы мотора. Заключите весь ответ в двойные кавычки.",&f)&&f.handled&&f.quoted);contract_free(&f);cases++;
+     assert(contract_parse("Explain: End your answer with \"All done\".",&f)&&!f.handled);contract_free(&f);cases++;}
+    check(extended,"Explain generator. Your response must end with \"All done\".","All done",true);
+    check(extended,"Explain generator. End your answer with the following phrase: All done","All done",true);
+    check(extended,"Explain generator. Put your entire response in double quotes.","\"generator:",true);
+    check(extended,"Passage: Mina opened the valve on Monday.\nQuestion: Did Mina open the valve?","Yes",true);
+    check(extended,"Passage: Inez did not open the valve on Monday.\nQuestion: Did Inez open the valve on Monday?","No",true);
+    check(extended,"Passage: Toby arrived.\nQuestion: Who arrived?","Toby",true);
+    check(extended,"Passage: The sailor repaired the engine. The sailor carried a lantern.\nQuestion: Did the sailor buy a jacket?","The answer cannot be established",false);
+    check(extended,"What did he carry?","lantern",true);
     /* Source-local attributes, attribution boundaries, and ambiguous
        referents. These are independently authored language fixtures. */
     check(extended,"Passage: A red bicycle was parked next to a green mailbox in front of a blue house.\nQuestion: What color was the bicycle?","red",true);

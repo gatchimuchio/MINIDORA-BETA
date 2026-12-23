@@ -774,6 +774,18 @@ static bool span_negated_aux(const SpanWord *w,const SpanWord *aux){
     for(size_t j=0;j<sizeof pairs/sizeof *pairs;j++)if(span_raw_is(w,pairs[j][0])&&span_raw_is(aux,pairs[j][1]))return true;
     return false;
 }
+/* Calendar/time qualification of an affirmative event entails that
+ * event without a requested time. Negated or hypothetical assertions
+ * do not license removing time: "not on Monday" is not "never". */
+static bool read_polar_temporal_tail(const SpanWord *w,size_t n){
+    if(!n)return false;
+    ReadKind type=RD_STATE;size_t width=0;const char *value=adjunct(w[0].a,&type,&width);
+    if(!value||type!=RD_TIME||!time_value(value))return false;
+    for(size_t j=0;j<n;j++)if(span_raw_is(w+j,"and")||span_raw_is(w+j,"or")||span_raw_is(w+j,"but")||span_raw_is(w+j,"not")||span_raw_is(w+j,"never")||span_raw_is(w+j,"only")||span_raw_is(w+j,"except"))return false;
+    /* Accept the closed calendar phrase, not an unparsed subordinate
+       event introduced by a temporal preposition. */
+    return n<=5;
+}
 bool reading_polar_exact(const Knowledge *k,const char *body,const char *question,Evidence *e){
     if(!chat_is_english(question)||find(question,"n't"))return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
@@ -799,9 +811,10 @@ bool reading_polar_exact(const Knowledge *k,const char *body,const char *questio
                 if(b>=nq||!span_inflected(k,w+a,q+b,past?LX_PAST:third?LX_THIRD:LX_BASE))continue;
                 a++;b++;
             }
-            if(nw-a!=nq-b)continue;
-            while(a<nw&&span_raw_equal(w+a,q+b)){a++;b++;}
-            if(a!=nw)continue;
+            if(nw-a<nq-b)continue;
+            while(a<nw&&b<nq&&span_raw_equal(w+a,q+b)){a++;b++;}
+            if(b!=nq)continue;
+            if(a!=nw&&(neg||qneg||!read_polar_temporal_tail(w+a,nw-a)))continue;
             char *subject=span(s,w[split].a);bool safe=safe_subject(subject);free(subject);if(!safe)continue;
             ok=evidence_add(e,neg==qneg?"一致":"反証","提示資料（命題の完全対応）",s,"reading-polar-exact-v2");
         }
@@ -2215,14 +2228,32 @@ static char *reading_elliptical(const ReadIndex *index,const char *question){
  * participant in that question. The new proposition still must find evidence
  * independently in the source. */
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
-    if(index->focus||index->recent_answer||!index->recent_question)return NULL;
+    if(index->recent_answer||!index->recent_question)return NULL;
     SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
     if(n<4||n==96||m<3||m==96)return NULL;
     size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;
-    if(aux+2>=n||aux>3||!isupper((unsigned char)*old[aux+1].a))return NULL;
-    size_t a=aux+1,z=a;
-    while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
-    if(z>=n||z<a+1||z-a>4)return NULL;
+    if(aux+2>=n||aux>3)return NULL;
+    size_t a=aux+1,z=a;bool definite=span_raw_is(old+a,"the"),common_human=false;
+    if(definite){
+        /* A definite human noun phrase can be the discourse referent
+         * as well as a name. Identify its complete nominal head and
+         * the next finite verb rather than treating a lexical hit as
+         * an assertion. Ambiguous boundaries remain unresolved. */
+        for(size_t j=a+2;j<n&&j<=a+5;j++){
+            if(!read_aux_be(old+aux)&&!span_finite_action(k,old+j,false))continue;
+            char *head=span(old[j-1].a,old[j-1].z);if(!head)return NULL;
+            LexSenses people={0};bool human=lexicon_narrow(k->lexicon,head,"person",&people)&&people.n&&!people.limited;
+            free(head);
+            if(!human)continue;
+            if(z!=a)return NULL;
+            z=j;common_human=true;
+        }
+        if(!common_human)return NULL;
+    }else{
+        if(!isupper((unsigned char)*old[a].a))return NULL;
+        while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
+    }
+    if(z>=n||z<a+1||z-a>5)return NULL;
     if(!read_aux_be(old+aux)&&!span_finite_action(k,old+z,false))return NULL;
     for(size_t i=z+1;i<n;i++){
         if(isupper((unsigned char)*old[i].a)||pronoun(old[i].stem))return NULL;
@@ -2233,9 +2264,10 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
         free(word);if(human)return NULL;
     }
     char *actor=span(old[a].a,old[z-1].z);
-    if(!actor||!proper(actor)||!safe_subject(actor)){free(actor);return NULL;}
+    if(!actor||(!common_human&&!proper(actor))||!safe_subject(actor)){free(actor);return NULL;}
     size_t which=0;while(which<m&&!read_aux_do(q+which)&&!read_aux_be(q+which))which++;
     if(which+2>=m||which>3||(!span_raw_is(q+which+1,"he")&&!span_raw_is(q+which+1,"she")&&!span_raw_is(q+which+1,"they")&&!span_raw_is(q+which+1,"it"))){free(actor);return NULL;}
+    if(common_human&&span_raw_is(q+which+1,"it")){free(actor);return NULL;}
     ChatBuf out={0};bool ok=cb_addn(&out,question,(size_t)(q[which+1].a-question))&&cb_add(&out,actor)&&cb_add(&out,q[which+1].z);
     free(actor);if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
