@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [`8f81228`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8f812284d01f2dcd1484fa13f9acfd523ffb5cc7) extends local polar and measurement coordinates, independent source matrices and persistent response controls with source-local semantic coordinate extraction, entity and question continuity, nominal relationship forms, and interrogative role binding while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`8665d1e`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8665d1eb0f5f83c2c3ce469e1653a7dc47096065) extends embedded nominal identity, explicit causal edges and multilingual composition with source-local semantic coordinate extraction, entity and question continuity, nominal relationship forms, and interrogative role binding while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440760552/artifacts/17708936745) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440760609): 2,052 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440760552): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--local-polar-and-measurement-coordinates-with-persistent-format-controls-2026-12-24-jst): 23,510 inputs; CoQA EM 1.9%, F1 2.9%, Multi-IF pooled average 17.8196%, COLLIE **100%** (2,080/2,080). All prior main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440882884). CoQA and Multi-IF targets remain substantially unmet.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443908987/artifacts/17710066811) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443908985): 2,061 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443908987): all jobs passed, including general index and local Windows WebRun.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--nominal-identity-causal-edges-and-multilingual-composition-2026-12-24-jst): 23,510 inputs; CoQA EM 2.0%, F1 3.0%, Multi-IF pooled average 18.2690%, COLLIE **100%** (2,080/2,080). All prior main group scores retained or increased. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443789438). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Broader source capability inventory
 

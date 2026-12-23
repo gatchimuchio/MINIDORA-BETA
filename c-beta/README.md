@@ -2051,3 +2051,16 @@ Adopted implementation [`8f812284d01f2dcd1484fa13f9acfd523ffb5cc7`](https://gith
 | COLLIE | 2,080 / 2,080 | 2,080 / 2,080 | 100% |
 
 CoQA children-stories F1 5.4% → 5.5% with all other official group metrics retained; internal closure 397 → 401 (not correctness). Source-local measurement coordinates, independently asserted matrices, grammatical polar entailment and adopted human-answer referents add general capabilities. Output controls preserve deictic format ownership and use explicit interval notation in diagnostics without inserting a comma. The earlier measurement candidate `5181c748b43ed624092740d290e3deb24b9cb48b` was not adopted: its live HTTPS job failed on an invalid HTTP 200 search response; the integrated successor passed live WebRun without any web-code modification. All 23,510 ordinary API inputs returned. No benchmark items or answers embedded, no checker modification, no decision-core or frozen implementation change. Targets remain substantially unmet; R01–R13 OPEN, BETA_COMPLETE=false. [Aggregate evidence](evidence/oracle-observation-20261224-polar-matrix-coordinates/aggregate.json).
+
+
+## Follow-up — nominal identity, causal edges and multilingual composition (2026-12-24 JST)
+
+Adopted implementation [`8665d1eb0f5f83c2c3ce469e1653a7dc47096065`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8665d1eb0f5f83c2c3ce469e1653a7dc47096065), based on `37e1c65eb9d87ba912a24bd9f8e8da205ff09d02`. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443908985), [actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443908987), [fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51443789438) all passed; 2,061 native dialogue turns.
+
+| Official benchmark | Previous main | Current | Target |
+|---|---:|---:|---:|
+| CoQA EM / F1 | 1.9 / 2.9% | **2.0 / 3.0%** | 98.4373 / 99.5703% |
+| Multi-IF pooled average | 17.8196% | **18.2690%** | 100% |
+| COLLIE | 2,080 / 2,080 | 2,080 / 2,080 | 100% |
+
+All official aggregate group metrics retained or increased. Source-local embedded nominal identity and acronym expansion, explicit causal coordinates and multilingual quote, prefix/suffix and cardinality composition feed existing evidence and output constraints. CoQA internal closure 401 → 412 (not correctness); causal extraction did not independently raise aggregate CoQA scores. The intermediate candidates were not adopted; one actual WebRun job each failed on external responses, while the integrated candidate passed all actual WebRun jobs. All 23,510 ordinary API inputs returned. No benchmark-specific answers, checker changes, decision-core changes or frozen implementation changes. Targets remain substantially unmet; R01–R13 OPEN, BETA_COMPLETE=false. [Aggregate evidence](evidence/oracle-observation-20261224-causal-identity-cardinality/aggregate.json).
