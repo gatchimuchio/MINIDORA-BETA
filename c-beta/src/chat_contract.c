@@ -4,27 +4,55 @@ static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned 
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool end(const char *s,const char *q){size_t a=strlen(s),b=strlen(q);return a>=b&&at(s+a-b,q);}
 static void clean(char *s){size_t n=strlen(s);while(n&&(isspace((unsigned char)s[n-1])||s[n-1]=='.'||s[n-1]=='!'||s[n-1]=='?'))s[--n]=0;if(n>=3&&(!strcmp(s+n-3,"。")||!strcmp(s+n-3,"！")||!strcmp(s+n-3,"？")))s[n-3]=0;}
-void contract_free(OutContract *c){free(c->request);free(c->prefix);free(c->suffix);free(c->required);free(c->forbidden);*c=(OutContract){0};}
+void contract_free(OutContract *c){free(c->request);free(c->prefix);free(c->suffix);for(size_t i=0;i<c->rule_count;i++)free(c->rules[i].literal);*c=(OutContract){0};}
 /* Retained author plans store the actual parsed contract rather than the
  * old formatted output. A new explicitly edited dimension replaces only
  * that dimension; unrelated conditions survive. */
 bool contract_clone(const OutContract *c,OutContract *out){
-    *out=*c;out->request=out->prefix=out->suffix=out->required=out->forbidden=NULL;
+    *out=*c;out->request=out->prefix=out->suffix=NULL;out->rule_count=0;memset(out->rules,0,sizeof(out->rules));
 #define COPY(field) if(c->field&&!(out->field=chat_dup(c->field)))goto fail
-    COPY(request);COPY(prefix);COPY(suffix);COPY(required);COPY(forbidden);
+    COPY(request);COPY(prefix);COPY(suffix);
+    for(size_t i=0;i<c->rule_count;i++){OutRule *r=&out->rules[out->rule_count++];*r=c->rules[i];r->literal=chat_dup(c->rules[i].literal);if(c->rules[i].literal&&!r->literal)goto fail;}
 #undef COPY
     return true;
 fail:contract_free(out);return false;
+}
+static bool rule_same(const OutRule *a,const OutRule *b){
+    if(a->scope!=b->scope||a->measure!=b->measure||a->unit!=b->unit)return false;
+    if(!a->literal||!b->literal)return a->literal==b->literal;
+    if(a->measure!=OM_WORD)return !strcmp(a->literal,b->literal);
+    char *x=chat_uc_map(a->literal,strlen(a->literal),UC_TO_FOLD),*y=chat_uc_map(b->literal,strlen(b->literal),UC_TO_FOLD);
+    bool equal=x&&y&&!strcmp(x,y);free(x);free(y);return equal;
+}
+static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
+    for(size_t i=0;i<c->rule_count;i++)if(rule_same(&c->rules[i],r)){
+        OutRange *v=&c->rules[i].range;
+        if(replace)*v=r->range;else{if(r->range.min>v->min)v->min=r->range.min;if(r->range.max<v->max)v->max=r->range.max;}
+        c->contradictory|=v->min>v->max;c->handled=true;return true;
+    }
+    if(c->rule_count==OUT_RULE_MAX){c->handled=c->unparsed_constraint=true;return true;}
+    OutRule *next=&c->rules[c->rule_count];*next=*r;next->literal=chat_dup(r->literal);
+    if(r->literal&&!next->literal)return false;
+    c->rule_count++;c->handled=true;c->contradictory|=r->range.min>r->range.max;return true;
 }
 bool contract_update(OutContract *c,const OutContract *change){
     OutContract next={0};if(!contract_clone(c,&next))return false;
     for(size_t i=0;i<OUT_UNITS;i++)if(change->range[i].active)next.range[i]=change->range[i];
     next.handled|=change->handled;next.english=change->english;
-    next.json|=change->json;next.quoted|=change->quoted;next.no_comma|=change->no_comma;next.bullets|=change->bullets;
+    next.json|=change->json;next.quoted|=change->quoted;next.no_comma|=change->no_comma;if(change->bullets&&!change->numbered){
+        if(next.numbered&&next.range[OUT_NUMBERED].active&&!change->range[OUT_BULLETS].active)next.range[OUT_BULLETS]=next.range[OUT_NUMBERED];
+        next.numbered=false;next.range[OUT_NUMBERED]=(OutRange){0};
+    }
+    if(change->numbered&&!change->bullets){
+        if(next.bullets&&next.range[OUT_BULLETS].active&&!change->range[OUT_NUMBERED].active)next.range[OUT_NUMBERED]=next.range[OUT_BULLETS];
+        next.bullets=false;next.range[OUT_BULLETS]=(OutRange){0};
+    }
+    next.bullets|=change->bullets;next.numbered|=change->numbered;
     if(change->uppercase||change->lowercase){next.uppercase=change->uppercase;next.lowercase=change->lowercase;}
     next.contradictory|=change->contradictory;next.unparsed_constraint|=change->unparsed_constraint;
 #define REPLACE(field) if(change->field&&!chat_text(&next.field,change->field))goto fail
-    REPLACE(prefix);REPLACE(suffix);REPLACE(required);REPLACE(forbidden);
+    REPLACE(prefix);REPLACE(suffix);
+    for(size_t i=0;i<change->rule_count;i++)if(!rule_insert(&next,&change->rules[i],true))goto fail;
 #undef REPLACE
     free(next.request);next.request=NULL;next.owner=0;contract_free(c);*c=next;return true;
 fail:contract_free(&next);return false;
@@ -58,13 +86,13 @@ static bool parse_count(OutContract *c,const char *raw){
     if(!quantity(&s,&n))return false;
     if(mode==9){if(!at(s," and "))return false;s+=5;if(!quantity(&s,&upper))return false;}
     while(*s==' ')s++;
-    static const char *const eng[]={"sentences","sentence","paragraphs","paragraph","words","word","characters","character","bullet points","bullet point","bullets","bullet"};
-    static const int units[]={OUT_SENTENCES,OUT_SENTENCES,OUT_PARAGRAPHS,OUT_PARAGRAPHS,OUT_WORDS,OUT_WORDS,OUT_CHARACTERS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS};
+    static const char *const eng[]={"numbered list items","numbered list item","numbered items","numbered item","uppercase words","uppercase word","lowercase words","lowercase word","bullet points","bullet point","list items","list item","sentences","sentence","paragraphs","paragraph","characters","character","bullets","bullet","lines","line","letters","letter","digits","digit","words","word"};
+    static const int units[]={OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_UPPER_WORDS,OUT_UPPER_WORDS,OUT_LOWER_WORDS,OUT_LOWER_WORDS,OUT_BULLETS,OUT_BULLETS,OUT_ITEMS,OUT_ITEMS,OUT_SENTENCES,OUT_SENTENCES,OUT_PARAGRAPHS,OUT_PARAGRAPHS,OUT_CHARACTERS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_LINES,OUT_LINES,OUT_LETTERS,OUT_LETTERS,OUT_DIGITS,OUT_DIGITS,OUT_WORDS,OUT_WORDS};
     int u=-1;for(size_t i=0;i<sizeof(eng)/sizeof(*eng);i++)if(at(s,eng[i])&&!isalnum((unsigned char)s[strlen(eng[i])])){u=units[i];s+=strlen(eng[i]);break;}
     if(u<0){
-        static const char *const j[]={"段落","文字","箇条書き","項目","文","語"};
-        static const int ju[]={OUT_PARAGRAPHS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_SENTENCES,OUT_WORDS};
-        for(size_t i=0;i<6;i++)if(at(s,j[i])){u=ju[i];s+=strlen(j[i]);ja=true;break;}
+        static const char *const j[]={"段落","文字","箇条書き","項目","文","語","行"};
+        static const int ju[]={OUT_PARAGRAPHS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_SENTENCES,OUT_WORDS,OUT_LINES};
+        for(size_t i=0;i<sizeof(j)/sizeof(*j);i++)if(at(s,j[i])){u=ju[i];s+=strlen(j[i]);ja=true;break;}
     }
     if(u<0)return false;
     if(ja){if(at(s,"以内")||at(s,"以下")){mode=3;s+=6;}else if(at(s,"以上")){mode=2;s+=6;}
@@ -80,7 +108,8 @@ static bool parse_count(OutContract *c,const char *raw){
     else if(mode==6||mode==8){if(!n){c->contradictory=true;c->handled=true;return true;}max=n-1;}
     else if(mode==7)min=n+1;
     else if(mode==9){min=n;max=upper;}
-    if(u==OUT_BULLETS)c->bullets=true;
+    if(u==OUT_BULLETS&&min)c->bullets=true;
+    if(u==OUT_NUMBERED&&min)c->numbered=true;
     return range_add(c,u,min,max);
 }
 static bool literal(OutContract *c,char **slot,const char *s){
@@ -94,6 +123,83 @@ static bool literal(OutContract *c,char **slot,const char *s){
     if(*slot){if(strcmp(*slot,v))c->contradictory=true;free(v);}
     else *slot=v;
     c->handled=true;return true;
+}
+/* Separate lexical match and count intent. A quoted span can be a word,
+ * phrase, character or exact substring, with independent cardinality. */
+static bool extract_literal(const char *s,char **value,const char **tail){
+    *value=NULL;*tail=NULL;const char *close=NULL;
+    if(at(s,"\""))close="\"";else if(at(s,"“"))close="”";else if(at(s,"「"))close="」";else if(at(s,"'"))close="'";
+    if(!close)return false;
+    size_t start=at(s,"“")||at(s,"「")?3:1;const char *z=s+start;
+    while(*z&&!at(z,close))z++;
+    if(!*z||z==s+start)return false;
+    *value=chat_slice(s+start,(size_t)(z-s-start));if(!*value)return false;
+    *tail=z+strlen(close);while(**tail==' ')(*tail)++;return true;
+}
+static bool repetitions(const char *raw,OutRange *r){
+    const char *s=raw;while(*s==' ')s++;
+    if(!*s){*r=(OutRange){1,SIZE_MAX,true};return true;}
+    if(chat_equal(s,"once")){*r=(OutRange){1,1,true};return true;}
+    if(chat_equal(s,"twice")){*r=(OutRange){2,2,true};return true;}
+    const char *const ops[]={"exactly ","at least ","at most ","no more than ","no less than ","fewer than ","more than ","between "};
+    int mode=0;for(size_t i=0;i<sizeof(ops)/sizeof(*ops);i++)if(at(s,ops[i])){mode=(int)i+1;s+=strlen(ops[i]);break;}
+    size_t n=0,m=0;
+    if(chat_equal(s,"once")||chat_equal(s,"twice")){
+        n=chat_equal(s,"once")?1u:2u;
+        if(mode==8)return false;
+        *r=(OutRange){n,n,true};
+        if(mode==2||mode==5)r->max=SIZE_MAX;else if(mode==3||mode==4)r->min=0;else if(mode==6||mode==7){if(mode==6){r->min=0;r->max=n-1;}else{r->min=n+1;r->max=SIZE_MAX;}}
+        return true;
+    }
+    if(!quantity(&s,&n))return false;
+    if(mode==8){if(!at(s," and "))return false;s+=5;if(!quantity(&s,&m))return false;}
+    if(!chat_equal(s," time")&&!chat_equal(s," times")&&!chat_equal(s," occurrence")&&!chat_equal(s," occurrences"))return false;
+    *r=(OutRange){n,n,true};
+    if(mode==2||mode==5)r->max=SIZE_MAX;else if(mode==3||mode==4)r->min=0;
+    else if(mode==6){r->min=0;r->max=n?n-1:0;if(!n)r->min=1;}
+    else if(mode==7){r->min=n+1;r->max=SIZE_MAX;}else if(mode==8)r->max=m;
+    return true;
+}
+static bool parse_lexical(OutContract *c,const char *s,OutScope scope){
+    const char *a=s;bool neg=false,passive=false;OutMeasure measure=OM_TEXT;
+    const char *const negative[]={"do not use ","do not include ","never use ","avoid ","must not contain ","must not include "};
+    const char *const positive[]={"include ","contain ","use ","must contain ","must include ","must use ","should contain ","should include "};
+    bool head=false;
+    for(size_t i=0;i<sizeof(negative)/sizeof(*negative);i++)if(at(a,negative[i])){a+=strlen(negative[i]);neg=head=true;break;}
+    if(!head)for(size_t i=0;i<sizeof(positive)/sizeof(*positive);i++)if(at(a,positive[i])){a+=strlen(positive[i]);head=true;break;}
+    if(!head&&at(a,"start with ")){a+=11;measure=OM_PREFIX;head=true;}
+    if(!head&&at(a,"end with ")){a+=9;measure=OM_SUFFIX;head=true;}
+    if(at(a,"the "))a+=4;
+    const struct {const char *s;OutMeasure m;} types[]={{"word ",OM_WORD},{"phrase ",OM_WORD},{"letter ",OM_CHAR},{"character ",OM_CHAR},{"substring ",OM_TEXT},{"text ",OM_TEXT},{"punctuation mark ",OM_CHAR}};
+    if(measure==OM_TEXT)for(size_t i=0;i<sizeof(types)/sizeof(*types);i++)if(at(a,types[i].s)){a+=strlen(types[i].s);measure=types[i].m;if(!head)passive=true;break;}
+    if(!head&&!passive)return false;
+    char *value=NULL;const char *tail=NULL;if(!extract_literal(a,&value,&tail))return false;
+    if(measure==OM_CHAR){size_t n=0;for(const unsigned char *p=(unsigned char*)value;*p;p++)if((*p&0xc0)!=0x80)n++;if(n!=1){free(value);return false;}}
+    if(passive){
+        const char *const forms[]={"must appear ","should appear ","appears ","must occur ","should occur ","occurs "};
+        bool found=false;for(size_t i=0;i<sizeof(forms)/sizeof(*forms);i++)if(at(tail,forms[i])){tail+=strlen(forms[i]);found=true;break;}
+        if(!found){free(value);return false;}
+    }
+    OutRange r={0};bool ok=false;
+    if(neg) {ok=!*tail;r=(OutRange){0,0,true};}
+    else if(measure==OM_PREFIX||measure==OM_SUFFIX){ok=!*tail;r=(OutRange){1,1,true};}
+    else ok=repetitions(tail,&r);
+    if(ok){OutRule rule={scope,measure,0,value,r};ok=rule_insert(c,&rule,false);}
+    free(value);return ok;
+}
+static bool parse_scoped(OutContract *c,const char *s){
+    if(at(s,"in each "))s+=8;else if(at(s,"in every "))s+=9;else if(at(s,"each "))s+=5;else if(at(s,"every "))s+=6;else return false;
+    const struct {const char *s;OutScope scope;} scopes[]={{"sentence ",OS_SENTENCE},{"paragraph ",OS_PARAGRAPH},{"line ",OS_LINE},{"list item ",OS_ITEM},{"bullet point ",OS_ITEM},{"item ",OS_ITEM}};
+    OutScope scope=OS_ALL;
+    for(size_t i=0;i<sizeof(scopes)/sizeof(*scopes);i++)if(at(s,scopes[i].s)){s+=strlen(scopes[i].s);scope=scopes[i].scope;break;}
+    if(scope==OS_ALL)return false;
+    const char *const modals[]={"must ","should ","shall "};for(size_t i=0;i<sizeof(modals)/sizeof(*modals);i++)if(at(s,modals[i])){s+=strlen(modals[i]);break;}
+    if(parse_lexical(c,s,scope))return true;
+    const char *const verbs[]={"contain ","contains ","have ","has ","be ","is ","consist of ","consists of "};
+    for(size_t i=0;i<sizeof(verbs)/sizeof(*verbs);i++)if(at(s,verbs[i])){s+=strlen(verbs[i]);break;}
+    OutContract temp={0};bool ok=parse_count(&temp,s);
+    if(ok){bool found=false;for(int i=0;i<OUT_UNITS;i++)if(temp.range[i].active){OutRule rule={scope,OM_UNIT,i,NULL,temp.range[i]};ok=ok&&rule_insert(c,&rule,false);found=true;}ok=ok&&found;}
+    contract_free(&temp);return ok;
 }
 /* Formatting intent is independent of the subject and content generator. */
 static bool parse_case(OutContract *c,const char *raw){
@@ -111,15 +217,17 @@ static bool parse_case(OutContract *c,const char *raw){
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
-    if(parse_count(c,a)||parse_case(c,a)){}
+    const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text "};
+    for(size_t i=0;i<sizeof(subjects)/sizeof(*subjects);i++)if(at(lex,subjects[i])){lex+=strlen(subjects[i]);break;}
+    if(parse_count(c,a)||parse_case(c,a)||parse_scoped(c,a)){}
     else if(chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
+    else if(chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
     else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
     else if(chat_equal(a,"wrap your response in double quotation marks")||chat_equal(a,"wrap your entire response with double quotation marks")||chat_equal(a,"wrap your whole response with double quotation marks")||chat_equal(a,"enclose the answer in double quotation marks")){c->quoted=true;c->handled=true;}
     else if(at(a,"start with "))ok=literal(c,&c->prefix,a+11);
     else if(at(a,"end with "))ok=literal(c,&c->suffix,a+9);
-    else if(at(a,"include the word "))ok=literal(c,&c->required,a+17);
-    else if(at(a,"do not use the word "))ok=literal(c,&c->forbidden,a+20);
+    else if(parse_lexical(c,lex,OS_ALL)){}
     else if(at(a,"冒頭を"))ok=literal(c,&c->prefix,a+strlen("冒頭を"));
     else if(at(a,"末尾を"))ok=literal(c,&c->suffix,a+strlen("末尾を"));
     else ok=false;
@@ -130,20 +238,26 @@ static bool parse_clause(OutContract *c,const char *raw){
  * separator. Failed speculative parses cannot mutate the adopted plan. */
 static void merge_slot(OutContract *c,char **slot,char **from){
     if(!*from)return;
-    if(*slot){if(strcmp(*slot,*from))c->contradictory=true;free(*from);}
-    else *slot=*from;
+    if(*slot){
+        size_t a=strlen(*slot),b=strlen(*from);const char *longer=a>=b?*slot:*from,*shorter=a>=b?*from:*slot;size_t n=a>=b?b:a;
+        bool compatible=slot==&c->suffix?!strcmp(longer+strlen(longer)-n,shorter):!strncmp(longer,shorter,n);
+        if(compatible&&b>a){free(*slot);*slot=*from;}
+        else{c->contradictory|=!compatible;free(*from);}
+    }else *slot=*from;
     *from=NULL;
 }
-static void contract_merge(OutContract *c,OutContract *v){
+static bool contract_merge(OutContract *c,OutContract *v){
     for(int i=0;i<OUT_UNITS;i++)if(v->range[i].active)range_add(c,i,v->range[i].min,v->range[i].max);
-    c->handled|=v->handled;c->json|=v->json;c->quoted|=v->quoted;c->no_comma|=v->no_comma;c->bullets|=v->bullets;
+    c->handled|=v->handled;c->json|=v->json;c->quoted|=v->quoted;c->no_comma|=v->no_comma;c->bullets|=v->bullets;c->numbered|=v->numbered;
     c->uppercase|=v->uppercase;c->lowercase|=v->lowercase;c->contradictory|=v->contradictory||(c->uppercase&&c->lowercase);
-    merge_slot(c,&c->prefix,&v->prefix);merge_slot(c,&c->suffix,&v->suffix);merge_slot(c,&c->required,&v->required);merge_slot(c,&c->forbidden,&v->forbidden);
+    merge_slot(c,&c->prefix,&v->prefix);merge_slot(c,&c->suffix,&v->suffix);
+    for(size_t i=0;i<v->rule_count;i++)if(!rule_insert(c,&v->rules[i],false))return false;
+    c->contradictory|=c->bullets&&c->numbered;return true;
 }
 static bool clauses(OutContract *c,const char *raw,unsigned depth){
     if(depth>12)return false;
     OutContract temp={0};
-    if(parse_clause(&temp,raw)){contract_merge(c,&temp);contract_free(&temp);return true;}
+    if(parse_clause(&temp,raw)){bool ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
     contract_free(&temp);
     const char *quote=NULL;
     for(const char *p=raw;*p;){
@@ -156,7 +270,7 @@ static bool clauses(OutContract *c,const char *raw,unsigned depth){
             if(n&&p>raw&&p[n]){
                 char *left=chat_slice(raw,(size_t)(p-raw));
                 bool ok=left&&clauses(&temp,left,depth+1)&&clauses(&temp,p+n,depth+1);free(left);
-                if(ok){contract_merge(c,&temp);contract_free(&temp);return true;}
+                if(ok){ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
                 contract_free(&temp);
             }
         }
@@ -174,17 +288,27 @@ static bool previous_contract(const char *input,OutContract *c){
     }
     return false;
 }
+static bool outer_colon(const char *s){
+    const char *quote=NULL;
+    for(const char *p=s;*p;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        if(*p=='"'){quote="\"";p++;continue;}if(at(p,"“")){quote="”";p+=3;continue;}
+        if(at(p,"「")){quote="」";p+=3;continue;}
+        if(*p==':'||at(p,"："))return true;
+        p++;
+    }return false;
+}
 static bool eligible(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
-    if(chat_contains(input,":")||chat_contains(input,"：")||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
-    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient "};
+    if(outer_colon(input)||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
+    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","答えて","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
     return false;
 }
-bool contract_parse(const char *input,OutContract *c){
+static bool contract_parse_plain(const char *input,OutContract *c){
     *c=(OutContract){0};c->english=chat_is_english(input);
     if(previous_contract(input,c))return true;
     if(!eligible(input))return true;
@@ -195,10 +319,16 @@ bool contract_parse(const char *input,OutContract *c){
            can be detached only when its complete syntax is recognized. */
         if(i>0&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
-            const char *const controls[]={"use ","make ","respond ","answer ","include ","do not ","your response ","the response ","format ","wrap ","start with ","end with ","回答は","回答を","必ず"};
-            for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j]))c->unparsed_constraint=true;
+            const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
+            bool unknown=false;for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
+            if(!unknown&&(at(parts[i],"each ")||at(parts[i],"every "))){
+                const char *t=parts[i]+(at(parts[i],"each ")?5:6);
+                const char *const scopes[]={"sentence ","paragraph ","line ","list item ","bullet point ","item "};
+                for(size_t j=0;j<sizeof(scopes)/sizeof(*scopes);j++)if(at(t,scopes[j])&&(at(t+strlen(scopes[j]),"must ")||at(t+strlen(scopes[j]),"should ")))unknown=true;
+            }
+            if(unknown){c->unparsed_constraint=true;c->handled=true;free(parts[i]);continue;}
         }
-        char *s=parts[i];const char *const seps[]={" in exactly "," in at least "," in at most "," in no more than "," in fewer than "," in bullet points"," as JSON","、"," in uppercase"," in lowercase"," in all caps"," in upper case"," in lower case"," in capital letters"," in between "};
+        char *s=parts[i];const char *const seps[]={" in exactly "," in at least "," in at most "," in no more than "," in fewer than "," in bullet points"," as JSON","、"," in uppercase"," in lowercase"," in all caps"," in upper case"," in lower case"," in capital letters"," in between "," in a numbered list"," as a numbered list"," in no less than "," in more than "};
         const char *match=NULL;size_t width=0;
         for(size_t j=0;j<sizeof(seps)/sizeof(*seps);j++){
             const char *x=find(s,seps[j]);if(x&&x>s&&(!match||x<match)){match=x;width=j==7?3:1;}
@@ -214,98 +344,39 @@ bool contract_parse(const char *input,OutContract *c){
     if(!ok)contract_free(c);
     return ok;
 }
-static size_t words(const char *s){
-    size_t n=0;bool in=false;
-    for(const unsigned char *p=(const unsigned char*)s;*p;p++){
-        bool ch=isalnum(*p)||(*p>=0x80)||(*p=='\''&&in);
-        if(ch&&!in)n++;
-        in=ch;
-    }return n;
+static bool question_contract(const char *input,const char *question,OutContract *c){
+    char *q=chat_trim(question);if(!q)return false;
+    OutContract h={0};bool ok=contract_parse_plain(q,&h);free(q);
+    if(!ok)return false;
+    if(!h.handled||!h.request||h.owner){contract_free(&h);*c=(OutContract){0};return true;}
+    ChatBuf b={0};cb_addn(&b,input,(size_t)(question-input));cb_add(&b,h.english?" ":"");cb_add(&b,h.request);
+    char *joined=cb_take(&b);if(!joined){contract_free(&h);return false;}
+    free(h.request);h.request=joined;*c=h;return true;
 }
-static size_t characters(const char *s){size_t n=0;for(const unsigned char *p=(const unsigned char*)s;*p;p++)if((*p&0xc0)!=0x80)n++;return n;}
-static size_t paragraphs(const char *s){size_t n=*s?1:0;for(const char *p=s;*p;p++)if(p[0]=='\n'&&p[1]=='\n'){n++;while(p[1]=='\n')p++;}return n;}
-static size_t bullets(const char *s){size_t n=0;const char *p=s;while(*p){if(at(p,"- ")||at(p,"* ")||at(p,"• "))n++;p=strchr(p,'\n');if(!p)break;p++;}return n;}
-static size_t sentence_count(const char *s){
-    char *parts[128]={0};size_t n=lang_sentences(s,parts,128);for(size_t i=0;i<n;i++)free(parts[i]);return n;
-}
-static bool plain(const char *s){return !chat_contains(s,"```")&&!chat_contains(s,"|")&&!chat_contains(s,"\n#")&&!chat_contains(s,"\n- ");}
-static char *group(const char *s,size_t groups,bool bullet,bool en){
-    if(!groups||groups>64||!plain(s))return NULL;
-    char *parts[128]={0};size_t n=lang_sentences(s,parts,128);if(n<groups){for(size_t i=0;i<n;i++)free(parts[i]);return NULL;}
-    ChatBuf b={0};size_t index=0;
-    for(size_t i=0;i<groups;i++){
-        size_t take=(n-index+groups-i-1)/(groups-i);
-        if(i)cb_add(&b,bullet?"\n":"\n\n");
-        if(bullet)cb_add(&b,"- ");
-        for(size_t j=0;j<take;j++){if(j&&en)cb_add(&b," ");cb_add(&b,parts[index++]);}
-    }
-    for(size_t i=0;i<n;i++)free(parts[i]);
-    return cb_take(&b);
-}
-static char *json(const char *s){
-    ChatBuf b={0};cb_add(&b,"{\"answer\":\"");for(const unsigned char *p=(const unsigned char*)s;*p;p++){
-        if(*p=='"'||*p=='\\'){char z='\\';cb_addn(&b,&z,1);cb_addn(&b,(const char*)p,1);}
-        else if(*p=='\n')cb_add(&b,"\\n");else if(*p=='\r')cb_add(&b,"\\r");else if(*p=='\t')cb_add(&b,"\\t");
-        else if(*p<32)cb_fmt(&b,"\\u%04x",(unsigned)*p);else cb_addn(&b,(const char*)p,1);
-    }cb_add(&b,"\"}");return cb_take(&b);
-}
-static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
-bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation){
-    *result=NULL;*observation=NULL;*satisfied=false;
-    char *s=chat_dup(content);if(!s)return false;
-    const OutRange *p=&c->range[OUT_PARAGRAPHS],*bl=&c->range[OUT_BULLETS];
-    if(!c->contradictory&&!c->json){
-        /* Never mutate a source URL or a fenced/inline code span to satisfy
-           formatting. Unsupported case conversion stays visibly unfulfilled. */
-        if((c->uppercase||c->lowercase)&&!chat_contains(s,"://")&&!strchr(s,'`')){
-            for(char *q=s;*q;q++){
-                if(c->uppercase&&*q>='a'&&*q<='z')*q=(char)(*q-'a'+'A');
-                if(c->lowercase&&*q>='A'&&*q<='Z')*q=(char)(*q-'A'+'a');
+bool contract_parse(const char *input,OutContract *c){
+    const char *q=passage_question_payload(input);if(q)return question_contract(input,q,c);
+    ReferenceRequest ref=reference_parse(input);if(ref.kind==REF_ASK)return question_contract(input,ref.payload,c);
+    const char *const source_writes[]={"write ","draft ","compose ","prepare ","create ","generate ","produce ","summarize ","paraphrase ","rewrite ","turn ","以下の","次の","メモから","資料から"};
+    const char *a=input;if(at(a,"please "))a+=7;
+    bool write=false;for(size_t i=0;i<sizeof(source_writes)/sizeof(*source_writes);i++)if(at(a,source_writes[i])){write=true;break;}
+    if(write){
+        const char *stop=NULL,*quote=NULL;
+        for(const char *p=input;*p;p++){
+            if(quote){if(at(p,quote)){p+=strlen(quote)-1;quote=NULL;}continue;}
+            if(*p=='"'){quote="\"";continue;}if(at(p,"「")){quote="」";p+=2;continue;}if(at(p,"“")){quote="”";p+=2;continue;}
+            if((*p==':'&&(!p[1]||isspace((unsigned char)p[1])))||at(p,"：")){stop=p;break;}
+            if(*p=='\n')break;
+        }
+        if(stop&&stop>input){
+            char *head=chat_slice(input,(size_t)(stop-input));if(!head)return false;
+            OutContract h={0};bool ok=contract_parse_plain(head,&h);free(head);
+            if(!ok)return false;
+            if(h.handled&&h.request){
+                ChatBuf b={0};cb_add(&b,h.request);cb_add(&b,stop);char *joined=cb_take(&b);
+                if(!joined){contract_free(&h);return false;}free(h.request);h.request=joined;*c=h;return true;
             }
-        }
-        size_t sc=sentence_count(s);
-        if(c->bullets&&!bullets(s)&&sc){
-            size_t n=bl->active?(bl->min?bl->min:1):sc;if(bl->active&&n>bl->max)n=bl->max;
-            char *v=group(s,n,true,c->english);if(v){free(s);s=v;}
-        }else if(p->active&&!in_range(p,paragraphs(s))){
-            size_t n=p->min?p->min:1;if(n>p->max)n=p->max;
-            char *v=group(s,n,false,c->english);if(v){free(s);s=v;}
+            contract_free(&h);
         }
     }
-    /* A required literal at a boundary is authored by the requester.
-       Required/forbidden lexical content is validated, never padded. */
-    ChatBuf b={0};if(c->prefix&&strncmp(s,c->prefix,strlen(c->prefix)))cb_fmt(&b,"%s%s",c->prefix,c->english?" ":"");
-    cb_add(&b,s);if(c->suffix&&(strlen(s)<strlen(c->suffix)||strcmp(s+strlen(s)-strlen(c->suffix),c->suffix)))cb_fmt(&b,"%s%s",c->english?" ":"",c->suffix);
-    free(s);s=cb_take(&b);if(!s)return false;
-    if(c->quoted&&!(s[0]=='"'&&end(s,"\""))){cb_fmt(&b,"\"%s\"",s);free(s);s=cb_take(&b);if(!s)return false;}
-    if(c->json){char *v=json(s);free(s);s=v;if(!s)return false;}
-    size_t v[OUT_UNITS]={sentence_count(s),paragraphs(s),words(s),characters(s),bullets(s)};
-    bool ok=!c->contradictory&&!c->unparsed_constraint;
-    static const char *const units[]={"sentences","paragraphs","words","characters","bullets"};
-    for(size_t i=0;i<OUT_UNITS;i++)if(c->range[i].active){
-        bool pass=in_range(&c->range[i],v[i])&&(i!=OUT_WORDS||c->english)&&(i!=OUT_SENTENCES||v[i]>0||!*s);ok&=pass;
-        cb_fmt(&b,"%s%s=%zu required [%zu,",b.n?"; ":"",units[i],v[i],c->range[i].min);
-        if(c->range[i].max==SIZE_MAX)cb_add(&b,"unbounded]");else cb_fmt(&b,"%zu]",c->range[i].max);
-    }
-    if(c->bullets){ok&=v[OUT_BULLETS]>0;cb_fmt(&b,"%sbullets=%zu",b.n?"; ":"",v[OUT_BULLETS]);}
-    if(c->no_comma){bool pass=!strchr(s,',')&&!chat_contains(s,"、");ok&=pass;cb_fmt(&b,"%scomma-free=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->quoted){bool pass=s[0]=='"'&&end(s,"\"");ok&=pass;cb_fmt(&b,"%squoted=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->json){bool pass=at(s,"{\"answer\":\"")&&end(s,"\"}");ok&=pass;cb_fmt(&b,"%sjson=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->prefix){bool pass=!strncmp(s,c->prefix,strlen(c->prefix));ok&=pass;cb_fmt(&b,"%sprefix=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->suffix){bool pass=strlen(s)>=strlen(c->suffix)&&!strcmp(s+strlen(s)-strlen(c->suffix),c->suffix);ok&=pass;cb_fmt(&b,"%ssuffix=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->required){bool pass=chat_ascii_word_match(s,c->required);ok&=pass;cb_fmt(&b,"%srequired-word=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->forbidden){bool pass=!chat_ascii_word_match(s,c->forbidden);ok&=pass;cb_fmt(&b,"%sforbidden-word-absent=%s",b.n?"; ":"",pass?"yes":"no");}
-    if(c->uppercase||c->lowercase){
-        bool pass=true,seen=false;
-        for(const char *q=s;*q;q++){
-            bool lower=*q>='a'&&*q<='z',upper=*q>='A'&&*q<='Z';
-            seen|=lower||upper;
-            if((lower&&c->uppercase)||(upper&&c->lowercase))pass=false;
-        }
-        pass&=seen;ok&=pass;cb_fmt(&b,"%sascii-case=%s",b.n?"; ":"",pass?"yes":"no");
-    }
-    if(c->contradictory)cb_add(&b,"; contradictory constraints");
-    if(c->unparsed_constraint)cb_add(&b,"; additional instruction remains unparsed");
-    *observation=cb_take(&b);if(!*observation){free(s);return false;}
-    *result=s;*satisfied=ok;return true;
+    return contract_parse_plain(input,c);
 }

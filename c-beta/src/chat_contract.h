@@ -1,21 +1,32 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #ifndef MD_CHAT_CONTRACT_H
 #define MD_CHAT_CONTRACT_H
-#define OUT_UNITS 5
-enum { OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS };
+enum { OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,
+       OUT_LINES,OUT_NUMBERED,OUT_ITEMS,OUT_UPPER_WORDS,OUT_LOWER_WORDS,
+       OUT_LETTERS,OUT_DIGITS,OUT_UNITS };
 typedef struct {size_t min,max;bool active;} OutRange;
+/* Independent output predicates, evaluated on the actual serialized text.
+ * A scoped rule quantifies every nonempty unit of the chosen scope.
+ * Text and character matches preserve case; words match ASCII case
+ * insensitively at token boundaries. No rule invents domain content. */
+typedef enum { OS_ALL,OS_SENTENCE,OS_PARAGRAPH,OS_LINE,OS_ITEM } OutScope;
+typedef enum { OM_UNIT,OM_WORD,OM_TEXT,OM_CHAR,OM_PREFIX,OM_SUFFIX } OutMeasure;
+typedef struct {OutScope scope;OutMeasure measure;int unit;char *literal;OutRange range;} OutRule;
+#define OUT_RULE_MAX 48
 typedef struct {
     OutRange range[OUT_UNITS];
-    char *request,*prefix,*suffix,*required,*forbidden;
-    bool handled,english,json,quoted,no_comma,bullets,contradictory,unparsed_constraint;
+    OutRule rules[OUT_RULE_MAX];size_t rule_count;
+    char *request,*prefix,*suffix;
+    bool handled,english,json,quoted,no_comma,bullets,numbered,contradictory,unparsed_constraint;
     bool uppercase,lowercase;
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
-/* Output constraints are explicit requirements distinct from the content
- * request. Only syntactically recognized clauses are removed. */
 bool contract_parse(const char *input,OutContract *c);
 void contract_free(OutContract *c);
 bool contract_clone(const OutContract *c,OutContract *out);
 bool contract_update(OutContract *c,const OutContract *change);
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation);
+/* Independent pure verification; realization can compare multiple
+   semantics-preserving surfaces against the same predicate set. */
+bool contract_verify(const OutContract *c,const char *content,bool *satisfied,char **observation);
 #endif

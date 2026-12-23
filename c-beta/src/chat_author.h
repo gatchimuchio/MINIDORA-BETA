@@ -33,4 +33,5 @@ bool author_clone(const AuthorPlan *p,AuthorPlan *out);
 bool author_parse(const char *input,AuthorPlan *p);
 bool author_edit(const char *input,const AuthorPlan *prior,AuthorPlan *p);
 bool author_render(const AuthorPlan *p,char **candidate,char **proof);
+bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **observation,bool *fulfilled);
 #endif

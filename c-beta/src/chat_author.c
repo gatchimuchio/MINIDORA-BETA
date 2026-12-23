@@ -250,11 +250,44 @@ bool author_edit(const char *input,const AuthorPlan *prior,AuthorPlan *p){
 }
 /* A realization chooses a surface for each act and register, without
  * introducing a new proposition about the domain or its participants. */
-static bool render_act(ChatBuf *b,const AuthorPlan *p,const AuthorAct *a){
+static bool render_act(ChatBuf *b,const AuthorPlan *p,const AuthorAct *a,bool alternate,bool list){
     const char *v=a->content;bool formal=p->tone==AU_FORMAL,brief=p->brief||p->tone==AU_BRIEF,friendly=p->tone==AU_FRIENDLY,en=p->english;
     bool ok=true;
-    if(en&&a->reason)ok=cb_fmt(b,"The reason is that %s.\n\n",a->reason);
+    if(en&&a->reason)ok=cb_fmt(b,list?"The reason is that %s. ":"The reason is that %s.\n\n",a->reason);
     if(!ok)return false;
+    /* Alternate structural surfaces retain the same explicit act,
+     * participants, content, polarity and reason. No new substantive
+     * claim is available to a realizer merely because it needs words. */
+    if(alternate&&en){
+        switch(a->kind){
+        case AU_REQUEST:return cb_fmt(b,a->negative?"Please do not %s.":formal?"Would you kindly %s?":"Please %s.",v);
+        case AU_REQUEST_NOUN:return cb_fmt(b,formal?"May I request %s?":"Could I request %s?",v);
+        case AU_INFORM:
+            if(a->proposition)return cb_fmt(b,formal?"Please note that %s.":friendly?"Just to let you know, %s.":"%s.",v);
+            return cb_fmt(b,"Here is the announcement: %s.",v);
+        case AU_THANK:return cb_fmt(b,formal?"Thank you for %s.":friendly?"Many thanks for %s!":"Thanks for %s.",v);
+        case AU_APOLOGIZE:return cb_fmt(b,formal?"I sincerely apologize for %s.":"My apologies for %s.",v);
+        case AU_INVITE:return cb_fmt(b,formal?"Please accept this invitation to %s.":"I'd like to invite you to %s.",v);
+        case AU_CONFIRM:return cb_fmt(b,a->proposition?"This confirms that %s.":"I wish to confirm %s.",v);
+        case AU_REMIND:return cb_fmt(b,a->proposition?"Please remember that %s.":"Please remember to %s.",v);
+        case AU_CONGRATULATE:return cb_fmt(b,formal?"Please accept my congratulations on %s.":"My congratulations on %s!",v);
+        case AU_OFFER:return cb_fmt(b,"I would like to offer to %s.",v);
+        case AU_PROPOSE:return cb_fmt(b,a->proposition?"My proposal is that %s.":"My proposal is to %s.",v);
+        case AU_DECLINE:return cb_fmt(b,formal?"Regrettably, I must decline %s.":"I regret having to decline %s.",v);
+        case AU_ACCEPT:return cb_fmt(b,"I gladly accept %s.",v);
+        }
+    }
+    if(alternate&&!en){
+        switch(a->kind){
+        case AU_REQUEST:return cb_fmt(b,formal?"お手数ですが、%sようお願いいたします。":"%sようお願いいたします。",v);
+        case AU_REQUEST_NOUN:return cb_fmt(b,"%sをお願いいたします。",v);
+        case AU_INFORM:return cb_fmt(b,formal?"ご連絡事項は、%sということです。":"お知らせしたいのは、%sということです。",v);
+        case AU_THANK:return cb_fmt(b,"%sについてお礼申し上げます。",v);
+        case AU_APOLOGIZE:return cb_fmt(b,"%sについてお詫びいたします。",v);
+        case AU_CONFIRM:return cb_fmt(b,"恐れ入りますが、%sについて確認させてください。",v);
+        default:break;
+        }
+    }
     if(en){
         switch(a->kind){
         case AU_REQUEST:if(a->negative)return cb_fmt(b,"Please do not %s.",v);return cb_fmt(b,formal?"Would you please %s%s?":brief?"Please %s%s.":"Could you %s%s?",a->negative?"not ":"",v);
@@ -289,24 +322,65 @@ static bool render_act(ChatBuf *b,const AuthorPlan *p,const AuthorAct *a){
         }
     }return false;
 }
-bool author_render(const AuthorPlan *p,char **candidate,char **proof){
+static bool author_surface(const AuthorPlan *p,uint32_t mask,unsigned options,char **candidate,char **proof){
     *candidate=*proof=NULL;if(!p->valid||!p->count)return true;
     ChatBuf b={0},e={0};bool en=p->english,formal=p->tone==AU_FORMAL,brief=p->brief||p->tone==AU_BRIEF;
-    bool ok=cb_fmt(&e,"genre=%u; tone=%u; language=%s; recipient=%s\n",(unsigned)p->genre,(unsigned)p->tone,en?"en":"ja",p->recipient?p->recipient:"(not specified)");
+    bool list=p->format.bullets||p->format.numbered||(p->format.range[OUT_ITEMS].active&&p->format.range[OUT_ITEMS].min);
+    bool ok=cb_fmt(&e,"genre=%u; tone=%u; language=%s; recipient=%s; surface=%u/%u\n",(unsigned)p->genre,(unsigned)p->tone,en?"en":"ja",p->recipient?p->recipient:"(not specified)",(unsigned)mask,options);
     if(p->genre==AU_EMAIL||p->genre==AU_MESSAGE){
         if(en){if(p->recipient)ok=ok&&cb_fmt(&b,formal||p->genre==AU_EMAIL?"Dear %s,\n\n":"Hi %s,\n\n",p->recipient);else if(p->genre==AU_EMAIL)ok=ok&&cb_add(&b,"Hello,\n\n");}
         else if(p->recipient)ok=ok&&cb_fmt(&b,"%s%s\n\n",p->recipient,end(p->recipient,"様")||end(p->recipient,"さん")||end(p->recipient,"先生")||end(p->recipient,"御中")?"":formal?"様":"さん");
     }else if(p->recipient)ok=ok&&cb_fmt(&b,en?"To %s\n\n":"%sへ\n\n",p->recipient);
     if(ok&&p->subject)ok=cb_fmt(&b,en?"Subject: %s\n\n":"件名：%s\n\n",p->subject);
     for(size_t i=0;i<p->count&&ok;i++){
-        const AuthorAct *a=&p->acts[i];if(i)ok=cb_add(&b,brief?" ":"\n\n");
-        if(ok)ok=render_act(&b,p,a)&&cb_fmt(&e,"%zu kind=%u; negated=%u; proposition=%u; content=%s",i+1,(unsigned)a->kind,(unsigned)a->negative,(unsigned)a->proposition,a->content);
+        const AuthorAct *a=&p->acts[i];if(i)ok=cb_add(&b,list?"\n":brief||(options&2u)?" ":"\n\n");
+        if(ok&&list){if(p->format.numbered)ok=cb_fmt(&b,"%zu. ",i+1);else ok=cb_add(&b,"- ");}
+        if(ok)ok=render_act(&b,p,a,(mask&(UINT32_C(1)<<i))!=0,list)&&cb_fmt(&e,"%zu kind=%u; negated=%u; proposition=%u; content=%s",i+1,(unsigned)a->kind,(unsigned)a->negative,(unsigned)a->proposition,a->content);
         if(ok&&a->reason)ok=cb_fmt(&e,"; reason=%s",a->reason);
         if(ok)ok=cb_add(&e,"\n");
     }
-    if(ok&&p->genre==AU_EMAIL&&!brief)ok=cb_add(&b,en?(formal?"\n\nThank you for your consideration.\n\nKind regards,":"\n\nBest regards,"):"\n\nよろしくお願いいたします。");
+    if(ok&&p->genre==AU_EMAIL&&!brief)ok=cb_add(&b,en?(formal?(options&1u?"\n\nKind regards,":"\n\nThank you for your consideration.\n\nKind regards,"):(options&1u?"\n\nRegards,":"\n\nBest regards,")):"\n\nよろしくお願いいたします。");
     if(ok&&b.n<=CHAT_DOCUMENT_MAX&&e.n<=CHAT_DOCUMENT_MAX){
         *candidate=cb_take(&b);*proof=cb_take(&e);ok=*candidate&&*proof;
     }else{free(b.s);free(e.s);}
     if(!ok){free(*candidate);free(*proof);*candidate=*proof=NULL;}return ok;
+}
+
+bool author_render(const AuthorPlan *p,char **candidate,char **proof){return author_surface(p,0,0,candidate,proof);}
+/* Search complete alternative realizations of one plan. Candidate variation
+ * changes only communicative grammar and optional courtesy/spacing, not
+ * the propositions or required acts; actual output verification is still
+ * the sole acceptance condition. The bounded search is not a claim that
+ * all satisfiable text constraints are decidable by these surfaces. */
+bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **observation,bool *fulfilled){
+    *candidate=*proof=*observation=NULL;*fulfilled=false;
+    if(!p->valid||!p->count)return true;
+    uint32_t all=(UINT32_C(1)<<p->count)-1u,masks[128];size_t n=0;
+    masks[n++]=0;masks[n++]=all;
+    const uint32_t patterns[]={UINT32_C(0x55555555),UINT32_C(0xaaaaaaaa)};
+    for(size_t j=0;j<2;j++)masks[n++]=all&patterns[j];
+    for(size_t j=0;j<p->count&&n+2<128;j++){uint32_t bit=UINT32_C(1)<<j;masks[n++]=bit;masks[n++]=all^bit;}
+    for(size_t j=0;j<p->count&&n<128;j++)for(size_t k=j+1;k<p->count&&n<128;k++)masks[n++]=(UINT32_C(1)<<j)|(UINT32_C(1)<<k);
+    size_t trials=0;bool ok=true;
+    for(size_t j=0;j<n&&ok&&!*fulfilled&&trials<128;j++){
+        bool duplicate=false;for(size_t k=0;k<j;k++)if(masks[k]==masks[j])duplicate=true;if(duplicate)continue;
+        unsigned variants=p->format.handled?4u:1u;
+        for(unsigned option=0;option<variants&&ok&&!*fulfilled&&trials<128;option++){
+            char *raw=NULL,*plan=NULL,*out=NULL,*obs=NULL;bool pass=false;trials++;
+            ok=author_surface(p,masks[j],option,&raw,&plan);
+            if(ok&&raw&&plan){
+                if(p->format.handled)ok=contract_realize(&p->format,raw,&out,&pass,&obs);
+                else{out=raw;raw=NULL;pass=true;}
+                if(ok&&(pass||!*candidate)){
+                    free(*candidate);free(*proof);free(*observation);
+                    *candidate=out;*proof=plan;*observation=obs;out=plan=obs=NULL;*fulfilled=pass;
+                }
+            }
+            free(raw);free(plan);free(out);free(obs);
+            if(p->format.contradictory||p->format.unparsed_constraint)break;
+        }
+        if(p->format.contradictory||p->format.unparsed_constraint)break;
+    }
+    if(!ok){free(*candidate);free(*proof);free(*observation);*candidate=*proof=*observation=NULL;*fulfilled=false;}
+    return ok;
 }

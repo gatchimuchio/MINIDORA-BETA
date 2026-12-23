@@ -1,0 +1,415 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_internal.h"
+/* Form measurement and realization use the same span model. A realization
+ * may regroup complete meaning-bearing spans, but never delete, fabricate
+ * or duplicate those spans to manufacture a numerical score. */
+typedef struct {const char *a,*z;} Span;
+typedef struct {Span *v;size_t n,cap;} Spans;
+typedef struct {Spans scope[OS_ITEM+1];size_t bullets,numbered;bool limited;} FormIndex;
+#define FORM_SPANS 4096
+#define FORM_ATOMS 128
+#define FORM_GROUPS 64
+#define FORM_BUDGET 20000
+static bool starts(Span s,const char *p){size_t n=strlen(p);return (size_t)(s.z-s.a)>=n&&!memcmp(s.a,p,n);}
+static bool ends(Span s,const char *p){size_t n=strlen(p);return (size_t)(s.z-s.a)>=n&&!memcmp(s.z-n,p,n);}
+static Span trim(Span s){
+    while(s.a<s.z){const char *p=s.a;if(!(chat_uc_flags(chat_uc_next(&p,s.z))&UC_SPACE))break;s.a=p;}
+    while(s.a<s.z){const char *p=s.z-1;while(p>s.a&&((unsigned char)*p&0xc0)==0x80)p--;const char *q=p;
+        if(!(chat_uc_flags(chat_uc_next(&q,s.z))&UC_SPACE))break;
+        s.z=p;
+    }
+    return s;
+}
+static bool push(Spans *s,Span part,bool *limited){
+    part=trim(part);if(part.a==part.z)return true;
+    if(s->n==FORM_SPANS){*limited=true;return true;}
+    if(s->n==s->cap){size_t cap=s->cap?s->cap*2:16;Span *p=realloc(s->v,cap*sizeof(*p));if(!p)return false;s->v=p;s->cap=cap;}
+    s->v[s->n++]=part;return true;
+}
+static void index_free(FormIndex *i){for(size_t k=0;k<=OS_ITEM;k++)free(i->scope[k].v);*i=(FormIndex){0};}
+static int item_kind(Span line,const char **body){
+    Span t=trim(line);*body=t.a;
+    if(starts(t,"- ")||starts(t,"* ")||starts(t,"+ ")){*body=t.a+2;return 1;}
+    if(starts(t,"• ")){*body=t.a+strlen("• ");return 1;}
+    const char *p=t.a;while(p<t.z&&isdigit((unsigned char)*p))p++;
+    if(p>t.a&&p+1<t.z&&(*p=='.'||*p==')')&&p[1]==' '){*body=p+2;return 2;}
+    return 0;
+}
+static bool ascii_token(unsigned char c){return isalnum(c)||c=='_'||c=='\''||c>=128;}
+/* A period inside a decimal, abbreviation, initial, URL, or ordinal
+ * marker is not a sentence boundary. Surface sentences are otherwise
+ * punctuation-delimited, with a residual nonempty fragment as one unit. */
+static bool dotted(Span full,const char *p){
+    if(p+1<full.z){const char *next=p+1;uint32_t cp=chat_uc_next(&next,full.z);
+        if(!(chat_uc_flags(cp)&UC_SPACE)&&cp!='"'&&cp!='\''&&cp!=')'&&cp!=']'&&cp!=0x201d&&cp!=0x300d&&cp!=0x300f)return true;}
+    const char *a=p;while(a>full.a&&isalpha((unsigned char)a[-1]))a--;
+    size_t n=(size_t)(p-a);
+    const char *const abbr[]={"Mr","Mrs","Ms","Dr","Prof","Sr","Jr","St","vs","etc","e.g","i.e","No","Fig"};
+    if(p+1<full.z){
+        for(size_t i=0;i<sizeof(abbr)/sizeof(*abbr);i++){
+            size_t m=strlen(abbr[i]);if(m<=(size_t)(p-full.a)&&!memcmp(p-m,abbr[i],m)&&(p-m==full.a||!ascii_token((unsigned char)p[-(ptrdiff_t)m-1])))return true;
+        }
+        if(n==1&&isupper((unsigned char)*a)){
+            const char *before=a;while(before>full.a&&isspace((unsigned char)before[-1]))before--;
+            /* A single-letter SI/unit symbol follows a quantity, not a
+             * person's initial. The following full stop may terminate it. */
+            if(before==full.a||!isdigit((unsigned char)before[-1]))return true;
+        }
+    }
+    return false;
+}
+static bool sentence_spans(Span full,Spans *out,bool *limited){
+    const char *a=full.a;
+    for(const char *p=a;p<full.z;){
+        const char *q=p;uint32_t cp=chat_uc_next(&q,full.z);
+        bool stop=cp=='!'||cp=='?'||cp==0x3002||cp==0xff01||cp==0xff1f||cp==0x061f||cp==0x0964||cp==0x0965||(cp=='.'&&!dotted(full,p));
+        if(stop){
+            while(q<full.z){
+                const char *r=q;uint32_t next=chat_uc_next(&r,full.z);
+                if(next=='!'||next=='?'||next=='.'||next=='"'||next=='\''||next==')'||next==']'||next==0x201d||next==0x300d||next==0x300f||next==0xff01||next==0xff1f||next==0x3002||next==0x061f||next==0x0964||next==0x0965)q=r;else break;
+            }
+            if(!push(out,(Span){a,q},limited))return false;
+            a=q;
+        }else if(cp=='\n'){
+            /* Blank lines delimit residual fragments; ordinary single
+             * newlines in prose are wrapping, not sentence punctuation. */
+            const char *r=q;while(r<full.z&&(*r==' '||*r=='\t'||*r=='\r'))r++;
+            if(r<full.z&&*r=='\n'){if(!push(out,(Span){a,p},limited))return false;a=r+1;q=r+1;}
+        }
+        p=q;
+    }
+    return push(out,(Span){a,full.z},limited);
+}
+static bool index_build(Span full,FormIndex *i){
+    *i=(FormIndex){0};bool ok=push(&i->scope[OS_ALL],full,&i->limited);
+    const char *paragraph=NULL,*last=NULL;
+    for(const char *a=full.a;a<full.z&&ok;){
+        const char *z=a,*after=a;
+        while(z<full.z){after=z;uint32_t cp=chat_uc_next(&after,full.z);if(cp=='\n'||cp=='\r'||cp==0x2028||cp==0x2029)break;z=after;}
+        if(z==full.z)after=z;else if(*z=='\r'&&after<full.z&&*after=='\n')after++;
+        Span line=trim((Span){a,z});
+        if(line.a==line.z){
+            if(paragraph){ok=push(&i->scope[OS_PARAGRAPH],(Span){paragraph,last},&i->limited);paragraph=last=NULL;}
+        }else{
+            if(!paragraph)paragraph=line.a;
+            last=line.z;
+            ok=push(&i->scope[OS_LINE],line,&i->limited);
+            const char *body=NULL;int kind=item_kind(line,&body);
+            if(kind){i->bullets+=kind==1;i->numbered+=kind==2;ok=ok&&push(&i->scope[OS_ITEM],(Span){body,line.z},&i->limited);}
+        }
+        a=after;
+    }
+    if(ok&&paragraph)ok=push(&i->scope[OS_PARAGRAPH],(Span){paragraph,last},&i->limited);
+    /* List item markers are not sentence content. For normal paragraphs
+       all original text is retained for the subsequent structural checks. */
+    if(ok&&i->scope[OS_ITEM].n&&i->scope[OS_ITEM].n==i->scope[OS_LINE].n){
+        for(size_t j=0;j<i->scope[OS_ITEM].n&&ok;j++)ok=sentence_spans(i->scope[OS_ITEM].v[j],&i->scope[OS_SENTENCE],&i->limited);
+    }else if(ok)ok=sentence_spans(full,&i->scope[OS_SENTENCE],&i->limited);
+    if(!ok)index_free(i);
+    return ok;
+}
+static bool metric_valid(int unit,bool words_ok,bool letters_ok,bool case_ok){
+    if(unit==OUT_WORDS)return words_ok;
+    if(unit==OUT_UPPER_WORDS||unit==OUT_LOWER_WORDS)return words_ok&&case_ok;
+    if(unit==OUT_LETTERS||unit==OUT_DIGITS)return letters_ok;
+    return true;
+}
+static void lexical_metrics(Span s,size_t v[OUT_UNITS],bool *words_ok,bool *letters_ok,bool *case_ok){
+    bool in=false,upper=false,lower=false,title=false;
+    *words_ok=*letters_ok=*case_ok=true;
+    for(const char *p=s.a;p<s.z;){
+        uint32_t c=chat_uc_next(&p,s.z);unsigned f=chat_uc_flags(c);v[OUT_CHARACTERS]++;
+        v[OUT_LETTERS]+=(f&UC_LETTER)!=0;v[OUT_DIGITS]+=(f&UC_DECIMAL)!=0;
+        if((f&UC_LETTER)&&chat_uc_needs_word_segmentation(c))*words_ok=false;
+        bool word=(f&(UC_LETTER|UC_NUMBER))||c=='_'||((f&UC_MARK)&&in)||((c=='\''||c==0x2019)&&in);
+        if(word){
+            if(!in){in=true;upper=lower=title=false;v[OUT_WORDS]++;}
+            upper|=(f&UC_UPPER)!=0;lower|=(f&UC_LOWER)!=0;title|=(f&UC_TITLE)!=0;
+        }else if(in){
+            v[OUT_UPPER_WORDS]+=upper&&!lower&&!title;v[OUT_LOWER_WORDS]+=lower&&!upper&&!title;in=false;
+        }
+    }
+    if(in){v[OUT_UPPER_WORDS]+=upper&&!lower&&!title;v[OUT_LOWER_WORDS]+=lower&&!upper&&!title;}
+}
+static void metrics(Span s,const FormIndex *i,size_t v[OUT_UNITS],bool *words_ok,bool *letters_ok,bool *case_ok){
+    memset(v,0,OUT_UNITS*sizeof(*v));lexical_metrics(s,v,words_ok,letters_ok,case_ok);
+    v[OUT_SENTENCES]=i->scope[OS_SENTENCE].n;v[OUT_PARAGRAPHS]=i->scope[OS_PARAGRAPH].n;
+    v[OUT_LINES]=i->scope[OS_LINE].n;v[OUT_BULLETS]=i->bullets;v[OUT_NUMBERED]=i->numbered;v[OUT_ITEMS]=i->scope[OS_ITEM].n;
+}
+static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
+static const char *const names[OUT_UNITS]={"sentences","paragraphs","words","characters","bullets","lines","numbered-items","items","uppercase-words","lowercase-words","letters","digits"};
+static const char *const scopes[]={"whole text","each sentence","each paragraph","each line","each item"};
+static const char *const matches[]={"unit","word","text","character","prefix","suffix"};
+static bool word_cp(uint32_t c){return (chat_uc_flags(c)&(UC_LETTER|UC_NUMBER|UC_MARK))||c=='_'||c=='\''||c==0x2019;}
+static bool word_before(Span s,const char *p){
+    if(p==s.a)return false;
+    const char *a=p-1;while(a>s.a&&((unsigned char)*a&0xc0)==0x80)a--;
+    return word_cp(chat_uc_next(&a,p));
+}
+static bool word_after(Span s,const char *p){
+    if(p==s.z)return false;
+    return word_cp(chat_uc_next(&p,s.z));
+}
+static size_t occurrence(Span s,const char *word,bool boundary){
+    size_t n=strlen(word),v=0;if(!n)return 0;
+    for(const char *p=s.a;(size_t)(s.z-p)>=n;p++){
+        bool equal=true;
+        for(size_t k=0;k<n;k++)if(p[k]!=word[k]){equal=false;break;}
+        if(equal&&(!boundary||(!word_before(s,p)&&!word_after(s,p+n)))){v++;p+=n-1;}
+    }
+    return v;
+}
+static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
+    *supported=true;*actual=0;
+    if(r->measure==OM_UNIT){
+        FormIndex i={0};if(!index_build(s,&i))return false;
+        size_t v[OUT_UNITS];bool words_ok,letters_ok,case_ok;metrics(s,&i,v,&words_ok,&letters_ok,&case_ok);
+        *actual=v[r->unit];*supported=!i.limited&&metric_valid(r->unit,words_ok,letters_ok,case_ok);index_free(&i);
+    }else if(r->measure==OM_PREFIX)*actual=starts(s,r->literal);
+    else if(r->measure==OM_SUFFIX)*actual=ends(s,r->literal);
+    else{
+        bool word=r->measure==OM_WORD;
+        if(word){
+            const char *literal=r->literal,*end=literal+strlen(literal);
+            for(const char *p=literal;p<end;){uint32_t cp=chat_uc_next(&p,end);if(chat_uc_needs_word_segmentation(cp))*supported=false;}
+            char *folded=chat_uc_map(s.a,(size_t)(s.z-s.a),UC_TO_FOLD),*needle=chat_uc_map(literal,strlen(literal),UC_TO_FOLD);
+            if(!folded||!needle){free(folded);free(needle);return false;}
+            *actual=occurrence((Span){folded,folded+strlen(folded)},needle,true);free(folded);free(needle);
+        }else *actual=occurrence(s,r->literal,false);
+    }
+    return true;
+}
+static bool number_sequence(const FormIndex *i){
+    size_t n=0;
+    for(size_t j=0;j<i->scope[OS_LINE].n;j++){
+        Span s=i->scope[OS_LINE].v[j];const char *body=NULL;if(item_kind(s,&body)!=2)continue;
+        unsigned long value=0;for(const char *p=s.a;p<body&&isdigit((unsigned char)*p);p++){if(value>FORM_SPANS)return false;value=value*10+(unsigned)(*p-'0');}
+        if(value!=++n)return false;
+    }
+    return n>0;
+}
+static bool json_answer(Span s){
+    const char *prefix="{\"answer\":\"";if(!starts(s,prefix))return false;
+    const char *p=s.a+strlen(prefix);
+    while(p<s.z){
+        unsigned char ch=(unsigned char)*p++;
+        if(ch=='"')return s.z-p==1&&*p=='}';
+        if(ch<32)return false;
+        if(ch=='\\'){
+            if(p==s.z)return false;
+            ch=(unsigned char)*p++;
+            if(ch=='u'){if(s.z-p<4)return false;for(size_t k=0;k<4;k++)if(!isxdigit((unsigned char)*p++))return false;}
+            else if(!strchr("\"\\/bfnrt",ch))return false;
+        }
+    }return false;
+}
+bool contract_verify(const OutContract *c,const char *s,bool *satisfied,char **observation){
+    *satisfied=false;*observation=NULL;Span full={s,s+strlen(s)};FormIndex index={0};
+    if(!index_build(full,&index))return false;
+    size_t v[OUT_UNITS];bool words_ok,letters_ok,case_ok;metrics(full,&index,v,&words_ok,&letters_ok,&case_ok);
+    bool ok=!c->contradictory&&!c->unparsed_constraint&&!index.limited;ChatBuf b={0};
+    for(int j=0;j<OUT_UNITS;j++)if(c->range[j].active){
+        bool pass=in_range(&c->range[j],v[j])&&metric_valid(j,words_ok,letters_ok,case_ok);ok&=pass;
+        cb_fmt(&b,"%s%s=%zu required [%zu,",b.n?"; ":"",names[j],v[j],c->range[j].min);
+        if(c->range[j].max==SIZE_MAX)cb_add(&b,"unbounded]");else cb_fmt(&b,"%zu]",c->range[j].max);
+        if(!metric_valid(j,words_ok,letters_ok,case_ok))cb_add(&b," (token classification unsupported)");
+    }
+    for(size_t j=0;j<c->rule_count;j++){
+        const OutRule *r=&c->rules[j];const Spans *units=&index.scope[r->scope];bool pass=units->n>0;size_t failed=0,a=0;bool supported=true;
+        for(size_t k=0;k<units->n;k++){
+            bool valid=true;if(!rule_test(r,units->v[k],&a,&valid)){index_free(&index);free(b.s);return false;}
+            supported&=valid;if(!valid||!in_range(&r->range,a)){failed++;pass=false;}
+        }
+        ok&=pass;cb_fmt(&b,"%s%s %s",b.n?"; ":"",scopes[r->scope],r->measure==OM_UNIT?names[r->unit]:matches[r->measure]);
+        if(r->literal)cb_fmt(&b," \"%s\"",r->literal);
+        cb_fmt(&b,": %zu/%zu units satisfy [%zu,",units->n-failed,units->n,r->range.min);
+        if(r->range.max==SIZE_MAX)cb_add(&b,"unbounded]");else cb_fmt(&b,"%zu]",r->range.max);
+        if(r->scope==OS_ALL)cb_fmt(&b," (actual %zu)",a);
+        if(!supported)cb_add(&b," (unsupported token classification)");
+    }
+#define FLAG(label,pass_expr) do{bool flag_pass=(pass_expr);ok&=flag_pass;cb_fmt(&b,"%s%s=%s",b.n?"; ":"",label,flag_pass?"yes":"no");}while(0)
+    if(c->bullets)FLAG("bullets",v[OUT_BULLETS]>0);
+    if(c->numbered)FLAG("numbered-list",number_sequence(&index));
+    if(c->no_comma)FLAG("comma-free",!strchr(s,',')&&!chat_contains(s,"、"));
+    if(c->quoted)FLAG("quoted",full.z-full.a>=2&&starts(full,"\"")&&ends(full,"\""));
+    if(c->json)FLAG("json",json_answer(full));
+    if(c->prefix)FLAG("prefix",starts(full,c->prefix));
+    if(c->suffix)FLAG("suffix",ends(full,c->suffix));
+    if(c->uppercase||c->lowercase){
+        bool pass=true,seen=false;
+        for(const char *p=full.a;p<full.z;){
+            unsigned f=chat_uc_flags(chat_uc_next(&p,full.z));seen|=(f&(UC_UPPER|UC_LOWER|UC_TITLE))!=0;
+            if((c->uppercase&&(f&(UC_LOWER|UC_TITLE)))||(c->lowercase&&(f&(UC_UPPER|UC_TITLE))))pass=false;
+        }
+        FLAG("unicode-case",pass&&seen);
+    }
+#undef FLAG
+    if(c->contradictory)cb_add(&b,"; contradictory constraints");
+    if(c->unparsed_constraint)cb_add(&b,"; additional instruction remains unparsed");
+    if(index.limited)cb_add(&b,"; measurement scope limit exceeded");
+    index_free(&index);*observation=cb_take(&b);if(!*observation)return false;*satisfied=ok;return true;
+}
+static char *json(const char *s){
+    ChatBuf b={0};cb_add(&b,"{\"answer\":\"");for(const unsigned char *p=(const unsigned char*)s;*p;p++){
+        if(*p=='"'||*p=='\\'){char z='\\';cb_addn(&b,&z,1);cb_addn(&b,(const char*)p,1);}
+        else if(*p=='\n')cb_add(&b,"\\n");else if(*p=='\r')cb_add(&b,"\\r");else if(*p=='\t')cb_add(&b,"\\t");
+        else if(*p<32)cb_fmt(&b,"\\u%04x",(unsigned)*p);else cb_addn(&b,(const char*)p,1);
+    }cb_add(&b,"\"}");return cb_take(&b);
+}
+static bool protected_surface(const char *s){return chat_contains(s,"://")||strchr(s,'`')||chat_contains(s,"|")||chat_contains(s,"\n#");}
+static char *case_surface(const OutContract *c,const char *s){
+    if(!protected_surface(s)&&(c->uppercase||c->lowercase))return chat_uc_map(s,strlen(s),c->uppercase?UC_TO_UPPER:UC_TO_LOWER);
+    return chat_dup(s);
+}
+static char *boundaries(const OutContract *c,const char *s){
+    ChatBuf b={0};Span a={s,s+strlen(s)};
+    if(c->prefix&&!starts(a,c->prefix))cb_fmt(&b,"%s%s",c->prefix,c->english?" ":"");
+    cb_add(&b,s);if(c->suffix&&!ends(a,c->suffix))cb_fmt(&b,"%s%s",c->english?" ":"",c->suffix);
+    char *v=cb_take(&b);if(!v)return NULL;
+    if(c->quoted){Span t={v,v+strlen(v)};if(!starts(t,"\"")||!ends(t,"\"")){cb_fmt(&b,"\"%s\"",v);free(v);v=cb_take(&b);if(!v)return NULL;}}
+    if(c->json){char *z=json(v);free(v);v=z;}return v;
+}
+/* Explicitly requested literal boundary operators carry their own
+ * content authorization. Apply only to the actual scoped text units;
+ * never infer/prepend additional filler or edit unrelated material. */
+static bool scope_literals(const OutContract *c,OutScope scope,const char **prefix,const char **suffix,bool *compatible){
+    *prefix=*suffix=NULL;*compatible=true;
+    for(size_t j=0;j<c->rule_count;j++){
+        const OutRule *r=&c->rules[j];if(r->scope!=scope||(r->measure!=OM_PREFIX&&r->measure!=OM_SUFFIX)||r->range.min!=1)continue;
+        const char **slot=r->measure==OM_PREFIX?prefix:suffix;
+        if(!*slot){*slot=r->literal;continue;}
+        const char *shorter=*slot,*longer=r->literal;if(strlen(shorter)>strlen(longer)){const char *swap=shorter;shorter=longer;longer=swap;}
+        Span v={longer,longer+strlen(longer)};
+        if((r->measure==OM_PREFIX&&!starts(v,shorter))||(r->measure==OM_SUFFIX&&!ends(v,shorter))){*compatible=false;return true;}
+        *slot=longer;
+    }return true;
+}
+static char *scoped_boundaries(const OutContract *c,const char *s){
+    char *v=chat_dup(s);if(!v)return NULL;if(protected_surface(s))return v;
+    const OutScope order[]={OS_SENTENCE,OS_ITEM,OS_LINE,OS_PARAGRAPH};
+    for(size_t j=0;j<sizeof(order)/sizeof(*order);j++){
+        const char *prefix=NULL,*suffix=NULL;bool compatible=false;
+        scope_literals(c,order[j],&prefix,&suffix,&compatible);
+        if(!compatible||(!prefix&&!suffix))continue;
+        FormIndex i={0};Span full={v,v+strlen(v)};
+        if(!index_build(full,&i)){free(v);return NULL;}
+        if(i.limited){index_free(&i);continue;}
+        Spans *spans=&i.scope[order[j]];ChatBuf b={0};const char *a=v;
+        for(size_t k=0;k<spans->n;k++){
+            Span part=spans->v[k];cb_addn(&b,a,(size_t)(part.a-a));
+            if(prefix&&!starts(part,prefix))cb_fmt(&b,"%s%s",prefix,c->english?" ":"");
+            cb_addn(&b,part.a,(size_t)(part.z-part.a));
+            if(suffix&&!ends(part,suffix))cb_fmt(&b,"%s%s",c->english?" ":"",suffix);
+            a=part.z;
+        }
+        cb_add(&b,a);index_free(&i);free(v);v=cb_take(&b);if(!v)return NULL;
+    }return v;
+}
+/* Choose complete contiguous spans, not a truncation. The per-group
+ * predicates prune partitions before final measurement of the whole form. */
+typedef enum { L_PARAGRAPH,L_LINE,L_BULLET,L_NUMBERED } Layout;
+static OutScope group_scope(Layout layout){return layout==L_PARAGRAPH?OS_PARAGRAPH:layout==L_LINE?OS_LINE:OS_ITEM;}
+static char *join_atoms(const Spans *atoms,size_t a,size_t z,bool en){
+    ChatBuf b={0};for(size_t j=a;j<z;j++){
+        if(j>a&&(en||atoms->v[j-1].z<atoms->v[j].a))cb_add(&b," ");
+        cb_addn(&b,atoms->v[j].a,(size_t)(atoms->v[j].z-atoms->v[j].a));
+    }return cb_take(&b);
+}
+static bool group_allowed(const OutContract *c,const Spans *atoms,size_t a,size_t z,Layout layout,bool en,bool *pass){
+    *pass=true;OutScope scope=group_scope(layout);bool any=false;
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope==scope)any=true;
+    if(!any)return true;
+    char *text=join_atoms(atoms,a,z,en);if(!text)return false;
+    Span span={text,text+strlen(text)};
+    for(size_t j=0;j<c->rule_count&&*pass;j++){
+        const OutRule *r=&c->rules[j];if(r->scope!=scope||r->measure==OM_PREFIX||r->measure==OM_SUFFIX)continue;
+        size_t actual=0;bool supported=true;
+        if(!rule_test(r,span,&actual,&supported)){free(text);return false;}
+        *pass=supported&&in_range(&r->range,actual);
+    }
+    free(text);return true;
+}
+/* Dynamic programming finds a partition of fixed ordered semantic units.
+ * The deterministic predecessor choice prefers balanced groups when
+ * several valid partitions exist; all candidates are verified afterward. */
+static bool partition(const OutContract *c,const Spans *atoms,size_t groups,Layout layout,bool en,size_t cut[FORM_GROUPS+1],size_t *budget,bool *found){
+    *found=false;int prev[FORM_GROUPS+1][FORM_ATOMS+1];
+    for(size_t k=0;k<=groups;k++)for(size_t j=0;j<=atoms->n;j++)prev[k][j]=-1;
+    prev[0][0]=0;
+    for(size_t k=1;k<=groups;k++)for(size_t z=k;z<=atoms->n-(groups-k);z++){
+        size_t center=(k-1)*atoms->n/groups;
+        for(size_t off=0;off<=atoms->n;off++){
+            size_t cand[2]={center>=off?center-off:SIZE_MAX,center+off};
+            for(size_t t=0;t<(off?2u:1u);t++){
+                size_t a=cand[t];if(a<k-1||a>=z||prev[k-1][a]<0)continue;
+                if(!*budget)return true;
+                (*budget)--;
+                bool pass=false;if(!group_allowed(c,atoms,a,z,layout,en,&pass))return false;
+                if(pass){prev[k][z]=(int)a;break;}
+            }
+            if(prev[k][z]>=0)break;
+        }
+    }
+    if(prev[groups][atoms->n]<0)return true;
+    size_t z=atoms->n;cut[groups]=z;for(size_t k=groups;k>0;k--){z=(size_t)prev[k][z];cut[k-1]=z;}
+    *found=true;return true;
+}
+static char *layout_text(const Spans *atoms,const size_t *cut,size_t groups,Layout layout,size_t paragraphs,bool en){
+    ChatBuf b={0};size_t p=1;
+    for(size_t j=0;j<groups;j++){
+        if(j){if(layout==L_PARAGRAPH)cb_add(&b,"\n\n");else{
+            size_t before=j*paragraphs/groups;
+            cb_add(&b,before>=p?"\n\n":"\n");if(before>=p)p++;
+        }}
+        if(layout==L_BULLET)cb_add(&b,"- ");else if(layout==L_NUMBERED)cb_fmt(&b,"%zu. ",j+1);
+        char *part=join_atoms(atoms,cut[j],cut[j+1],en);if(!part){free(b.s);return NULL;}cb_add(&b,part);free(part);
+    }
+    return cb_take(&b);
+}
+static bool attempt(const OutContract *c,const char *surface,char **best,char **obs,bool *fulfilled){
+    char *scoped=scoped_boundaries(c,surface);if(!scoped)return false;
+    char *v=boundaries(c,scoped),*proof=NULL;free(scoped);bool pass=false;if(!v)return false;
+    if(!contract_verify(c,v,&pass,&proof)){free(v);return false;}
+    if(pass||!*best){free(*best);free(*obs);*best=v;*obs=proof;*fulfilled=pass;}else{free(v);free(proof);}
+    return true;
+}
+bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation){
+    *result=*observation=NULL;*satisfied=false;
+    char *surface=case_surface(c,content);if(!surface)return false;
+    bool ok=attempt(c,surface,result,observation,satisfied);
+    if(!ok||*satisfied||c->contradictory||c->unparsed_constraint||c->json||protected_surface(content)){free(surface);return ok;}
+    FormIndex i={0};if(!index_build((Span){surface,surface+strlen(surface)},&i)){free(surface);goto fail;}
+    const Spans *atoms=&i.scope[OS_SENTENCE];
+    if(i.scope[OS_ITEM].n==i.scope[OS_LINE].n&&i.scope[OS_ITEM].n)atoms=&i.scope[OS_ITEM];
+    /* Purely structural regrouping must not discard mixed list markers.
+     * A normal unpunctuated multiline document retains its lines. */
+    else if(i.scope[OS_ITEM].n){index_free(&i);free(surface);return true;}
+    else if(atoms->n<i.scope[OS_LINE].n)atoms=&i.scope[OS_LINE];
+    if(i.limited||!atoms->n||atoms->n>FORM_ATOMS){index_free(&i);free(surface);return true;}
+    bool layout_requested=c->bullets||c->numbered||c->range[OUT_PARAGRAPHS].active||c->range[OUT_LINES].active||c->range[OUT_ITEMS].active||c->range[OUT_NUMBERED].active||c->range[OUT_BULLETS].active;
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope==OS_PARAGRAPH||c->rules[j].scope==OS_LINE||c->rules[j].scope==OS_ITEM)layout_requested=true;
+    if(!layout_requested){index_free(&i);free(surface);return true;}
+    Layout choices[]={L_PARAGRAPH,L_LINE,L_BULLET,L_NUMBERED};size_t budget=FORM_BUDGET;
+    for(size_t l=0;l<sizeof(choices)/sizeof(*choices)&&ok&&!*satisfied&&budget;l++){
+        Layout layout=choices[l];if(c->bullets&&layout!=L_BULLET)continue;if(c->numbered&&layout!=L_NUMBERED)continue;
+        /* A list is a requested form, not an opportunistic way to add
+         * words/numbers. Without list intent do not introduce markers. */
+        bool list=layout==L_BULLET||layout==L_NUMBERED;
+        if(list&&!c->bullets&&!c->numbered&&!c->range[OUT_ITEMS].active&&!c->range[OUT_BULLETS].active&&!c->range[OUT_NUMBERED].active){bool per=false;for(size_t j=0;j<c->rule_count;j++)per|=c->rules[j].scope==OS_ITEM;if(!per)continue;}
+        size_t max=atoms->n<FORM_GROUPS?atoms->n:FORM_GROUPS;
+        for(size_t n=1;n<=max&&ok&&!*satisfied&&budget;n++){
+            if(!in_range(&c->range[OUT_LINES],n)||!in_range(&c->range[OUT_ITEMS],list?n:0)||!in_range(&c->range[OUT_BULLETS],layout==L_BULLET?n:0)||!in_range(&c->range[OUT_NUMBERED],layout==L_NUMBERED?n:0))continue;
+            if(layout==L_PARAGRAPH&&!in_range(&c->range[OUT_PARAGRAPHS],n))continue;
+            size_t cut[FORM_GROUPS+1];bool found=false;
+            ok=partition(c,atoms,n,layout,c->english,cut,&budget,&found);if(!ok||!found)continue;
+            for(size_t paragraphs=1;paragraphs<=n&&ok&&!*satisfied;paragraphs++){
+                if(layout==L_PARAGRAPH&&paragraphs!=n)continue;
+                if(!in_range(&c->range[OUT_PARAGRAPHS],paragraphs))continue;
+                char *v=layout_text(atoms,cut,n,layout,paragraphs,c->english);if(!v){ok=false;break;}
+                ok=attempt(c,v,result,observation,satisfied);free(v);
+            }
+        }
+    }
+    index_free(&i);free(surface);if(!ok)goto fail;return true;
+fail:free(*result);free(*observation);*result=*observation=NULL;return false;
+}

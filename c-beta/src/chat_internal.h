@@ -88,6 +88,7 @@ bool web_available(void);
 #include "chat_scene.h"
 #include "chat_retrieve.h"
 #include "chat_contract.h"
+#include "chat_unicode.h"
 #include "chat_converse.h"
 #include "chat_meaning.h"
 #include "chat_sessionfact.h"

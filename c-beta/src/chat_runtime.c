@@ -1268,6 +1268,11 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
 
 /* Explicit prior-output formatting is an ownership operation, not a
  * fresh topic. Keep the prior document when the conjunction is impossible. */
+static bool contract_adds_content(const OutContract *c){
+    if(c->prefix||c->suffix)return true;
+    for(size_t j=0;j<c->rule_count;j++)if((c->rules[j].measure==OM_PREFIX||c->rules[j].measure==OM_SUFFIX)&&c->rules[j].range.min)return true;
+    return false;
+}
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
     const char *source=contract->owner==2?c->last_document:c->last_answer;
     char *candidate=NULL,*observation=NULL;bool fulfilled=false;
@@ -1277,9 +1282,15 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     ok=ok&&e&&document_evidence(e,input,source,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
-        if(reply->resolved){reply->text=candidate;candidate=NULL;if(contract->owner==2){c->document_candidate=true;c->document_update_selected=true;}}
+        if(reply->resolved){
+            if(contract->owner==2){
+                c->document_candidate=true;c->document_update_selected=true;
+                if(!contract_adds_content(contract)||!strcmp(candidate,source))ok=content_material_clone(c->document_material,&c->pending_material);
+            }
+            reply->text=candidate;candidate=NULL;
+        }
         else{ChatBuf b={0};cb_add(&b,tr(contract->english,"指定された既存出力または出力条件を満たせません。","The specified prior output or formatting conditions could not be fulfilled."));if(observation)cb_fmt(&b," %s",observation);reply->text=cb_take(&b);}
-        ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+        ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
     free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
@@ -1301,13 +1312,8 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
     *handled=p.handled;if(!p.handled){author_free(&p);return true;}
     if(parsed->handled&&p.valid)ok=contract_update(&p.format,parsed);
     char *candidate=NULL,*proof=NULL,*observation=NULL;
-    if(ok&&p.valid)ok=author_render(&p,&candidate,&proof);
-    bool fulfilled=p.valid&&candidate&&proof;
-    if(ok&&fulfilled&&p.format.handled){
-        char *out=NULL;bool pass=false;
-        ok=contract_realize(&p.format,candidate,&out,&pass,&observation);
-        if(ok){free(candidate);candidate=out;fulfilled=pass;}else free(out);
-    }
+    bool fulfilled=false;
+    if(ok&&p.valid)ok=author_satisfy(&p,&candidate,&proof,&observation,&fulfilled);
     if(ok&&fulfilled)ok=content_material_from_author(&p,&c->pending_material);
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};ChatBuf plan={0};
     if(ok&&proof)ok=cb_add(&plan,proof);
@@ -1330,65 +1336,88 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
-static bool chat_turn_unit_impl(MdChat *c,const char *input,MdChatReply *reply){
-    if(!reply)return false;
-    *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
-    OutContract prior={0};if(!contract_parse(input,&prior))return false;
-    if(prior.owner){
-        bool authored=false,ok=author_turn(c,input,&prior,reply,&authored);
-        if(ok&&!authored)ok=format_prior_turn(c,input,&prior,reply);
-        contract_free(&prior);return ok;
+/* Every ordinary unit is compiled once. Explicit source ownership precedes
+ * implicit reading continuity; a raw source payload is not executable text.
+ * The selected content path may satisfy the output contract internally only
+ * when it retains the typed contract (authorship / explicit prior output). */
+static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
+    *validated=false;
+    if(format->owner){
+        c->reading_active=false;
+        bool authored=false,ok=author_turn(c,original,format,reply,&authored);
+        if(ok&&!authored)ok=format_prior_turn(c,original,format,reply);
+        *validated=true;return ok;
     }
-    contract_free(&prior);
-    bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
-    bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named)return true;
-    bool composed=false;if(!content_turn(c,input,reply,&composed))return false;if(composed)return true;
+    /* Fresh passages are explicit local sources, regardless of other
+       words in their payload. Retained reference control has precedence
+       over the implicit scope of an earlier passage question. */
+    if(passage_header(input)){
+        bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
+    }
     ReferenceRequest reference=reference_parse(input);
-    if(reference.kind!=REF_NONE)return reference_turn(c,input,reference,reply);
-    bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections)return true;
-    OutContract writing={0};if(!contract_parse(input,&writing))return false;
-    bool authored=false;bool author_ok=author_turn(c,input,&writing,reply,&authored);
-    contract_free(&writing);if(!author_ok)return false;if(authored)return true;
-    if(revision_recognize(input))return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);
+    if(reference.kind!=REF_NONE){c->reading_active=false;return reference_turn(c,input,reference,reply);}
+    bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=false;return true;}
+    bool composed=false;if(!content_turn(c,input,reply,&composed))return false;if(composed){c->reading_active=false;return true;}
+    bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections){c->reading_active=false;return true;}
+    bool authored=false;bool author_ok=author_turn(c,original,format,reply,&authored);
+    if(!author_ok)return false;
+    if(authored){c->reading_active=false;*validated=true;return true;}
+    if(revision_recognize(input)){c->reading_active=false;return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);}
     MeaningAnswer plan={0};bool planned_document=false;
     if(!infer_plan_query(&c->knowledge,&c->meaning,input,c->reference.text,c->last_document,&plan,&planned_document))return false;
     if(plan.handled){
+        c->reading_active=false;
         bool ok=meaning_turn(c,&plan,input,reply,true);
         if(ok&&reply->resolved&&planned_document)c->document_candidate=true;
         meaning_answer_free(&plan);return ok;
     }
     meaning_answer_free(&plan);
-    bool artifact=false;if(!artifact_turn(c,input,reply,&artifact))return false;if(artifact)return true;
+    bool artifact=false;if(!artifact_turn(c,input,reply,&artifact))return false;
+    if(artifact){c->reading_active=false;return true;}
+    bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
-    OutContract contract={0};if(!contract_parse(input,&contract))return false;
-    if(!contract.handled){contract_free(&contract);return chat_turn_core(c,input,reply);}
-    bool ok=chat_turn_core(c,contract.request,reply);
-    if(ok&&reply->resolved){
-        char *candidate=NULL,*observation=NULL;bool fulfilled=false;
-        ok=contract_realize(&contract,reply->text,&candidate,&fulfilled,&observation);
-        Work w={0};MdDecisionResult d={0};Evidence *e=coordinate(&w,"利用者要求","出力制約の検証");
-        if(ok)ok=e&&(!fulfilled||evidence_add(e,"適合","出力条件の実測",observation,"output-contract-v1"))&&decide(c,&w,&d);
-        if(ok){reply->decision_actions+=d.actions;reply->resolved=d.closed&&fulfilled;
-            free(reply->text);reply->text=candidate;candidate=NULL;
-            if(!reply->resolved){ChatBuf b={0};cb_add(&b,reply->text);cb_fmt(&b,contract.english?"\n\nOutput constraints not fully satisfied: %s":"\n\n指定した出力条件には未適合です: %s",observation);
-                free(reply->text);reply->text=cb_take(&b);ok=reply->text!=NULL;}
-        }
-        free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);
-    }
+    return chat_turn_core(c,input,reply);
+}
+static bool validate_unit_format(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
+    if(!reply->resolved)return true;
+    char *candidate=NULL,*observation=NULL;bool fulfilled=false;
+    bool ok=contract_realize(contract,reply->text,&candidate,&fulfilled,&observation);
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=ok?coordinate(&w,"利用者要求","出力制約と内容の検証"):NULL;
+    if(ok)ok=e&&document_evidence(e,input,observation,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
+        reply->decision_actions+=d.actions;reply->resolved=document_selected(&d,ticket);
+        /* A newly supplied literal boundary may itself contain content.
+         * A prior source-derived snapshot must not hide that added text. */
+        if(c->document_candidate&&contract_adds_content(contract)&&strcmp(candidate,reply->text)){
+            content_material_free(c->pending_material);c->pending_material=NULL;
+        }
+        free(reply->text);reply->text=candidate;candidate=NULL;
+        if(!reply->resolved){
+            ChatBuf b={0};if(strlen(reply->text)<=CHAT_TEXT_MAX)cb_add(&b,reply->text);
+            cb_fmt(&b,contract->english?"\n\nAdditional output constraints not fully satisfied: %s. The requested content or purpose has not been fully fulfilled.":"\n\n指定した出力条件には未適合です: %s。要求された内容・目的を完全には満たしていません。",observation);
+            free(reply->text);reply->text=cb_take(&b);ok=reply->text!=NULL;
+        }
+    }
+    if(!ok||!reply->resolved){c->document_candidate=false;c->document_update_selected=false;}
+    free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);return ok;
+}
+static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
+    result_free(&c->pending_result);
+    OutContract format={0};bool validated=false;
+    bool ok=contract_parse(input,&format);
+    const char *control=ok&&format.handled&&format.request?format.request:input;
+    if(ok)ok=chat_turn_unit_impl(c,control,input,&format,reply,&validated);
+    if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
+    if(ok&&format.handled){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
     }
-    contract_free(&contract);if(!ok)md_chat_reply_free(reply);return ok;
-}
-
-static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
-    result_free(&c->pending_result);
-    bool ok=chat_turn_unit_impl(c,input,reply);
+    contract_free(&format);
     if(ok){
         result_free(&c->result);
         if(reply->resolved){c->result=c->pending_result;c->pending_result=(ResultSet){0};}
-    }
+    }else md_chat_reply_free(reply);
     result_free(&c->pending_result);return ok;
 }
 

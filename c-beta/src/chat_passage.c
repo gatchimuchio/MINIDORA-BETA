@@ -67,11 +67,12 @@ bool passage_parse(const Knowledge *k,const char *input,PassageTask *t){
 /* A reading task is a document owner and a question, not an instruction
  * embedded in a passage. A new header replaces that owner; later questions
  * can use the same reading session without copying it to public queries. */
-bool passage_request(const char *input,char **body,char **question,bool *handled){
-    *body=*question=NULL;*handled=false;
-    const char *const headers[]={"Passage:","Text:","資料：","資料:","文章：","文章:"};
-    const char *start=NULL;for(size_t i=0;i<6;i++)if(at(input,headers[i])){start=input+strlen(headers[i]);break;}
-    if(!start)return true;
+bool passage_header(const char *input){
+    const char *const heads[]={"Passage:","Text:","資料：","資料:","文章：","文章:"};
+    for(size_t i=0;i<sizeof(heads)/sizeof(*heads);i++)if(at(input,heads[i]))return true;
+    return false;
+}
+static const char *passage_question_marker(const char *input,const char *start,size_t *marker_width){
     const char *const markers[]={"Question:","質問：","質問:"};
     const char *stop=NULL;size_t width=0;
     /* Explicit line boundary takes precedence over inline labels. */
@@ -83,6 +84,21 @@ bool passage_request(const char *input,char **body,char **question,bool *handled
     }
     /* Legacy one-line Text/資料 questions are one-shot operations. A
        separate question line explicitly opens the retained reading scope. */
+    if(!stop)return NULL;
+    *marker_width=width;return stop;
+}
+const char *passage_question_payload(const char *input){
+    const char *const headers[]={"Passage:","Text:","資料：","資料:","文章：","文章:"};
+    for(size_t i=0;i<sizeof(headers)/sizeof(*headers);i++)if(at(input,headers[i])){
+        size_t width=0;const char *p=passage_question_marker(input,input+strlen(headers[i]),&width);return p?p+width:NULL;
+    }return NULL;
+}
+bool passage_request(const char *input,char **body,char **question,bool *handled){
+    *body=*question=NULL;*handled=false;
+    const char *const headers[]={"Passage:","Text:","資料：","資料:","文章：","文章:"};
+    const char *start=NULL;for(size_t i=0;i<6;i++)if(at(input,headers[i])){start=input+strlen(headers[i]);break;}
+    if(!start)return true;
+    size_t width=0;const char *stop=passage_question_marker(input,start,&width);
     if(!stop)return true;
     *handled=true;char *raw=chat_slice(start,(size_t)(stop-start));
     if(!raw)return false;

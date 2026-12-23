@@ -38,6 +38,8 @@ bool logic_render(ChatBuf *b,const LogicTask *t,const Evidence *e,const MdDecisi
 typedef struct {Knowledge facts;char *question;size_t parsed,skipped;bool handled,session;} PassageTask;
 bool passage_parse(const Knowledge *vocabulary,const char *input,PassageTask *task);
 void passage_free(PassageTask *task);
+bool passage_header(const char *input);
+const char *passage_question_payload(const char *input);
 bool passage_request(const char *input,char **body,char **question,bool *handled);
 bool passage_question(const char *input);
 bool passage_fact(const Knowledge *vocabulary,Knowledge *out,const char *raw);

@@ -466,6 +466,75 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Question about the reference: Where is the cabinet?","No reference",false);
     md_chat_close(d);
 }
+/* Realizer acceptance uses independently authored prose and public
+ * dialogue input, not any evaluation instance or answer reference. */
+static void form_case(const char *request,const char *source,const char *expected,bool satisfied){
+    OutContract c={0};char *output=NULL,*observation=NULL;bool pass=false;
+    if(!contract_parse(request,&c)||!c.handled||!contract_realize(&c,source,&output,&pass,&observation)||pass!=satisfied||!output||(expected&&strcmp(output,expected))){
+        fprintf(stderr,"FORM FAIL: %s / %s => %s; pass=%d expected=%d; observation=%s\n",request,source,output?output:"(error)",(int)pass,(int)satisfied,observation?observation:"(none)");abort();
+    }
+    bool verified=false;char *independent=NULL;
+    assert(contract_verify(&c,output,&verified,&independent)&&verified==pass);free(independent);
+    free(output);free(observation);contract_free(&c);
+}
+static void form_acceptance(const MdChatConfig *config){
+    form_case("Write a report. Use exactly two paragraphs. Each paragraph must contain exactly two sentences.",
+        "Mina inspected the relay. The alarm was silent. Inez reset the switch. The lamp turned green.",
+        "Mina inspected the relay. The alarm was silent.\n\nInez reset the switch. The lamp turned green.",true);
+    form_case("Write a report. Use exactly two lines. Each line must contain exactly four words.",
+        "The red valve closed. The green lamp illuminated.",
+        "The red valve closed.\n\nThe green lamp illuminated.",true);
+    form_case("Write a report. Each line must start with \"Log:\".",
+        "First entry.\nSecond entry.","Log: First entry.\nLog: Second entry.",true);
+    form_case("Write a report. Include the word \"valve\" exactly twice. Include the word \"closed\" once. Do not use the word \"open\".",
+        "The valve closed. Inspect the valve.",NULL,true);
+    form_case("Write a report. Include the word \"valve\" twice. Do not use the word \"valve\".","Inspect the valve.",NULL,false);
+    form_case("Write a message. Use the phrase \"red valve\" exactly once.","Check the red valve, not the blue valve.",NULL,true);
+    form_case("Write a message. Do not use the character \"!\".","Stop!",NULL,false);
+    form_case("Write a message. Include the character \"β\" exactly twice.","αββ",NULL,true);
+    form_case("Write a note. Use exactly two uppercase words and exactly two lowercase words.","ALPHA BETA gamma delta",NULL,true);
+    form_case("Write a note. Use exactly zero uppercase words.","ÉLAN",NULL,false);
+    form_case("Write a note. Use exactly two uppercase words. Respond in uppercase.","élan größe","ÉLAN GRÖSSE",true);
+    form_case("Write a note. Include the word \"STRASSE\" exactly once.","Straße",NULL,true);
+    form_case("Write a note. Use exactly two lowercase words. Respond in lowercase.","ÉLAN ΓΕΙΑ","élan γεια",true);
+    form_case("Write a note. Use exactly two words.","自然言語",NULL,false);
+    form_case("Write a note. Use exactly three letters and exactly two digits.","あéβ１２",NULL,true);
+    form_case("Write a note. Include the word \"relay\" exactly once.","The “relay” worked.",NULL,true);
+    form_case("Write a note. Use exactly two sentences.","The voltage was 3.5 V. The current was 2 A.",NULL,true);
+    form_case("Write a note. Respond in JSON and uppercase.","Calibrated",NULL,false);
+    form_case("Write a note. Use exactly four words.","Check the control panel.",NULL,true);
+    form_case("Write a note. Use exactly four words.","Check the panel.",NULL,false);
+    form_case("Write a note. Your response must use an unspecified format.","Check the panel.",NULL,false);
+    {
+        OutContract c={0};bool pass=false;char *o=NULL;
+        assert(contract_parse("Write a message. Respond in JSON.",&c)&&c.json);
+        assert(contract_verify(&c,"{\"answer\":\"bad\"text\"}",&pass,&o)&&!pass);
+        free(o);contract_free(&c);
+    }
+    MdChat *d=md_chat_open(config);assert(d);
+    exact_document(d,"Write a message to Kira asking her to inspect a panel. Use exactly six words.","Hi Kira,\n\nPlease inspect a panel.");
+    check(d,"Save the draft as \"inspection\".","version 1",true);
+    check(d,"Write a message to Kira asking her to inspect a panel. Use exactly one word.","Incomplete",false);
+    exact_document(d,"Show the draft.","Hi Kira,\n\nPlease inspect a panel.");
+    const char *acts[]={"Hi Rhea","the red valve is closed","check the valve."};
+    check_sequence(d,"Write a message to Rhea informing her that the red valve is closed and reminding her to check the valve. Include the word \"valve\" exactly twice. Include the word \"closed\" exactly once. Do not use the word \"open\".",acts,3);
+    MdChatReply r={0};
+    assert(md_chat_turn(d,"Show the draft.",&r)&&r.resolved&&!strstr(r.text,"Include the word")&&!strstr(r.text,"Do not use")&&!r.web_searches);md_chat_reply_free(&r);cases++;
+    const char *list[]={"Hi Rhea","1. I wanted to let you know that the red valve is closed.","2. A reminder to check the valve."};
+    check_sequence(d,"Format the draft in exactly two numbered items.",list,3);
+    check(d,"Format the draft in exactly two bullet points.","- I wanted",true);
+    check(d,"Restore draft named \"inspection\" version 1.","Please inspect a panel.",true);
+    exact_document(d,"Write a report as JSON: Result: Calibration confirmed.","{\"answer\":\"Result: Calibration confirmed.\\n\"}");
+    check(d,"Write a report in exactly two words: Result: Calibration confirmed.","output constraints not fully satisfied",false);
+    exact_document(d,"Show the draft.","{\"answer\":\"Result: Calibration confirmed.\\n\"}");
+    exact_document(d,"Write a report in exactly five words: Result: Use exactly 100 words.","Result: Use exactly 100 words.\n");
+    check(d,"Reference: The gauge is on the bench.","Reference retained",true);
+    exact_document(d,"Passage: The gauge is in a locker. Use exactly 100 words.\nQuestion: Where is the gauge? Respond in uppercase.","IN A LOCKER");
+    exact_document(d,"Question about the reference: Where is the gauge? Respond in uppercase.","ON THE BENCH");
+    check(d,"Passage: The gauge is inside a drawer. Question: Where is the gauge?","inside a drawer",true);
+    check(d,"Could you write a message to Mira asking her to inspect the motor?","inspect the motor",true);
+    md_chat_close(d);
+}
 int main(void){
     integrated_content_acceptance();
     goal_and_document_acceptance();
@@ -478,6 +547,7 @@ int main(void){
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     integrated_author_reading(&config);
+    form_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);
     check(c,"What is the capital of France?","Paris",true);
     check(c,"地球とは何？","第3惑星",true);
