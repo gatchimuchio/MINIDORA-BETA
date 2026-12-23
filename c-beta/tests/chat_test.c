@@ -3158,6 +3158,7 @@ int main(void){
     check(extended,"Passage: Lina repaired the machine.\nQuestion: Did Lina fix the machine?","Yes",true);
     check(extended,"Passage: Lina talked to Omar.\nQuestion: Did Lina speak to Omar?","Yes",true);
     check(extended,"Passage: Lina traveled to Paris.\nQuestion: Did Lina go to Paris?","Yes",true);
+    check(extended,"Passage: Lina sprinted to the bus.\nQuestion: Did Lina run to the bus?","Yes",true);
     check(extended,"Passage: Omar gave a parcel to Lina.\nQuestion: Did Lina receive a parcel?","Yes",true);
     check(extended,"Passage: Omar gave a parcel to Ada.\nQuestion: Did Lina receive a parcel?","cannot be established",false);
     check(extended,"Passage: Lina walked into the station.\nQuestion: Did Lina enter the station?","Yes",true);
