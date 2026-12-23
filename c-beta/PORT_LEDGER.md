@@ -618,3 +618,12 @@ bilingual lexical concepts, explicitly scoped sense lookups and conservative
 shared-verb-sense matching, vendored corpus licenses. Native and actual
 WebRun CI passed 1,253 ordinary dialogue requirements/regressions. No
 benchmark-driven development and no learned model. BETA_COMPLETE=false.
+
+
+### Compositional lexical observation continuation
+
+Implementation `04f1141141e73d36c6e9bd745ab4e8733d11b51d`: explicit taxonomy paths, all-source-sense
+classification, explicit sense narrowing, shared normal semantic lookup,
+comparison, source-local reading and explanatory authorship grounding.
+1,264 independent normal-entry turns and all native/sanitizer/live WebRun
+CI jobs passed. BETA_COMPLETE=false; frozen systems unchanged.

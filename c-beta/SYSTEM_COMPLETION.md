@@ -616,3 +616,25 @@ semantically productive writing with grounded content. The dictionary
 is only the substrate, not a complete language understanding system.
 The [independent checker run](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984) completed all 23,510 input turns, with unchanged scores and internal closures. The maximum-score gate is unmet. The next stage must use lexical senses compositionally in ordinary input interpretation, contextual sense narrowing and role-preserving output, rather than increasing the number of explicit dictionary request patterns.
 BETA_COMPLETE=false; frozen implementations unchanged.
+
+
+### Compositional lexical observation and taxonomy
+
+[04f11411](https://github.com/gatchimuchio/MINIDORA-BETA/commit/04f1141141e73d36c6e9bd745ab4e8733d11b51d) extends the existing lexical substrate into shared meaning
+coordinates (normal definitions, classification and common category
+comparison), grounded expository drafting and source-local class-bound
+questions. Membership requires an explicit directed graph path and a
+shared target that covers all observed source senses; ambiguity does
+not imply negative truth. Explicit category constraints can narrow a
+sense inventory. The same code is used by the normal semantic lookup,
+reading and writer pathways. Native [CI 51269692965](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269692965)
+and [live WebRun 51269693036](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036)
+passed 1,264 ordinary-entry dialogue turns. Two intermediate routing
+regressions (sentence punctuation, independent question ownership) were
+corrected. See [construction and boundaries](README.md#compositional-lexical-concepts).
+The independent fixed-oracle run [51270018592](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592) is in progress.
+Remaining priority: Japanese sentence-level semantic structure and
+source-scoped multi-clause events, compositionally narrowed context
+rather than an explicit category control alone, and substantially richer
+meaning-preserving generation across arbitrary topics. Product completion
+and maximum public benchmark scores are still unestablished.

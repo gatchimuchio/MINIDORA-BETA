@@ -695,3 +695,13 @@ completed all three jobs.
 
 All 23,510 turns returned; 0 API rejections, runtime WebRun calls or transport errors. Internal closures 102/7,983, 1,233/13,447 and 0/2,080 remained unchanged. [Aggregate evidence](evidence/oracle-observation-20261223-lexical-concepts). Maximum attainable public scores remain unmet (CoQA EM ceiling 98.4373042715771%). No benchmark question, answer,
 checker rule or individual response was used in this construction.
+
+
+## Follow-up — compositional lexical concepts (2026-12-23 JST)
+
+Implementation [04f11411](https://github.com/gatchimuchio/MINIDORA-BETA/commit/04f1141141e73d36c6e9bd745ab4e8733d11b51d) passed native and actual WebRun CI (1,264
+independent ordinary-entry turns). [Independent observation 51270018592](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51270018592)
+is in progress on the exact product revision with unchanged checkers and
+verified lexical asset digest. Scores on this revision are not yet known.
+No benchmark-specific input, answer, individual response or checker rule
+was used as implementation material.

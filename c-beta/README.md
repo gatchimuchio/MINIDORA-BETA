@@ -1337,3 +1337,41 @@ Dictionary coverage is not unrestricted semantic composition: context-driven
 sense selection, Japanese sentence-level relations/realization, productive
 open-topic authored exposition and broader multi-participant discourse
 remain open. BETA_COMPLETE=false.
+
+
+### Compositional lexical concepts
+
+Implementation [04f11411](https://github.com/gatchimuchio/MINIDORA-BETA/commit/04f1141141e73d36c6e9bd745ab4e8733d11b51d) connects the previously vendored explicit concept
+inventory to normal semantic lookup, ordinary definition and category
+questions, comparison and grounded writing. A bounded cache preserves
+exact sense inventories, and directed hypernym paths are computed over
+synset IDs. A positive lexical classification requires every available
+noun sense to reach one shared target sense. Overlap is insufficient;
+unknown or unproved classifications do not manufacture negation. A
+user-specified category context may explicitly narrow the inventory to
+matching senses, without asserting an unspecified intended sense. The
+same observations support source-scoped class-constrained reading and
+explicit quantities, while preserving literal source clauses and rejecting
+new entity identity based merely on a name or overlapping word senses.
+Paired terms with singleton inventories may share a proven lexical
+ancestor; a comparison does not invent missing attributes. Normal
+semantic facts and expository authoring can use labelled dictionary
+meaning/category observations only when no prior relevant fact is
+available. Explicit source-only queries cannot retrieve external facts.
+English glosses are retained for Japanese lookups rather than being
+represented as translated definitions.
+
+The intermediate candidates exposed terminal punctuation in a query
+coordinate and an unintended collapse of independent definition questions
+into a single route. Both were corrected without changing the independent
+requirements. Known canonical entity relations retain priority. The
+accepted revision passed 1,264 normal-entry dialogue turns (11 added),
+[Linux/Windows/leak-enabled native CI 51269692965](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269692965)
+and [actual WebRun CI 51269693036](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036).
+[Windows portable build 17634779828](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51269693036/artifacts/17634779828).
+
+The asset remains immutable. Context supplied as an explicit category
+is supported, not unconstrained disambiguation of arbitrary prose. The
+class matching and source graph still depend on the supported grammar;
+Japanese event/discourse parsing, broad context resolution and productive
+long-form generation remain unfulfilled. BETA_COMPLETE=false.
