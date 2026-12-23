@@ -914,3 +914,16 @@ Implementation `9762d4d75923047ddb631c4dc7136e933e125243`. [Native CI](https://g
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 [Aggregate evidence](evidence/oracle-observation-20261223-named-references). Only aggregate evaluations consulted; no benchmark item or checker adaptations. The compiled driver/response hashes are recorded separately for this revision. BETA_COMPLETE=false.
+
+## Follow-up — generalized source workflows and named artifact operations (2026-12-23 JST)
+
+Implementation [`2bb53febfbb2faf347d580fedb63323954290e1e`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2bb53febfbb2faf347d580fedb63323954290e1e). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51339197746): 1,528 independent requirement/regression turns; Linux, Windows, ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51339197733): live HTTPS and Windows-local passed; general-index-live failed twice (provider HTTP 202 rejected, as required by the existing response validation; fallback Wikipedia material was retrieved). [Earlier candidate live WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51338092118) passed all jobs, and the final revision did not change WebRun code. General-index availability on the final revision remains unverified: this is a development integration, not a fully green release. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51339529182) passed all jobs with the same fixed official datasets, checkers, ordinary API, WEB=0, lexical digest and seed. All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). All official aggregate scores unchanged; internal closures: CoQA 109/7,983, Multi-IF 1,232/13,447 (previous 1,235), COLLIE 0/2,080. Internal closure is not correctness; maximum attainable scores remain unmet. The earlier candidate `0eddabd228f4cc4044967d8bb1e5efac6a37e259` passed 1,526 native turns and [its oracle run](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51338441796) returned the same scores.
+
+| Official evaluation | Previous main | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+[Aggregate evidence](evidence/oracle-observation-20261223-generalized-source-workflows). Only aggregate evaluations consulted; neither benchmark items nor checkers guided the implementation. BETA_COMPLETE=false.
