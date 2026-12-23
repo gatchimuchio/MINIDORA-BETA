@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA development build
 
-Implementation commit [9fc9e06](https://github.com/gatchimuchio/MINIDORA-BETA/commit/9fc9e06d46b469d7719f4e10be59b5d06e3edff8) integrates [cross-owner source questions and evidence retention](c-beta/README.md#cross-owner-source-questions-and-evidence-retention). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [b70ddc2](https://github.com/gatchimuchio/MINIDORA-BETA/commit/b70ddc259d0eba9e199449d378043d05c14357b6) integrates [basic language comprehension and nonexclusive source coordinates](c-beta/README.md#basic-language-comprehension-and-nonexclusive-source-coordinates). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51343453487/artifacts/17665918874) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51343453456): 1,556 requirement/regression turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51343453487): all general-index, live HTTPS and Windows-local jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--cross-owner-source-questions-and-evidence-retention-2026-12-23-jst): 23,510 inputs; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51343640590). Benchmarks are diagnostic observations, not development purposes.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51349856344/artifacts/17669936202) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51349856420): 1,584 requirement/regression turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51349856344): all general-index, live HTTPS and Windows-local jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--basic-language-comprehension-and-nonexclusive-source-coordinates-2026-12-23-jst): 23,510 inputs; CoQA EM 0.5% (unchanged), F1 1.0% (previous 0.9%), Multi-IF pooled average 17.0239% (previous 17.0116%), COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51349867887). Benchmarks are diagnostic observations, not development purposes.
 
 ### Broader source capability inventory
 

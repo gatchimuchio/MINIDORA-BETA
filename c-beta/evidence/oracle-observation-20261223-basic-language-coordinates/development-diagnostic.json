@@ -1,0 +1,27 @@
+{
+  "method": "Developer-authored examples; substring check and runtime closure flag; not an independent benchmark or general-performance estimate",
+  "basic_passages": {
+    "baseline": {
+      "passed": 19,
+      "total": 43
+    },
+    "final": {
+      "passed": 34,
+      "total": 43
+    }
+  },
+  "long_passages": {
+    "discourse_revision": {
+      "passed": 1,
+      "total": 24
+    },
+    "final": {
+      "passed": 5,
+      "total": 24
+    }
+  },
+  "native_regression": {
+    "passed": 1584,
+    "total": 1584
+  }
+}
