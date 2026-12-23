@@ -80,7 +80,7 @@ static size_t lang_segments(const char *text,char **parts,size_t cap,bool notes)
         const char *close=NULL;size_t w=close_quote(p,&close);
         if(w){if(depth==16)goto fail;stack[depth++]=close;p+=w;continue;}
         size_t end=0;
-        if(!depth){if(at(p,"。")||at(p,"！")||at(p,"？")||(notes&&at(p,"；")))end=3;
+        if(!depth){if(at(p,"。")||at(p,"！")||at(p,"？")||at(p,"।")||at(p,"॥")||(notes&&at(p,"；")))end=3;
             else if(*p=='?'||*p=='!'||*p=='\n'||(notes&&*p==';')||(*p=='.'&&(!p[1]||isspace((unsigned char)p[1]))))end=1;}
         if(!end){p++;continue;}
         p+=end;char *part=chat_slice(begin,(size_t)(p-begin));if(!part)goto fail;trim_inplace(part);

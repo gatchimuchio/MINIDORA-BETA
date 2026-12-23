@@ -724,6 +724,18 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    form_case("Votre réponse doit contenir exactement 2 paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
+    form_case("Tu respuesta debe contener al menos 2 oraciones.","El relé funciona. El motor gira.",NULL,true);
+    form_case("La tua risposta deve contenere esattamente 2 frasi.","Il relè funziona.",NULL,false);
+    form_case("Sua resposta deve conter exatamente 2 parágrafos.","O relé funciona. O motor gira.","O relé funciona.\n\nO motor gira.",true);
+    form_case("Ваш ответ должен содержать ровно 2 предложения.","Реле работает. Двигатель вращается.",NULL,true);
+    form_case("您的回答必须包含恰好2个句子。","继电器工作。电机旋转。",NULL,true);
+    form_case("आपके उत्तर में ठीक 2 वाक्य होने चाहिए।","रिले काम करता है। मोटर चलती है।",NULL,true);
+    form_case("Répondez au format JSON.","Le relais fonctionne.","{\"answer\":\"Le relais fonctionne.\"}",true);
+    form_case("Explain relay operation. Repeat my request verbatim before answering.","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
+    form_case("Explain relay operation. First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
+    form_case("Write a report. Your answer must contain exactly 2 bullet points. Use the markdown bullet points such as:\n* This is point 1. \n* This is point 2","The relay passed inspection. The lamp illuminated.",NULL,true);
+    form_case("Write a report. Entire output should be wrapped in JSON format. You can use markdown ticks such as ```.","The relay passed inspection.","{\"answer\":\"The relay passed inspection.\"}",true);
     form_case("Write a report. Your response must have 2 sections. Mark the beginning of each section with Part X, such as:\nPart 1\n[content of section 1]\nPart 2\n[content of section 2]",
               "Mina inspected the relay. The alarm was silent. Inez reset the switch. The lamp turned green.",
               "Part 1\nMina inspected the relay. The alarm was silent.\n\nPart 2\nInez reset the switch. The lamp turned green.",true);
@@ -2676,7 +2688,12 @@ int main(void){
     check(extended,"Generate a passage with 2 paragraphs, each ending in \"She called the sign \"Open\".\" and \"We read the notice.\" respectively.","She called the sign \"Open\".",true);
     check(extended,"Passage: Nila examined a compass. Nila repaired the stand. Nila carried the equipment. Tomas cleaned the lens.\nQuestion: Who is the story about?","Nila",true);
     check(extended,"Passage: Nila examined a compass. Tomas cleaned a lens. Nila repaired a stand. Tomas carried the equipment.\nQuestion: Who is the story about?","cannot be established",false);
+    check(extended,"Passage: Nila walked. She waited. She smiled.\nQuestion: Who is this story about?","Nila",true);
+    check(extended,"Passage: Nila greeted a woman. She waited. She smiled.\nQuestion: Who is this story about?","cannot be established",false);
     check(extended,"Explain generator. Add a postscript starting with NOTE","NOTE",true);
+    check(extended,"Define motor.","mechanical energy",true);
+    check(extended,"Répondez au format JSON.","{\"answer\":",true);
+    check(extended,"Explain generator. Repeat my request verbatim before answering.","Explain generator.",true);
     md_chat_close(extended);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);

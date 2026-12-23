@@ -332,6 +332,10 @@ static bool parse_case(OutContract *c,const char *raw){
  * are supplied by the current user; explanatory examples are syntax,
  * not content to reproduce. */
 static bool rich_format(OutContract *c,const char *a){
+    if(chat_equal(a,"entire output should be wrapped in JSON format")||chat_equal(a,"entire output should be wrapped in JSON format. You can use markdown ticks such as ```")){
+        c->json=c->handled=true;return true;
+    }
+    if(chat_equal(a,"You can use markdown ticks such as ```"))return c->json;
     if((at(a,"your answer must contain a title")||at(a,"your response must contain a title")||at(a,"include a title")||at(a,"add a title")||at(a,"give the answer a title"))&&
        (end(a,"double angular brackets")||end(a,"double angle brackets")||(find(a,"<<")&&end(a,">>")))){
         return range_add(c,OUT_TITLES,1,SIZE_MAX);
@@ -404,6 +408,48 @@ static bool rich_format(OutContract *c,const char *a){
     }
     return false;
 }
+/* Language-specific surface grammar maps only complete, explicit
+ * formatting directives to the same language-neutral predicates.
+ * The content is never translated or inferred by this table. */
+static bool localized_clause(OutContract *c,const char *raw){
+    typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
+    static const LocaleCount counts[]={
+        {"votre réponse doit contenir ","exactement ","au moins ","au plus ","moins de ","plus de ",{"phrases","paragraphes","mots","caractères","puces"}},
+        {"ta réponse doit contenir ","exactement ","au moins ","au plus ","moins de ","plus de ",{"phrases","paragraphes","mots","caractères","puces"}},
+        {"tu respuesta debe contener ","exactamente ","al menos ","como máximo ","menos de ","más de ",{"oraciones","párrafos","palabras","caracteres","viñetas"}},
+        {"la respuesta debe contener ","exactamente ","al menos ","como máximo ","menos de ","más de ",{"frases","párrafos","palabras","caracteres","viñetas"}},
+        {"la tua risposta deve contenere ","esattamente ","almeno ","al massimo ","meno di ","più di ",{"frasi","paragrafi","parole","caratteri","punti elenco"}},
+        {"sua resposta deve conter ","exatamente ","pelo menos ","no máximo ","menos de ","mais de ",{"frases","parágrafos","palavras","caracteres","tópicos"}},
+        {"a resposta deve conter ","exatamente ","pelo menos ","no máximo ","menos de ","mais de ",{"frases","parágrafos","palavras","caracteres","marcadores"}},
+        {"ваш ответ должен содержать ","ровно ","не менее ","не более ","меньше ","больше ",{"предложений","абзацев","слов","символов","пунктов"}},
+        {"ответ должен содержать ","ровно ","не менее ","не более ","меньше ","больше ",{"предложения","абзаца","слова","символа","пункта"}},
+        {"您的回答必须包含","恰好","至少","至多","少于","多于",{"个句子","个段落","个词","个字符","个项目符号"}},
+        {"你的回答应包含","恰好","至少","至多","少于","多于",{"个句子","个段落","个词","个字符","个项目符号"}},
+        {"आपके उत्तर में ","ठीक ","कम से कम ","अधिकतम ","से कम ","से अधिक ",{"वाक्य होने चाहिए","अनुच्छेद होने चाहिए","शब्द होने चाहिए","अक्षर होने चाहिए","बुलेट पॉइंट होने चाहिए"}}
+    };
+    static const int units[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS};
+    char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    clean(fold);size_t len=strlen(fold);
+    if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
+    bool ok=false;
+    for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
+        const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
+        const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;
+        for(int m=0;m<5;m++)if(at(q,ops[m])){q+=strlen(ops[m]);mode=m;break;}
+        size_t n=0;if(mode<0||!quantity(&q,&n))continue;
+        while(*q==' ')q++;
+        for(size_t u=0;u<5;u++)if(chat_equal(q,l->unit[u])||(j==7&&chat_equal(q,counts[8].unit[u]))||(j==8&&chat_equal(q,counts[7].unit[u]))){
+            size_t lo=n,hi=n;
+            if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=n?0:1;hi=n?n-1:0;}else if(mode==4){lo=n+1;hi=SIZE_MAX;}
+            ok=range_add(c,units[u],lo,hi);break;
+        }
+    }
+    static const char *const json[]={"répondez au format json","répondez en json","responde en formato json","responde en json","rispondi in formato json","responda em formato json","ответьте в формате json","请以json格式回答","json प्रारूप में उत्तर दें"};
+    static const char *const comma[]={"n'utilisez pas de virgules","ne mettez aucune virgule dans votre réponse","no uses comas","no utilices comas","non usare virgole","não use vírgulas","не используйте запятые","不要使用逗号","अल्पविराम का उपयोग न करें"};
+    for(size_t j=0;j<sizeof json/sizeof *json&&!ok;j++)if(chat_equal(fold,json[j])){c->json=c->handled=ok=true;}
+    for(size_t j=0;j<sizeof comma/sizeof *comma&&!ok;j++)if(chat_equal(fold,comma[j])){c->no_comma=c->handled=ok=true;}
+    free(fold);return ok;
+}
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
@@ -418,7 +464,7 @@ static bool parse_clause(OutContract *c,const char *raw){
     if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
     else if(at(predicate,"should ")&&!at(predicate,"should not "))predicate+=7;
     else if(at(predicate,"shall ")&&!at(predicate,"shall not "))predicate+=6;
-    if(rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
+    if(localized_clause(c,a)||rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
     else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
@@ -542,7 +588,11 @@ static bool previous_contract(const char *input,OutContract *c){
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
-    const char *const standalone[]={ "there should be ","paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
+    const char *const standalone[]={ "entire output should be ","there should be ","paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
+    OutContract localized={0};if(localized_clause(&localized,a)){
+        localized.english=c->english;localized.owner=1;localized.deictic=true;localized.additive=additive;*c=localized;return true;
+    }
+    contract_free(&localized);
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
@@ -725,13 +775,32 @@ static bool artifact_modifier(OutContract *c,char *s){
  * the complete grammar and its two consistent marker examples before
  * removing it from the semantic request. Never scan through a source
  * delimiter or a quoted span. */
-static bool numbered_section_control(const char *input,OutContract *c,const char **left,const char **right){
+static bool compound_layout_control(const char *input,OutContract *c,const char **left,const char **right){
     const char *quote=NULL;
     for(const char *p=input;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
         if(p==input||(isspace((unsigned char)p[-1]))){
             const char *q=p;size_t n=0;
+            const char *const repeat_forms[]={
+                "First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)",
+                "Repeat my request verbatim before answering",
+                "Repeat the request word for word before answering"
+            };
+            for(size_t j=0;j<sizeof repeat_forms/sizeof *repeat_forms;j++)if(at(q,repeat_forms[j])){
+                const char *end=q+strlen(repeat_forms[j]);if(*end=='.')end++;
+                if(*end&&!isspace((unsigned char)*end))continue;
+                ChatBuf b={0};cb_addn(&b,input,(size_t)(q-input));cb_add(&b,end);
+                char *raw=chat_trim(b.s?b.s:"");free(b.s);if(!raw)return false;
+                if(!*raw){free(raw);continue;}
+                c->prefix=raw;c->handled=true;*left=q;*right=end;return true;
+            }
+            const char *const bullets[]={"Use the markdown bullet points such as:\n* This is point 1. \n* This is point 2","Use Markdown bullet points such as:\n* This is point 1.\n* This is point 2"};
+            for(size_t j=0;j<sizeof bullets/sizeof *bullets;j++)if(at(q,bullets[j])){
+                const char *end=q+strlen(bullets[j]);if(*end=='.')end++;
+                if(*end&&!isspace((unsigned char)*end))continue;
+                c->bullets=c->handled=true;*left=q;*right=end;return true;
+            }
             if(at(q,"your response must have ")){
                 q+=strlen("your response must have ");
                 const char *lead=" sections. Mark the beginning of each section with ";
@@ -760,7 +829,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
 
     *c=(OutContract){0};c->english=chat_is_english(input);
     const char *left=NULL,*right=NULL;
-    if(!numbered_section_control(input,c,&left,&right)){contract_free(c);return false;}
+    if(!compound_layout_control(input,c,&left,&right)){contract_free(c);return false;}
     if(left){
         ChatBuf rest={0};cb_addn(&rest,input,(size_t)(left-input));cb_add(&rest,right);
         char *remaining=chat_trim(rest.s?rest.s:"");free(rest.s);if(!remaining){contract_free(c);return false;}
@@ -773,8 +842,14 @@ static bool contract_parse_plain(const char *input,OutContract *c){
         free(remaining);contract_free(&more);if(!ok)contract_free(c);return ok;
     }
     if(previous_contract(input,c))return true;
-    if(!eligible(input))return true;
+    bool normal=eligible(input);
+    if(!normal&&outer_colon(input))return true;
     char *parts[64]={0};size_t n=lang_sentences(input,parts,64);if(!n)return true;
+    if(!normal){
+        bool explicit_control=false;
+        for(size_t j=1;j<n;j++){OutContract probe={0};explicit_control|=localized_clause(&probe,parts[j]);contract_free(&probe);}
+        if(!explicit_control){for(size_t j=0;j<n;j++)free(parts[j]);return true;}
+    }
     ChatBuf b={0};bool ok=true;size_t kept=0;
     bool artifact=artifact_head(parts[0]);
     for(size_t i=0;i<n;i++){
@@ -785,6 +860,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
            unresolved. Retain its original text; never silently claim the
            combined request was fulfilled. */
         if(i>0&&deictic&&!artifact){c->unparsed_constraint=true;c->handled=true;}
+        if(i>0&&c->json&&(chat_equal(parts[i],"You can use markdown ticks such as ```.")||chat_equal(parts[i],"You can use markdown ticks such as ```"))){free(parts[i]);continue;}
         if(i>0&&c->suffix&&(chat_equal(parts[i],"No other words should follow this phrase.")||chat_equal(parts[i],"No other words should follow this phrase"))){free(parts[i]);continue;}
         if(i>0&&(!deictic||artifact)&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
@@ -844,7 +920,7 @@ static bool contract_parse_body(const char *input,OutContract *c){
     if(nr.kind!=NR_NONE){if(nr.valid&&nr.kind==NR_ASK)return question_contract(input,nr.payload,c);*c=(OutContract){0};return true;}
     ReferenceRequest ref=reference_parse(input);if(ref.kind==REF_ASK)return question_contract(input,ref.payload,c);
     OutContract structure={0};const char *left=NULL,*right=NULL;
-    if(!numbered_section_control(input,&structure,&left,&right)){contract_free(&structure);return false;}
+    if(!compound_layout_control(input,&structure,&left,&right)){contract_free(&structure);return false;}
     contract_free(&structure);
     if(left)return contract_parse_plain(input,c);
     const char *const source_writes[]={"write ","draft ","compose ","prepare ","create ","generate ","produce ","summarize ","paraphrase ","rewrite ","turn ","以下の","次の","メモから","資料から"};
