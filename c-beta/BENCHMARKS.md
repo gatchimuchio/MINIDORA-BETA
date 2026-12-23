@@ -425,3 +425,38 @@ nor local acceptance closes the product requirements.
 [Aggregate evidence and hashes](evidence/oracle-observation-20261223-meaning-realization)
 record the original input checksums, driver and reply hashes,
 execution counts and official aggregate scores.
+
+
+## Follow-up — dimensioned writing and scoped generation (2026-12-23 JST)
+
+Implementation [3fe2eb83](https://github.com/gatchimuchio/MINIDORA-BETA/commit/3fe2eb83d513cba36d7dc880074f6b62a6a359b5)
+was compiled directly at that exact commit using the ordinary framed
+driver in [independent benchmark CI 51247080569](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569).
+The evaluator-only workflow was placed on a separate branch, not merged
+into main. All dataset hashes were checked against the previously fixed
+values, and the original public checkers and seeds were retained. No
+benchmark inputs or reference answers entered implementation or product
+tests, and no candidate output was altered.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.4% | 0.4% |
+| CoQA F1 | 0.8% | 0.8% |
+| Multi-IF pooled four-metric mean | 17.004165946948664% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 responses returned; zero rejected, zero transport errors,
+zero runtime WebRun calls. Internal closures: 92/7,983, 1,233/13,447,
+0/2,080. The Multi-IF decrease is approximately 0.0031 percentage
+point; no causal attribution to a specific code change is established.
+The independent functional acceptance suite passed all 1,103 cases,
+but the actual maximum-score and product-readiness requirements remain
+unmet. CoQA official EM mathematical ceiling remains 98.4373042715771%.
+
+[Aggregate observation records](evidence/oracle-observation-20261223-dimensioned-writer)
+contain execution counts/hashes and aggregate scores extracted from the
+CI logs. Complete original aggregate score files are retained as the
+[CoQA artifact 17626157669](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569/artifacts/17626157669),
+[Multi-IF artifact 17626237744](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569/artifacts/17626237744),
+and [COLLIE artifact 17626766902](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569/artifacts/17626766902).
+No raw prompts or answers are included in those artifacts or the repository.

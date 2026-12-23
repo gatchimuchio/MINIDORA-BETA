@@ -1082,3 +1082,31 @@ awkward for some aspect chains. Exact source-clause coverage is an
 adoption requirement for this transformation, not a general semantic
 oracle. Native public-entry regression and independent requirements
 tests total 1,091 dialogue turns (26 newly added).
+
+
+### Dimensioned writing and scoped generation
+
+The new `chat_writeplan.c` compiles an explanatory topic and each requested
+dimension into separate HDS coordinates. E.g. an article about a generator
+covering definition, principle and output is composed from the selected
+values with their provenance. An arbitrary unestablished dimension is
+reported as missing, not silently dropped. An incomplete artifact does
+not replace the adopted draft. Public, non-session coordinates may use
+the existing bounded WebRun retrieval; neither the audience nor private
+session material is sent.
+
+Bounded poem and dialogue forms and proposed action plans use an explicit
+theme or goal. The proposed sequence is derived using the finite-state
+planner; it is a draft, not an executed action. These generators are
+still limited to small rhetorical building blocks and do not yet support
+arbitrary styles, long narratives, domain-specialized plans, or broad
+semantic revision. Their closure is a structural result, not an
+independent quality score. Only a limited beginner/general-audience
+interpretation and English/Japanese range is implemented.
+
+All previous 1,091 native dialogue tests and 12 new requirements tests
+passed (1,103 total). Linux, Windows, leak/sanitizer and actual WebRun
+verification passed: [C17 CI 51246575682](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246575682)
+and [WebRun CI 51246576112](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246576112).
+The product is not complete. The official code-checked scores remain
+far below the requested maximum; see [BENCHMARKS.md](BENCHMARKS.md).

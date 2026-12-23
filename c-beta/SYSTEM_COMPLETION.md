@@ -340,3 +340,36 @@ Real HTTPS, general-index and Windows local WebRun CI passed in
 [51243267887](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887).
 The latest portable Windows artifact is
 [17625386174](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887/artifacts/17625386174).
+
+
+### Dimensioned writing and scoped generation (2026-12-23 JST)
+
+R07–R11: explicit topic, audience, genre and requested dimensions now
+have a separate input plan. Each requested factual relation must close
+through HDS, with independent provenance and bounded public WebRun
+retrieval; unresolved dimensions cannot silently become a completed
+document. Bounded theme poetry, dialogue and goal-plan candidates
+extend the ordinary authoring path, but these are limited building blocks,
+not unrestricted language generation or comprehensive domain plans.
+New creative fragments do not become factual claims.
+
+No R01–R13 domain is closed. Broad document understanding and long-form
+generation, cross-turn reference resolution, generalized condition and
+scope handling, non-Japanese/English meaning, stylistic range and
+constructive realization of compound requirements remain substantial
+gaps. Both the owner's product-acceptance and maximum-score goals
+remain unmet.
+
+Implementation [3fe2eb83](https://github.com/gatchimuchio/MINIDORA-BETA/commit/3fe2eb83d513cba36d7dc880074f6b62a6a359b5)
+was tested on a temporary verification branch because the interactive
+executor was unavailable, then fast-forwarded unchanged to main.
+Independent requirements/regression tests: 1,103 passed (12 added).
+[C17 Linux/Windows/sanitizer 51246575682](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246575682)
+and [real WebRun 51246576112](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246576112)
+all passed. Latest [portable Windows artifact 17626553513](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246576112/artifacts/17626553513).
+
+Fixed official benchmark CI [51247080569](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569)
+executed 23,510 original turns, without transport errors. CoQA EM 0.4%,
+F1 0.8%, COLLIE 4.9038% unchanged; Multi-IF pooled mean 17.00104776796519%
+(previous 17.004165946948664%). The small decline is retained rather
+than hidden. The benchmark records are in BENCHMARKS.md.

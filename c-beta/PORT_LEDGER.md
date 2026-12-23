@@ -522,3 +522,13 @@ Windowsビルド未検査。生成入力での一致は完全等価性の証明�
 - Linux C17 WEB=1の対話744件（626+118）、既存3ネイティブ試験、
   HTTPループバック合格。独立CI・全IFEvalは同一版で別途計測。
   旧系統・判断コアは変更していない。BETA_COMPLETE=false。
+
+
+### Dimensioned writer continuation
+
+Implementation `3fe2eb83d513cba36d7dc880074f6b62a6a359b5`: added shared topic/dimension plan and
+bounded creative/proposal generation. Public C17 module tests 1,103/1,103,
+Linux/Windows/sanitizer and real WebRun CI successful. Existing legacy
+systems remain frozen. Scores and remaining requirements are tracked in
+BENCHMARKS.md and SYSTEM_COMPLETION.md; arbitrary response and writing
+are not complete.
