@@ -10,6 +10,10 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 - [Linux, Windows and sanitizer CI](.github/workflows/minidora-c-beta-ci.yml)
 - [Optional IFEval workflow (manual dispatch)](.github/workflows/minidora-c-beta-ifeval.yml)
 
+### Verification branch candidate (not merged)
+
+[Independent fixed-oracle CI 51317747844](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51317747844) returned all 23,510 inputs: CoQA EM 0.4%, F1 0.8% (prior main 0.5%, 0.9%; first candidate 0.3%, 0.7%), Multi-IF pooled average 17.0116%, COLLIE 4.9038% (both unchanged). The candidate improves the independently tested semantics, but has not regained the prior aggregate score. Main retained. [Candidate evidence](c-beta/evidence/oracle-observation-20261223-source-hypotheses). The last main-verified build below remains current on main.
+
 ### Latest verified C BETA build
 
 Implementation commit [42114d5](https://github.com/gatchimuchio/MINIDORA-BETA/commit/42114d597dea64ed696429573182a7e69441ccba) integrates [compositional request and source workflows](c-beta/README.md#compositional-request-and-source-workflows). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.

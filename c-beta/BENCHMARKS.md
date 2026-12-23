@@ -868,3 +868,17 @@ All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport er
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. The integrated request and result flow is a bounded functional improvement; aggregate external evaluation scores have not improved. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-source-workflows). No benchmark items or answer adaptations. BETA_COMPLETE=false.
+
+
+## Candidate — Source-local participant references and isolated query hypotheses (2026-12-23 JST)
+
+First candidate `1d3402e1142e1622e955f21b7fd72d20655a9c29` and corrected candidate `f0bcc0c31c18cdcbd8af4c8167e5c5b6e19bf4d6` are measured by unchanged datasets/checkers; native tests passed on the corrected revision. Both experiments returned all 23,510 inputs. The correction was guided by independent source-reference trials, not benchmark contents. Neither candidate was advanced to main.
+
+| Official evaluation | Verified main | First candidate | Corrected candidate |
+|---|---:|---:|---:|
+| CoQA EM | 0.5% | 0.3% | 0.4% |
+| CoQA F1 | 0.9% | 0.7% | 0.8% |
+| Multi-IF pooled mean | 17.01160254990843% | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+Internal closures CoQA 110 → 76 → 89 / 7,983; Multi-IF 1,235/13,447 and COLLIE 0/2,080 unchanged. Internal closure is not correctness. Zero API rejections, runtime WebRun calls or transport errors in these offline evaluations. No individual examples, outputs or reference answers consulted; no modified dataset/checker or item adaptation. Maximum attainable scores unmet (CoQA EM ceiling 98.4373042715771%). [Candidate aggregate evidence](evidence/oracle-observation-20261223-source-hypotheses).
