@@ -546,6 +546,8 @@ static void integrated_author_reading(const MdChatConfig *config){
     check(d,"Passage: Elin said the alarm was broken. Question: Was the alarm broken?","cannot be established",false);
     /* Lexical homographs and nominal head agreement: independent
        product-level fixtures, including ambiguity and source reuse. */
+    exact_document(d,"Passage: Rina reported the gate was open. Question: What did Rina report?","the gate was open");
+    check(d,"Was the gate open?","cannot be established",false);
     exact_document(d,"Passage: The inspection reports arrived on Monday. Question: What arrived?","The inspection reports");
     exact_document(d,"When?","on Monday");
     exact_document(d,"Passage: The valves of the pressure vessel are leaking. Question: What is leaking?","The valves of the pressure vessel");

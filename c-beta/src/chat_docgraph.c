@@ -241,9 +241,34 @@ static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Cl
     if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
     return adjunct(t,i,z,c->speech,(c->aspect&A_PASSIVE));
 }
+static int phrase_person(const Knowledge *k,const Tokens *t,size_t a,size_t z);
+static int nominal_support(const Knowledge *k,const Tokens *t,size_t a,size_t z);
+static bool finite_person(const Knowledge *k,const Tokens *t,const Pred *p,int person);
+/* A finite content clause need not carry an overt "that". Its exact
+ * subject and finite boundary must be independently licensed; this is
+ * only an opaque content operand, never an observed embedded fact. */
+static bool implicit_content(const Knowledge*k,const Tokens*t,size_t a,size_t z){
+    if(z-a<2||t->t[a].quote)return false;
+    size_t count=0;
+    for(size_t i=a+1;i<z;i++){
+        if(t->t[i].quote||punct(t,i))break;
+        if(!np(t,a,i)||nominal_support(k,t,a,i)<=0)continue;
+        int person=phrase_person(k,t,a,i);Pred p={0};
+        unsigned forms=LX_PAST|LX_THIRD|(person!=3?LX_BASE:0u);
+        if(predicate(k,t,i,z,forms,&p)&&finite_person(k,t,&p,person)){
+            if(++count>1)return false;
+        }
+    }
+    return count==1;
+}
 static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,size_t*embedded){
     if(embedded)*embedded=z;
     if(a>=z)return true;
+    if(contentverb(c->lemma)&&!in(t,a,"that|whether|if|to")&&implicit_content(k,t,a,z)){
+        if(embedded)*embedded=a;
+        c->complement=C_DECLARATIVE;
+        return put(c,COMP,t,a,z);
+    }
     size_t b=a;int role=THEME;
     while(b<z){
         if(punct(t,b)&&!eq(t,b,"\"")){b++;continue;}
@@ -287,7 +312,7 @@ static size_t nominal_head(const Tokens *t,size_t a,size_t z){
     for(size_t i=a+1;i<z;i++)if(in(t,i,"of|with|without|in|on|at|from|for|by|near|under|over"))return i-1;
     return z-1;
 }
-static int phrase_person(const Tokens *t,size_t a,size_t z){
+static int phrase_person(const Knowledge *k,const Tokens *t,size_t a,size_t z){
     if(a>=z)return 0;
     if(z==a+1){if(eq(t,a,"i"))return 1;if(in(t,a,"you|we|they"))return 2;if(in(t,a,"he|she|it"))return 3;}
     size_t h=nominal_head(t,a,z);
@@ -295,7 +320,10 @@ static int phrase_person(const Tokens *t,size_t a,size_t z){
     if(in(t,a,"a|an|this|that|each|every"))return 3;
     if(in(t,a,"these|those|both|many|several|two|three|four|five|six|seven|eight|nine|ten"))return 2;
     if(isupper((unsigned char)*t->t[a].a)&&!in(t,a,"the|my|your|his|her|its|our|their|some|any|all|no")&&
-       (a==h||isupper((unsigned char)*t->t[h].a)))return 3;
+       (a==h||isupper((unsigned char)*t->t[h].a))){
+        LexSenses nominal={0};
+        if(!lexicon_nominal_senses(k->lexicon,t->t[h].word,LEX_EN,&nominal)||!nominal.n)return 3;
+    }
     int n=lexical_nominal_number(t->t[h].word);return n==2?2:n==1?3:0;
 }
 /* Negative means a lexical contradiction, zero an unobserved head and
@@ -304,6 +332,11 @@ static int phrase_person(const Tokens *t,size_t a,size_t z){
 static int nominal_support(const Knowledge *k,const Tokens *t,size_t a,size_t z){
     if(a>=z)return -1;
     if(!np(t,a,z))return 0;
+    /* An article cannot start a new unlinked nominal inside the
+       governing group. Prepositional and coordinated nominals have
+       their own explicit introduced boundary. */
+    for(size_t j=a+1;j<z;j++)if(in(t,j,"the|a|an|this|these|those|my|your|his|her|its|our|their")&&
+       !in(t,j-1,"of|with|without|in|on|at|from|for|by|near|under|over|and|or"))return -1;
     size_t h=nominal_head(t,a,z);const char *w=t->t[h].word;
     if(z==a+1&&in(t,a,"i|you|he|she|it|we|they|me|him|her|us|them"))return 1;
     LexSenses nouns={0},adjs={0};LexVerb v={0};
@@ -331,12 +364,12 @@ static bool finite_person(const Knowledge *k,const Tokens *t,const Pred *p,int p
  * it cannot leave its verbal token inside an ordinary object as if it
  * were a noun. An unresolved equal-evidence split is not a fact. */
 static int finite_boundary(const Knowledge*k,const Tokens*t,size_t a,size_t se,size_t z,const Pred*p){
-    int subject=nominal_support(k,t,a,se),person=phrase_person(t,a,se);
+    int subject=nominal_support(k,t,a,se),person=phrase_person(k,t,a,se);
     if(subject<0||!finite_person(k,t,p,person))return -1;
     Clause trial={0};strcpy(trial.lemma,p->lemma);trial.aspect=p->aspect;trial.speech=speechverb(p->lemma);
     if(!roles(k,t,p->end,z,&trial,NULL)){clause_free(&trial);return -1;}
-    int object=0;
-    if(trial.role[THEME]&&!trial.speech&&!one(p->lemma,"be|become|seem|remain|look|feel|sound|appear|turn|get|grow")){
+    int object=1;
+    if(trial.role[THEME]&&!one(p->lemma,"be|become|seem|remain|look|feel|sound|appear|turn|get|grow")){
         Tokens obj;tokens(trial.role[THEME],&obj);
         if(!obj.limited)object=nominal_support(k,&obj,0,obj.n);
     }
@@ -369,7 +402,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
             size_t se=i;while(se>a&&adverb(t->t[se-1].word))se--;
             if(!np(t,a,se))continue;
             unsigned allowed=LX_PAST|LX_THIRD;
-            int person=phrase_person(t,a,se);
+            int person=phrase_person(k,t,a,se);
             if(person!=3)allowed|=LX_BASE;
             Pred x={0};if(!predicate(k,t,i,z,allowed,&x))continue;
             if(i+1<z&&in(t,i+1,"of|and")&&!aux(t->t[i].word))continue;
@@ -1046,7 +1079,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         const char *shown=q->polar||q->ask!=THEME||q->open||c->speech?val:bare(val);
         char *literal=NULL;
         if(!q->polar&&c->role[COMP]&&val==c->role[COMP]){
-            if(c->complement==C_DECLARATIVE&&strlen(val)>5)shown=val+5;
+            if(c->complement==C_DECLARATIVE&&strlen(val)>5&&tolower((unsigned char)val[0])=='t'&&tolower((unsigned char)val[1])=='h'&&tolower((unsigned char)val[2])=='a'&&tolower((unsigned char)val[3])=='t'&&isspace((unsigned char)val[4]))shown=val+5;
             else if(c->complement==C_QUOTATION){size_t n=strlen(val),w=quote_width(val);if(n>2*w){literal=chat_slice(val+w,n-2*w);if(!literal){free(qty);evidence_free(&members);return false;}shown=literal;}}
         }
         if(c->role[COMP]||c->role[PURPOSE]||c->role[TOPIC])r->semantic_used=true;
@@ -1373,7 +1406,7 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
            a noun inside the subject must never become the verb. */
         if(raw){
             size_t pos=i-a-1;Pred p={0};
-            if(predicate(k,&st,pos,st.n,LX_BASE|LX_THIRD|LX_PAST,&p)&&finite_person(k,&st,&p,phrase_person(&st,0,pos))){
+            if(predicate(k,&st,pos,st.n,LX_BASE|LX_THIRD|LX_PAST,&p)&&finite_person(k,&st,&p,phrase_person(k,&st,0,pos))){
                 strcpy(c.lemma,p.lemma);c.tense=p.tense;c.aspect=p.aspect;c.negative=p.negative;c.scope=p.scope;strcpy(c.modal_word,p.modal_word);c.speech=speechverb(p.lemma);
                 if((p.aspect&A_PASSIVE))c.role[THEME]=chat_dup(subject);else c.role[ACTOR]=chat_dup(subject);
                 size_t tail=st.n;int ask=pattern.ask;
@@ -1483,12 +1516,12 @@ static bool subject_surface(ChatBuf *b,const char *s,bool subject){
     char first=(char)(subject?toupper((unsigned char)s[0]):det?tolower((unsigned char)s[0]):s[0]);
     return cb_addn(b,&first,1)&&cb_add(b,s+1);
 }
-static int agreement(const char *s){
+static int agreement(const Knowledge *k,const char *s){
     s=pron_case(s,true);Tokens t;tokens(s,&t);
-    return t.limited?0:phrase_person(&t,0,t.n);
+    return t.limited?0:phrase_person(k,&t,0,t.n);
 }
 static bool finite_agreement(const Knowledge *k,const Tokens *t,const Pred *p,const char *subject){
-    int person=agreement(subject);return person&&finite_person(k,t,p,person);
+    int person=agreement(k,subject);return person&&finite_person(k,t,p,person);
 }
 static bool strict_role_match(const Tokens *t,size_t a,size_t z,const char *value,size_t *next){
     Tokens v;tokens(value,&v);if(v.limited||!v.n||a+v.n>z)return false;
@@ -1529,7 +1562,7 @@ static bool add_inflected(const Knowledge *k,ChatBuf *b,const char *lemma,unsign
 }
 static bool realize_voice(const Knowledge *k,const Clause *c,const char *observed,ChatBuf *b){
     bool passive=!(c->aspect&A_PASSIVE);const char *sub=c->role[passive?THEME:ACTOR],*obj=c->role[passive?ACTOR:THEME];
-    int person=agreement(sub);if(!person)return false;
+    int person=agreement(k,sub);if(!person)return false;
     if(!subject_surface(b,sub,true)||!cb_add(b," "))return false;
     const char *chain[4]={0};unsigned forms[4]={0};size_t n=0;
     unsigned form=c->tense==T_PAST?LX_PAST:person==3?LX_THIRD:LX_BASE;
@@ -1949,7 +1982,7 @@ static bool group_atomic(const Knowledge *k,const char *raw,const char *shared,G
     }
     if(!shared||contextual_role(shared))return false;
     Tokens t;tokens(raw,&t);if(t.limited||!t.n)return false;
-    unsigned forms=LX_PAST|LX_THIRD;if(agreement(shared)!=3)forms|=LX_BASE;
+    unsigned forms=LX_PAST|LX_THIRD;if(agreement(k,shared)!=3)forms|=LX_BASE;
     if(!predicate(k,&t,0,t.n,forms,&p))return false;
     ChatBuf b={0};if(!cb_fmt(&b,"%s %s",shared,raw)){free(b.s);return false;}
     u->surface=cb_take(&b);if(!u->surface)return false;
