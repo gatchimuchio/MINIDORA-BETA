@@ -232,15 +232,17 @@ static bool compare_work(MdChat *c,Work *w,const ChatQuery *q){
     bool lexical=false;
     for(size_t i=0;i<w->n;i++)for(size_t j=0;j<w->evidence[i].n;j++)
         if(chat_contains(w->evidence[i].e[j].origin,"lexical observation"))lexical=true;
-    if(lexical){char *value=NULL;if(!lexicon_compare(c->knowledge.lexicon,q->subject,q->other,q->english,&value))return false;
-        if(value){Evidence *e=coordinate(w,"比較対象","共通語義分類");bool ok=e&&evidence_add(e,value,"WordNet 3.0 / Japanese WordNet",value,"lexicon-v1");free(value);if(!ok)return false;}}
+
     char *a[64]={0},*b[64]={0};kb_properties(&c->knowledge,q->subject,a,64);kb_properties(&c->knowledge,q->other,b,64);
     bool ok=true;
     for(size_t i=0;i<64&&a[i]&&w->n<8&&ok;i++){
         const char *r=a[i];if(!strcmp(r,"definition")||strstr(r,"_en")||!strcmp(r,"memory"))continue;
         for(size_t j=0;j<64&&b[j];j++)if(!strcmp(r,b[j])){ok=fact(w,&c->knowledge,q->subject,r,q->english)&&fact(w,&c->knowledge,q->other,r,q->english);break;}
     }
-    for(size_t i=0;i<64;i++){free(a[i]);free(b[i]);}return ok;
+    for(size_t i=0;i<64;i++){free(a[i]);free(b[i]);}
+    if(ok&&lexical&&w->n<8){char *value=NULL;if(!lexicon_compare(c->knowledge.lexicon,q->subject,q->other,q->english,&value))return false;
+        if(value){Evidence *e=coordinate(w,"比較対象","共通語義分類");bool ok=e&&evidence_add(e,value,"WordNet 3.0 / Japanese WordNet",value,"lexicon-v1");free(value);if(!ok)return false;}}
+    return ok;
 }
 static bool remember_turn(const ChatQuery *q,const char *input,Work *w){
     Evidence *e=coordinate(w,"利用者指示","記憶操作");if(!e)return false;
@@ -855,7 +857,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_TEXT_MAX||!chat_utf8(input))return false;
     char *clauses[SEM_MAX]={0};size_t n=lang_sentences(input,clauses,SEM_MAX);
-    bool split=n>1,mixed=false,independent=true;ChatIntent first=CHAT_FACT;
+    bool split=n>1,mixed=false,independent=true,definitions=true;ChatIntent first=CHAT_FACT;
     /* Only independent interrogatives may split. A passage, translation,
        premise, quotation, or explicit command remains one input. */
     if(chat_contains(input,":")||chat_contains(input,"：")||chat_contains(input,"「")||chat_contains(input,"『")||chat_contains(input,"\""))split=false;
@@ -865,6 +867,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
         if(!q||!language_parse(&c->knowledge,clauses[i],c->last_topic,c->last_relation,&cq)){split=false;query_free(&cq);break;}
         if(cq.intent!=CHAT_FACT&&cq.intent!=CHAT_COMPARE&&cq.intent!=CHAT_CALCULATE&&cq.intent!=CHAT_PROVE&&cq.intent!=CHAT_CLARIFY)split=false;
         independent&=independent_question(clauses[i]);
+        definitions&=cq.intent==CHAT_FACT&&cq.relation&&chat_equal(cq.relation,"definition");
         if(i==0)first=cq.intent;else if(cq.intent!=first)mixed=true;
         query_free(&cq);
     }
@@ -876,7 +879,7 @@ static bool chat_turn_core(MdChat *c,const char *input,MdChatReply *reply){
         SemPlan joint={0};
         bool ok=sem_parse(&c->knowledge,input,&c->focus,&joint);
         if(!ok){for(size_t i=0;i<n;i++)free(clauses[i]);return false;}
-        separate=first==CHAT_CALCULATE||first==CHAT_COMPARE||!joint.handled||joint.ambiguous||joint.count<n;
+        separate=definitions||first==CHAT_CALCULATE||first==CHAT_COMPARE||!joint.handled||joint.ambiguous||joint.count<n;
         sem_plan_free(&joint);
     }
     if(!separate){for(size_t i=0;i<n;i++)free(clauses[i]);return turn_one(c,input,reply,true);}

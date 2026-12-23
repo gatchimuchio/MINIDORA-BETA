@@ -289,6 +289,13 @@ static bool en_body(const Knowledge *k,const SemFocus *focus,char *s,SemPlan *p,
         }
     }
     if(at(s,"the "))memmove(s,s+4,strlen(s+4)+1);
+    /* When the article precedes an existing canonical entity, it is
+       syntax rather than part of the entity name. Do not demote the
+       established fact to a dictionary-only observation. */
+    if(lexical_form&&!verify){
+        size_t width=at(s,"a ")?2u:at(s,"an ")?3u:0u;
+        if(width&&known_entity(k,s+width))memmove(s,s+width,strlen(s+width)+1);
+    }
     const char *const ofs[]={" of "};size_t w=0;const char *of=separator(k,s,ofs,1,true,&w);
     Words subs={0},rels={0};char *a=NULL,*b=NULL,*expected=NULL;bool ok=true,negative=false;
     if(of){
