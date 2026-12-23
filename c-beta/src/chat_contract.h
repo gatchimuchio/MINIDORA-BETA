@@ -22,6 +22,8 @@ typedef struct {
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 bool contract_parse(const char *input,OutContract *c);
+/* An explicit continuation wrapper owns only the new request body. */
+const char *contract_continuation_body(const char *input);
 /* Explicitly scoped output controls only; no prior-answer ownership. */
 bool contract_controls(const char *input,OutContract *c);
 void contract_free(OutContract *c);

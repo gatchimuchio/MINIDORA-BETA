@@ -30,7 +30,39 @@ static const char *first(const char *a,const char *const *needles,size_t n,size_
     return out;
 }
 void writeplan_free(WritePlan *p){
-    free(p->topic);free(p->audience);for(size_t i=0;i<p->count;i++)free(p->axes[i]);*p=(WritePlan){0};
+    free(p->topic);free(p->audience);for(size_t i=0;i<p->other_count;i++)free(p->others[i]);for(size_t i=0;i<p->count;i++)free(p->axes[i]);*p=(WritePlan){0};
+}
+bool writeplan_clone(const WritePlan *p,WritePlan *out){
+    *out=*p;out->topic=out->audience=NULL;out->count=out->other_count=0;
+    memset(out->axes,0,sizeof out->axes);memset(out->others,0,sizeof out->others);
+    if(p->topic&&!(out->topic=chat_dup(p->topic)))goto fail;
+    if(p->audience&&!(out->audience=chat_dup(p->audience)))goto fail;
+    for(size_t i=0;i<p->count;i++){out->axes[out->count]=chat_dup(p->axes[i]);if(!out->axes[out->count])goto fail;out->count++;}
+    for(size_t i=0;i<p->other_count;i++){out->others[out->other_count]=chat_dup(p->others[i]);if(!out->others[out->other_count])goto fail;out->other_count++;}
+    return true;
+fail:writeplan_free(out);return false;
+}
+const char *writeplan_subject(const WritePlan *p,size_t i){return !i?p->topic:i<=p->other_count?p->others[i-1]:NULL;}
+void writer_state_free(WriterState *s){
+    if(!s)return;
+    writeplan_free(&s->plan);
+    for(size_t i=0;i<s->n;i++){free(s->coords[i].subject);free(s->coords[i].relation);free(s->coords[i].selected);free(s->coords[i].origin);evidence_free(&s->coords[i].evidence);}
+    free(s);
+}
+bool writer_coordinate_set(WriteCoordinate *c,const char *subject,const char *relation,const Evidence *e,const char *selected,const char *origin,bool external,bool session){
+    c->subject=chat_dup(subject);c->relation=chat_dup(relation);c->selected=chat_dup(selected);c->origin=chat_dup(origin);c->external=external;c->session=session;
+    if(!c->subject||!c->relation||!c->selected||!c->origin)return false;
+    for(size_t i=0;i<e->n;i++){
+        const MdDecisionEvidence *v=&e->e[i];if(!evidence_add(&c->evidence,v->value,v->origin,v->document,v->version))return false;
+    }
+    return true;
+}
+bool writer_state_clone(const WriterState *s,WriterState **out){
+    *out=NULL;if(!s)return true;
+    WriterState *v=calloc(1,sizeof(*v));if(!v)return false;
+    bool ok=writeplan_clone(&s->plan,&v->plan);v->visible_origins=s->visible_origins;v->scene_units=s->scene_units;
+    for(size_t i=0;i<s->n&&ok;i++){v->n++;const WriteCoordinate *c=&s->coords[i];ok=writer_coordinate_set(&v->coords[i],c->subject,c->relation,&c->evidence,c->selected,c->origin,c->external,c->session);}
+    if(!ok){writer_state_free(v);return false;}*out=v;return true;
 }
 static bool axes(WritePlan *p,const char *a,const char *end){
     const char *const en[]={","," and "};
@@ -66,33 +98,55 @@ static bool extra_controls(const char *s){
     for(size_t i=0;i<sizeof controls/sizeof *controls;i++)if(chat_contains(s,controls[i]))return true;
     return false;
 }
+static bool subjects(WritePlan *p,const char *a,const char *end){
+    const char *const en[]={","," and "};const char *const ja[]={"、","と","および","及び"};
+    const char *const *sep=p->english?en:ja;size_t count=p->english?2:4;
+    size_t n=0;
+    while(a<end){
+        while(a<end&&isspace((unsigned char)*a))a++;
+        if(p->english&&at(a,"and "))a+=4;
+        if(p->english&&at(a,"the "))a+=4;
+        if(a>=end||n==WRITE_SUBJECTS){p->valid=false;return true;}
+        size_t which=0;const char *z=first(a,sep,count,&which);if(!z||z>end)z=end;
+        char *v=part(a,z);if(!v)return false;
+        if(!scoped_topic(v)||extra_controls(v)){free(v);p->valid=false;return true;}
+        for(size_t i=0;i<n;i++)if(chat_equal(writeplan_subject(p,i),v))p->valid=false;
+        if(n==0)p->topic=v;else p->others[p->other_count++]=v;
+        n++;if(z==end)break;a=z+strlen(sep[which]);if(a>=end){p->valid=false;return true;}
+    }
+    if(n<2||n*p->count>WRITE_AXES)p->valid=false;
+    return true;
+}
 static bool parse_en(char *s,WritePlan *p){
     const char *a=s,*end=s+strlen(s);
     const char *const commands[]={"could you please ","could you ","please ","can you "};
     for(size_t i=0;i<sizeof commands/sizeof *commands;i++)if(at(a,commands[i])){a+=strlen(commands[i]);break;}
     const char *const work[]={"write ","draft ","compose ","create ","prepare "};
     for(size_t i=0;i<sizeof work/sizeof *work;i++)if(at(a,work[i])){p->document=true;a+=strlen(work[i]);break;}
-    bool explain=false;
-    if(!p->document){if(at(a,"explain ")){explain=true;a+=8;}else if(at(a,"describe ")){explain=true;a+=9;}else return true;}
+    bool explain=false,compare=false;
+    if(!p->document){if(at(a,"explain ")){explain=true;a+=8;}else if(at(a,"describe ")){explain=true;a+=9;}else if(at(a,"compare ")){explain=compare=true;a+=8;}else return true;}
     else {
         if(at(a,"a "))a+=2;else if(at(a,"an "))a+=3;
         if(at(a,"short "))a+=6;else if(at(a,"brief "))a+=6;
-        const char *const genres[]={"article ","report ","overview ","explanation ","guide ","essay ","poem ","dialogue ","conversation ","plan ","action plan ","proposal "};
+        const char *const genres[]={"article ","report ","overview ","explanation ","guide ","essay ","poem ","dialogue ","conversation ","plan ","action plan ","proposal ","comparison "};
         size_t g=0;for(;g<sizeof genres/sizeof *genres;g++)if(at(a,genres[g]))break;
         if(g==sizeof genres/sizeof *genres)return true;
         a+=strlen(genres[g]);
-        p->kind=g<6?WP_EXPOSITION:g==6?WP_POEM:g<9?WP_DIALOGUE:WP_PLAN;
+        p->kind=g<6||g==12?WP_EXPOSITION:g==6?WP_POEM:g<9?WP_DIALOGUE:WP_PLAN;
+        compare=g==12;
+        if(p->kind==WP_EXPOSITION&&at(a,"comparing ")){compare=true;a+=10;}else{
         const char *const prep[]={"about ","on ","of ","regarding ","to ","for "};
         size_t k=0;for(;k<sizeof prep/sizeof *prep;k++)if(at(a,prep[k]))break;
         if(k==sizeof prep/sizeof *prep){p->kind=WP_NONE;return true;}
         if(p->kind!=WP_PLAN&&k>=4){p->kind=WP_NONE;return true;}
         a+=strlen(prep[k]);
+        }
     }
     if(explain)p->kind=WP_EXPOSITION;
     const char *const facet[]={" covering "," including "," addressing "," focusing on "};
     size_t which=0;const char *z=first(a,facet,sizeof facet/sizeof *facet,&which);
     /* Existing general topical exposition remains the fallback. */
-    if(p->kind==WP_EXPOSITION&&!z){p->kind=WP_NONE;return true;}
+    if(p->kind==WP_EXPOSITION&&!z&&(!p->session_scope||compare)){p->kind=WP_NONE;return true;}
     p->handled=true;p->valid=true;
     const char *topic_end=z?z:end;
     const char *aud=loc(a," for ");if(aud&&p->kind!=WP_PLAN){
@@ -107,7 +161,7 @@ static bool parse_en(char *s,WritePlan *p){
     }
     if(at(a,"the ")&&p->kind==WP_EXPOSITION)a+=4;
     if(a>topic_end){p->valid=false;return true;}
-    p->topic=part(a,topic_end);if(!p->topic)return false;
+    if(compare){if(!subjects(p,a,topic_end))return false;}else{p->topic=part(a,topic_end);if(!p->topic)return false;}
     if(!scoped_topic(p->topic)||!audience_supported(p->audience)||extra_controls(p->topic))p->valid=false;
     for(size_t i=0;i<p->count;i++)if(extra_controls(p->axes[i]))p->valid=false;
     return true;
@@ -120,11 +174,11 @@ static bool parse_ja(char *s,WritePlan *p){
         p->topic=part(s,end-strlen(endings[i]));if(!p->topic)return false;
         p->valid=scoped_topic(p->topic)&&!extra_controls(p->topic);return true;
     }
-    const char *const fin[]={"含めて説明して","含めて解説して","含めて記事を書いて","含めて解説を書いて","含めて説明文を書いて","含めて報告書を書いて"};
+    const char *const fin[]={"含めて説明して","含めて解説して","含めて記事を書いて","含めて解説を書いて","含めて説明文を書いて","含めて報告書を書いて","含めて比較して","含めて比較記事を書いて"};
     size_t f=0;for(;f<sizeof fin/sizeof *fin;f++)if(ends(s,fin[f]))break;
     const char *about=loc(s,"について"),*begin=NULL,*axis_end=NULL,*topic_end=NULL;
     const char *topic_start=s;
-    if(f<sizeof fin/sizeof *fin&&about){begin=about+strlen("について");if(at(begin,"、"))begin+=strlen("、");axis_end=end-strlen(fin[f]);topic_end=about;p->document=f>=2;}
+    if(f<sizeof fin/sizeof *fin&&about){begin=about+strlen("について");if(at(begin,"、"))begin+=strlen("、");axis_end=end-strlen(fin[f]);topic_end=about;p->document=f>=2&&f!=6;}
     else {
         const char *lead=loc(s,"を含めて、");
         const char *const tail[]={"について説明して","について解説して","についての記事を書いて","についての解説を書いて","についての報告書を書いて"};
@@ -140,8 +194,8 @@ static bool parse_ja(char *s,WritePlan *p){
         p->audience=part(begin,begin+strlen(aud[i])-strlen("向けに"));if(!p->audience)return false;
         begin+=strlen(aud[i]);if(at(begin,"、"))begin+=strlen("、");break;
     }
-    p->topic=part(topic_start,topic_end);if(!p->topic)return false;
     if(!axes(p,begin,axis_end))return false;
+    if(f==6||f==7){if(!subjects(p,topic_start,topic_end))return false;}else{p->topic=part(topic_start,topic_end);if(!p->topic)return false;}
     if(!scoped_topic(p->topic)||extra_controls(p->topic)||!audience_supported(p->audience))p->valid=false;
     for(size_t i=0;i<p->count;i++)if(extra_controls(p->axes[i]))p->valid=false;
     return true;
@@ -151,7 +205,20 @@ bool writeplan_parse(const char *input,WritePlan *p){
     if(strlen(input)>CHAT_QUERY_MAX||strpbrk(input,"\r\n")||chat_contains(input,"Notes:")||chat_contains(input,"資料:"))return true;
     p->english=chat_is_english(input);char *s=chat_trim(input);if(!s)return false;
     trim_end(s);
-    bool ok=p->english?parse_en(s,p):parse_ja(s,p);free(s);return ok;
+    /* Explicit data ownership is a request qualifier, not a relation
+       name. Restrict it to the outer authoring shell. */
+    if(p->english){
+        const char *const sources[]={" from our conversation"," based on what i said"," from what i told you"," using our conversation"};
+        for(size_t i=0;i<sizeof sources/sizeof *sources;i++)if(ends(s,sources[i])){
+            s[strlen(s)-strlen(sources[i])]=0;p->session_scope=true;break;
+        }
+    }else{
+        const char *const sources[]={"会話で述べた内容から、","会話で述べた内容に基づいて、","先ほどの会話から、"};
+        for(size_t i=0;i<sizeof sources/sizeof *sources;i++)if(at(s,sources[i])){
+            memmove(s,s+strlen(sources[i]),strlen(s+strlen(sources[i]))+1);p->session_scope=true;break;
+        }
+    }
+    bool ok=p->english?parse_en(s,p):parse_ja(s,p);if(ok&&p->session_scope&&p->kind!=WP_EXPOSITION)p->valid=false;free(s);return ok;
 }
 const char *writeplan_relation(const Knowledge *k,const char *axis){
     const char *canonical=kb_alias(k,"relation",axis);
@@ -166,6 +233,82 @@ const char *writeplan_relation(const Knowledge *k,const char *axis){
     };
     for(size_t i=0;i<sizeof map/sizeof *map;i++)if(chat_equal(axis,map[i].alias))return map[i].relation;
     return canonical; /* no assumed equivalence for arbitrary facets */
+}
+void writefollow_free(WriteFollow *f){free(f->operand);free(f->replacement);*f=(WriteFollow){0};}
+bool writefollow_parse(const char *input,WriteFollow *f){
+    *f=(WriteFollow){0};if(strlen(input)>CHAT_QUERY_MAX||strpbrk(input,"\r\n:;"))return true;
+    char *s=chat_trim(input);if(!s)return false;trim_end(s);f->english=chat_is_english(s);
+    const char *a=s,*z=s+strlen(s);if(at(a,"please "))a+=7;if(at(a,"now "))a+=4;
+    static const struct {const char *head;WriteFollowKind kind;bool draft;} en[]={
+        {"do the same for ",WF_NEW_SUBJECT,false},{"same for ",WF_NEW_SUBJECT,false},{"write the same kind of document about ",WF_NEW_SUBJECT,false},
+        {"also cover ",WF_ADD_AXES,false},{"add a section on ",WF_ADD_AXES,true},{"add sections on ",WF_ADD_AXES,true},
+        {"remove the section on ",WF_REMOVE_AXES,true},{"drop the section on ",WF_REMOVE_AXES,true},
+        {"replace the section on ",WF_REPLACE_AXIS,true},{"change the audience to ",WF_AUDIENCE,true}
+    };
+    for(size_t i=0;i<sizeof en/sizeof *en;i++)if(at(a,en[i].head)){
+        f->kind=en[i].kind;f->draft=en[i].draft;a+=strlen(en[i].head);break;
+    }
+    if(f->kind){
+        const char *const suffix[]={" in the draft"," to the draft"," in your previous answer"};
+        for(size_t i=0;i<sizeof suffix/sizeof *suffix;i++)if(ends(a,suffix[i])){z-=strlen(suffix[i]);f->draft=i<2;break;}
+        if(f->kind==WF_REPLACE_AXIS){
+            const char *link=loc(a," with ");if(link&&link<z){f->replacement=part(link+6,z);if(!f->replacement){free(s);return false;}z=link;}
+        }
+    }else{
+        static const struct {const char *tail;WriteFollowKind kind;bool draft;} ja[]={
+            {"についても同じように",WF_NEW_SUBJECT,false},{"についても同じ形式で",WF_NEW_SUBJECT,false},
+            {"も観点に追加して",WF_ADD_AXES,false},
+            {"の節を追加して",WF_ADD_AXES,true},{"の節を削除して",WF_REMOVE_AXES,true},{"向けに変更して",WF_AUDIENCE,true}
+        };
+        if(at(a,"下書きに")){a+=strlen("下書きに");f->draft=true;}
+        for(size_t i=0;i<sizeof ja/sizeof *ja;i++)if(ends(a,ja[i].tail)){
+            f->kind=ja[i].kind;f->draft|=ja[i].draft;z-=strlen(ja[i].tail);break;
+        }
+    }
+    if(f->kind){
+        f->operand=part(a,z);if(!f->operand){free(s);return false;}
+        f->valid=scoped_topic(f->operand)&&!extra_controls(f->operand)&&
+            (f->kind!=WF_REPLACE_AXIS||(scoped_topic(f->replacement)&&!extra_controls(f->replacement)));
+    }
+    free(s);return true;
+}
+bool writefollow_apply(const Knowledge *k,const WriteFollow *f,const WritePlan *old,WritePlan *p){
+    *p=(WritePlan){0};p->handled=true;p->english=f->english;
+    if(!f->valid||!old)return true;
+    if(!writeplan_clone(old,p))return false;
+    if(f->kind==WF_NEW_SUBJECT){
+        if(p->other_count){p->valid=false;return true;}
+        if(!chat_text(&p->topic,f->operand))return false;
+    }else if(f->kind==WF_AUDIENCE){
+        if(p->kind!=WP_EXPOSITION||!audience_supported(f->operand)){p->valid=false;return true;}
+        if(!chat_text(&p->audience,f->operand))return false;
+    }else{
+        if(p->kind!=WP_EXPOSITION){p->valid=false;return true;}
+        if(f->kind==WF_ADD_AXES){
+            /* Interpret additions as dimensions, not literal prose.
+               Preserve original ordering and every unaffected axis. */
+            WritePlan delta={0};delta.english=f->english;delta.valid=true;
+            bool ok=axes(&delta,f->operand,f->operand+strlen(f->operand));
+            if(!ok){writeplan_free(&delta);return false;}
+            if(!delta.valid||p->count+delta.count>WRITE_AXES/(1+p->other_count))p->valid=false;
+            else for(size_t i=0;i<delta.count&&p->valid;i++){
+                const char *relation=writeplan_relation(k,delta.axes[i]);
+                for(size_t j=0;j<p->count;j++)if(chat_equal(relation,writeplan_relation(k,p->axes[j])))p->valid=false;
+                if(p->valid){char *a=chat_dup(delta.axes[i]);if(!a){writeplan_free(&delta);return false;}p->axes[p->count++]=a;}
+            }
+            writeplan_free(&delta);
+        }else{
+            size_t index=p->count;const char *rel=writeplan_relation(k,f->operand);
+            for(size_t i=0;i<p->count;i++)if(chat_equal(rel,writeplan_relation(k,p->axes[i]))){index=i;break;}
+            if(index==p->count){p->valid=false;return true;}
+            if(f->kind==WF_REMOVE_AXES){
+                if(p->count==1){p->valid=false;return true;}
+                free(p->axes[index]);for(size_t i=index+1;i<p->count;i++)p->axes[i-1]=p->axes[i];
+                p->axes[--p->count]=NULL;
+            }else if(!chat_text(&p->axes[index],f->replacement))return false;
+        }
+    }
+    return true;
 }
 /* Generation uses theme or action as an explicit operand. Creative scenes
  * are imaginary; they add no facts to the knowledge or conversation graph. */
@@ -212,12 +355,14 @@ static const CreativeStep scene_steps[CREATIVE_STEPS]={
 /* The short form retains the four core relations. Longer forms elaborate
  * the same imaginary scene instead of appending independent filler. */
 static unsigned scene_phase(size_t i,size_t n){
-    if(n==1)return 0;
-    if(n==2)return i?11:0;
-    if(n==3)return i==0?0:i==1?4:11;
-    if(n==4){const unsigned core[]={0,3,6,11};return core[i];}
-    return (unsigned)((i*11)/(n-1));
+    /* A nested selection of scene roles. Expanding a generated artifact
+       adds roles without changing or deleting earlier fictional events. */
+    static const unsigned priority[CREATIVE_STEPS]={0,11,3,6,1,4,7,9,2,5,8,10};
+    bool present[CREATIVE_STEPS]={0};for(size_t j=0;j<n&&j<CREATIVE_STEPS;j++)present[priority[j]]=true;
+    for(unsigned phase=0;phase<CREATIVE_STEPS;phase++)if(present[phase]){if(!i)return phase;i--;}
+    return 0;
 }
+
 static bool creative_line(const WritePlan *p,const CreativeDomain *d,unsigned phase,unsigned alt,ChatBuf *b){
     const CreativeStep *s=&scene_steps[phase];const char *const *v=p->english?d->en:d->ja;
     const char *x=v[s->left],*y=v[s->right],*topic=p->topic;
@@ -287,7 +432,7 @@ static bool creative_line(const WritePlan *p,const CreativeDomain *d,unsigned ph
     if(p->kind==WP_DIALOGUE)fmt+=p->english?3:4; /* A: / A「 */
     return cb_fmt(b,fmt,alt?y:x,alt?x:y);
 }
-static bool creative(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *b,ChatBuf *proof,bool *complete){
+size_t writeplan_creative_count(const OutContract *format,size_t minimum){
     size_t n=4;const int choices[]={OUT_LINES,OUT_SENTENCES,OUT_ITEMS,OUT_BULLETS,OUT_NUMBERED};
     for(size_t i=0;i<sizeof choices/sizeof *choices;i++)if(format->range[choices[i]].active){
         const OutRange *r=&format->range[choices[i]];
@@ -295,6 +440,11 @@ static bool creative(const Knowledge *k,const WritePlan *p,const OutContract *fo
         if(r->max&&r->max<n)n=r->max;
     }
     if(!n)n=1;
+    if(n<minimum)n=minimum;
+    return n>CREATIVE_STEPS?CREATIVE_STEPS:n;
+}
+static bool creative(const Knowledge *k,const WritePlan *p,const OutContract *format,size_t minimum,ChatBuf *b,ChatBuf *proof,bool *complete){
+    size_t n=writeplan_creative_count(format,minimum);
     size_t domain=creative_domain(k,p);
     SurfacePlan plan={0};char *owned[CREATIVE_STEPS][2]={{0}};bool ok=true;
     plan.n=n;
@@ -302,8 +452,9 @@ static bool creative(const Knowledge *k,const WritePlan *p,const OutContract *fo
         SurfaceUnit *u=&plan.units[i];u->join=i?"\n":"";u->count=2;
         for(unsigned a=0;a<2&&ok;a++){
             ChatBuf line={0};
-            if(p->kind==WP_DIALOGUE)ok=cb_add(&line,p->english?(i%2?"B: ":"A: "):(i%2?"B「":"A「"));
-            if(ok)ok=creative_line(p,&creative_domains[domain],scene_phase(i,n),a,&line);
+            unsigned phase=scene_phase(i,n);
+            if(p->kind==WP_DIALOGUE)ok=cb_add(&line,p->english?(phase%2?"B: ":"A: "):(phase%2?"B「":"A「"));
+            if(ok)ok=creative_line(p,&creative_domains[domain],phase,a,&line);
             if(ok){owned[i][a]=cb_take(&line);ok=owned[i][a]!=NULL;}else free(line.s);
             u->alt[a]=owned[i][a];
         }
@@ -357,7 +508,7 @@ static bool fact_fragment(const char *s,bool en){
     return n==1&&!strpbrk(s,"\r\n!?")&&!chat_contains(s,"？")&&!chat_contains(s,"！");
 }
 static bool fact_variant(const WritePlan *p,const WriteFact *f,size_t index,unsigned variant,bool visible_origin,bool last,ChatBuf *b){
-    const char *topic=p->topic,*axis=f->axis,*value=f->value;
+    const char *topic=f->subject?f->subject:p->topic,*axis=f->axis,*value=f->value;
     size_t len=strlen(value);bool punct=fact_period(value,p->english);
     /* Keep all original qualifications and internal punctuation. Only
        the final ordinary terminator is relocated, never a question or
@@ -367,14 +518,16 @@ static bool fact_variant(const WritePlan *p,const WriteFact *f,size_t index,unsi
     if(p->english){
         if(variant==0)cb_fmt(b,"%s — %s: ",topic,axis);
         else if(variant==1)cb_fmt(b,"%s of %s: ",axis,topic);
-        else if(variant==2){if(index)cb_fmt(b,"Its %s: ",axis);else cb_fmt(b,"%s / %s: ",topic,axis);}
+        else if(variant==2){if(index&&!p->other_count)cb_fmt(b,"Its %s: ",axis);else cb_fmt(b,"%s / %s: ",topic,axis);}
         else cb_fmt(b,"For %s, the %s is: ",topic,axis);
     }else{
         if(variant==0)cb_fmt(b,"%sの%s：",topic,axis);
         else if(variant==1)cb_fmt(b,"%sについて、%sは",topic,axis);
-        else if(variant==2){if(index)cb_fmt(b,"その%s：",axis);else cb_fmt(b,"%sの%s：",topic,axis);}
+        else if(variant==2){if(index&&!p->other_count)cb_fmt(b,"その%s：",axis);else cb_fmt(b,"%sの%s：",topic,axis);}
         else cb_fmt(b,"%sにおける%s：",topic,axis);
     }
+    if(f->external&&!cb_add(b,p->english?"source claim: ":"資料の主張："))return false;
+    if(f->session&&!cb_add(b,p->english?"speaker statement: ":"会話での発言："))return false;
     if(!cb_addn(b,value,len))return false;
     if(visible_origin&&f->origin&&*f->origin)if(!cb_fmt(b,p->english?" (Source: %s)":"（根拠：%s）",f->origin))return false;
     if(last){
@@ -424,11 +577,11 @@ bool writeplan_fact_surface(const WritePlan *p,const WriteFact *facts,size_t n,c
     if(!ok){free(*base);*base=NULL;*fulfilled=false;}
     return ok;
 }
-bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete){
+bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,size_t minimum,ChatBuf *out,ChatBuf *proof,bool *complete){
     *complete=false;if(!p->valid)return true;
     if(!cb_fmt(proof,"generation-kind=%d; scoped-topic=%s",(int)p->kind,p->topic))return false;
     bool ok=false;
-    switch(p->kind){case WP_POEM:case WP_DIALOGUE:return creative(k,p,format,out,proof,complete);
+    switch(p->kind){case WP_POEM:case WP_DIALOGUE:return creative(k,p,format,minimum,out,proof,complete);
         case WP_PLAN:ok=proposal(p,out,proof);break;default:return true;}
     *complete=ok;return ok;
 }

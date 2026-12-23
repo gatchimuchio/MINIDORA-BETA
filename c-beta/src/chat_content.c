@@ -288,7 +288,14 @@ typedef struct {
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
 static void unit_free(Unit *u){doc_discourse_set_free(&u->relations);free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
-struct ContentMaterial {Corpus c;AuthorPlan *author;FormSnapshot form;};
+struct ContentMaterial {Corpus c;AuthorPlan *author;WriterState *writer;FormSnapshot form;};
+const WriterState *content_material_writer(const ContentMaterial *m){return m?m->writer:NULL;}
+bool content_material_set_writer(ContentMaterial **m,const WriterState *writer){
+    if(!writer){if(*m){writer_state_free((*m)->writer);(*m)->writer=NULL;}return true;}
+    WriterState *copy=NULL;if(!writer_state_clone(writer,&copy))return false;
+    if(!*m){*m=calloc(1,sizeof(**m));if(!*m){writer_state_free(copy);return false;}}
+    writer_state_free((*m)->writer);(*m)->writer=copy;return true;
+}
 const FormSnapshot *content_material_form(const ContentMaterial *m){return m&&m->form.base?&m->form:NULL;}
 bool content_material_set_form(ContentMaterial **m,const FormSnapshot *form){
     if(!form||!form->base||!form->format.handled){
@@ -308,7 +315,7 @@ bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
     (*m)->author=calloc(1,sizeof(AuthorPlan));if(!(*m)->author||!author_clone(p,(*m)->author)){content_material_free(*m);*m=NULL;return false;}
     return true;
 }
-void content_material_free(ContentMaterial *m){if(m){form_snapshot_free(&m->form);corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
+void content_material_free(ContentMaterial *m){if(m){writer_state_free(m->writer);form_snapshot_free(&m->form);corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
     *out=*in;out->relations=(DocDiscourseSet){0};
     out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=out->source_question=out->source_answer=NULL;
@@ -329,7 +336,7 @@ bool content_material_clone(const ContentMaterial *m,ContentMaterial **copy){
             for(size_t i=0;i<m->c.n;i++)if(!unit_clone(&m->c.u[i],&z->c.u[z->c.n++])){content_material_free(z);return false;}
         }
     }
-    if(!content_material_set_form(&z,&m->form)){content_material_free(z);return false;}
+    if(!content_material_set_form(&z,&m->form)||!content_material_set_writer(&z,m->writer)){content_material_free(z);return false;}
     *copy=z;return true;
 }
 static bool unsafe_term(const char *s){
@@ -471,7 +478,22 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
     for(size_t i=0;i<count&&ok;i++){
         const ContentSource *s=&sources[i];
         size_t start=c->n;
-        if(s->material&&s->material->author){
+        if(s->material&&s->material->writer){
+            const WriterState *writer=s->material->writer;
+            if(writer->plan.kind==WP_EXPOSITION){
+                for(size_t j=0;j<writer->n&&ok;j++){
+                    const WriteCoordinate *x=&writer->coords[j];
+                    ResultItem result={0};result.kind=x->external?RESULT_SOURCE:RESULT_FACT;
+                    result.subject=(char*)kb_label(k,"entity",x->subject,en);
+                    result.relation=(char*)kb_label(k,"relation",x->relation,en);
+                    result.value=x->selected;result.origin=x->origin;result.supplied=true;
+                    ok=result_unit(k,c,&result,i,j);
+                }
+            }else if(s->text&&*s->text){
+                ok=unit_add(k,c,s->text,i,0,"Generated fictional or proposed content, not factual evidence");
+                if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;u->discourse=DOC_EDGE_NONE;free(u->event_key);u->event_key=NULL;free(u->event_actor);u->event_actor=NULL;free(u->event_alt);u->event_alt=NULL;}
+            }else c->limited=true;
+        }else if(s->material&&s->material->author){
             if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;u->discourse=DOC_EDGE_NONE;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}}else c->limited=true;
         }else if(s->material&&s->material->c.u){
             const Corpus *src=&s->material->c;

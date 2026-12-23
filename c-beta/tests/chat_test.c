@@ -827,6 +827,95 @@ static void request_composition_acceptance(void){
     md_chat_close(c);
 }
 
+/* Whole-turn authoring ownership and retained requirements: assertions
+ * are checked on normal serialized output, not benchmark answers. */
+static void retained_writer_acceptance(void){
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);MdChatReply r={0};
+    const char *both[]={"generator","input","mechanical energy","output","electrical energy","motor","input","electrical energy","output","mechanical energy"};
+    check_sequence(c,"Compare generator and motor covering input and output.",both,10);
+    check_sequence(c,"Write an article comparing generator and motor covering input and output in exactly 2 sentences.",both,10);
+    check_sequence(c,"Make it exactly 4 sentences.",both,10);
+    check(c,"Also cover principle.","Insufficient evidence",false);
+    check_sequence(c,"Show the draft.",both,10);
+    assert(md_chat_turn(c,"Compare generator and generator covering input and output.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Compare generator and unknown object covering input and output.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
+    check_sequence(c,"Show the draft.",both,10);
+    const char *one[]={"input","mechanical energy","output","electrical energy"};
+    const char *three[]={"input","mechanical energy","output","electrical energy","principle","electromagnetic induction"};
+    check_sequence(c,"Write an article about generator covering input and output in exactly 2 sentences.",one,4);
+    check_sequence(c,"Also cover principle in exactly 3 sentences.",three,6);
+    assert(md_chat_turn(c,"Show the draft.",&r)&&r.resolved);
+    OutContract exact={0};exact.range[OUT_SENTENCES]=(OutRange){3,3,true};
+    bool pass=false;char *obs=NULL;assert(contract_verify(&exact,r.text,&pass,&obs)&&pass);free(obs);md_chat_reply_free(&r);cases++;
+    check(c,"Save the draft as \"alternator\".","version 1",true);
+    check(c,"Replace the section on principle with definition.","A machine converting",true);
+    check_sequence(c,"Restore draft named \"alternator\" version 1.",three,6);
+    check(c,"Remove the section on principle.","mechanical energy",true);
+    assert(md_chat_turn(c,"Show the draft.",&r)&&r.resolved&&!strstr(r.text,"electromagnetic induction"));md_chat_reply_free(&r);cases++;
+    check(c,"Make it 2 sentences.","electrical energy",true);
+    const char *motor[]={"motor","input","electrical energy","output","mechanical energy"};
+    check_sequence(c,"Do the same for motor.",motor,5);
+    check_sequence(c,"Show the draft.",motor,5);
+    /* Named snapshot viewed without selection cannot become the working
+       named owner. Both archives remain unchanged after an implicit fork. */
+    check(c,"Save the draft as \"motor notes\".","version 1",true);
+    check_sequence(c,"Show draft named \"alternator\" version 1.",three,6);
+    check(c,"Also cover definition.","A machine converting",true);
+    check_sequence(c,"Show draft named \"motor notes\" version 1.",motor,5);
+    assert(md_chat_turn(c,"Show draft named \"alternator\" version 1.",&r)&&r.resolved&&!strstr(r.text,"A machine converting")&&strstr(r.text,"electromagnetic induction"));md_chat_reply_free(&r);cases++;
+    check(c,"Analyze draft named \"alternator\".","Findings by property",true);
+    check(c,"What is the capital of France?","Paris",true);
+    check(c,"Also cover output.","Incomplete",false);
+    check_sequence(c,"Show draft named \"motor notes\" version 1.",motor,5);
+    /* Independent direct format inheritance works beyond authoring. A new
+       explicit format dimension replaces that axis without affecting the rest. */
+    check(c,"Answer in uppercase. What is the capital of France?","FRANCE / CAPITAL: PARIS",true);
+    check(c,"Same format: What is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    check(c,"Same format: Write a poem about a fern in exactly 4 lines.","FERN",true);
+    assert(md_chat_turn(c,"In the same format, write a poem about a lighthouse in exactly 6 lines.",&r)&&r.resolved&&strstr(r.text,"LIGHTHOUSE"));
+    OutContract form={0};form.uppercase=true;form.range[OUT_LINES]=(OutRange){6,6,true};
+    assert(contract_verify(&form,r.text,&pass,&obs)&&pass);free(obs);obs=NULL;md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Make it 8 lines.",&r)&&r.resolved);
+    form.range[OUT_LINES]=(OutRange){8,8,true};assert(contract_verify(&form,r.text,&pass,&obs)&&pass);free(obs);md_chat_reply_free(&r);cases++;
+    check(c,"Do the same for a compass.","COMPASS",true);
+    /* Fictional expansion retains adopted semantic scene roles and
+       their assigned speakers rather than deleting earlier assertions. */
+    assert(md_chat_turn(c,"Write a poem about a fern in exactly 4 lines.",&r)&&r.resolved);
+    char *old[16]={0};size_t n=lang_sentences(r.text,old,16);assert(n==4);md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Make it 5 lines.",&r)&&r.resolved);
+    const char *next=r.text;for(size_t i=0;i<n;i++){next=strstr(next,old[i]);assert(next);next+=strlen(old[i]);free(old[i]);}
+    form=(OutContract){0};form.range[OUT_LINES]=(OutRange){5,5,true};assert(contract_verify(&form,r.text,&pass,&obs)&&pass);free(obs);md_chat_reply_free(&r);cases++;
+    const char *ja[]={"発電機","入力","機械エネルギー","出力","電気エネルギー","電動機","入力","電気エネルギー","出力","機械エネルギー"};
+    check_sequence(c,"発電機と電動機について、入力と出力を含めて比較して",ja,10);
+    check(c,"発電機について、入力と出力を含めて説明して","機械エネルギー",true);
+    check(c,"原理も観点に追加して","電磁誘導",true);
+    md_chat_close(c);
+    c=md_chat_open(&cfg);assert(c);
+    check(c,"Same format: What is the capital of France?","no compatible accepted prior answer",false);
+    check(c,"Calculate 2+3 in exactly 1 word.","5",true);
+    exact_document(c,"Same format: Calculate 8+9.","17");
+    md_chat_close(c);
+    /* Real user-stated facts, not benchmark fixtures. Private names and
+       assertions stay out of all external queries; conflicting active
+       assertions do not overwrite the earlier accepted artifact. */
+    cfg.web_enabled=true;cfg.search_endpoint="http://127.0.0.1:1/search";c=md_chat_open(&cfg);assert(c);
+    check(c,"CedarRotorQ's color is violet.","violet",true);
+    check(c,"CedarRotorQ's material is steel.","steel",true);
+    const char *private_values[]={"CedarRotorQ","color","Speaker statement: violet","material","Speaker statement: steel"};
+    assert(md_chat_turn(c,"Write an article about CedarRotorQ covering color.",&r)&&r.resolved&&r.web_searches==0&&strstr(r.text,"Speaker statement: violet"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Also cover material.",&r)&&r.resolved&&r.web_searches==0&&strstr(r.text,"Speaker statement: violet")&&strstr(r.text,"Speaker statement: steel"));md_chat_reply_free(&r);cases++;
+    check_sequence(c,"Write a report about CedarRotorQ from our conversation.",private_values,5);
+    assert(md_chat_turn(c,"Add a section on undocumented feature to the draft.",&r)&&!r.resolved&&r.web_searches==0);md_chat_reply_free(&r);cases++;
+    check(c,"CedarRotorQ's color is blue.","blue",true);
+    assert(md_chat_turn(c,"Write a report about CedarRotorQ from our conversation.",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"Conflicting evidence")&&strstr(r.text,"blue")&&strstr(r.text,"violet"));md_chat_reply_free(&r);cases++;
+    check_sequence(c,"Show the draft.",private_values,5);
+    check(c,"Generator's output is 99 V.","99 V",true);
+    check(c,"Write an article about generator covering output.","electrical energy",true);
+    assert(md_chat_turn(c,"Write an article about generator covering output from our conversation.",&r)&&r.resolved&&!r.web_searches&&strstr(r.text,"Speaker statement: 99 V")&&!strstr(r.text,"electrical energy"));md_chat_reply_free(&r);cases++;
+    md_chat_close(c);
+}
+
 static void coordinated_reading_acceptance(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
@@ -1603,6 +1692,7 @@ int main(void){
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
     request_composition_acceptance();
+    retained_writer_acceptance();
     integrated_content_acceptance();
     goal_and_document_acceptance();
     integrated_request_acceptance();

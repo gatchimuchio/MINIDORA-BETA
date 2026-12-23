@@ -35,6 +35,8 @@ ContentMode content_question_mode(const char *input,const char **scope,const cha
 bool content_request(const char *input,ContentRequest *p);
 void content_request_free(ContentRequest *p);
 bool content_compose(const Knowledge *k,const ContentRequest *request,const ContentSource *sources,size_t count,ContentOutput *out);
+const WriterState *content_material_writer(const ContentMaterial *m);
+bool content_material_set_writer(ContentMaterial **m,const WriterState *writer);
 const AuthorPlan *content_material_author(const ContentMaterial *m);
 const FormSnapshot *content_material_form(const ContentMaterial *m);
 bool content_material_set_form(ContentMaterial **m,const FormSnapshot *form);

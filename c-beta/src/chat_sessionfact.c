@@ -42,13 +42,8 @@ bool sessionfact_private(const Knowledge *k,const MeaningGraph *g,const char *te
     }
     return false;
 }
-bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *focus,const char *input,PassageTask *corpus,SemPlan *plan){
-    *corpus=(PassageTask){0};*plan=(SemPlan){0};
-    if(strpbrk(input,"\r\n:\"")||chat_contains(input,"「")||chat_contains(input,"『"))return true;
-    bool en=chat_is_english(input),scoped=false;const char *q=scope(input,en,&scoped);
-    if(!g->count&&!scoped)return true;
-    if(!scoped&&!chat_contains(input,"?")&&!chat_contains(input,"？")&&!chat_contains(input,"教えて"))return true;
-    bool ok=true;Knowledge *f=&corpus->facts;
+static bool session_corpus(const Knowledge *k,const MeaningGraph *g,bool en,Knowledge *f){
+    bool ok=true;
     for(size_t i=0;i<g->count&&ok;i++){
         const MeaningRecord *r=&g->records[i];if(r->english!=en||!positive(g,r))continue;
         size_t before=f->count;
@@ -59,6 +54,31 @@ bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *f
             }
         }
     }
+    return ok;
+}
+bool sessionfact_collect(const Knowledge *k,const MeaningGraph *g,const char *subject,const char *relation,bool english,Evidence *e){
+    Knowledge corpus={0};bool ok=session_corpus(k,g,english,&corpus);
+    if(ok)ok=kb_collect(&corpus,subject,relation,e);
+    kb_close(&corpus);return ok;
+}
+bool sessionfact_axes(const Knowledge *k,const MeaningGraph *g,const char *subject,bool english,char **axes,size_t cap,size_t *count,bool *overflow){
+    *count=0;*overflow=false;Knowledge corpus={0};bool ok=session_corpus(k,g,english,&corpus);
+    for(size_t i=0;i<corpus.count&&ok;i++){
+        const Fact *f=&corpus.facts[i];if(!same(subject,f->subject))continue;
+        bool seen=false;for(size_t j=0;j<*count;j++)if(same(axes[j],f->relation))seen=true;
+        if(seen)continue;
+        if(*count==cap){*overflow=true;break;}
+        axes[*count]=chat_dup(f->relation);if(!axes[*count])ok=false;else (*count)++;
+    }
+    kb_close(&corpus);return ok;
+}
+bool sessionfact_plan(const Knowledge *k,const MeaningGraph *g,const SemFocus *focus,const char *input,PassageTask *corpus,SemPlan *plan){
+    *corpus=(PassageTask){0};*plan=(SemPlan){0};
+    if(strpbrk(input,"\r\n:\"")||chat_contains(input,"「")||chat_contains(input,"『"))return true;
+    bool en=chat_is_english(input),scoped=false;const char *q=scope(input,en,&scoped);
+    if(!g->count&&!scoped)return true;
+    if(!scoped&&!chat_contains(input,"?")&&!chat_contains(input,"？")&&!chat_contains(input,"教えて"))return true;
+    Knowledge *f=&corpus->facts;bool ok=session_corpus(k,g,en,f);
     if(!ok){passage_free(corpus);return false;}
     if(!f->count&&!scoped){passage_free(corpus);return true;}
     /* Borrow only the lexical dictionary while parsing. It is never owned

@@ -265,7 +265,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_store_free(&c->references);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);writer_state_free(c->answer_writer);writer_state_free(c->pending_writer);contract_free(&c->session_format);contract_free(&c->session_temporary);free(c->session_format_source);free(c->session_temporary_source);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -720,7 +720,7 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
         free(candidate);candidate=realized;
         if(ok&&!fulfilled){free(candidate);candidate=NULL;failure="constraint";}
     }
-    if(ok&&candidate&&scope==REV_SHOW){c->pending_form_document=!previous;if(saved&&saved->base)ok=form_snapshot_set(&c->pending_form,saved->base,&saved->format);}
+    if(ok&&candidate&&scope==REV_SHOW){c->pending_form_document=!previous;if(saved&&saved->base)ok=form_snapshot_set(&c->pending_form,saved->base,&saved->format);if(ok)ok=writer_state_clone(previous?c->answer_writer:content_material_writer(c->document_material),&c->pending_writer);}
     ok=ok&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);bool en=chat_is_english(input);const char *message=NULL;
@@ -1442,6 +1442,7 @@ static bool named_draft_turn(MdChat *c,const char *input,MdChatReply *reply,bool
             if(r.op==ND_SELECT||r.op==ND_RESTORE||r.op==ND_SHOW){
                 const FormSnapshot *form=content_material_form(named_draft_material(&d->items[i],r.revision));
                 if(form)ok=form_snapshot_set(&c->pending_form,form->base,&form->format);
+                if(ok)ok=writer_state_clone(content_material_writer(named_draft_material(&d->items[i],r.revision)),&c->pending_writer);
                 c->pending_form_document=r.op!=ND_SHOW;
             }
             if(ok&&r.op==ND_SAVE){
@@ -1934,108 +1935,229 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
 /* A dimensioned request is a set of independent meaning coordinates, not
  * permission to insert generic prose for the missing dimensions. Creative
  * and proposed actions never enter the factual result set. */
-static bool writer_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
-    WritePlan p={0};if(!writeplan_parse(input,&p)){writeplan_free(&p);return false;}
-    *handled=p.handled;if(!p.handled){writeplan_free(&p);return true;}
+/* A new writing operation, a content amendment and a re-realization
+ * share the same semantic plan and HDS acceptance boundary. Retained
+ * evidence belongs to its original coordinate/owner; only explicitly
+ * added or changed coordinates acquire new evidence. */
+static const WriteCoordinate *writer_prior_coordinate(const WriterState *state,const char *subject,const char *relation){
+    if(!state)return NULL;
+    for(size_t i=0;i<state->n;i++)if(chat_equal(state->coords[i].subject,subject)&&chat_equal(state->coords[i].relation,relation))return &state->coords[i];
+    return NULL;
+}
+static bool writer_evidence_copy(Evidence *out,const Evidence *in){
+    for(size_t j=0;j<in->n;j++){const MdDecisionEvidence *v=&in->e[j];if(!evidence_add(out,v->value,v->origin,v->document,v->version))return false;}
+    return true;
+}
+static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const WriterState *prior,const OutContract *format,bool editing,MdChatReply *reply){
     Work w={0},accept={0};MdDecisionResult d={0},ad={0};
     ChatBuf candidate={0},proof={0},supp={0};size_t actions=0;bool complete=false,ok=true,fresh=false;
-    char ticket[65]={0};
-    if(p.valid&&p.kind==WP_EXPOSITION){
-        const char *subject=kb_alias(&c->knowledge,"entity",p.topic);
-        bool public=ground_public_scope(input)&&ground_public_scope(p.topic)&&
-            !sessionfact_private(&c->knowledge,&c->meaning,input,false)&&
-            !sessionfact_private(&c->knowledge,&c->meaning,p.topic,true);
-        for(size_t i=0;i<p.count&&ok;i++){
-            const char *relation=writeplan_relation(&c->knowledge,p.axes[i]);
-            for(size_t j=0;j<w.n;j++)if(chat_equal(w.relations[j],relation))p.valid=false;
-            if(!p.valid)break;
-            if(!ground_public_scope(p.axes[i])||sessionfact_private(&c->knowledge,&c->meaning,p.axes[i],true))public=false;
-            ok=fact(&w,&c->knowledge,subject,relation,p.english);
+    bool external[WRITE_AXES]={0},session[WRITE_AXES]={0};bool retained[WRITE_AXES]={0};
+    char ticket[65]={0};char *realized=NULL,*observation=NULL;
+    bool external_any=false,session_any=false;
+    size_t min_scene=prior&&chat_equal(prior->plan.topic,p->topic)?prior->scene_units:0;
+    bool visible_origins=(prior&&prior->visible_origins)||chat_contains(input,"evidence")||chat_contains(input,"source")||chat_contains(input,"citation")||chat_contains(input,"根拠")||chat_contains(input,"出典");
+    if(p->valid&&p->kind==WP_EXPOSITION){
+        const char *subjects[WRITE_SUBJECTS]={0};bool session_subject[WRITE_SUBJECTS]={0};size_t nsubjects=p->other_count+1;
+        if(p->session_scope&&!p->count&&nsubjects==1){
+            bool overflow=false;ok=sessionfact_axes(&c->knowledge,&c->meaning,kb_alias(&c->knowledge,"entity",p->topic),p->english,p->axes,WRITE_AXES,&p->count,&overflow);
+            if(overflow)p->valid=false;
         }
-        if(ok&&p.valid){
+        if(!p->count||nsubjects*p->count>WRITE_AXES)p->valid=false;
+        bool public=!p->session_scope&&ground_public_scope(input)&&!sessionfact_private(&c->knowledge,&c->meaning,input,false);
+        bool refresh=current_request(input);
+        for(size_t h=0;h<nsubjects&&p->valid;h++){
+            const char *topic=writeplan_subject(p,h);subjects[h]=kb_alias(&c->knowledge,"entity",topic);
+            session_subject[h]=p->session_scope||sessionfact_private(&c->knowledge,&c->meaning,topic,true);
+            if(!ground_public_scope(topic)||session_subject[h])public=false;
+            for(size_t j=0;j<h;j++)if(chat_equal(subjects[j],subjects[h]))p->valid=false;
+        }
+        for(size_t h=0;h<nsubjects&&ok&&p->valid;h++)for(size_t i=0;i<p->count&&ok;i++){
+            const char *relation=writeplan_relation(&c->knowledge,p->axes[i]);
+            for(size_t j=0;j<w.n;j++)if(chat_equal(w.subjects[j],subjects[h])&&chat_equal(w.relations[j],relation))p->valid=false;
+            if(!p->valid)break;
+            if(!ground_public_scope(p->axes[i])||sessionfact_private(&c->knowledge,&c->meaning,p->axes[i],true))public=false;
+            const WriteCoordinate *old=refresh?NULL:writer_prior_coordinate(prior,subjects[h],relation);
+            if(old){
+                size_t at=w.n;Evidence *e=coordinate(&w,subjects[h],relation);
+                ok=e&&writer_evidence_copy(e,&old->evidence);
+                external[at]=old->external;session[at]=old->session;retained[at]=true;
+            }else if(session_subject[h]){size_t at=w.n;Evidence *e=coordinate(&w,subjects[h],relation);ok=e&&sessionfact_collect(&c->knowledge,&c->meaning,subjects[h],relation,p->english,e);session[at]=true;}
+            else ok=fact(&w,&c->knowledge,subjects[h],relation,p->english);
+        }
+        if(ok&&p->valid){
+            bool missing[WRITE_AXES]={0};
+            for(size_t i=0;i<w.n;i++)missing[i]=!w.evidence[i].n||refresh;
             if(public){
-                ChatBuf query={0};cb_fmt(&query,p.english?"Explain %s":"%sについて説明して",p.topic);
-                if(current_request(input))cb_add(&query,p.english?" latest":" 最新");
+                ChatBuf query={0};cb_fmt(&query,p->english?"Explain %s":"%sについて説明して",p->topic);
+                if(refresh)cb_add(&query,p->english?" latest":" 最新");
                 char *q=cb_take(&query);
-                ok=q&&retrieve_missing(c,&w,q,p.english,&supp,&actions,&fresh);free(q);
+                ok=q&&retrieve_missing(c,&w,q,p->english,&supp,&actions,&fresh);free(q);
             }
+            for(size_t i=0;i<w.n;i++){if(missing[i]&&!retained[i]&&w.evidence[i].n&&c->web_searches)external[i]=true;external_any|=external[i];session_any|=session[i];}
             if(ok)ok=decide(c,&w,&d);
             if(ok){
                 actions+=d.actions;complete=d.closed&&d.count==w.n&&!fresh&&!c->web_failures;
-                if(p.document)ok=cb_fmt(&candidate,"# %s\n\n",p.topic);
-                else ok=cb_fmt(&candidate,p.english?"About %s:\n\n":"%sについて：\n\n",p.topic);
+                if(p->document)ok=cb_add(&candidate,"# ");
+                else if(p->english)ok=cb_add(&candidate,"About ");
+                for(size_t h=0;h<nsubjects&&ok;h++){
+                    if(h)ok=cb_add(&candidate,p->english?" and ":"・");
+                    if(ok)ok=cb_add(&candidate,writeplan_subject(p,h));
+                }
+                if(ok)ok=cb_add(&candidate,p->document?"\n\n":p->english?":\n\n":"について：\n\n");
                 for(size_t i=0;i<d.count&&ok;i++){
-                    const MdDecisionItem *it=&d.items[i];
-                    ok=cb_fmt(&candidate,p.document?"## %s\n":"%s: ",p.axes[i]);
+                    size_t h=i/p->count,axis=i%p->count;const MdDecisionItem *it=&d.items[i];
+                    if(nsubjects>1&&axis==0)ok=cb_fmt(&candidate,p->document?"## %s\n\n":"%s:\n",writeplan_subject(p,h));
+                    if(ok)ok=cb_fmt(&candidate,p->document?(nsubjects>1?"### %s\n":"## %s\n"):"%s: ",p->axes[axis]);
                     if(it->kind==MD_DECISION_CONFIRMED&&it->value_count==1){
-                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p.english):it->values[0];
+                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                        if(ok&&external[i])ok=cb_add(&candidate,tr(p->english,"資料の主張：","Source claim: "));
+                        if(ok&&session[i])ok=cb_add(&candidate,tr(p->english,"会話での発言：","Speaker statement: "));
                         if(ok)ok=cb_add(&candidate,value);
-                        if(ok&&p.audience&&chat_equal(w.relations[i],"principle"))ok=cb_add(&candidate,tr(p.english,"\nこれは対象の動作を成立させる原理です。","\nThis names the principle by which it works."));
+                        if(ok&&p->audience&&chat_equal(w.relations[i],"principle"))ok=cb_add(&candidate,tr(p->english,"\nこれは対象の動作を成立させる原理です。","\nThis names the principle by which it works."));
                         if(ok&&it->origin_count){
-                            ok=cb_add(&candidate,tr(p.english,"\n根拠: ","\nEvidence: "));
+                            ok=cb_add(&candidate,tr(p->english,"\n根拠: ","\nEvidence: "));
                             for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&candidate,"; ");if(ok)ok=cb_add(&candidate,it->origins[j]);}
                         }
                     }else {
                         complete=false;
-                        if(ok)ok=cb_add(&candidate,it->kind==MD_DECISION_CONFLICT?tr(p.english,"根拠が競合しており確定できません。","Conflicting evidence; not established."):tr(p.english,"確認できる根拠がありません。","Insufficient evidence."));
+                        if(ok)ok=cb_add(&candidate,it->kind==MD_DECISION_CONFLICT?tr(p->english,"根拠が競合しており確定できません。","Conflicting evidence; not established."):tr(p->english,"確認できる根拠がありません。","Insufficient evidence."));
                         for(size_t j=0;j<it->value_count&&ok;j++)ok=cb_fmt(&candidate,"\n- %s",it->values[j]);
                     }
                     if(ok)ok=cb_add(&candidate,"\n\n");
                 }
                 if(ok&&supp.n)ok=cb_add(&candidate,supp.s);
-                if(ok)ok=cb_fmt(&proof,"scope=%s; requested-axes=%zu; decision-closed=%d",p.topic,p.count,(int)complete);
-                /* The original labelled report remains a candidate; if
-                 * it cannot realize the requested form, attempt a fresh
-                 * surface from all adopted semantic coordinates rather
-                 * than trim the rendered text. Retrieved provenance
-                 * cannot disappear to satisfy a word or sentence limit. */
-                if(ok&&complete&&format->handled&&!supp.n){
-                    bool pass=false;char *observed=NULL,*realized=NULL;
-                    ok=contract_realize(format,candidate.s,&realized,&pass,&observed);
-                    free(realized);free(observed);
-                    if(ok&&!pass){
-                        WriteFact facts[WRITE_AXES]={0};char *origins[WRITE_AXES]={0};bool visible=c->web_searches>0||
-                            chat_contains(input,"evidence")||chat_contains(input,"source")||chat_contains(input,"citation")||
-                            chat_contains(input,"根拠")||chat_contains(input,"出典");
-                        for(size_t i=0;i<d.count&&ok;i++){
-                            const MdDecisionItem *it=&d.items[i];ChatBuf origin={0};
-                            for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
-                            if(ok){origins[i]=cb_take(&origin);ok=origins[i]!=NULL;}else free(origin.s);
-                            const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p.english):it->values[0];
-                            facts[i]=(WriteFact){p.axes[i],w.relations[i],value,origins[i]};
-                            if(ok)ok=cb_fmt(&proof,"; axis[%zu]=%s; value=%s; origin=%s",i,p.axes[i],value,origins[i]);
-                        }
-                        char *base=NULL;bool built=false;
-                        if(ok)ok=writeplan_fact_surface(&p,facts,d.count,format,visible,&base,&built,&proof);
-                        if(ok&&built){free(candidate.s);candidate=(ChatBuf){0};ok=cb_add(&candidate,base);}
-                        free(base);for(size_t i=0;i<WRITE_AXES;i++)free(origins[i]);
+                if(ok)ok=cb_fmt(&proof,"subjects=%zu; requested-axes=%zu; decision-closed=%d",nsubjects,p->count,(int)complete);
+                if(ok&&complete){
+                    WriteFact facts[WRITE_AXES]={0};char *origins[WRITE_AXES]={0};bool visible=external_any||session_any||visible_origins;
+                    for(size_t i=0;i<d.count&&ok;i++){
+                        const MdDecisionItem *it=&d.items[i];ChatBuf origin={0};
+                        for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
+                        if(ok){origins[i]=cb_take(&origin);ok=origins[i]!=NULL;}else free(origin.s);
+                        const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                        facts[i]=(WriteFact){writeplan_subject(p,i/p->count),p->axes[i%p->count],w.relations[i],value,origins[i],external[i],session[i]};
+                        if(ok)ok=cb_fmt(&proof,"; subject[%zu]=%s; axis=%s; value=%s; origin=%s; retained=%d; external=%d; session=%d",i,w.subjects[i],facts[i].axis,value,origins[i],(int)retained[i],(int)external[i],(int)session[i]);
                     }
+                    if(ok&&format->handled&&!supp.n){
+                        char *test=NULL,*obs=NULL;bool pass=false;
+                        ok=contract_realize(format,candidate.s,&test,&pass,&obs);free(test);free(obs);
+                        if(ok&&!pass){
+                            char *base=NULL;bool built=false;
+                            ok=writeplan_fact_surface(p,facts,d.count,format,visible,&base,&built,&proof);
+                            if(ok&&built){free(candidate.s);candidate=(ChatBuf){0};ok=cb_add(&candidate,base);}
+                            free(base);
+                        }
+                    }
+                    for(size_t i=0;i<WRITE_AXES;i++)free(origins[i]);
                 }
-                if(ok&&complete)ok=capture_results(c,&w,&d,c->web_searches?RESULT_SOURCE:RESULT_FACT,p.english,false);
-                if(ok){
-                    const char *subjects[]={subject};sem_focus_set(&c->focus,subjects,1,NULL);
-                    ok=chat_text(&c->last_topic,subject)&&chat_text(&c->last_relation,"definition");
+                if(ok&&complete){
+                    c->pending_result.complete=true;
+                    for(size_t i=0;i<d.count&&ok;i++){
+                        const MdDecisionItem *it=&d.items[i];ChatBuf origin={0};
+                        for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
+                        if(ok)ok=result_add(&c->pending_result,external[i]?RESULT_SOURCE:RESULT_FACT,kb_label(&c->knowledge,"entity",w.subjects[i],p->english),kb_label(&c->knowledge,"relation",w.relations[i],p->english),it->values[0],origin.s?origin.s:"",session[i]);
+                        free(origin.s);
+                    }
                 }
             }
         }
-    }else if(p.valid)ok=writeplan_generate(&c->knowledge,&p,format,&candidate,&proof,&complete);
+    }else if(p->valid)ok=writeplan_generate(&c->knowledge,p,format,min_scene,&candidate,&proof,&complete);
+    if(ok&&complete){
+        bool pass=true;
+        if(format->handled)ok=contract_realize(format,candidate.s,&realized,&pass,&observation);
+        else{realized=chat_dup(candidate.s);ok=realized!=NULL;}
+        complete=ok&&pass;
+        if(ok&&observation)ok=cb_fmt(&proof,"; output verification=%s",observation);
+    }
     Evidence *e=ok?coordinate(&accept,"利用者要求","主題・観点・生成目的の文書候補"):NULL;
-    ok=ok&&e&&document_evidence(e,input,proof.s,complete?candidate.s:NULL,ticket)&&decide(c,&accept,&ad);
+    ok=ok&&e&&document_evidence(e,input,proof.s,complete?realized:NULL,ticket)&&decide(c,&accept,&ad);
     if(ok){
-        reply->resolved=complete&&document_selected(&ad,ticket);
-        reply->decision_actions=actions+ad.actions;
-        if(reply->resolved)c->document_candidate=p.document;
-        else {
+        reply->resolved=complete&&document_selected(&ad,ticket);reply->decision_actions=actions+ad.actions;
+        if(reply->resolved){
+            /* Only the accepted plan can update an answer, draft, or
+             * subsequent editing target. Evidence is copied verbatim. */
+            WriterState *state=calloc(1,sizeof(*state));ok=state&&writeplan_clone(p,&state->plan);
+            if(ok){state->visible_origins=visible_origins;if(p->kind==WP_POEM||p->kind==WP_DIALOGUE)state->scene_units=writeplan_creative_count(format,min_scene);}
+            for(size_t i=0;i<w.n&&ok;i++){
+                const MdDecisionItem *it=&d.items[i];ChatBuf ob={0};
+                for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&ob,"; ");if(ok)ok=cb_add(&ob,it->origins[j]);}
+                if(ok){
+                    const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
+                    state->n++;ok=writer_coordinate_set(&state->coords[i],w.subjects[i],w.relations[i],&w.evidence[i],value,ob.s?ob.s:"",external[i],session[i]);
+                }
+                free(ob.s);
+            }
+            if(ok)ok=form_snapshot_set(&c->pending_form,candidate.s,format);
+            if(ok){
+                c->pending_writer=state;state=NULL;
+                c->document_candidate=p->document;c->document_update_selected=p->document&&editing;
+                if(p->kind==WP_EXPOSITION){
+                    const char *focus[WRITE_SUBJECTS]={0};for(size_t i=0;i<=p->other_count;i++)focus[i]=kb_alias(&c->knowledge,"entity",writeplan_subject(p,i));
+                    sem_focus_set(&c->focus,focus,p->other_count+1,NULL);
+                    ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,"definition");
+                }
+            }
+            writer_state_free(state);reply->text=realized;realized=NULL;
+        }else{
             if(candidate.n)ok=cb_add(&candidate,"\n\n");
-            if(ok)ok=cb_add(&candidate,p.valid?tr(p.english,"未完了：指定された観点のすべてを確認できていません。","Incomplete: not every requested dimension is established."):tr(p.english,"未完了：主題・対象読者・観点または付加条件を一意に処理できません。","Incomplete: the topic, audience, dimensions or additional conditions cannot be fully interpreted."));
+            if(ok)ok=cb_add(&candidate,p->valid?tr(p->english,"未完了：指定された観点または出力条件のすべてを成立させられていません。","Incomplete: not every requested dimension or output constraint is established."):tr(p->english,"未完了：主題・対象読者・観点・指定された編集対象または付加条件を一意に処理できません。","Incomplete: the topic, audience, dimensions, selected edit owner or additional conditions cannot be fully interpreted."));
+            if(ok&&observation)ok=cb_fmt(&candidate," %s",observation);
+            if(ok){reply->text=cb_take(&candidate);ok=reply->text!=NULL;}
         }
-        if(ok){reply->text=cb_take(&candidate);ok=reply->text!=NULL;}
         if(ok)history_add(c,input,reply->text);
     }
-    free(candidate.s);free(proof.s);free(supp.s);work_free(&w);work_free(&accept);
-    md_decision_result_free(&d);md_decision_result_free(&ad);writeplan_free(&p);
-    if(!ok)md_chat_reply_free(reply);
-    return ok;
+    free(realized);free(observation);free(candidate.s);free(proof.s);free(supp.s);work_free(&w);work_free(&accept);
+    md_decision_result_free(&d);md_decision_result_free(&ad);if(!ok)md_chat_reply_free(reply);return ok;
+}
+/* A concrete owner must be selected before a continuation is compiled.
+ * A topic substitution is a new document, whereas an explicit facet or
+ * audience change revises the selected document only after acceptance. */
+static bool writer_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
+    WritePlan p={0};WriteFollow follow={0};OutContract adopted={0};
+    if(!writeplan_parse(input,&p)){writeplan_free(&p);return false;}
+    const WriterState *prior=NULL;const OutContract *effective=format;bool editing=false,ok=true;
+    if(!p.handled){
+        ok=writefollow_parse(input,&follow);
+        if(ok&&follow.kind){
+            prior=follow.draft?content_material_writer(c->document_material):c->answer_writer;
+            c->writer_followup=prior&&!follow.draft;
+            writeplan_free(&p);ok=writefollow_apply(&c->knowledge,&follow,prior?&prior->plan:NULL,&p);
+            if(ok&&prior){
+                const FormSnapshot *saved=follow.draft?content_material_form(c->document_material):&c->answer_form;
+                if(saved)ok=contract_clone(&saved->format,&adopted);
+                if(ok&&format->handled)ok=contract_update(&adopted,format);
+                adopted.english=p.english;effective=&adopted;editing=follow.kind!=WF_NEW_SUBJECT&&p.document&&(follow.draft||c->answer_form_document);
+            }
+        }
+    }
+    *handled=p.handled;
+    if(ok&&*handled)ok=writer_execute(c,input,&p,prior,effective,editing,reply);
+    contract_free(&adopted);writefollow_free(&follow);writeplan_free(&p);return ok;
+}
+static bool writer_format_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
+    bool draft=format->owner==2;
+    const WriterState *prior=draft?content_material_writer(c->document_material):c->answer_writer;
+    *handled=prior!=NULL;if(!prior)return true;
+    WritePlan p={0};OutContract adopted={0};const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
+    bool ok=writeplan_clone(&prior->plan,&p)&&(!saved||contract_clone(&saved->format,&adopted))&&contract_update(&adopted,format);
+    p.document=draft;adopted.english=p.english;c->writer_followup=!draft;
+    const char *source=saved&&saved->base?saved->base:draft?c->last_document:NULL;
+    char *candidate=NULL,*observation=NULL;bool pass=false;
+    if(ok&&source)ok=contract_realize(&adopted,source,&candidate,&pass,&observation);
+    free(candidate);free(observation);
+    if(ok&&pass&&!format->reset){
+        ok=format_prior_turn(c,input,format,reply);
+        if(ok&&reply->resolved){
+            ok=writer_state_clone(prior,&c->pending_writer);
+            if(ok)c->pending_writer->plan.document=draft;
+            if(ok&&draft&&prior->n){
+                c->pending_result.complete=true;
+                for(size_t i=0;i<prior->n&&ok;i++){const WriteCoordinate *v=&prior->coords[i];
+                    ok=result_add(&c->pending_result,v->external?RESULT_SOURCE:RESULT_FACT,kb_label(&c->knowledge,"entity",v->subject,p.english),kb_label(&c->knowledge,"relation",v->relation,p.english),v->selected,v->origin,v->session);
+                }
+            }
+        }
+    }else if(ok)ok=writer_execute(c,input,&p,prior,&adopted,draft,reply);
+    writeplan_free(&p);contract_free(&adopted);return ok;
 }
 
 static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
@@ -2062,7 +2184,8 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     if(format->owner){
         c->reading_active=false;
         if(format->owner==1){c->conversation_used=true;c->events.used=true;}
-        bool authored=false,ok=author_turn(c,original,format,reply,&authored);
+        bool authored=false,ok=writer_format_turn(c,original,format,reply,&authored);
+        if(ok&&!authored)ok=author_turn(c,original,format,reply,&authored);
         if(ok&&!authored)ok=format_prior_turn(c,original,format,reply);
         *validated=true;return ok;
     }
@@ -2082,9 +2205,9 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     bool authored=false;bool author_ok=author_turn(c,original,format,reply,&authored);
     if(!author_ok)return false;
     if(authored){c->reading_active=false;*validated=true;return true;}
-    if(revision_recognize(input)){c->reading_active=false;return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);}
     bool written=false;if(!writer_turn(c,input,format,reply,&written))return false;
-    if(written){c->reading_active=false;return true;}
+    if(written){c->reading_active=false;*validated=true;return true;}
+    if(revision_recognize(input)){c->reading_active=false;return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);}
     MeaningAnswer plan={0};bool planned_document=false;
     if(!infer_plan_query(&c->knowledge,&c->meaning,input,reference_current(&c->references)->doc.text,c->last_document,&plan,&planned_document))return false;
     if(plan.handled){
@@ -2142,12 +2265,13 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
  * A rejected format revision retains its selected preceding owner so
  * a correction can retry without treating the diagnostic as content. */
 static bool publish_answer_form(MdChat *c,const MdChatReply *reply,bool retain){
-    if(!reply->resolved){if(!retain){form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);c->answer_form_document=false;}return true;}
+    if(!reply->resolved){if(!retain){form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);writer_state_free(c->answer_writer);c->answer_writer=NULL;c->answer_form_document=false;}return true;}
     if(!c->pending_form.base&&!form_snapshot_set(&c->pending_form,reply->text,NULL))return false;
     ResultSet result={0};if(!result_copy(&result,&c->pending_result))return false;
-    if(c->document_candidate&&!content_material_set_form(&c->pending_material,&c->pending_form)){result_free(&result);return false;}
+    if(c->document_candidate&&(!content_material_set_form(&c->pending_material,&c->pending_form)||
+        (c->pending_writer&&!content_material_set_writer(&c->pending_material,c->pending_writer)))){result_free(&result);return false;}
     form_snapshot_free(&c->answer_form);c->answer_form=c->pending_form;c->pending_form=(FormSnapshot){0};
-    result_free(&c->answer_form_result);c->answer_form_result=result;c->answer_form_document=c->document_candidate||c->pending_form_document;return true;
+    result_free(&c->answer_form_result);c->answer_form_result=result;writer_state_free(c->answer_writer);c->answer_writer=c->pending_writer;c->pending_writer=NULL;c->answer_form_document=c->document_candidate||c->pending_form_document;return true;
 }
 /* Standing response controls are a separate decision coordinate. They
  * cannot replace the previous content owner or be sent to WebRun. An
@@ -2221,6 +2345,27 @@ static bool standing_conflict(MdChat*c,const char*input,const OutContract*contra
         ok=reply->text!=NULL;c->conversation_used=true;c->events.used=true;}
     free(observed.s);work_free(&w);md_decision_result_free(&d);return ok;
 }
+static bool continuation_contract(MdChat *c,const char *input,const char *body,OutContract *change,MdChatReply *reply,size_t *actions,bool *accepted){
+    OutContract adopted={0};ChatBuf proof={0};Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    bool valid=c->answer_form.base!=NULL&&!change->owner;
+    char *request=change->request?chat_dup(change->request):NULL;
+    bool ok=!change->request||request!=NULL;
+    if(ok&&valid)ok=contract_clone(&c->answer_form.format,&adopted)&&contract_update(&adopted,change)&&
+        contract_description(&c->answer_form.format,&proof,true)&&cb_add(&proof,"\nNew body: ")&&cb_add(&proof,body)&&
+        cb_add(&proof,"\nAdopted format: ")&&contract_description(&adopted,&proof,true);
+    adopted.english=chat_is_english(body);
+    valid=valid&&ok&&!adopted.contradictory&&!adopted.unparsed_constraint;
+    Evidence *e=ok?coordinate(&w,"利用者要求","直前の成立回答からの形式継承"):NULL;
+    ok=ok&&e&&document_evidence(e,input,c->answer_form.base,valid?proof.s:NULL,ticket)&&decide(c,&w,&d);
+    *accepted=ok&&document_selected(&d,ticket);
+    if(ok&&*accepted){
+        *actions+=d.actions;contract_free(change);*change=adopted;adopted=(OutContract){0};change->request=request;request=NULL;
+    }else if(ok){
+        reply->decision_actions=d.actions;reply->text=chat_dup(tr(chat_is_english(input),"継承できる直前の成立回答の形式がないか、条件が両立しません。","There is no compatible accepted prior answer format to inherit."));
+        ok=reply->text!=NULL;c->conversation_used=true;c->events.used=true;
+    }
+    free(request);free(proof.s);contract_free(&adopted);work_free(&w);md_decision_result_free(&d);return ok;
+}
 static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *each,bool standing,MdChatReply *reply){
     c->reference_control=false;
     NamedReferenceRequest nr=named_reference_parse(input);
@@ -2228,10 +2373,11 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
         c->reference_control=true;c->conversation_used=true;c->events.used=true;
         return named_reference_turn(c,input,&nr,reply);
     }
-    result_free(&c->pending_result);form_snapshot_free(&c->pending_form);c->pending_form_document=false;
+    result_free(&c->pending_result);form_snapshot_free(&c->pending_form);writer_state_free(c->pending_writer);c->pending_writer=NULL;c->writer_followup=false;c->pending_form_document=false;
     OutContract format={0};bool validated=false;
     char *surface=NULL;size_t compilation_actions=0;
-    bool ok=request_surface_compile(&c->knowledge,input,&surface);
+    const char *inherited_body=contract_continuation_body(input);const char *body=inherited_body?inherited_body:input;
+    bool ok=request_surface_compile(&c->knowledge,body,&surface);
     if(ok&&surface){
         Work w={0};MdDecisionResult d={0};char ticket[65]={0};
         Evidence *e=coordinate(&w,"利用者要求","外側の依頼形式の同値変換");
@@ -2239,8 +2385,12 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
         if(ok){compilation_actions=d.actions;if(!document_selected(&d,ticket)){free(surface);surface=NULL;}}
         work_free(&w);md_decision_result_free(&d);
     }
-    const char *normalized=surface?surface:input;
+    const char *normalized=surface?surface:body;
     if(ok)ok=contract_parse(normalized,&format);
+    if(ok&&inherited_body){
+        bool accepted=false;ok=continuation_contract(c,input,normalized,&format,reply,&compilation_actions,&accepted);
+        if(ok&&!accepted){contract_free(&format);free(surface);return true;}
+    }
     if(ok&&each&&each->handled){format.english=chat_is_english(normalized);ok=contract_intersect(&format,each);}
     if(ok&&standing&&format.contradictory){
         ok=standing_conflict(c,input,&format,reply);
@@ -2252,13 +2402,13 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     if(ok)reply->decision_actions+=compilation_actions;
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
-    if(ok&&(format.handled||surface)){
+    if(ok&&(format.handled||surface||inherited_body)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
     }
     bool prior_literal=false;RevisionScope edit=revision_scope(normalized,&prior_literal);
-    if(ok)ok=publish_answer_form(c,reply,format.owner==1||(format.deictic&&format.owner==2&&c->answer_form_document)||(edit==REV_LITERAL&&prior_literal));
-    contract_free(&format);form_snapshot_free(&c->pending_form);
+    if(ok)ok=publish_answer_form(c,reply,c->writer_followup||format.owner==1||(format.deictic&&format.owner==2&&c->answer_form_document)||(edit==REV_LITERAL&&prior_literal));
+    contract_free(&format);form_snapshot_free(&c->pending_form);writer_state_free(c->pending_writer);c->pending_writer=NULL;
     if(ok){
         result_free(&c->result);c->last_resolved=reply->resolved;
         if(reply->resolved){c->result=c->pending_result;c->pending_result=(ResultSet){0};}
@@ -2323,8 +2473,10 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     if(!reply)return false;
     *reply=(MdChatReply){0};
     if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
-    TaskPlan p={0};if(!task_plan(input,&p))return false;
+    const char *continued=contract_continuation_body(input);TaskPlan p={0};size_t continuation_actions=0;
+    if(!task_plan(continued?continued:input,&p))return false;
     if(!p.handled){task_free(&p);return chat_turn_unit_with(c,input,standing,standing&&standing->handled,reply);}
+    if(continued){bool accepted=false;bool ok=continuation_contract(c,input,continued,&p.aggregate,reply,&continuation_actions,&accepted);if(!ok||!accepted){task_free(&p);return ok;}}
     if(standing&&standing->handled){p.aggregate.english=p.english;if(!contract_intersect(&p.aggregate,standing)){task_free(&p);return false;}if(p.aggregate.contradictory){bool ok=standing_conflict(c,input,&p.aggregate,reply);task_free(&p);return ok;}}
     Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};char *shown[TASK_MAX]={0},*aggregate_base=NULL;
     bool ok=cb_fmt(&plan,"each-scope=%d; aggregate-scope=%d\n",(int)p.each.handled,(int)p.aggregate.handled);
@@ -2334,7 +2486,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     }
     Evidence *e=ok?coordinate(&w,"利用者要求","複合工程の採用"):NULL;
     ok=ok&&e&&document_evidence(e,input,input,p.valid?plan.s:NULL,ticket)&&decide(c,&w,&d);
-    size_t actions=d.actions;bool resolved=p.valid&&document_selected(&d,ticket);TaskMask completed=0,not_applicable=0;
+    size_t actions=d.actions+continuation_actions;bool resolved=p.valid&&document_selected(&d,ticket);TaskMask completed=0,not_applicable=0;
     if(ok&&!resolved)ok=cb_add(&b,tr(p.english,"工程を一意に特定できません。各操作と順序を明示してください。","The action sequence could not be established. Specify each action and its order."));
     else if(ok){
         task_archive_free(&c->tasks);
@@ -2411,7 +2563,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     }
     if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok){history_add(c,input,reply->text);c->last_resolved=resolved;}}
     /* The aggregate response supersedes intermediate step surfaces. */
-    form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);c->answer_form_document=false;
+    form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);writer_state_free(c->answer_writer);c->answer_writer=NULL;c->answer_form_document=false;
     if(ok&&resolved)ok=form_snapshot_set(&c->answer_form,aggregate_base?aggregate_base:reply->text,p.aggregate.handled?&p.aggregate:NULL)&&result_copy(&c->answer_form_result,&c->result);
     free(b.s);free(plan.s);free(aggregate_base);for(size_t i=0;i<TASK_MAX;i++)free(shown[i]);work_free(&w);md_decision_result_free(&d);task_free(&p);
     if(!ok)md_chat_reply_free(reply);

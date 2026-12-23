@@ -105,10 +105,10 @@ bool web_available(void);
 #include "chat_synthesis.h"
 #include "chat_task.h"
 #include "chat_author.h"
+#include "chat_writeplan.h"
 #include "chat_content.h"
 #include "chat_docgraph.h"
 #include "chat_reading.h"
-#include "chat_writeplan.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
@@ -123,8 +123,9 @@ struct MdChat {
     EventGraph reading_events;ReadIndex reading_index;bool reading_active,reference_control;
     ResultSet result,pending_result,answer_form_result;
     FormSnapshot answer_form,pending_form;
+    WriterState *answer_writer,*pending_writer;
     OutContract session_format,session_temporary;char *session_format_source,*session_temporary_source;size_t session_format_revision,session_remaining;
-    bool answer_form_document,pending_form_document;
+    bool answer_form_document,pending_form_document,writer_followup;
     TaskArchive tasks;
     bool last_resolved;
     NamedDrafts documents;

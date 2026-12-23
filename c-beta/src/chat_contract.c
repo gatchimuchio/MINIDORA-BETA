@@ -423,11 +423,20 @@ static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし")||at(input,"send ")||at(input,"delete "))return false;
-    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
+    const char *const head[]={ "compare ","also cover ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
-    const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","とは","何ですか","？"};
+    const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","比較して","観点に追加して","節を追加して","節を削除して","同じ形式で","同じように","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
     return false;
+}
+const char *contract_continuation_body(const char *input){
+    static const char *const wrappers[]={"Same format:","Use the same format:","Keep the same format:","In the same format,","Using the same format,","同じ形式で：","同じ形式で、","同じ書式で：","同じ書式で、"};
+    const char *a=input;if(at(a,"please "))a+=7;
+    for(size_t i=0;i<sizeof wrappers/sizeof *wrappers;i++)if(at(a,wrappers[i])){
+        const char *body=a+strlen(wrappers[i]);while(isspace((unsigned char)*body))body++;
+        if(*body&&(request_head(body)||passage_question_payload(body)||content_question_mode(body,NULL,NULL,NULL)!=CONTENT_NONE))return body;
+    }
+    return NULL;
 }
 static bool eligible(const char *input){
     return !outer_colon(input)&&request_head(input);
