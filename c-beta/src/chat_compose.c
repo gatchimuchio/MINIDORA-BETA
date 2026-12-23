@@ -158,6 +158,14 @@ static bool email_complement(Draft *d,const char *input){
     if(reason&&!set_role(d,D_REASON,reason+9))return false;
     return true;
 }
+/* Reuse the rhetorical role realization with a source owner supplied by
+ * the common request plan, never parse its literal as a user command. */
+bool compose_correspondence(const char *material,bool english,char **candidate){
+    *candidate=NULL;Draft d={0};d.en=english;d.kind=D_EMAIL;bool valid=false;
+    bool ok=parse_payload(&d,material,&valid);
+    if(ok&&valid){ChatBuf b={0};draft_render(&b,&d,D_EMAIL);*candidate=cb_take(&b);ok=*candidate!=NULL;}
+    draft_free(&d);return ok;
+}
 static bool writing_command(const char *s);
 bool compose_candidate(const char *input,const char *previous,bool source_only,bool *handled,char **candidate,const char **source){
     *handled=false;*candidate=NULL;*source=NULL;

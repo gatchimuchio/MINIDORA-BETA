@@ -1,0 +1,117 @@
+# C BETA — product completion contract and integrated construction ledger
+
+Status: **IN PROGRESS / BETA_COMPLETE=false**. This is a functional
+requirements audit, not a score-driven roadmap. It supersedes an ad hoc
+practice of selecting isolated additions from benchmark failures, without
+changing the owner's original requirements or the freeze boundary.
+
+## 1. Requirement and scope
+
+The owner requires free natural-language conversational responses and
+document creation / editing from an ordinary chat entry, at practical
+GPT-4-class usefulness as a reference, not an LLM replica or imitation
+of a benchmark. C17, CPU, no pretrained neural model, no external LLM,
+the existing HDS decision actor, and actual host WebRun where public
+knowledge is needed are retained. The legacy C, Python and Rust trees
+remain frozen. A list of passing regression cases is not completion.
+
+A useful dialogue means that a request may introduce a new subject,
+express several goals, use previous material, request a factual or
+creative answer, change its mind, specify output conditions, and
+receive a relevant, appropriately composed response. No benchmark
+question or answer may become implementation material. Completion
+requires integrated operation on independent task scenarios and the
+owner's product requirement, rather than a count of recognized phrases.
+
+## 2. Whole-system boundary
+
+1. **Request compilation**: keep original input and separate controls,
+   source payload, intended action, target, constraints, dependencies
+   and any external effect. A plan is accepted, suspended or rejected
+   through the decision boundary before executing a composite task.
+2. **Meaning representation**: keep subjects, open concepts, roles,
+   propositions, relations, temporal state, polarity, modality, context,
+   and source ownership. Resolve references by observed identities.
+3. **Information providers**: local knowledge, conversation, supplied
+   documents, native computations and permitted public retrieval.
+   Provide typed observations with provenance, not independent authority.
+4. **Decision / control**: the existing HDS actor recognizes, closes or
+   suspends requested coordinates. Coordinate providers must not replace
+   it or convert unknown/conflicting results into confirmed assertions.
+5. **Content plan**: assemble selected facts, reasoning, argument roles,
+   hypothetical/fictional events and user requirements into answer or
+   artifact units. Dependent steps require an accepted preceding result.
+6. **Realization**: generate grammatical, relevant text in the requested
+   language, tone, layout and purpose, retain semantic ownership and
+   distinguish source claims, hypotheses, quotations and fictional text.
+7. **Validation / commit**: verify actual constraints, provenance and
+   artifact identity; update the intended state only on an accepted
+   candidate. Keep independent progress, failures and incomplete work
+   separately. Do not send private material to WebRun.
+
+The modules below are components of this single product path, not
+independent acceptance targets. The original HDS core is not remodeled
+as a language model.
+
+## 3. Functional coverage and remaining gaps
+
+The following inventory covers the functional domains implied by the
+product request. Each row remains OPEN until its whole-request
+acceptance conditions are evidenced. Vocabulary and expression families
+are examples rather than a finite set of benchmark prompts.
+
+| ID | Domain and existing foundation | Remaining functional gaps / required integrated behavior | Closure evidence |
+|---|---|---|---|
+| R01 | Input normalization; `chat_text`, `chat_language`, `chat_semantic`, `chat_morph`, `chat_openverb`, vocabulary | The grammar is bounded: unseen phrasing, nested clauses, ordinary informal Japanese, ellipsis, mixed forms, coordination, idioms and ambiguity need open analysis rather than exact command phrases. Preserve raw spans, punctuation and user intent. | Independent varied formulations of equivalent tasks yield equivalent semantic requests, with ambiguity reported rather than discarded. |
+| R02 | General action / request structure; legacy single-dispatch `chat_runtime`, `chat_request`, now `chat_task` | Replace first-match-as-whole-request behavior with a complete compositional plan across all capabilities. Current sequencing covers explicit connectors and bounded steps, not all implicit dependencies, branching, alternatives, constraints or nested task structures. | Multi-goal questions, conditional actions, preparation/retrieval/analysis/writing sequences, independent subgoals and failure propagation run through one ordinary entry. Each requested action is accounted for. |
+| R03 | Meaning, subject identity, relation, polarity; `chat_concept`, `chat_converse`, `chat_meaning`, `chat_event`, `chat_sessionfact` | Bounded grammar and conversation graphs still lose context for unstated Japanese subjects, pronouns across topics/turns, quantifiers, negated/modally qualified events, temporal transitions, contradictions and multiple discourse participants. Need shared compositional meaning units instead of independent parse interpretations. | Novel names/subjects, changes of referent, opposing conditions, temporal state and corrections preserve meaning through follow-up, reasoning and generation. |
+| R04 | Session state, memory and reference/draft ownership; `chat_runtime`, `chat_knowledge`, `chat_revision`, `chat_passage` | Bounded history, current focus, graph and one active reference/draft. Need contextual lookup, explicit ownership and revision/version handling across multiple material objects; robust invalidation of derived conclusions; persistence only where authorized. | Long multi-turn work changes one subject or document without corrupting other objects; correction removes dependent conclusions; explicit forget, retrieval and state transitions verified. |
+| R05 | Local knowledge; `chat_knowledge`, `chat_semantic`, `chat_passage` | Small seed database and limited relation extraction. Open vocabulary/entity linking, multi-property evidence, qualification, source time and incomplete source information need composition. Knowledge cannot be exhaustive, nor can a topic name alone authorize invented content. | New-topic questions use supplied/present knowledge or public sources; unsupported details remain unknown; source provenance and contradictions visible. |
+| R06 | Public WebRun; `chat_web`, `chat_http`, `chat_retrieve`, `chat_ground`, `chat_synthesis` | Current provider/snippet retrieval is limited. Need general search planning, result/document selection, relevant full-text acquisition, extraction of more relation types, source reconciliation and time scope. Network failure must not become a factual answer. Confidential data must remain local. | Actual network and deterministic local-source controls cover new public topics, multiple sources, contradictory/partial results, freshness, failures, source-grounded documents and private-scope non-disclosure. |
+| R07 | Reasoning; `chat_compute`, `chat_logic`, `chat_relation`, `chat_infer`, `chat_categorical`, `chat_deliberate`, `chat_goalplan`, `chat_discussion` | Finite operators are not general composition over arbitrary multi-step knowledge. Need typed intermediate conclusions, reusable derived relations with explicit premises, cross-domain calculation/retrieval/argument linking, alternatives and counterexamples. | Independently constructed multi-premise reasoning and calculation scenarios preserve assumptions, alternatives, qualifiers and evidence; conflicting or absent premises cause explicit partial/unknown outcomes. |
+| R08 | Answer/content selection and dialogue intention; `chat_runtime`, `chat_surface`, `chat_textplan`, `chat_explain`, `chat_task` | Separate handlers may still give formulaic acknowledgments or extracts, omit an aspect, or echo input. Need shared content synthesis, purpose/audience sensitivity, clarification scoped to missing aspects, relevance and conversational continuation. Accepted result records currently cover direct lookup, calculation and grounded explanation, not every provider and operation. | Natural dialogue tasks include explanation, comparison, discussion, advice, feedback, correction, clarification and ordinary follow-up; answers address the goal rather than merely reflecting text. |
+| R09 | Document and creative planning; `chat_compose`, `chat_docplan`, `chat_narrative`, `chat_scene`, `chat_request`, `chat_revision`, `chat_task` | User can supply or delegate structure; open-topic factual draft, previous accepted result and reference are connected by the new artifact plan. Still need productive planning for arbitrary purposes/genres and audiences, full long-form coherence, open fictional world/event arcs, substantive argument/abstraction, semantic edits beyond literal replacement. Generic headings alone do not establish genre completion. | Independent authorship tasks yield usable complete text, not copied source lists or placeholders: reports, letters, essays, proposals, explanatory and creative prose across unknown topics, source-based and fictional conditions. Multi-turn changes preserve the rest. |
+| R10 | Surface realization; `chat_morph`, `chat_translate`, `chat_textplan`, `chat_surface`, `chat_task` | Current bilingual relation realization, bounded morphology and verified alternate surfaces are insufficient for free natural language. Need productive lexical/syntactic generation, reference choice, style/register, grammatical agreement, abstract summarization, rhetorical transitions, coherence and open expressive variety. No claim of unrestricted translation or paraphrase. | Full natural text from semantic plans; meaning-equivalent alternate wording, user audience/tone and negative/conditional/hypothetical content, with independent semantic retention and fluency review. |
+| R11 | Output contracts and commit; `chat_contract`, `chat_revision`, `chat_runtime`, HDS artifact digest | Output checks and content checks are not yet uniform across all paths. Need joint verification of substantive request, language, form, citations, conditions and state commit, independently of a candidate's existence. Incomplete generated text must not replace a valid draft or falsely satisfy a dependent action. | Satisfiable compound constraints are fulfilled; impossible/unrecognized constraints, ambiguous edits and provenance conflicts fail with precise partial status and unchanged unrelated data. |
+| R12 | Operational safety, data boundaries, reliability; native C17 build and test suites | Bounded resource use and explicit non-execution/authorization boundaries exist; privacy detection and complex payload/control distinction are incomplete. Need per-request scope, safe public query construction, malformed and long input handling, state consistency and portable use. | Linux/Windows native builds, sanitizers/leak test, WebRun real HTTPS and loopback, malformed/long input and private-data controls. No external LLM/API key dependency. |
+| R13 | End-to-end product validation | Prior 893-turn native regressions establish specific behaviors only. No independent comprehensive product-readiness evidence yet. Need actual requirements-driven integrated scenarios, independent varied inputs and review of complete answers/documents. | Each R01–R12 verified by real task workflows with complete output, no known blocking functional gap, preserved frozen systems and owner review. Benchmark scores are optional diagnostic observations, not acceptance. |
+
+## 4. Integrated construction state
+
+All domains above have existing code foundations; none are declared
+complete from those foundations. This integrated implementation
+introduces these end-to-end connections:
+
+- A bounded explicit request dependency plan joins enabled ordinary
+  capability paths. An unresolved prerequisite prevents dependent
+  execution; independent work continues. The prior document is not
+  replaced by a failed step or aggregate transcript.
+- An artifact request plan identifies literal, reference, prior
+  response, draft or public topic ownership independently of its
+  requested document name. It calls local transforms on source spans
+  rather than re-injecting them as instructions.
+- Adopted lookup, computation and grounded source results have a
+  separate typed result set (subject, relation, accepted value,
+  provenance, source scope) for subsequent authoring; generated
+  documents, internal decision hashes and unresolved values are not
+  imported as factual results.
+- Source-grounded document creation can acquire an explicit public
+  topic with the established WebRun route, then build text from the
+  accepted material without forwarding the response to the network.
+- Bilingual alternate relation and property surfaces are checked
+  against the original parsed operands, relation and polarity. This
+  is a bounded realization capability; untransformed material stays
+  literal and a partial paraphrase is not reported as complete.
+- Known correspondence uses the existing rhetorical form generator;
+  open genre names receive a source-grounded draft, not a guarantee
+  of every genre-specific convention.
+
+Integrated construction order for remaining closure: unify typed
+result and source ownership across R01–R08; complete request planning,
+reference contextualization and all producer/consumer contracts;
+complete productive content planning and realization across R09–R11;
+integrate the safety and resource boundaries continuously; validate
+whole workflows for R01–R13. New gaps follow the actual requirements
+and are recorded here rather than inventing a separate benchmark
+objective. No domain should be considered closed merely because a
+local module, test, or commit exists.

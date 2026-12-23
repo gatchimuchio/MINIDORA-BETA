@@ -125,6 +125,17 @@ try:
         assert "acoustic monitoring instrument" in out and "vibration signals" in out and "17 kg" in out, out
         assert "/definition/" in out and "/function/" in out and "bicycle" not in out and "resolved=true" in out, out
         assert "web_searches=1 web_sources=2" in out, out
+    # Compose a new artifact from the accepted public answer, without a
+    # second lookup or forwarding the answer/previous document to WebRun.
+    before = len(seen)
+    out = run("--search-endpoint", endpoint, "--trace", "--once",
+              f"What is the mass of {subject}? Then write a report based on the result.")
+    assert "## Step 2" in out and value in out and "https://example.org/" in out and "resolved=true" in out, out
+    assert "web_searches=1 web_sources=1" in out and len(seen) == before + 1, out
+    assert seen[-1] == ("/search", {"format": ["json"], "q": [subject + " mass"]}), seen
+    out = run("--search-endpoint", endpoint, "--trace", "--once", f"Prepare a field memo about {new_topic}.")
+    assert "field memo" in out and "acoustic monitoring instrument" in out and "vibration signals" in out, out
+    assert "web_searches=1 web_sources=2" in out and "resolved=true" in out, out
     before = len(seen)
     for command in (
         ("--offline", "--once", f"What is the mass of {subject}?"),

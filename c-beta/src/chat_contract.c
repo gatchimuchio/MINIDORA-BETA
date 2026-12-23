@@ -103,7 +103,7 @@ static bool eligible(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(chat_contains(input,":")||chat_contains(input,"：")||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
-    const char *const head[]={"write ","draft ","create ","generate ","compose ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","explain ","describe ","summarize "};
+    const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","what ","which ","who ","why ","how ","explain ","describe ","summarize "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","答えて","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;

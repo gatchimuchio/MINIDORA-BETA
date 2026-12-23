@@ -30,6 +30,39 @@ GPT-4-level fluency and usefulness as a reference for text dialogue and document
 The number and boundaries of modules may change in response to measured gaps.
 No fixed prompt-answer mappings or benchmark answer embedding.
 
+## Whole-system construction and completion
+
+[System completion contract and functional coverage ledger](SYSTEM_COMPLETION.md)
+defines the complete product path, its cross-module contracts, remaining
+gaps and closure observations. BETA_COMPLETE remains false.
+
+The shared request planner now connects sequential operations through
+the normal runtime instead of treating the first recognized operation
+as the entire request. For example:
+
+```text
+Calculate 12 * 7 and then write a report based on the result.
+What is the capital of France? Then prepare a field memo based on the previous answer.
+7×8を計算して、その結果を報告書にして
+```
+
+An unresolved prerequisite does not execute dependent actions, while
+explicitly independent actions may continue. The active document
+belongs to the successful authoring step, not the aggregate transcript.
+The artifact source owner (supplied material, reference, prior answer,
+draft, explicit public topic) is separate from control text. Accepted
+factual coordinates, calculations and grounded source items are captured
+as a typed result set and realized directly into source-based drafts.
+No prior result is sent back to WebRun.
+
+The shared realization path also supports bounded meaning-preserving
+alternate expression of conditions, reasons, contrast, purpose and
+subject-property statements in Japanese and English. It reparses
+alternative surfaces and checks relation identity, polarity and bound
+operands (or exact property structure); unrecognized source spans remain
+literal. If only part of a paraphrase succeeds, its draft is not committed
+as a completed rewrite. This is not yet unrestricted generation.
+
 ## Current work: P01–P17, partial Python-to-C port
 
 The actual C17 implementation in `src/移植.c` ports local contracts from the

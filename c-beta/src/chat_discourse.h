@@ -13,6 +13,7 @@ bool explain_plan(const Knowledge *k,const SemFocus *focus,const char *input,Exp
 bool explain_render(ChatBuf *b,const Knowledge *k,const ExplainPlan *p,const MdDecisionResult *d);
 /* Explicitly requested text realization. The input supplies the content
  * or rhetorical roles; this module does not send messages or invent facts. */
+bool compose_correspondence(const char *material,bool english,char **candidate);
 bool compose_candidate(const char *input,const char *previous,bool source_only,bool *handled,char **candidate,const char **source);
 bool section_compose(const Knowledge *k,const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure);
 /* Source-only semantic plan; no knowledge or conversation mutation. */

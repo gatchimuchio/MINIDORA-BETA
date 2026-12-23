@@ -236,9 +236,13 @@ static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en
     if(en){
         if(distinction_en(f,s)||priority_en(f,s))pair=true;
         else if(pair_at(f,s," rather than ",CV_DISTINCTION,true))pair=true;
+        else if(at(s,"because ")&&pair_at(f,s+8,",",CV_REASON,false))pair=true;
         else if(pair_at(f,s," because ",CV_REASON,true))pair=true;
-        else if(pair_at(f,s," so that ",CV_PURPOSE,true))pair=true;
+        else if(pair_at(f,s," so that ",CV_PURPOSE,true)||pair_at(f,s," in order that ",CV_PURPOSE,true))pair=true;
         else if(at(s,"if ")&&pair_at(f,s+3,",",CV_CONDITION,false))pair=true;
+        else if(at(s,"provided that ")&&pair_at(f,s+14,",",CV_CONDITION,false))pair=true;
+        else if(pair_at(f,s," provided that ",CV_CONDITION,true))pair=true;
+        else if(at(s,"although ")&&pair_at(f,s+9,",",CV_CONTRAST,false))pair=true;
         else if(pair_at(f,s," but ",CV_CONTRAST,false)||pair_at(f,s," however ",CV_CONTRAST,false)||pair_at(f,s," therefore ",CV_REASON,false)||pair_at(f,s," so ",CV_REASON,false))pair=true;
         if(!pair){
             const char *scope[]={"i only need ","all i want is ","all we need is ","i only want "};
@@ -256,9 +260,9 @@ static bool frame_build(const Knowledge *k,const char *s,const char *raw,bool en
         if(distinction_ja(f,s)||priority_ja(f,s))pair=true;
         else{
             const char *condition=at(s,"もし")?s+strlen("もし"):s;
-            if(pair_at(f,condition,"なら、",CV_CONDITION,false)||pair_at(f,condition,"ならば、",CV_CONDITION,false)||pair_at(f,condition,"場合、",CV_CONDITION,false)||pair_at(f,condition,"ならば",CV_CONDITION,false)||pair_at(f,condition,"なら",CV_CONDITION,false))pair=true;
+            if(pair_at(f,condition,"という条件で、",CV_CONDITION,false)||pair_at(f,condition,"なら、",CV_CONDITION,false)||pair_at(f,condition,"ならば、",CV_CONDITION,false)||pair_at(f,condition,"場合、",CV_CONDITION,false)||pair_at(f,condition,"ならば",CV_CONDITION,false)||pair_at(f,condition,"なら",CV_CONDITION,false))pair=true;
             else if(pair_at(f,s,"ために、",CV_PURPOSE,false)||pair_at(f,s,"のために",CV_PURPOSE,false))pair=true;
-            else if(pair_at(f,s,"ので、",CV_REASON,false)||pair_at(f,s,"から、",CV_REASON,false)||pair_at(f,s,"だから、",CV_REASON,false)||pair_at(f,s,"が理由で",CV_REASON,false)||pair_at(f,s,"ので",CV_REASON,false)||reason_ja(f,s))pair=true;
+            else if(pair_at(f,s,"という理由で、",CV_REASON,false)||pair_at(f,s,"ので、",CV_REASON,false)||pair_at(f,s,"から、",CV_REASON,false)||pair_at(f,s,"だから、",CV_REASON,false)||pair_at(f,s,"が理由で",CV_REASON,false)||pair_at(f,s,"ので",CV_REASON,false)||reason_ja(f,s))pair=true;
             else if(pair_at(f,s,"であって、",CV_CONTRAST,false)||pair_at(f,s,"けれども",CV_CONTRAST,false)||pair_at(f,s,"けれど",CV_CONTRAST,false)||pair_at(f,s,"けど",CV_CONTRAST,false)||pair_at(f,s,"しかし、",CV_CONTRAST,false)||pair_at(f,s,"一方で、",CV_CONTRAST,false)||pair_at(f,s,"なのに",CV_CONTRAST,false)||pair_at(f,s,"のに、",CV_CONTRAST,false))pair=true;
             else if(loc(condition,"たら")){const char *z=loc(condition,"たら")+strlen("た");
                 char *a=span(condition,z),*b=span(z+3,NULL);if(b&&at(b,"、"))memmove(b,b+3,strlen(b+3)+1);
