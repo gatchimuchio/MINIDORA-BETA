@@ -1327,6 +1327,11 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 if(z-a>150||memchr(a,',',(size_t)(z-a))||find(s," and ")||pronoun(w[0].stem)||
                    at(a,"after ")||at(a,"before ")||at(a,"while ")||at(a,"because ")||at(a,"when ")||at(a,"as ")||at(a,"in ")||at(a,"on ")||at(a,"at ")||at(a,"with ")||at(a,"during ")||
                    span_stop(w[i-1].stem)||!strcmp(w[i-1].stem,"been")||!strcmp(w[i-1].stem,"being"))a=NULL;
+                /* The candidate subject must end before a finite
+                   predicate, never inside an auxiliary chain.
+                   A passive patient cannot be returned as its agent. */
+                for(size_t h=0;h<i&&a;h++)if(span_raw_is(w+h,"is")||span_raw_is(w+h,"are")||span_raw_is(w+h,"was")||span_raw_is(w+h,"were")||
+                    span_raw_is(w+h,"be")||span_raw_is(w+h,"been")||span_raw_is(w+h,"being"))a=NULL;
             }else if(kind==SP_ACTION&&i>0&&nq>3&&span_subject_description(q+2,nq-3,w,i)){
                 bool past=at(question,"what did ");
                 if(!span_finite_action(k,w+i,past)||find(s," planned to ")||find(s," hoped to ")||find(s," tried to ")||find(s," intended to ")||find(s," wanted to "))continue;
@@ -2980,9 +2985,28 @@ static bool local_add(Evidence*e,const SpanWord*w,size_t a,size_t z,const char*s
     char*v=span_clean(w[a].a,w[z-1].z);if(!v)return false;
     bool ok=evidence_add(e,v,"提示資料（質問の意味座標に対応する原文範囲）",source,"reading-local-coordinate-v1");free(v);return ok;
 }
+/* A predicate lexically embedded in intention, expectation or
+ * reported content cannot be promoted by a loose nominal match.
+ * Inspect the portion of the candidate clause before its predicate.
+ * A governing verb at the requested predicate itself remains eligible. */
+static bool local_scope_asserted(const Knowledge*k,const SpanWord*w,size_t a,size_t v){
+    for(size_t j=a+1;j<v;j++){
+        char*word=span(w[j].a,w[j].z);if(!word)return false;
+        LexVerbs f={0};bool known=lexical_verbs(k,word,&f)&&!f.limited;free(word);
+        if(!known)continue;
+        for(size_t h=0;h<f.count;h++){
+            const LexVerb*x=&f.candidates[h];
+            if(!x->known||!(x->forms&(LX_PAST|LX_THIRD|LX_BASE)))continue;
+            const char*const governors[]={"want","wish","hope","intend","plan","expect","suppose","imagine","believe","think","suspect","consider","ask","order","tell","request","require","try","promise","decide","suggest","say","report","claim","deny"};
+            for(size_t k2=0;k2<sizeof governors/sizeof *governors;k2++)
+                if(chat_equal(x->lemma,governors[k2]))return false;
+        }
+    }
+    return true;
+}
 static bool local_question_clause(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,
     size_t a,size_t v,size_t pe,size_t z,const char*source,LocalRole role,size_t aux,size_t ca,size_t cz,Evidence*e){
-    if(a>=v||v>=z||pe>z||a>=nw||z>nw)return true;
+    if(a>=v||v>=z||pe>z||a>=nw||z>nw||!local_scope_asserted(k,w,a,v))return true;
     bool person=span_raw_is(q,"who");
     size_t as=a,ae=v;while(ae>as+1&&span_adverb(k,w+ae-1))ae--;
     if(read_clause_boundary(w[as].a,w[ae-1].z))return true;
@@ -3288,6 +3312,7 @@ static bool reading_anchored_role_query(const Knowledge*k,const char*body,const 
             }
             if(!pron_ok||(role!=LOCAL_COUNT&&anchors<2)){a=z+(z<nw&&span_raw_is(w+z,"and"));continue;}
             for(size_t i=a;i<z&&ok;i++){
+                if(!local_scope_asserted(k,w,a,i))continue;
                 size_t start=i,end=i+1;bool match=false;
                 if(role==LOCAL_COUNT){
                     size_t number=0;const char*rest=NULL;char*amount=NULL;

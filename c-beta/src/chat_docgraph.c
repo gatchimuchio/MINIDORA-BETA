@@ -1090,6 +1090,87 @@ static bool reading_matrix_adjunct(const Knowledge*k,DocGraph*g,const Tokens*t,s
     if(ok)ok=resolve(g,&c)&&append(g,&c);
     clause_free(&c);if(ok)*used=true;return ok;
 }
+/* Reduced predication has an explicit syntactic controller. Bind
+ * the omitted participant to the independently parsed matrix subject
+ * or perception object; do not select a nearby noun by token distance.
+ * The nonfinite surface is realized only to reuse the same clause
+ * compiler, with the original unmodified source as evidence. */
+static bool controlled_participle(const Knowledge*k,const Tokens*t,size_t a,size_t z,const char*controller,unsigned time,const char*source,Clause*out){
+    *out=(Clause){0};
+    if(!controller||a>=z||z-a>64||time==T_FUTURE)return false;
+    for(size_t i=a;i<z;i++){
+        if(t->t[i].quote||in(t,i,"if|unless|whether|or|although|might|could|would|should|may|not|never|possibly|probably|perhaps|allegedly|reportedly|assuming|supposing|considering|given|provided"))return false;
+    }
+    LexVerb p={0};bool progressive=verb(k,t,a,LX_ING,&p);
+    if(!progressive&&!verb(k,t,a,LX_PART,&p))return false;
+    if(speechverb(p.lemma))return false;
+    Tokens ct;tokens(controller,&ct);
+    if(!ct.n||ct.limited)return false;
+    bool plural=lexical_nominal_plural(ct.t[ct.n-1].word)||in(&ct,0,"we|they|you")||strstr(controller," and ");
+    /* An initial past participle denotes an actual passive background
+       event, not a modifier applied to the matrix verb. A present
+       participle retains simultaneous aspect and matrix time. */
+    const char *auxiliary=progressive&&time==T_PRESENT?(plural?"are ":"is "):(plural?"were ":"was ");
+    char *tail=slice(t,a,z);if(!tail)return false;
+    ChatBuf b={0};bool built=cb_add(&b,auxiliary)&&cb_add(&b,tail);free(tail);
+    if(!built){free(b.s);return false;}
+    Tokens st;tokens(b.s,&st);Clause c={0};
+    bool parsed=clause(k,&st,0,st.n,controller,source,&c)&&c.scope==S_ASSERT&&!c.speech&&!c.negative&&
+        chat_equal(c.lemma,p.lemma)&&(progressive?(c.aspect&A_PROGRESS):(c.aspect&A_PASSIVE));
+    free(b.s);
+    if(!parsed){clause_free(&c);return false;}
+    c.projection=true;*out=c;return true;
+}
+static bool reading_reduced_predication(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<5)return true;
+    /* Only a paired subject apposition or a fronted comma-closed
+       participial adjunct licenses a subject-controlled proposition. */
+    size_t comma=0;while(comma<z&&!eq(t,comma,","))comma++;
+    if(comma>0&&comma+2<z){
+        size_t a=0,b=comma,matrix=comma+1;char *subject=NULL;
+        LexVerb initial={0};
+        bool front=verb(k,t,0,LX_PART|LX_ING,&initial);
+        if(!front&&np(t,0,comma)){
+            size_t close=comma+1;while(close<z&&!eq(t,close,","))close++;
+            if(close>comma+1&&close+1<z){
+                a=comma+1;b=close;matrix=close+1;subject=slice(t,0,comma);
+                if(!subject)return false;
+            }
+        }
+        if(front||subject){
+            Clause main={0},sub={0};
+            if(clause(k,t,matrix,z,subject,source,&main)&&main.scope==S_ASSERT&&!main.speech&&!main.role[COMP]&&main.tense!=T_FUTURE){
+                const char *controller=main.role[(main.aspect&A_PASSIVE)?THEME:ACTOR];
+                if(controlled_participle(k,t,a,b,controller,main.tense,source,&sub)){
+                    main.projection=true;
+                    bool ok=resolve(g,&sub)&&append(g,&sub)&&resolve(g,&main)&&append(g,&main);
+                    clause_free(&sub);clause_free(&main);free(subject);if(ok)*used=true;return ok;
+                }
+            }
+            clause_free(&main);free(subject);
+        }
+    }
+    /* Perception and discovery bind their direct object to an observed
+       simultaneous action. A request, intention, reported proposition
+       or negated discovery is not evidence that the action happened. */
+    for(size_t i=3;i+1<z;i++){
+        LexVerb v={0};if(!verb(k,t,i,LX_ING,&v)||t->t[i].quote)continue;
+        Clause main={0},sub={0};
+        if(!clause(k,t,0,i,NULL,source,&main))continue;
+        if(main.scope!=S_ASSERT||main.negative||main.speech||main.role[COMP]||main.role[PURPOSE]||!main.role[THEME]||
+           !one(main.lemma,"find|see|hear|watch|notice|observe|catch|discover|spot")||
+           (main.aspect&A_PASSIVE)){clause_free(&main);continue;}
+        Tokens object;tokens(main.role[THEME],&object);
+        bool nominal=np(&object,0,object.n)&&!pron(main.role[THEME])&&!object_pronoun(main.role[THEME]);
+        if(nominal&&controlled_participle(k,t,i,z,main.role[THEME],main.tense,source,&sub)){
+            main.projection=true;
+            bool ok=resolve(g,&main)&&append(g,&main)&&resolve(g,&sub)&&append(g,&sub);
+            clause_free(&main);clause_free(&sub);if(ok)*used=true;return ok;
+        }
+        clause_free(&main);
+    }
+    return true;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
@@ -1107,6 +1188,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         }
         bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
     }
+    bool reduced=false;if(!reading_reduced_predication(k,g,&t,z,s,&reduced))return false;if(reduced)return true;
     unsigned budget=512;
     /* A self-motion event followed by a subject-controlled participial
        adjunct states two simultaneous actions. Parse the matrix and
@@ -2863,8 +2945,12 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
         const Clause*c=g->v+i;if(c->japanese||c->scope!=S_ASSERT||c->negative||c->predicate_qualifier||opposed(g,c))continue;
         size_t first=req.subject_gap?req.head:req.aux+2;
         if(!req.subject_gap){
-            if(!in(&q,req.aux,"did|does|do")||c->aspect||c->tense!=tense(q.t[req.aux].word))continue;
-        }else if(c->aspect)continue;
+            /* Voice changes surface position, not the participant roles.
+             * A simple passive with an explicit agent licenses an active
+             * interrogative about that same agent and patient. */
+            if(!in(&q,req.aux,"did|does|do")||(c->aspect&~A_PASSIVE)||c->tense!=tense(q.t[req.aux].word))continue;
+        }else if(c->aspect&~A_PASSIVE)continue;
+        if((c->aspect&A_PASSIVE)&&!c->role[ACTOR])continue;
         for(size_t v=first;v<z&&ok;v++){
             if(req.subject_gap&&v>req.head&&!in(&q,0,"what|which"))break;
             bool exact=false,open=false;

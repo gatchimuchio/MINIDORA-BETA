@@ -3023,6 +3023,12 @@ int main(void){
     check(extended,"Passage: Nora inspected the pressure gauge because the valve might leak.\nQuestion: Did the valve leak?","cannot be established",false);
     check(extended,"Passage: The museum attracts 50,000 visitors each year.\nQuestion: How many visitors does the museum attract each year?","50,000",true);
     check(extended,"Passage: The museum attracts about 50,000 visitors each year.\nQuestion: How many visitors does the museum attract each year?","50,000",true);
+    check(extended,"Passage: Founded in 1873 by Elias Reed, the railway carried passengers.\nQuestion: Who founded the railway?","Elias Reed",true);
+    check(extended,"Passage: Founded in 1873 by Elias Reed, the railway carried passengers.\nQuestion: What did the railway carry?","passengers",true);
+    check(extended,"Passage: The new station, designed by Nora Wells, opened in 1926.\nQuestion: Who designed the new station?","Nora Wells",true);
+    check(extended,"Passage: Leon found Taro hiding under a wooden bench.\nQuestion: What did Leon find?","Taro",true);
+    check(extended,"Passage: Leon found Taro hiding under a wooden bench.\nQuestion: Where was Taro hiding?","wooden bench",true);
+    check(extended,"Passage: Leon wanted Taro hiding under a wooden bench.\nQuestion: Where was Taro hiding?","cannot be established",false);
     check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: What did Dario repair?","copper relay",true);
     check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: Did Nora travel?","cannot be established",false);
     check(extended,"Passage: If Nora travelled, Dario would work; Mira might inspect the gauge.\nQuestion: Did Dario work?","cannot be established",false);
@@ -3138,6 +3144,10 @@ int main(void){
     check(extended,"Passage: Mira went to the old stone warehouse.\nQuestion: Where did Mira go from?","cannot be established",false);
     check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
     check(extended,"Passage: The train arrived in the mountain village.\nQuestion: Where did the train arrive?","village",true);
+    check(extended,"Passage: The old reservoir is maintained by the municipal water board.\nQuestion: Who maintains the reservoir?","municipal water board",true);
+    check(extended,"Passage: The wooden bridge was restored by a local carpenter.\nQuestion: What did the carpenter restore?","bridge",true);
+    check(extended,"Passage: The wooden bridge was restored.\nQuestion: Who restored the bridge?","cannot be established",false);
+    check(extended,"Passage: The wooden bridge might be restored by a local carpenter.\nQuestion: Who restored the bridge?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
