@@ -398,7 +398,13 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
             if(!roles(k,t,start,front_end,c,NULL)||(!c->role[PLACE]&&!c->role[TIME]))goto bad;
         }else if(!put(c,(unsigned)front_role,t,start,front_end))goto bad;
     }
-    if(subend<pi&&!subject&&!put(c,MANNER,t,subend,pi))goto bad;
+    if(subend<pi&&!subject){
+        /* A bare negation is a polarity coordinate, not an extra
+           manner operand. Keeping it in both makes exact negative
+           questions fail the argument-completeness check. */
+        if(pi==subend+1&&in(t,subend,"not|never"))c->negative=true;
+        else if(!put(c,MANNER,t,subend,pi))goto bad;
+    }
     size_t embedded=z;
     if(!roles(k,t,p.end,z,c,&embedded))goto bad;
     /* An unanchored per-unit tariff in a plural nominal statement is a
@@ -2943,7 +2949,10 @@ static bool partial_frame(const Knowledge*k,const DocGraph*g,const Tokens*q,size
     c->projection=true;
     unsigned sr=(p.aspect&A_PASSIVE)?THEME:ACTOR;
     c->role[sr]=slice(t,a,se);if(!c->role[sr])goto miss;
-    if(se<v&&!put(c,MANNER,t,se,v))goto miss;
+    if(se<v){
+        for(size_t i=se;i<v;i++)if(in(t,i,"not|never"))c->negative=true;
+        if(!(v==se+1&&in(t,se,"not|never"))&&!put(c,MANNER,t,se,v))goto miss;
+    }
     size_t embedded=z;
     if(!roles(k,t,p.end,z,c,&embedded))goto miss;
     for(size_t i=p.end;i<embedded;i++)if(in(t,i,"that|which|who|while|although|if|unless|whether"))goto miss;

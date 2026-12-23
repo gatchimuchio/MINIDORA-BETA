@@ -1123,6 +1123,26 @@ static void coordinated_reading_acceptance(void){
     check(c,"Passage: The curator, after a long afternoon of careful work, displayed the restored portrait.\nQuestion: What did the curator display?","restored portrait",true);
     check(c,"Passage: The crew eventually installed twelve sensors along the eastern wall.\nQuestion: How many sensors did the crew install?","twelve",true);
     check(c,"Passage: The restorer moved the cabinet because the ceiling was leaking. The restorer moved the cabinet because the floor was uneven.\nQuestion: Why did the restorer move the cabinet?","the floor was uneven",true);
+    check(c,"Passage: The coating of Rotor K is ceramic.\nQuestion: What coating is Rotor K?","ceramic",true);
+    check(c,"Passage: There are seventeen cabinets in the archive.\nQuestion: How many cabinets are there in the archive?","seventeen",true);
+    check(c,"How many cabinets are there in the garage?","",false);
+    check(c,"Passage: In the vault there were nine compasses.\nQuestion: How many compasses were there in the vault?","nine",true);
+    check(c,"Passage: The engineer had eight gauges.\nQuestion: How many gauges did the engineer have?","eight",true);
+    check(c,"Passage: There are no lanterns in the cellar.\nQuestion: Are there any lanterns in the cellar?","No",true);
+    check(c,"Passage: The archive might contain three cabinets.\nQuestion: How many cabinets are there in the archive?","",false);
+    check(c,"Passage: The courier wandered to the station.\nQuestion: Did the courier walk to the station?","",false);
+    check(c,"Passage: The technician had repaired the controller.\nQuestion: Did the technician repair the controller?","Yes",true);
+    check(c,"Passage: The student never opened the envelope.\nQuestion: Did the student open the envelope?","No",true);
+    check(c,"Passage: The engineer was repairing the valve.\nQuestion: Did the engineer repair the valve?","",false);
+    check(c,"Passage: The sailor sailed to the harbor.\nQuestion: Did the sailor go to the harbor?","Yes",true);
+    check(c,"Passage: Ora repaired the lamp. Neri repaired the motor.\nQuestion: What did Ora repair?","lamp",true);
+    check(c,"And what about Neri?","motor",true);
+    check(c,"Passage: A fox ran. The fox stopped. The fox jumped.\nQuestion: Who is the story about?","fox",true);
+    check(c,"Passage: The artist hoped to restore the painting before winter.\nQuestion: What did the artist hope to do?","restore the painting",true);
+    check(c,"Did the artist restore the painting?","",false);
+    check(c,"Passage: The porter was trying to open the rusty gate.\nQuestion: What was the porter trying to do?","open the rusty gate",true);
+    check(c,"Passage: The clerk believed that the parcel was lost.\nQuestion: What did the clerk believe?","the parcel was lost",true);
+    check(c,"Was the parcel lost?","",false);
     md_chat_close(c);
 }
 
@@ -1406,6 +1426,13 @@ static void clause_group_acceptance(void){
     {Knowledge k={0};DocGraph *graph=NULL;Evidence ev={0};DocAnswer a={0};
      assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
      LexVerbs forms={0};LexVerb form={0};
+     assert(lexical_verbs(&k,"died",&forms)&&lexical_select(&forms,LX_PAST,"die",&form)&&!strcmp(form.lemma,"die"));
+     assert(lexical_verbs(&k,"tied",&forms)&&lexical_select(&forms,LX_PAST,"tie",&form)&&!strcmp(form.lemma,"tie"));
+     assert(lexical_verbs(&k,"dying",&forms)&&lexical_select(&forms,LX_ING,"die",&form)&&!strcmp(form.lemma,"die"));
+     {char *surface=NULL;assert(lexical_realize(&k,"die",LX_ING,&surface)&&surface&&!strcmp(surface,"dying"));free(surface);surface=NULL;
+      assert(lexical_realize(&k,"hope",LX_PAST,&surface)&&surface&&!strcmp(surface,"hoped"));free(surface);}
+     assert(lexical_verbs(&k,"hoped",&forms)&&lexical_select(&forms,LX_PAST,"hope",&form)&&!strcmp(form.lemma,"hope"));
+     assert(lexical_verbs(&k,"hoping",&forms)&&lexical_select(&forms,LX_ING,"hope",&form)&&!strcmp(form.lemma,"hope"));
      assert(lexical_verbs(&k,"gave",&forms)&&lexical_select(&forms,LX_PAST,NULL,&form)&&!strcmp(form.lemma,"give"));
      assert(lexical_verbs(&k,"give",&forms)&&lexical_select(&forms,LX_BASE,NULL,&form)&&!strcmp(form.lemma,"give"));
      assert(doc_graph_build(&k,"Neri gave Dario a compass. Iona gave Neri a lantern.",&graph));

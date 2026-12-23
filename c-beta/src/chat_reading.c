@@ -1206,11 +1206,22 @@ static bool narrative_actor(const Knowledge *k,const char *body,const char *ques
         if((span_raw_is(w,"he")||span_raw_is(w,"she"))&&prior<n){
             if(span_finite_action(k,w+1,true)||span_finite_action(k,w+1,false)){slot=prior;i=1;}
         }else{
-            while(i<nw&&i<5&&isupper((unsigned char)*w[i].a)&&!span_stop(w[i].stem))i++;
-            if(!i||i==nw||i>=5||(!span_finite_action(k,w+i,true)&&!span_finite_action(k,w+i,false))){prior=SIZE_MAX;continue;}
+            bool common=span_article(w);
+            if(common){
+                for(size_t j2=2;j2<nw&&j2<6;j2++){
+                    if(!span_finite_action(k,w+j2,true)&&!span_finite_action(k,w+j2,false)&&!span_raw_is(w+j2,"is")&&!span_raw_is(w+j2,"was"))continue;
+                    char *head=span(w[j2-1].a,w[j2-1].z);if(!head){ok=false;break;}
+                    LexSenses person={0},animal={0};
+                    bool animate=(lexicon_narrow(k->lexicon,head,"person",&person)&&person.n&&!person.limited)||(lexicon_narrow(k->lexicon,head,"animal",&animal)&&animal.n&&!animal.limited);
+                    free(head);if(animate){i=j2;break;}
+                }
+            }else while(i<nw&&i<5&&isupper((unsigned char)*w[i].a)&&!span_stop(w[i].stem))i++;
+            if(!ok)break;
+            if(!i||i==nw||i>=6||(!span_finite_action(k,w+i,true)&&!span_finite_action(k,w+i,false)&&!span_raw_is(w+i,"is")&&!span_raw_is(w+i,"was"))){prior=SIZE_MAX;continue;}
             char *name=span(s,w[i-1].z);if(!name){ok=false;break;}
-            if(!proper(name)||!safe_subject(name)||strchr(name,'\'')||strchr(name,'-')){free(name);prior=SIZE_MAX;continue;}
-            slot=0;while(slot<n&&!chat_equal(name,a[slot].name))slot++;
+            if((!proper(name)&&!common)||!safe_subject(name)||strchr(name,'\'')||strchr(name,'-')){free(name);prior=SIZE_MAX;continue;}
+            slot=0;while(slot<n&&!(common?np_equal(name,a[slot].name):chat_equal(name,a[slot].name)))slot++;
+            if(common&&slot<n&&!at(name,"the ")){limited=true;free(name);prior=SIZE_MAX;continue;}
             if(slot==n){if(n==64){limited=true;free(name);prior=SIZE_MAX;continue;}a[n++]=(Actor){name,0,0};}else free(name);
             explicit_name=true;
         }
@@ -3902,7 +3913,26 @@ static bool reading_local_polar(const Knowledge*k,const char*body,const char*que
                         if(wp<nw&&span_raw_is(w+wp,"not")){if(neg)continue;neg=true;wp++;}
                         if(!neg||wp>=nw||!span_raw_equal(w+wp,q+qp))continue;
                     }else{
-                        if(!span_inflected(k,w+wp,q+qp,form))continue;
+                        /* A perfect assertion explicitly locates a completed
+                           event before the reference time. The occurrence
+                           is available to past-tense questions. A progressive
+                           form does not establish completion. */
+                        unsigned actual=form;
+                        if(form==LX_PAST&&span_raw_is(w+wp,"had")&&wp+1<nw){wp++;actual=LX_PART;}
+                        if(span_raw_is(w+wp,"never")&&wp+1<nw){neg=true;wp++;}
+                        if(!span_inflected(k,w+wp,q+qp,actual)){
+                            /* For a positive assertion only, an independently
+                               attested narrower event can
+                               establish the requested event, with tense
+                               checked on the source rather than its lemma. */
+                            if(neg||qneg)continue;
+                            char*word=span(w[wp].a,w[wp].z),*asked=span(q[qp].a,q[qp].z);
+                            if(!word||!asked){free(word);free(asked);ok=false;break;}
+                            LexVerbs forms={0};bool finite=false;
+                            if(lexical_verbs(k,word,&forms)&&!forms.limited)
+                                for(size_t i=0;i<forms.count;i++)if(forms.candidates[i].known&&(forms.candidates[i].forms&actual)&&local_event_subtype(asked,forms.candidates[i].lemma))finite=true;
+                            free(word);free(asked);if(!finite)continue;
+                        }
                     }
                     wp++;qp++;
                 }
@@ -4053,6 +4083,217 @@ static bool reading_independent_matrices(const Knowledge*k,const char*body,const
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);return ok;
 }
+/* A question's property head, owner and the source's property
+ * coordinate can be expressed in different syntactic orders.
+ * Reuse the existing nominal relation extractor; do not invent
+ * an attribute merely because two operands occur nearby. */
+static bool reading_property_coordinate(const Knowledge*k,const char*body,const char*qtext,Evidence*e){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);
+    if(n<4||n==96||(!span_raw_is(q,"what")&&!span_raw_is(q,"which")))return true;
+    size_t aux=2;while(aux<n&&aux<=5&&!read_aux_be(q+aux))aux++;
+    if(aux>=n-1||aux>5||span_article(q+1)||span_raw_is(q+1,"kind")||span_raw_is(q+1,"type")||span_raw_is(q+1,"sort"))return true;
+    for(size_t j=1;j<aux;j++)if(local_prep(q+j)||span_finite_action(k,q+j,true))return true;
+    char*owner=span(q[aux+1].a,q[n-1].z),*property=span(q[1].a,q[aux-1].z);
+    if(!owner||!property){free(owner);free(property);return false;}
+    bool valid=safe_subject(owner)&&!pronoun(owner)&&safe_subject(property);
+    for(size_t j=aux+1;j<n&&valid;j++)if(local_prep(q+j)||read_aux_be(q+j)||span_raw_is(q+j,"not"))valid=false;
+    ChatBuf b={0};bool ok=true;
+    if(valid)ok=cb_fmt(&b,"What %.*s the %s of %s?",(int)(q[aux].z-q[aux].a),q[aux].a,property,owner)&&reading_nominal_coordinate(k,body,b.s,e);
+    free(b.s);free(owner);free(property);return ok;
+}
+/* Existence and possession are relation coordinates rather than
+ * arbitrary co-occurrence. Extract quantified nominal objects and
+ * exact location/owner operands, including inverted source grammar.
+ * A count is returned only when an explicit source quantity binds the
+ * requested nominal and all requested qualifiers. */
+typedef struct {size_t noun_a,noun_z,owner_a,owner_z;bool count,exist,polar,negative;size_t aux;} PresenceQuery;
+static bool presence_question(const SpanWord*q,size_t n,PresenceQuery*r){
+    *r=(PresenceQuery){0};if(n<3||n==96)return false;
+    size_t a=0,z=0;
+    if(span_raw_is(q,"how")&&span_raw_is(q+1,"many")){a=2;r->count=true;}
+    else if((span_raw_is(q,"what")||span_raw_is(q,"which"))){a=1;}
+    else if(read_aux_be(q)||read_aux_do(q)){r->polar=true;r->aux=0;}
+    else return false;
+    if(!r->polar){
+        z=a;while(z<n&&!read_aux_be(q+z)&&!read_aux_do(q+z))z++;
+        if(z>=n||z==0||z+1>=n)return false;
+        r->aux=z;r->noun_a=a;r->noun_z=z;
+        if(r->count&&a==z)return false;
+        if(read_aux_be(q+z)&&span_raw_is(q+z+1,"there")){r->exist=true;r->owner_a=z+2;r->owner_z=n;return true;}
+        if(read_aux_do(q+z)&&span_raw_is(q+n-1,"have")&&z+2<n){r->owner_a=z+1;r->owner_z=n-1;return true;}
+        return false;
+    }
+    if(read_aux_be(q)&&span_raw_is(q+1,"there")){
+        r->exist=true;a=2;if(span_raw_is(q+a,"any"))a++;
+        z=a;while(z<n&&!local_prep(q+z))z++;
+        r->noun_a=a;r->noun_z=z;r->owner_a=z;r->owner_z=n;return a<z;
+    }
+    if(read_aux_do(q)){
+        z=1;while(z<n&&!span_raw_is(q+z,"have"))z++;
+        if(z<=1||z+1>=n)return false;
+        r->owner_a=1;r->owner_z=z;a=z+1;if(span_raw_is(q+a,"any"))a++;
+        r->noun_a=a;r->noun_z=n;return a<n;
+    }
+    return false;
+}
+static bool presence_location(const Knowledge*k,const SpanWord*q,size_t a,size_t z,const SpanWord*w,size_t b,size_t e){
+    if(a==z)return true;
+    if(a>=z||b>=e||!span_raw_equal(q+a,w+b)||!local_prep(q+a))return false;
+    return local_same_np(k,q+a+1,z-a-1,w+b+1,e-b-1);
+}
+static bool presence_nominal(const Knowledge*k,const SpanWord*q,size_t a,size_t z,const SpanWord*w,size_t b,size_t e){
+    if(a==z)return b<e;
+    if(b>=e)return false;
+    /* An existential count concerns the exact described set; a
+       narrower source subclass is not a proof of the total. */
+    while(a<z&&span_article(q+a))a++;
+    while(b<e&&span_article(w+b))b++;
+    if(a==z||b==e||z-a!=e-b)return false;
+    for(size_t j=0;j<z-a;j++)if(!local_word(k,q+a+j,w+b+j))return false;
+    return true;
+}
+static bool reading_presence_coordinate(const Knowledge*k,const char*body,const char*qtext,Evidence*e,bool*polar){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);PresenceQuery r;
+    if(!presence_question(q,n,&r))return true;
+    if(r.count&&r.noun_a==r.noun_z)return true;
+    for(size_t j=0;j<n;j++)if(span_raw_is(q+j,"or")||span_raw_is(q+j,"not")||span_raw_is(q+j,"never")||span_raw_is(q+j,"only"))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];if(!safe_clause(s)||find(s," not ")||find(s," never ")||find(s,"n't")||find(s," or ")||find(s," if "))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        size_t begin=0,end=nw,loc=nw,lead=0;bool past=false;
+        if(r.exist){
+            if(span_raw_is(w,"there")&&read_aux_be(w+1)){past=span_raw_is(w+1,"was")||span_raw_is(w+1,"were");begin=2;}
+            else{
+                /* Location-first inversion: In the vault there are
+                   two cabinets. The location is a bound qualifier. */
+                size_t d=1;while(d+2<nw&&!span_raw_is(w+d,"there"))d++;
+                if(d+2>=nw||!read_aux_be(w+d+1)||!local_prep(w))continue;
+                if(!presence_location(k,q,r.owner_a,r.owner_z,w,0,d))continue;
+                past=span_raw_is(w+d+1,"was")||span_raw_is(w+d+1,"were");begin=d+2;lead=d;
+            }
+        }else{
+            size_t v=1;while(v<nw&&!span_raw_is(w+v,"has")&&!span_raw_is(w+v,"have")&&!span_raw_is(w+v,"had"))v++;
+            if(v>=nw-1||!local_same_np(k,q+r.owner_a,r.owner_z-r.owner_a,w,v))continue;
+            past=span_raw_is(w+v,"had");begin=v+1;
+        }
+        bool qp=span_raw_is(q+r.aux,"did")||span_raw_is(q+r.aux,"was")||span_raw_is(q+r.aux,"were");
+        if(qp!=past||begin>=nw)continue;
+        if(read_clause_boundary(w[begin].a,w[nw-1].z))continue;
+        for(size_t h=begin;h<nw;h++){
+            if(span_raw_is(w+h,"and")||span_raw_is(w+h,"but")||span_raw_is(w+h,"or")){end=0;break;}
+            if(local_prep(w+h)){loc=h;break;}
+        }
+        if(!end)continue;
+        end=loc;
+        if(r.exist&&!lead&&!presence_location(k,q,r.owner_a,r.owner_z,w,loc,nw))continue;
+        if(!r.exist&&loc<nw)continue;
+        /* With a leading location the remaining nominal must be
+           complete; never drop an additional qualifier. */
+        if(lead&&loc<nw)continue;
+        if(begin>=end)continue;
+        const char*rest=NULL;size_t count=0;char*amount=NULL;size_t noun=begin;
+        bool explicit_count=quantity_prefix(w[begin].a,&count,&rest,&amount)&&rest;
+        if(explicit_count){while(noun<end&&w[noun].a<rest)noun++;}
+        else if(span_raw_is(w+begin,"no")){count=0;explicit_count=true;noun++;amount=chat_dup("0");}
+        else if(span_raw_is(w+begin,"a")||span_raw_is(w+begin,"an")){count=1;explicit_count=true;noun++;amount=chat_dup("1");}
+        if(!presence_nominal(k,q,r.noun_a,r.noun_z,w,noun,end)){free(amount);continue;}
+        if(e->n>=CHAT_EVIDENCE_MAX){limited=true;free(amount);break;}
+        if(r.count&&explicit_count&&amount)ok=evidence_add(e,amount,"提示資料（存在・所有の明示数量）",s,"reading-presence-v1");
+        else if(r.polar&&explicit_count)ok=evidence_add(e,count?"一致":"反証","提示資料（存在・所有の明示命題）",s,"reading-presence-v1");
+        else if(!r.count&&!r.polar&&r.noun_a==r.noun_z&&(!explicit_count||count))ok=local_add(e,w,begin,end,s,LOCAL_OBJECT);
+        free(amount);
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);
+    if(limited)evidence_free(e);
+    if(e->n)*polar=r.polar;
+    return ok;
+}
+
+/* A modal attitude, reported statement or intended act is itself an
+ * asserted matrix fact. Its dependent proposition must not be promoted
+ * into a performed event. Answer only questions that explicitly retain
+ * the governing predicate; preserve the complement as source text. */
+static bool content_governor(const SpanWord*w){
+    static const char*const verbs[]={"want","hope","plan","intend","try","attempt","decide","wish","expect","think","believe","know","realize","learn","remember","forget","suppose","wonder","ask","say","tell","reply","report","claim","suggest","promise","agree","refuse","offer","choose","need","prefer","fear","imagine","consider","mean"};
+    for(size_t j=0;j<sizeof verbs/sizeof *verbs;j++)if(span_raw_is(w,verbs[j]))return true;
+    return false;
+}
+static bool reading_governed_content(const Knowledge*k,const char*body,const char*qtext,Evidence*e,bool*polar){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);if(n<3||n==96)return true;
+    bool wh=span_raw_is(q,"what"),yesno=read_aux_do(q),progress=false;
+    size_t aux=wh?1:0;
+    if(wh&&!read_aux_do(q+aux)&&!read_aux_be(q+aux))return true;
+    if(!wh&&!yesno)return true;
+    if(wh&&read_aux_be(q+aux))progress=true;
+    if(find(qtext," or ")||find(qtext," not ")||find(qtext," never ")||find(qtext," if "))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<ns&&ok&&!limited;j++){
+        const char*s=parts[j];SpanWord w[256];size_t nw=span_words(s,w,256);
+        if(nw<3||nw==256||at(s,"if ")||at(s,"unless ")||at(s,"although ")||at(s,"whether "))continue;
+        for(size_t p=aux+2;p<n&&p<=aux+10&&ok;p++){
+            char*governor=NULL;
+            if(progress){
+                char*surface=span(q[p].a,q[p].z);LexVerbs v={0};LexVerb chosen={0};
+                if(surface&&lexical_verbs(k,surface,&v)&&lexical_select(&v,LX_ING,NULL,&chosen)&&chosen.known)governor=chat_dup(chosen.lemma);
+                free(surface);
+                if(!governor)continue;
+                SpanWord tmp[2];if(span_words(governor,tmp,2)!=1||!content_governor(tmp)){free(governor);continue;}
+            }else if(!content_governor(q+p))continue;
+            else governor=span(q[p].a,q[p].z);
+            if(!governor){ok=false;break;}
+            size_t a=p+1;bool action=wh&&a+2==n&&span_raw_is(q+a,"to")&&span_raw_is(q+a+1,"do");
+            if(wh&&a!=n&&!action){free(governor);continue;}
+            for(size_t v=1;v<nw&&v<=12&&ok&&!limited;v++){
+                if(!local_same_np(k,q+aux+1,p-aux-1,w,v))continue;
+                if(read_clause_boundary(w[0].a,w[v-1].z))continue;
+                size_t source_verb=v;unsigned form=span_raw_is(q+aux,"did")?LX_PAST:span_raw_is(q+aux,"does")?LX_THIRD:LX_BASE;
+                bool negative=false;
+                if(progress){
+                    if(!span_raw_equal(q+aux,w+v)||v+1>=nw)continue;
+                    source_verb=v+1;form=LX_ING;
+                }else if(span_raw_equal(q+aux,w+v)||span_negated_aux(w+v,q+aux)){
+                    negative=span_negated_aux(w+v,q+aux);source_verb=v+1;form=LX_BASE;
+                }
+                if(source_verb<nw&&(span_raw_is(w+source_verb,"not")||span_raw_is(w+source_verb,"never"))){negative=true;source_verb++;}
+                if(source_verb>=nw-1||(!yesno&&negative))continue;
+                SpanWord g[2];if(span_words(governor,g,2)!=1||!span_inflected(k,w+source_verb,g,form))continue;
+                size_t from=source_verb+1;
+                /* The matrix has been completely accounted for up to
+                   its lexical head. Preserve its dependent material.
+                   Independent coordinated clauses remain separate. */
+                size_t end=nw;
+                for(size_t h=from;h<nw;h++){
+                    if(h>from&&read_clause_boundary(w[h-1].z,w[h].a)){end=h;break;}
+                    if(span_raw_is(w+h,"but")||span_raw_is(w+h,"yet")){end=h;break;}
+                }
+                if(end<=from)continue;
+                if(yesno){
+                    if(a==n){if(negative)continue;}
+                    else{
+                        if(n-a!=end-from)continue;
+                        bool same=true;for(size_t h=0;h<n-a;h++)if(!span_raw_equal(q+a+h,w+from+h))same=false;
+                        if(!same)continue;
+                    }
+                    ok=evidence_add(e,negative?"反証":"一致","提示資料（主節の作用と従属内容）",s,"reading-governed-content-v1");
+                }else{
+                    if(action){if(!span_raw_is(w+from,"to")||from+1==end)continue;from++;}
+                    else if(span_raw_is(w+from,"that")&&from+1<end)from++;
+                    if(from==end)continue;
+                    ok=local_add(e,w,from,end,s,LOCAL_OBJECT);
+                }
+                if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+            }
+            free(governor);
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);if(limited)evidence_free(e);if(e->n)*polar=yesno;return ok;
+}
+
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
     bool ok=reading_measure_query(k,body,q,e);
@@ -4075,6 +4316,9 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_chain_query(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
+    if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
+    if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_governed_content(k,body,q,e,&r->polar);
     r->handled=e->n>0;
     return ok;
 }
@@ -4267,8 +4511,37 @@ static char *question_bind_answer(const Knowledge*k,const ReadIndex*index,const 
     if(span_raw_is(answer,"the")&&lexical_nominal_plural(answer[na-1].stem))return NULL;
     return question_bind_topic(question,index->recent_answer);
 }
+/* A coordinated follow-up can replace the explicit subject of the
+ * immediately preceding question without adopting its questioned
+ * proposition. The new subject has to occupy a complete nominal
+ * coordinate and the prior subject must be recoverable uniquely. */
+static char *question_parallel_subject(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_question||!index->question_focus)return NULL;
+    const char*s=question;
+    if(at(s,"and "))s+=4;
+    if(at(s,"what about "))s+=11;
+    else if(at(s,"how about "))s+=10;
+    else return NULL;
+    char*next=chat_dup(s);if(!next)return NULL;finish(next);
+    SpanWord neww[32],oldw[96],focus[32];size_t nn=span_words(next,neww,32),on=span_words(index->recent_question,oldw,96),fn=span_words(index->question_focus,focus,32);
+    bool valid=nn&&nn<10&&on>2&&on<96&&fn&&fn<16&&safe_subject(next)&&!pronoun(next);
+    if(valid&&!proper(next)&&!span_article(neww)&&!lexical_nominal_plural(neww[nn-1].stem))valid=false;
+    for(size_t i=0;i<nn&&valid;i++)if(span_preposition(neww+i)||read_aux_be(neww+i)||read_aux_do(neww+i)||span_raw_is(neww+i,"not")||span_raw_is(neww+i,"his")||span_raw_is(neww+i,"her"))valid=false;
+    size_t aux=0;while(aux<on&&!read_aux_do(oldw+aux)&&!read_aux_be(oldw+aux))aux++;
+    if(!valid||aux>=on||aux>5||aux+1+fn>on){free(next);return NULL;}
+    for(size_t i=0;i<fn;i++)if(!span_raw_equal(focus+i,oldw+aux+1+i)){free(next);return NULL;}
+    /* Never preserve an inflected singular auxiliary across a change
+       of grammatical number or turn a person into a thing by analogy. */
+    bool oldplural=lexical_nominal_plural(focus[fn-1].stem),newplural=lexical_nominal_plural(neww[nn-1].stem);
+    if(oldplural!=newplural){free(next);return NULL;}
+    if(aux+1+fn<on&&read_aux_do(oldw+aux)&&!span_finite_action(k,oldw+aux+1+fn,false)){free(next);return NULL;}
+    if(read_aux_do(oldw+aux)&&aux+1+fn==on){free(next);return NULL;}
+    ChatBuf b={0};bool ok=cb_addn(&b,index->recent_question,(size_t)(oldw[aux+1].a-index->recent_question))&&cb_add(&b,next)&&cb_add(&b,oldw[aux+fn].z);
+    free(next);if(!ok){free(b.s);return NULL;}return cb_take(&b);
+}
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
     if(!index->recent_question)return NULL;
+    char *parallel=question_parallel_subject(k,index,question);if(parallel)return parallel;
     char *answer_bound=question_bind_answer(k,index,question);if(answer_bound)return answer_bound;
     /* 回答に別の人物・名称が含まれる場合は、直前質問の主語を
        代名詞の指示先として一意に採用できない。 */

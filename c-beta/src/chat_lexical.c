@@ -104,6 +104,47 @@ static void reverse_suffix(const Knowledge *k,LexVerbs *v,const char *s,size_t s
     if(m+1<sizeof(b)){b[m]='e';b[m+1]=0;if(!doubled(b))regular(k,v,b,form);b[m]=0;}
     if(m>=3&&b[m-1]==b[m-2]&&!vowel(b[m-1])&&vowel(b[m-3])){b[m-1]=0;regular(k,v,b,form);}
 }
+/* The spelling-derived table is not a complete verb dictionary.
+ * A missing table entry must not erase an observed lexical verb.
+ * Admit a productive surface analysis only when its lemma is attested
+ * as a verb by the existing independent lexical inventory, and all
+ * applicable reverse spelling rules are retained as alternatives. */
+static bool dictionary_verb(const Knowledge*k,const char*lemma){
+    LexSenses senses={0};
+    return k->lexicon&&lexicon_senses(k->lexicon,lemma,LEX_EN,LEX_VERB,&senses)&&senses.n&&!senses.limited;
+}
+static void dictionary_regular(const Knowledge*k,LexVerbs*v,const char*lemma,unsigned form){
+    if(!*lemma||strlen(lemma)>=80||known_base(k,lemma)||irregular_base(lemma)||!dictionary_verb(k,lemma))return;
+    candidate(v,lemma,form,true);
+}
+static void dictionary_reverse(const Knowledge*k,LexVerbs*v,const char*s,size_t strip,unsigned form){
+    size_t n=strlen(s);if(n<=strip+1)return;
+    char b[80];size_t m=n-strip;memcpy(b,s,m);b[m]=0;
+    /* A terminal e uses -d/-ing after dropping e. A regular
+       consonant-final stem keeps its spelling; doubled consonants
+       remain a separately observed possibility. */
+    if(!doubled(b)&&b[m-1]!='e')dictionary_regular(k,v,b,form);
+    if(m+1<sizeof b){b[m]='e';b[m+1]=0;dictionary_regular(k,v,b,form);b[m]=0;}
+    if(m>=3&&b[m-1]==b[m-2]&&!vowel(b[m-1])&&vowel(b[m-3])){b[m-1]=0;dictionary_regular(k,v,b,form);}
+}
+static void dictionary_morphology(const Knowledge*k,LexVerbs*v,const char*s){
+    unsigned observed=0;for(size_t j=0;j<v->count;j++)if(v->candidates[j].known)observed|=v->candidates[j].forms;
+    size_t n=strlen(s);char b[80];
+    if(!(observed&LX_BASE)&&dictionary_verb(k,s))candidate(v,s,LX_BASE,true);
+    if(!(observed&(LX_PAST|LX_PART))){
+        if(ends(s,"ied")&&n>3){memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;dictionary_regular(k,v,b,LX_PAST|LX_PART);}
+        else if(ends(s,"ed"))dictionary_reverse(k,v,s,2,LX_PAST|LX_PART);
+    }
+    if(!(observed&LX_ING)&&ends(s,"ing")){
+        dictionary_reverse(k,v,s,3,LX_ING);
+        if(ends(s,"ying")&&n>4){memcpy(b,s,n-4);strcpy(b+n-4,"ie");dictionary_regular(k,v,b,LX_ING);}
+    }
+    if(!(observed&LX_THIRD)){
+        if(ends(s,"ies")&&n>3){memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;dictionary_regular(k,v,b,LX_THIRD);}
+        if(ends(s,"s")&&n>2){memcpy(b,s,n-1);b[n-1]=0;dictionary_regular(k,v,b,LX_THIRD);}
+        if(ends(s,"es")&&n>3){memcpy(b,s,n-2);b[n-2]=0;if(ends(b,"s")||ends(b,"sh")||ends(b,"ch")||ends(b,"x")||ends(b,"z")||ends(b,"o"))dictionary_regular(k,v,b,LX_THIRD);}
+    }
+}
 bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
     *out=(LexVerbs){0};size_t n=strlen(surface);if(!n||n>=80)return true;
     char s[80];for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)surface[i];if(!isalpha(c)||c>=128)return true;s[i]=(char)tolower(c);}s[n]=0;
@@ -120,9 +161,14 @@ bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
     if(!strcmp(s,"is")||!strcmp(s,"am")||!strcmp(s,"are"))candidate(out,"be",LX_THIRD,true);
     if(!strcmp(s,"has"))candidate(out,"have",LX_THIRD,true);
     if(!strcmp(s,"does"))candidate(out,"do",LX_THIRD,true);
-    if(ends(s,"ied")&&n>3){char b[80];memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;regular(k,out,b,LX_PAST|LX_PART);}
+    if(ends(s,"ied")&&n>3){
+        char b[80];memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;regular(k,out,b,LX_PAST|LX_PART);
+        /* -ied also comes from a stem ending in -ie plus d:
+           died/tied and tried/cried are distinct orthographies. */
+        memcpy(b,s,n-1);b[n-1]=0;regular(k,out,b,LX_PAST|LX_PART);
+    }
     else if(ends(s,"ed"))reverse_suffix(k,out,s,2,LX_PAST|LX_PART);
-    if(ends(s,"ing")){reverse_suffix(k,out,s,3,LX_ING);if(ends(s,"ying")&&n>4){char b[80];memcpy(b,s,n-4);strcpy(b+n-4,"ie");regular(k,out,b,LX_ING);}}
+    if(ends(s,"ing")){reverse_suffix(k,out,s,3,LX_ING);if(ends(s,"ying")&&n>4){char b[80];memcpy(b,s,n-4);strcpy(b+n-4,"ie");if(known_base(k,b))candidate(out,b,LX_ING,true);else regular(k,out,b,LX_ING);}}
     if(ends(s,"ies")&&n>3){char b[80];memcpy(b,s,n-3);b[n-3]='y';b[n-2]=0;regular(k,out,b,LX_THIRD);}
     if(ends(s,"s")&&n>2){char b[80];memcpy(b,s,n-1);b[n-1]=0;regular(k,out,b,LX_THIRD);}
     if(ends(s,"es")&&n>3){char b[80];memcpy(b,s,n-2);b[n-2]=0;if(ends(b,"s")||ends(b,"sh")||ends(b,"ch")||ends(b,"x")||ends(b,"z")||ends(b,"o"))regular(k,out,b,LX_THIRD);}
@@ -139,6 +185,7 @@ bool lexical_verbs(const Knowledge *k,const char *surface,LexVerbs *out){
                 candidate(out,b->alias,LX_PAST,true);
         }
     }
+    dictionary_morphology(k,out,s);
     return true;
 }
 bool lexical_select(const LexVerbs *v,unsigned allowed,const char *expected,LexVerb *out){
@@ -151,7 +198,7 @@ bool lexical_select(const LexVerbs *v,unsigned allowed,const char *expected,LexV
 }
 bool lexical_realize(const Knowledge *k,const char *lemma,unsigned form,char **surface){
     *surface=NULL;
-    if(!lemma||!*lemma||!known_base(k,lemma))return true;
+    if(!lemma||!*lemma||(!known_base(k,lemma)&&!dictionary_verb(k,lemma)))return true;
     char candidate_text[80]={0};size_t n=strlen(lemma);if(n+5>=sizeof(candidate_text))return true;
     if(form==LX_BASE)strcpy(candidate_text,lemma);
     else if(form==LX_THIRD){
@@ -165,13 +212,18 @@ bool lexical_realize(const Knowledge *k,const char *lemma,unsigned form,char **s
         if(x){strcpy(candidate_text,x);break;}
     }
     if(!*candidate_text){
-        unsigned flags=stem_flags(lemma);strcpy(candidate_text,lemma);
+        unsigned flags=stem_flags(lemma);
+        /* A dictionary-only verb ending in e or a consonant+y has
+           a determinate productive spelling. No CVC doubling guess. */
+        if(!flags&&dictionary_verb(k,lemma)&&(ends(lemma,"e")||(n>1&&lemma[n-1]=='y'&&!vowel(lemma[n-2]))))flags=7u;
+        strcpy(candidate_text,lemma);
         if(doubled(lemma)&&(form==LX_PAST||form==LX_PART||form==LX_ING)){candidate_text[n]=lemma[n-1];strcpy(candidate_text+n+1,form==LX_ING?"ing":"ed");}
         else if((form==LX_PAST||form==LX_PART)&&(flags&1u)){
             if(lemma[n-1]=='e')strcat(candidate_text,"d");
             else if(n>1&&lemma[n-1]=='y'&&!vowel(lemma[n-2]))strcpy(candidate_text+n-1,"ied");
             else strcat(candidate_text,"ed");
-        }else if(form==LX_ING&&(flags&2u)){
+        }else if(form==LX_ING&&ends(lemma,"ie")){strcpy(candidate_text+n-2,"ying");}
+        else if(form==LX_ING&&(flags&2u)){
             if(lemma[n-1]=='e')strcpy(candidate_text+n-1,"ing");else strcat(candidate_text,"ing");
         }else if(form==LX_THIRD&&((flags&4u)||irregular_base(lemma)||doubled(lemma))){
             if(n>1&&lemma[n-1]=='y'&&!vowel(lemma[n-2]))strcpy(candidate_text+n-1,"ies");
