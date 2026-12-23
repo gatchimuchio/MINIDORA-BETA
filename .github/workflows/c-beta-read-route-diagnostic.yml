@@ -1,0 +1,60 @@
+name: C beta source-reading route diagnosis
+on:
+  push:
+    branches: [c-beta-observe-reading-routes]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile observation-only build
+        run: |
+          make -C c-beta WEB=0 -j2
+          cc -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror -Ic-beta/include c-beta/tests/benchmark_driver.c c-beta/build/libminidora-chat.a c-beta/build/libminidora-decision.a -lm -o "$RUNNER_TEMP/driver"
+      - name: Acquire public source and question inputs
+        run: |
+          curl -fsSL --retry 3 https://downloads.cs.stanford.edu/nlp/data/coqa/coqa-dev-v1.0.json -o "$RUNNER_TEMP/data.json"
+          echo 'dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a  data.json' | (cd "$RUNNER_TEMP"; sha256sum -c)
+      - name: Report aggregate reading-route counts only
+        run: |
+          python - <<'PY'
+          import collections, concurrent.futures, json, os, subprocess, sys
+          sys.path.insert(0,'c-beta/tests')
+          from oracle_benchmark_execute import load_cases
+          root=os.environ["RUNNER_TEMP"]
+          def observe(row):
+              inp=b''.join(str(len(s.encode())).encode()+b'\n'+s.encode() for s in row["prompts"])
+              p=subprocess.run([root+"/driver","c-beta/data/knowledge.tsv","c-beta/data/vocabulary.tsv"],input=inp,capture_output=True,timeout=120)
+              if p.returncode:raise RuntimeError("driver failure")
+              stats=collections.Counter()
+              stats["turns"]+=len(row["prompts"])
+              for line in p.stderr.decode().splitlines():
+                  fields=line.split()
+                  if fields and fields[0]=="MDREAD" and len(fields)==8:
+                      _,route,closed,blocked,conflict,evidence,index,events=fields
+                      stats["route:"+route]+=1
+                      stats["closed:"+route]+=int(closed)
+                      stats["blocked:"+route]+=int(blocked)
+                      stats["conflict:"+route]+=int(conflict)
+                      stats["evidence:"+route]+=int(int(evidence)>0)
+                      stats["index_empty"]+=int(int(index)==0)
+                      stats["events_empty"]+=int(int(events)==0)
+                      stats["read_turns"]+=1
+                  elif fields and fields[0]=="MDGRAPH" and len(fields)==4:
+                      _,frames,identities,limited=fields
+                      stats["graphs"]+=1
+                      stats["frames"]+=int(frames)
+                      stats["identities"]+=int(identities)
+                      stats["graph_empty"]+=int(int(frames)==0)
+                      stats["graph_limited"]+=int(limited)
+              return stats
+          out=collections.Counter()
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              for row in pool.map(observe,load_cases("coqa",root+"/data.json")):out.update(row)
+          print(json.dumps({"reading_route_diagnostics":out}))
+          PY

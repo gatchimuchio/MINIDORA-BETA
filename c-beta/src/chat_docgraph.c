@@ -1236,6 +1236,7 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
     if(ok&&p>a&&!quote&&!ja_quotes&&!observed){char *s=chat_slice(a,(size_t)(p-a));ok=s&&(chat_is_english(s)?sentence(k,g,s):ja_sentence(k,g,s));free(s);}
     if(quote||ja_quotes)g->limited=true;
     if(ok)ok=identity_build(g);
+    if(!observed)fprintf(stderr,"MDGRAPH %zu %zu %d\n",g->n,g->idn,(int)g->limited);
     if(!ok){doc_graph_free(g);return false;}*out=g;return true;
 }
 bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,false,out);}

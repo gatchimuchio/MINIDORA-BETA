@@ -1675,6 +1675,7 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
+    const char *route="none";
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
@@ -1691,14 +1692,14 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
             }
             if(ok)ok=doc_graph_cursor_label(index->graph,&cursor,question,&coordinate_label);
-            free(context.focus);goto reading_decide;
+            route="context";free(context.focus);goto reading_decide;
         }
         free(context.focus);
         DocAnswer discourse={0};
         if(ok)ok=doc_graph_discourse_query(&c->knowledge,index->graph,q,e,&discourse);
         if(ok&&discourse.handled){
             rd.handled=true;rd.conflict=discourse.conflict;rd.focus=discourse.focus;discourse.focus=NULL;
-            free(discourse.focus);
+            route="discourse";free(discourse.focus);
             goto reading_decide;
         }
         free(discourse.focus);
@@ -1725,13 +1726,13 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
-                evidence_free(&ie);free(identity.focus);goto reading_decide;
+                route="identity";evidence_free(&ie);free(identity.focus);goto reading_decide;
             }
             evidence_free(&ie);free(identity.focus);
         }
         if(ok)ok=reading_index_query(&c->knowledge,index,events,q,e,&rd);
-        if(ok&&e->n)polar=rd.polar;
-        if(ok&&rd.blocked)goto reading_decide;
+        if(ok&&e->n){route="index";polar=rd.polar;}
+        if(ok&&rd.blocked){route="index-block";goto reading_decide;}
         if(ok&&!e->n&&!rd.conflict)ok=sem_parse(&c->knowledge,q,&doc->focus,&sp);
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count>1){
             /* Multiple coordinates retain the established structured
@@ -1745,7 +1746,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 }
                 if(n)sem_focus_set(&doc->focus,subjects,n,homogeneous?relation:NULL);
             }
-            goto reading_done;
+            route="semantic-multiple";goto reading_done;
         }
         if(ok&&sp.handled&&!sp.ambiguous&&sp.count==1){
             const SemFrame *f=&sp.frames[0];
@@ -1767,12 +1768,13 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             }
             else if(f->op==SEM_REVERSE)ok=sem_reverse(&doc->passage.facts,f,en,e);
         }
+        if(ok&&e->n&&route[0]=='n')route="semantic";
         if(ok&&!e->n&&!rd.conflict){
             ok=event_plan(&c->knowledge,q,events,&ep);
             if(ok&&!ep.handled)ok=event_followup(events,q,&ep);
             if(ok&&ep.handled&&!ep.ambiguous&&ep.count==1&&ep.frames[0].ask!=-2){
                 use_event=true;polar=ep.frames[0].ask==-1;
-                ok=event_query(&c->knowledge,events,&ep.frames[0],e);
+                ok=event_query(&c->knowledge,events,&ep.frames[0],e);if(e->n)route="event";
             }
         }
         if(ok&&!e->n&&!rd.conflict){
@@ -1782,19 +1784,19 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
             }
             if(ok&&(e->n||da.conflict||da.blocked)){
-                rd.conflict=da.conflict;rd.blocked=da.blocked;polar=da.polar;use_event=false;
+                route="graph";rd.conflict=da.conflict;rd.blocked=da.blocked;polar=da.polar;use_event=false;
                 free(rd.focus);rd.focus=da.focus;da.focus=NULL;
             }
             free(da.focus);
         }
         if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
             ok=reading_polar_exact(&c->knowledge,doc->text,q,e);
-            if(ok&&e->n){typed_read=true;polar=true;use_event=false;}
+            if(ok&&e->n){route="polar-exact";typed_read=true;polar=true;use_event=false;}
             else if(ok){
                 char *focus=NULL;ok=reading_span_query(&c->knowledge,doc->text,q,e,&focus);
-                bool projected_polar=false;
-                if(ok&&!e->n){free(focus);focus=NULL;ok=reading_clause_projection(&c->knowledge,doc->text,q,e,&focus,false);}
-                if(ok&&!e->n){free(focus);focus=NULL;ok=reading_clause_projection(&c->knowledge,doc->text,q,e,&focus,true);projected_polar=e->n>0;}
+                bool projected_polar=false;if(e->n)route="span";
+                if(ok&&!e->n){free(focus);focus=NULL;ok=reading_clause_projection(&c->knowledge,doc->text,q,e,&focus,false);if(e->n)route="clause-object";}
+                if(ok&&!e->n){free(focus);focus=NULL;ok=reading_clause_projection(&c->knowledge,doc->text,q,e,&focus,true);projected_polar=e->n>0;if(e->n)route="clause-polar";}
                 if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;if(focus){free(rd.focus);rd.focus=focus;focus=NULL;}}
                 free(focus);
             }
@@ -1842,6 +1844,7 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
+    fprintf(stderr,"MDREAD %s %d %d %d %zu %zu %zu\n",route,(int)(ok&&reply->resolved),(int)rd.blocked,(int)rd.conflict,e?e->n:0,index->count,events->count);
     if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
