@@ -1842,6 +1842,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
     }
     if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        ok=doc_graph_open_event(&c->knowledge,index->graph,q,e);
+        if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
+    }
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
         ok=doc_graph_role_polar(&c->knowledge,index->graph,q,e);
         if(ok&&e->n){typed_read=true;polar=true;use_event=false;}
     }
@@ -2013,7 +2017,7 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
     bool retry=!draft&&(!saved||!saved->base)&&c->retry_form.base;
     if(retry)saved=&c->retry_form;
-    bool status=!draft&&!retry&&(!saved||!saved->base)&&c->status_form.base&&contract->additive;
+    bool status=!draft&&!retry&&(!saved||!saved->base)&&c->status_form.base&&(contract->additive||contract->deictic);
     if(status)saved=&c->status_form;
     const char *source=saved&&saved->base?saved->base:draft?c->last_document:NULL;
     OutContract adopted={0};char *candidate=NULL,*observation=NULL;bool fulfilled=false;

@@ -281,7 +281,10 @@ bool contract_verify(const OutContract *c,const char *s,bool *satisfied,char **o
     bool ok=!c->contradictory&&!c->unparsed_constraint&&!index.limited;ChatBuf b={0};
     for(int j=0;j<OUT_UNITS;j++)if(c->range[j].active){
         bool pass=in_range(&c->range[j],v[j])&&metric_valid(j,words_ok,letters_ok,case_ok);ok&=pass;
-        cb_fmt(&b,"%s%s=%zu required [%zu,",b.n?"; ":"",names[j],v[j],c->range[j].min);
+        /* Use the same interval notation as the public contract description.
+           Diagnostic punctuation must not independently violate a requested
+           comma-free response; the endpoints remain explicit. */
+        cb_fmt(&b,"%s%s=%zu required [%zu..",b.n?"; ":"",names[j],v[j],c->range[j].min);
         if(c->range[j].max==SIZE_MAX)cb_add(&b,"unbounded]");else cb_fmt(&b,"%zu]",c->range[j].max);
         if(!metric_valid(j,words_ok,letters_ok,case_ok))cb_add(&b," (token classification unsupported)");
     }
@@ -293,7 +296,7 @@ bool contract_verify(const OutContract *c,const char *s,bool *satisfied,char **o
         }
         ok&=pass;cb_fmt(&b,"%s%s %s",b.n?"; ":"",scopes[r->scope],r->measure==OM_UNIT?names[r->unit]:matches[r->measure]);
         if(r->literal)cb_fmt(&b," \"%s\"",r->literal);
-        cb_fmt(&b,": %zu/%zu units satisfy [%zu,",units->n-failed,units->n,r->range.min);
+        cb_fmt(&b,": %zu/%zu units satisfy [%zu..",units->n-failed,units->n,r->range.min);
         if(r->range.max==SIZE_MAX)cb_add(&b,"unbounded]");else cb_fmt(&b,"%zu]",r->range.max);
         if(r->scope==OS_ALL)cb_fmt(&b," (actual %zu)",a);
         if(!supported)cb_add(&b," (unsupported token classification)");

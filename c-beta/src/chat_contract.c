@@ -323,7 +323,7 @@ static bool parse_scope_tail(OutContract *c,const char *s){
 /* Formatting intent is independent of the subject and content generator. */
 static bool parse_case(OutContract *c,const char *raw){
     const char *a=strip_lead(raw);
-    const char *const leads[]={"in ","entirely in ","all in ","written in ","write your response in ","write your answer in ","write the entire response in ","make your response ","make your answer "};
+    const char *const leads[]={"be in ","be entirely in ","be written in ","be all ","be ","in ","entirely in ","all in ","written in ","write your response in ","write your answer in ","write the entire response in ","make your response ","make your answer "};
     for(size_t i=0;i<sizeof(leads)/sizeof(*leads);i++)if(at(a,leads[i])){a+=strlen(leads[i]);break;}
     const char *const up[]={"uppercase","upper case","all caps","all capital letters","capital letters","uppercase letters","all uppercase","all uppercase letters","english capital letters","英字をすべて大文字","英字はすべて大文字","英字を大文字で"};
     const char *const low[]={"lowercase","lower case","all lowercase","all lowercase letters","lowercase letters","small letters","english lowercase letters","英字をすべて小文字","英字はすべて小文字","英字を小文字で"};
@@ -590,7 +590,7 @@ static bool json_control(OutContract*c,const char*raw){
            quoted material and explanatory clauses. */
         const char *const terms[]={"format","формат","formato","format","格式","形式","प्रारूप","wrapped","encapsul","envuel","racchius","envolv","обернут","заключен","包装","包裹","लपेट","लिपट"};
         for(size_t k=0;k<sizeof terms/sizeof *terms;k++)if(find(s,terms[k]))yes=true;
-        if(strpbrk(s,"\"?:;")||find(s," if ")||find(s," because ")||find(s," why ")||find(s," example "))yes=false;
+        if(strpbrk(s,"\"?:;.!\r\n")||find(s," if ")||find(s," because ")||find(s," why ")||find(s," example "))yes=false;
     }
     /* An explicit prohibition on text outside the serialized object
        is itself a complete envelope requirement. */
@@ -601,7 +601,7 @@ static bool json_control(OutContract*c,const char*raw){
         {"non aggiungere ","fuori"},{"não adicione ","fora"},{"не добавляйте ","вне"},
         {"不要","外"},{"json ","बाहर"}
     };
-    for(size_t j=0;j<sizeof noextra/sizeof *noextra&&!yes;j++)if(at(s,noextra[j].neg)&&find(s,noextra[j].outside)&&find(s,"json")&&!strpbrk(s,"\"?:;"))yes=true;
+    for(size_t j=0;j<sizeof noextra/sizeof *noextra&&!yes;j++)if(at(s,noextra[j].neg)&&find(s,noextra[j].outside)&&find(s,"json")&&!strpbrk(s,"\"?:;.!\r\n"))yes=true;
     if(yes)c->json=c->handled=true;
     free(fold);return yes;
 }
@@ -613,7 +613,7 @@ static bool parse_clause(OutContract *c,const char *raw){
         const char *v=original;if(at(v,"please "))v+=7;
         bool parsed=rich_format(c,v);free(original);if(parsed){free(s);return true;}
     }
-    const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text ","it "};
+    const char *lex=a;const char *const subjects[]={"your entire response ","your entire answer ","the entire response ","the entire answer ","your response ","your answer ","the response ","the answer ","the text ","your result ","the result ","your output ","the output ","your text ","the entire output ","it "};
     for(size_t i=0;i<sizeof(subjects)/sizeof(*subjects);i++)if(at(lex,subjects[i])){lex+=strlen(subjects[i]);break;}
     const char *predicate=lex;
     if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
@@ -745,8 +745,8 @@ static bool previous_contract(const char *input,OutContract *c){
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
-    const char *const standalone[]={ "entire output should be ","there should be ","paragraph ","the first paragraph ","the second paragraph ","the third paragraph ","the fourth paragraph ","the fifth paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
-    OutContract localized={0};if(localized_clause(&localized,a)||response_boundary(&localized,a)){
+    const char *const standalone[]={ "the result must ","the result should ","your result must ","your result should ","the output must ","the output should ","your output must ","your output should ","your text must ","your text should ","the entire response ","your entire response ","the entire answer ","your entire answer ","the entire output ","entire output should be ","there should be ","paragraph ","the first paragraph ","the second paragraph ","the third paragraph ","the fourth paragraph ","the fifth paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
+    OutContract localized={0};if(json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
         localized.english=c->english;localized.owner=1;localized.deictic=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);

@@ -3575,9 +3575,135 @@ static bool reading_nominal_coordinate(const Knowledge*k,const char*body,const c
     free(parts);
     nominal_coordinate_free(&req);if(limited)evidence_free(e);return ok;
 }
+/* Measurement questions have a missing quantity and dimension, not
+ * a generic manner slot. Keep units and explicit bound qualifiers as
+ * source text. The subject and event are matched before the quantity
+ * can be offered to the core. */
+enum ReadDimension { RMEASURE_NONE=0,RMEASURE_TIME=1,RMEASURE_LENGTH=2,RMEASURE_MASS=4,RMEASURE_PRICE=8,RMEASURE_SPEED=16,RMEASURE_VOLUME=32,RMEASURE_FREQ=64 };
+static unsigned measure_unit(const SpanWord*w){
+    if(read_duration_unit(w))return RMEASURE_TIME;
+    static const struct {const char *word;unsigned dim;} u[]={
+        {"meter",RMEASURE_LENGTH},{"metre",RMEASURE_LENGTH},{"kilometer",RMEASURE_LENGTH},{"kilometre",RMEASURE_LENGTH},{"centimeter",RMEASURE_LENGTH},{"centimetre",RMEASURE_LENGTH},{"millimeter",RMEASURE_LENGTH},{"millimetre",RMEASURE_LENGTH},{"mile",RMEASURE_LENGTH},{"yard",RMEASURE_LENGTH},{"foot",RMEASURE_LENGTH},{"feet",RMEASURE_LENGTH},{"inch",RMEASURE_LENGTH},{"inche",RMEASURE_LENGTH},
+        {"gram",RMEASURE_MASS},{"kilogram",RMEASURE_MASS},{"ton",RMEASURE_MASS},{"tonne",RMEASURE_MASS},{"ounce",RMEASURE_MASS},{"pound",RMEASURE_MASS|RMEASURE_PRICE},
+        {"dollar",RMEASURE_PRICE},{"euro",RMEASURE_PRICE},{"yen",RMEASURE_PRICE},{"cent",RMEASURE_PRICE},{"rupee",RMEASURE_PRICE},{"yuan",RMEASURE_PRICE},
+        {"mph",RMEASURE_SPEED},{"kph",RMEASURE_SPEED},{"knot",RMEASURE_SPEED},{"liter",RMEASURE_VOLUME},{"litre",RMEASURE_VOLUME},{"gallon",RMEASURE_VOLUME},{"milliliter",RMEASURE_VOLUME},{"millilitre",RMEASURE_VOLUME},{"time",RMEASURE_FREQ}
+    };
+    for(size_t j=0;j<sizeof u/sizeof *u;j++)if(!strcmp(w->stem,u[j].word))return u[j].dim;
+    return 0;
+}
+static unsigned measure_dimension(const SpanWord*w){
+    if(span_raw_is(w,"long"))return RMEASURE_TIME|RMEASURE_LENGTH;
+    if(span_raw_is(w,"old"))return RMEASURE_TIME;
+    if(span_raw_is(w,"far")||span_raw_is(w,"tall")||span_raw_is(w,"wide")||span_raw_is(w,"high")||span_raw_is(w,"deep"))return RMEASURE_LENGTH;
+    if(span_raw_is(w,"heavy"))return RMEASURE_MASS;
+    if(span_raw_is(w,"fast"))return RMEASURE_SPEED;
+    if(span_raw_is(w,"much"))return RMEASURE_PRICE|RMEASURE_MASS|RMEASURE_VOLUME;
+    if(span_raw_is(w,"often"))return RMEASURE_FREQ;
+    return 0;
+}
+static bool measure_cardinal(const SpanWord*w){
+    static const char *const words[]={"zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety","hundred","thousand","million","billion"};
+    for(size_t i=0;i<sizeof words/sizeof *words;i++)if(span_raw_is(w,words[i]))return true;
+    const char *dash=memchr(w->a,'-',(size_t)(w->z-w->a));
+    if(dash){
+        for(size_t i=20;i<28;i++)if((size_t)(dash-w->a)==strlen(words[i])&&at(w->a,words[i]))
+            for(size_t j=1;j<=9;j++)if((size_t)(w->z-dash-1)==strlen(words[j])&&at(dash+1,words[j]))return true;
+    }
+    return false;
+}
+static size_t measure_number_end(const SpanWord*w,size_t i,size_t z){
+    if(i>=z)return i;
+    if(isdigit((unsigned char)*w[i].a)){
+        for(const char*p=w[i].a;p<w[i].z;p++)if(!isdigit((unsigned char)*p))return i;
+        size_t j=i+1;bool decimal=false;
+        while(j<z&&w[j].a-w[j-1].z==1&&(*w[j-1].z=='.'||(!decimal&&*w[j-1].z==','))){
+            bool digits=true;for(const char*p=w[j].a;p<w[j].z;p++)if(!isdigit((unsigned char)*p))digits=false;
+            if(!digits||(*w[j-1].z==','&&w[j].z-w[j].a!=3))break;
+            decimal|=*w[j-1].z=='.';j++;if(decimal)break;
+        }
+        return j;
+    }
+    if(!measure_cardinal(w+i))return i;
+    size_t j=i+1;
+    while(j<z&&j-i<8&&!read_clause_boundary(w[j-1].z,w[j].a)){
+        if(measure_cardinal(w+j)){j++;continue;}
+        if(span_raw_is(w+j,"and")&&j+1<z&&measure_cardinal(w+j+1)&&(span_raw_is(w+j-1,"hundred")||span_raw_is(w+j-1,"thousand")||span_raw_is(w+j-1,"million"))){j++;continue;}
+        break;
+    }
+    return j;
+}
+static bool reading_measure_query(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<4||n==96||!span_raw_is(q,"how")||(!read_aux_be(q+2)&&!read_aux_do(q+2)))return true;
+    unsigned dimension=measure_dimension(q+1);if(!dimension||find(question," or ")||find(question," not ")||find(question," never "))return true;
+    bool copular=read_aux_be(q+2);
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s)||strchr(s,'?'))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        for(size_t a=0;a+2<nw&&ok&&!limited;a++){
+            if(a&&*w[a-1].z!=';'&&!(a==1&&(span_raw_is(w,"then")||span_raw_is(w,"later"))))continue;
+            size_t z=nw;for(size_t h=a+1;h<nw;h++)if(*w[h-1].z==';'||span_raw_is(w+h,"but")||span_raw_is(w+h,"yet")){z=h;break;}
+            for(size_t split=4;split<=n&&ok&&!limited;split++){
+                if(!copular&&(split==n||!span_finite_action(k,q+split,false)))continue;
+                for(size_t v=a+1;v<z&&v<=a+12&&ok&&!limited;v++){
+                    if(read_clause_boundary(w[a].a,w[v-1].z))break;
+                    size_t se=v;while(se>a+1&&span_adverb(k,w+se-1))se--;
+                    if(!local_same_np(k,q+3,split-3,w+a,se-a))continue;
+                    if(copular){
+                        if(!read_aux_be(w+v)||!span_raw_equal(q+2,w+v))continue;
+                    }else{
+                        unsigned form=span_raw_is(q+2,"did")?LX_PAST:span_raw_is(q+2,"does")?LX_THIRD:LX_BASE;
+                        if(!span_inflected(k,w+v,q+split,form)&&!(span_raw_equal(w+v,q+split)&&form==LX_BASE))continue;
+                    }
+                    size_t tail=copular?split:split+1;
+                    for(size_t i=v+1;i<z&&ok&&!limited;i++){
+                        size_t h=i;
+                        if(span_raw_is(w+h,"about")||span_raw_is(w+h,"approximately")||span_raw_is(w+h,"nearly")||span_raw_is(w+h,"over")||span_raw_is(w+h,"under"))h++;
+                        else if(h+1<z&&((span_raw_is(w+h,"at")&&(span_raw_is(w+h+1,"least")||span_raw_is(w+h+1,"most")))||((span_raw_is(w+h,"more")||span_raw_is(w+h,"less"))&&span_raw_is(w+h+1,"than"))))h+=2;
+                        size_t u=measure_number_end(w,h,z);
+                        if(u==h||u>=z)continue;
+                        unsigned unit=measure_unit(w+u);
+                        size_t end=u+1;
+                        if((dimension&RMEASURE_SPEED)&&(unit&RMEASURE_LENGTH)&&u+2<z&&span_raw_is(w+u+1,"per")&&measure_unit(w+u+2)==RMEASURE_TIME){unit=RMEASURE_SPEED;end=u+3;}
+                        if(!(unit&dimension))continue;
+                        if(span_raw_is(q+1,"old")&&(end>=z||!span_raw_is(w+end,"old")))continue;
+                        if(copular&&(span_raw_is(q+1,"tall")||span_raw_is(q+1,"wide")||span_raw_is(q+1,"high")||span_raw_is(q+1,"deep"))&&(end>=z||!span_raw_equal(q+1,w+end)))continue;
+                        if(span_raw_is(q+1,"long")&&end<z&&span_raw_is(w+end,"old"))continue;
+                        if(unit==RMEASURE_FREQ){
+                            if(end+1>=z||(!span_raw_is(w+end,"a")&&!span_raw_is(w+end,"per")&&!span_raw_is(w+end,"every")))continue;
+                            size_t period=end+1,after=measure_number_end(w,period,z);
+                            if(after>period)period=after;
+                            if(period>=z||measure_unit(w+period)!=RMEASURE_TIME)continue;
+                            end=period+1;
+                        }
+
+                        /* A measurement must be the direct complement
+                         * or an explicitly marked adjunct. Remaining
+                         * question operands must match outside it. */
+                        size_t marker=i;
+                        if(i>v+1&&(span_raw_is(w+i-1,"for")||span_raw_is(w+i-1,"by")||span_raw_is(w+i-1,"about")))marker--;
+                        if(tail<n&&!local_tail_match(k,q,tail,n,w,v+1,marker)&&!local_tail_match(k,q,tail,n,w,end,z))continue;
+                        if(tail==n&&marker!=v+1&&marker==i)continue;
+                        if(span_raw_is(q+1,"long")&&(unit&RMEASURE_LENGTH)&&copular&&end<z&&!span_raw_is(w+end,"long")&&!span_raw_is(w+end,"in"))continue;
+                        if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                        ok=local_add(e,w,i,end,s,LOCAL_COUNT);
+                        i=end-1;
+                    }
+                }
+            }
+        }
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
-    bool ok=doc_graph_partial_query(k,g,body,q,e,r);
+    bool ok=reading_measure_query(k,body,q,e);
+    if(!ok||e->n){r->handled=e->n>0;return ok;}
+    ok=doc_graph_partial_query(k,g,body,q,e,r);
     if(!ok||e->n||r->blocked||r->conflict)return ok;
     free(r->focus);*r=(DocAnswer){0};
     ok=reading_local_query(k,body,q,e);
@@ -3597,6 +3723,19 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
  * Reported speech and infinitival contents have their own coordinates. */
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e){
     SpanWord w[96];size_t n=span_words(q,w,96);
+    if(n>=4&&n<96&&span_raw_is(w,"how")&&measure_dimension(w+1)&&e->n){
+        bool incompatible=true;
+        for(size_t j=0;j<e->n;j++){
+            SpanWord val[96];size_t vn=span_words(e->e[j].value,val,96);
+            bool wrong=false,right=false;
+            for(size_t i=0;i<vn;i++){
+                if(span_raw_equal(w+1,val+i))right=true;
+                else if(span_raw_is(val+i,"tall")||span_raw_is(val+i,"wide")||span_raw_is(val+i,"high")||span_raw_is(val+i,"deep")||span_raw_is(val+i,"old"))wrong=true;
+            }
+            incompatible&=wrong&&!right;
+        }
+        if(incompatible)return true;
+    }
     if(n<4||n==96||!span_raw_is(w,"what")||!read_aux_do(w+1)||!span_finite_action(k,w+n-1,false)||span_raw_is(w+n-1,"do"))return false;
     static const char*const content[]={"say","tell","ask","reply","answer","write","report","plan","want","decide","hope","intend","try","promise","agree","suggest","think","believe","feel","mean"};
     for(size_t j=0;j<sizeof content/sizeof *content;j++)if(span_raw_is(w+n-1,content[j]))return false;
@@ -3743,8 +3882,34 @@ static char *question_bind_topic(const char*question,const char*actor){
     ChatBuf out={0};bool ok=cb_addn(&out,question,(size_t)(q[i].a-question))&&cb_add(&out,actor)&&(!possess||cb_add(&out,"'s"))&&cb_add(&out,q[i].z);
     if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
+/* A completed WHO question can create a new human discourse referent.
+ * The adopted answer, not an arbitrary name found in the question, is
+ * the binding. A second person in the previous question makes that
+ * reference ambiguous; no candidate is manufactured in that case. */
+static char *question_bind_answer(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_answer||!index->recent_question)return NULL;
+    SpanWord prior[96],answer[96],next[96];
+    size_t np=span_words(index->recent_question,prior,96),na=span_words(index->recent_answer,answer,96),nn=span_words(question,next,96);
+    if(np<2||np==96||!na||na>6||nn<2||nn==96||!span_raw_is(prior,"who"))return NULL;
+    if(!safe_subject(index->recent_answer)||!local_person(k,answer,0,na))return NULL;
+    for(size_t i=0;i<na;i++){
+        if(pronoun(answer[i].stem)||span_preposition(answer+i)||read_aux_be(answer+i)||span_finite_action(k,answer+i,true))return NULL;
+    }
+    for(size_t i=1;i<np;i++){
+        if(local_function(prior+i))continue;
+        if(isupper((unsigned char)*prior[i].a))return NULL;
+        if(!span_finite_action(k,prior+i,false)&&local_person(k,prior,i,i+1))return NULL;
+    }
+    size_t aux=0;while(aux<nn&&aux<6&&!read_aux_do(next+aux)&&!read_aux_be(next+aux)&&!span_raw_is(next+aux,"has")&&!span_raw_is(next+aux,"have")&&!span_raw_is(next+aux,"had"))aux++;
+    if(aux>=nn||aux>=6||aux+1>=nn)return NULL;
+    const SpanWord*r=next+aux+1;
+    if(!span_raw_is(r,"he")&&!span_raw_is(r,"she")&&!span_raw_is(r,"his")&&!span_raw_is(r,"her"))return NULL;
+    if(span_raw_is(answer,"the")&&lexical_nominal_plural(answer[na-1].stem))return NULL;
+    return question_bind_topic(question,index->recent_answer);
+}
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
     if(!index->recent_question)return NULL;
+    char *answer_bound=question_bind_answer(k,index,question);if(answer_bound)return answer_bound;
     /* 回答に別の人物・名称が含まれる場合は、直前質問の主語を
        代名詞の指示先として一意に採用できない。 */
     if(index->recent_answer&&!chat_equal(index->recent_answer,"Yes")&&!chat_equal(index->recent_answer,"No")){
