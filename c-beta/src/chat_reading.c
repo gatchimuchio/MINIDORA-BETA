@@ -161,6 +161,30 @@ static bool count_value(const char *theme,const char *noun,const char *doc,Evide
     }
     return true;
 }
+/* Resolve "there" only to the nearest unambiguous earlier place for the
+ * same already-resolved participant. */
+static bool resolve_event_there(EventGraph *events,EventFrame *current,const char **source){
+    *source=NULL;
+    if(!current->role[EV_LOC]||!chat_equal(current->role[EV_LOC],"there")||!current->role[EV_AGENT])return true;
+    for(size_t i=events->count;i;i--){
+        const EventFrame *prior=&events->frames[i-1];
+        if(!prior->role[EV_AGENT]||!np_equal(prior->role[EV_AGENT],current->role[EV_AGENT]))continue;
+        const char *location=prior->role[EV_LOC]?prior->role[EV_LOC]:prior->role[EV_DEST];
+        if(!location)continue;
+        if(prior->role[EV_LOC]&&prior->role[EV_DEST]&&!np_equal(prior->role[EV_LOC],prior->role[EV_DEST]))return true;
+        if(chat_equal(location,"there")||chat_equal(location,"here"))return true;
+        if(!chat_text(&current->role[EV_LOC],location))return false;
+        *source=prior->document;
+        return true;
+    }
+    return true;
+}
+static bool append_location_source(char **document,const char *source){
+    if(!source)return true;
+    ChatBuf b={0};bool ok=cb_add(&b,*document?*document:"")&&cb_add(&b,"\nLocation antecedent (same document): ")&&cb_add(&b,source);
+    char *joined=ok?cb_take(&b):NULL;if(!joined){free(b.s);return false;}
+    free(*document);*document=joined;return true;
+}
 /* Source event, including a passive realization or an explicit causal
  * main-clause. Keep original proof, not the reconstructed surface. */
 static bool add_event(const Knowledge *k,ReadIndex *r,EventGraph *events,const char *clause,const char *original,const char *reason,bool force_negative,bool *added){
@@ -170,9 +194,12 @@ static bool add_event(const Knowledge *k,ReadIndex *r,EventGraph *events,const c
     if(f.ask!=-2||f.modal||!f.role[EV_AGENT]||!safe_subject(f.role[EV_AGENT])){event_frame_free(&f);return true;}
     bool resolved=false,ok=resolve_subject(r,&f.role[EV_AGENT],&resolved);
     if(ok&&pronoun(f.role[EV_AGENT])){event_frame_free(&f);return true;}
+    const char *location_source=NULL;
+    if(ok)ok=resolve_event_there(events,&f,&location_source);
     if(force_negative)f.negative=true;
     if(ok&&reason&&!f.negative&&!f.role[EV_REASON]){f.role[EV_REASON]=chat_dup(reason);ok=f.role[EV_REASON]!=NULL;}
     char *doc=NULL;if(ok)ok=source_doc(r,original,resolved,&doc);
+    if(ok&&location_source)ok=append_location_source(&doc,location_source);
     if(ok){free(f.document);f.document=doc;doc=NULL;ok=event_store(events,&f);*added=ok;}
     bool unique=true;for(size_t i=1;i<EV_ROLES;i++)if(i!=EV_TIME&&i!=EV_LOC&&i!=EV_REASON&&proper(f.role[i]))unique=false;
     if(ok&&(!resolved||!unique))ok=antecedent(r,f.role[EV_AGENT],original,unique);
@@ -4252,6 +4279,25 @@ static char *question_bind_answer(const Knowledge*k,const ReadIndex*index,const 
     if(span_raw_is(answer,"the")&&lexical_nominal_plural(answer[na-1].stem))return NULL;
     return question_bind_topic(question,index->recent_answer);
 }
+/* Bind a final object pronoun from an accepted answer to the immediately
+ * preceding direct WHAT-object question. */
+static char *question_bind_recent_object(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_question||!index->recent_answer||!question)return NULL;
+    SpanWord prior[96],answer[96],next[96];
+    size_t np=span_words(index->recent_question,prior,96),na=span_words(index->recent_answer,answer,96),nn=span_words(question,next,96);
+    if(np<4||np==96||na==0||na>6||nn<4||nn==96||!span_raw_is(prior,"what")||
+       (!span_raw_is(prior+1,"did")&&!span_raw_is(prior+1,"does")&&!span_raw_is(prior+1,"do")))return NULL;
+    if(!safe_subject(index->recent_answer)||local_person(k,answer,0,na)||span_raw_is(prior+np-1,"do"))return NULL;
+    for(size_t i=0;i<na;i++)if(pronoun(answer[i].stem)||span_preposition(answer+i))return NULL;
+    if(!span_finite_action(k,prior+np-1,false)&&!span_finite_action(k,prior+np-1,true))return NULL;
+    for(size_t i=2;i+1<np;i++)if(span_preposition(prior+i)||
+       span_finite_action(k,prior+i,true)||span_finite_action(k,prior+i,false))return NULL;
+    if(!span_raw_is(next+nn-1,"it")||!span_finite_action(k,next+nn-2,false))return NULL;
+    ChatBuf out={0};
+    bool ok=cb_addn(&out,question,(size_t)(next[nn-1].a-question))&&
+        cb_add(&out,"the ")&&cb_add(&out,index->recent_answer)&&cb_add(&out,next[nn-1].z);
+    if(!ok){free(out.s);return NULL;}return cb_take(&out);
+}
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
     if(!index->recent_question)return NULL;
     char *answer_bound=question_bind_answer(k,index,question);if(answer_bound)return answer_bound;
@@ -4268,7 +4314,12 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
             free(word);if(human)return NULL;
         }
     }
-    char *bound=question_bind_topic(question,index->question_focus);if(bound)return bound;
+    char *bound=question_bind_topic(question,index->question_focus);
+    char *object_bound=question_bind_recent_object(k,index,bound?bound:question);
+    if(object_bound){free(bound);return object_bound;}
+    if(bound)return bound;
+    object_bound=question_bind_recent_object(k,index,question);
+    if(object_bound)return object_bound;
     SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
     if(n<3||n==96||m<3||m==96)return NULL;
     size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;

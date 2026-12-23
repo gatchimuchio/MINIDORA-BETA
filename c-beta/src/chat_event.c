@@ -242,6 +242,17 @@ static bool parse_en(const Knowledge *k,char *s,EventFrame *f){
     if(*sub)ok=role_set(k,f,EV_AGENT,sub);
     else if(!wh_front||wh_role!=EV_AGENT)ok=false;
     if(wh_front)f->ask=wh_role;else if(question)f->ask=-1;
+    /* Deictic adverbs are typed coordinates, separate from the theme. */
+    trim(tail);
+    static const struct {const char *word;int role;} deictic[]={{"there",EV_LOC},{"here",EV_LOC},{"then",EV_TIME}};
+    for(size_t i=0;i<sizeof(deictic)/sizeof(*deictic);i++){
+        size_t n=strlen(deictic[i].word),len=strlen(tail);
+        if(chat_equal(tail,deictic[i].word)||(len>n&&tail[len-n-1]==' '&&at(tail+len-n,deictic[i].word)&&!tail[len])){
+            if(!role_set(k,f,deictic[i].role,deictic[i].word)){ok=false;break;}
+            if(chat_equal(tail,deictic[i].word))tail[0]=0;else tail[len-n-1]=0;
+            trim(tail);break;
+        }
+    }
     /* Time adjuncts without a preposition. */
     static const char *const tm[]={" yesterday"," today"," tomorrow"," last week"," next week"," this morning"," last night"};
     for(size_t i=0;i<sizeof(tm)/sizeof(*tm);i++)if(ends(tail,tm[i])||chat_equal(tail,tm[i]+1)){

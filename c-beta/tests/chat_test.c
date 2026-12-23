@@ -587,6 +587,11 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Inez entered the room and opened the window. Question: What did Inez open?","window");
     exact_document(d,"Passage: Inez repaired a radio. She recorded the reading. Question: Who recorded the reading?","Inez");
     exact_document(d,"What did she repair?","radio");
+    exact_document(d,"Passage: Lina went to the market. She bought a scarf there. Question: What did Lina buy?","scarf");
+    exact_document(d,"Where did she buy it?","market");
+    exact_document(d,"Passage: You carried a lantern to the station. Question: What did you carry?","lantern");
+    exact_document(d,"Passage: Clara met Dr. Lee. Question: Who did Clara meet?","Dr. Lee");
+    exact_document(d,"Passage: Clara handed the book to Mr. Smith. Question: Who did Clara hand the book to?","Mr. Smith");
     exact_document(d,"Passage: Mira carried a parcel to the market. Question: Who carried a parcel?","Mira");
     exact_document(d,"Well, where did Mira carry the parcel?","to the market");
     exact_document(d,"Passage: Mira carried a parcel to the market. Question: Who carried a parcel?","Mira");
@@ -3086,6 +3091,8 @@ int main(void){
     check(extended,"Passage: Mira carried a basket. She opened the cabinet. She repaired the latch.\nQuestion: What did Mira repair?","latch",true);
     check(extended,"Passage: Mira carried a basket. She met Dario. She repaired the latch.\nQuestion: What did Mira repair?","cannot be established",false);
     check(extended,"Passage: Mira carried a basket. The basket was blue. She repaired the latch.\nQuestion: Did Mira repair the latch?","Yes",true);
+    check(extended,"Passage: The pilot repaired a radio. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","Yes",true);
+    check(extended,"Passage: The pilot met the mechanic. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","cannot be established",false);
     check(extended,"Passage: Mira did not repair the stand. The stand was blue.\nQuestion: Did she repair the stand?","No",true);
     check(extended,"Passage: Mira repaired the stand. The stand was blue.\nQuestion: Did she repair the stand?","Yes",true);
     check(extended,"Passage: Dario Mercer repaired a copper valve.\nQuestion: What did Dario repair?","copper valve",true);
