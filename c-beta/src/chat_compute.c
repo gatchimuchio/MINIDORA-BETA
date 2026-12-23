@@ -103,7 +103,17 @@ bool quantity_order(long double a,const char *au,long double b,const char *bu,in
     return true;
 }
 static bool replace_owned(char **s,const char *a,const char *b){char *n=chat_replace(*s,a,b);if(!n)return false;free(*s);*s=n;return true;}
+/* The calculator receives only an operand after a positive outer
+ * request shell. The existing arithmetic/conversion parser must still
+ * consume the complete normalized expression; no prose operand may
+ * be partially evaluated as a successful calculation. */
+static bool calculation_prefix(const char *s,const char *prefix){
+    while(*prefix){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*prefix++))return false;}return true;
+}
 static char *normalize(const char *text){
+    while(isspace((unsigned char)*text))text++;
+    const char *const shells[]={"what is ","what's ","what’s ","how much is ","calculate ","compute ","evaluate "};
+    for(size_t i=0;i<sizeof shells/sizeof *shells;i++)if(calculation_prefix(text,shells[i])){text+=strlen(shells[i]);break;}
     char *s=chat_dup(text);if(!s)return NULL;
     const char *pairs[][2]={{"０","0"},{"１","1"},{"２","2"},{"３","3"},{"４","4"},{"５","5"},{"６","6"},{"７","7"},{"８","8"},{"９","9"},
       {"＋","+"},{"－","-"},{"−","-"},{"×","*"},{"÷","/"},{"＊","*"},{"／","/"},{"％","%"},{"（","("},{"）",")"},{"．","."},

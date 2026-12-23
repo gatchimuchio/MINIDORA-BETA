@@ -43,7 +43,7 @@ static bool math_like(const char *s){
     size_t digits=0;for(const unsigned char *p=(const unsigned char*)s;*p;p++)if(*p>='0'&&*p<='9')digits++;
     bool full=chat_contains(s,"０")||chat_contains(s,"１")||chat_contains(s,"２")||chat_contains(s,"３")||chat_contains(s,"４")||chat_contains(s,"５")||chat_contains(s,"６")||chat_contains(s,"７")||chat_contains(s,"８")||chat_contains(s,"９");
     if(!digits&&!full)return false;
-    const char *ops[]={"+","-","*","/","^","×","÷","＋","－","％","%","足す","引く","かける","割る","平方根","sqrt","計算","calculate","convert","換算","何km","何m","何kg","何g","何℃","何度","何秒","何分"};
+    const char *ops[]={"+","-","*","/","^","×","÷","＋","－","％","%","足す","引く","かける","割る","平方根","sqrt","計算","calculate","compute","evaluate","convert","換算","何km","何m","何kg","何g","何℃","何度","何秒","何分"};
     return contains_any(s,ops,sizeof(ops)/sizeof(*ops));
 }
 static char *trim_after_colon(const char *p){if(!p)return NULL;while(*p==' '||*p==':')p++;if(starts(p,"："))p+=3;return chat_trim(p);}
