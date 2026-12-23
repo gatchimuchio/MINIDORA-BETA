@@ -1854,3 +1854,18 @@ Every official aggregate group metric retained. CoQA internal closure 274/7983 (
 Intermediate polar candidate [`1c06a2e7c0ea0629dbc5d5f63ad516599075bfc7`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1c06a2e7c0ea0629dbc5d5f63ad516599075bfc7) had unchanged official scores; native CI passed, one real general-index request timed out. A separate question-mention candidate [`458c6d00a2797036ee7c488598785e2334ba8194`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/458c6d00a2797036ee7c488598785e2334ba8194) had CoQA EM 1.0% and F1 1.8%, with children-stories EM 1.8% versus 1.9% on previous main. It was rejected despite passing native/actual-web CI. Its unresolved-question mention and template changes were excluded from the adopted revision. No benchmark items or answers embedded, no checker modification. Targets remain substantially unmet; R01–R13 OPEN, BETA_COMPLETE=false.
 
 [Aggregate evidence](evidence/oracle-observation-20261224-reading-attributes-aux/aggregate.json).
+
+## Follow-up — nominal property questions and calendar roles (2026-12-24 JST)
+
+Adopted implementation [`61d335252ef4e00d45b4e89be6a1c91a4420272d`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/61d335252ef4e00d45b4e89be6a1c91a4420272d). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410892326): Linux, Windows and sanitizer jobs passed; 1,904 dialogue turns passed locally. [Actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410892363) all jobs passed. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51410927907) all three scoring jobs passed.
+
+| Metric | Previous main | This revision | Target |
+|---|---:|---:|---:|
+| CoQA EM | 1.3% | 1.3% | 98.4373042715771% |
+| CoQA F1 | 2.1% | 2.1% | 99.57025394870787% |
+| Multi-IF pooled four-metric mean | 17.211598995086995% | 17.211598995086995% | 100% |
+| COLLIE | 2078/2080 | 2078/2080 | 2080/2080 |
+
+Every official aggregate group metric retained. Children-stories EM 2.4% → 2.5%; CoQA internal closure 275/7983 (+1, not correctness). Overall scores remain unchanged. All 23,510 ordinary API inputs returned without rejection or transport error. Explicit property-of constructs, question/source nominal descriptions with ordered extra source modifiers, and calendar year/month/day subfields in source time adjuncts now have independent source-bound routes and regression fixtures. No benchmark items or answers embedded and no checker modification. R01–R13 OPEN, BETA_COMPLETE=false.
+
+[Aggregate evidence](evidence/oracle-observation-20261224-reading-calendar-roles/aggregate.json).
