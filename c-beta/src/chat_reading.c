@@ -49,14 +49,21 @@ static bool record_item(ReadIndex *index,const ResultItem *x){
     if(ok)index->accepted_bytes+=bytes;
     return ok;
 }
+static void record_rollback(ReadIndex *index,size_t initial,size_t bytes,bool complete){
+    ResultSet *r=&index->accepted;
+    while(r->n>initial){
+        ResultItem *x=&r->items[--r->n];free(x->subject);free(x->relation);free(x->value);free(x->origin);free(x->document);*x=(ResultItem){0};
+    }
+    r->complete=complete;index->accepted_bytes=bytes;
+}
 bool reading_record(ReadIndex *index,const char *question,const char *answer,const char *value,const Evidence *e){
     if(!index->accepted.complete)return true;
-    bool found=false;
+    bool found=false;size_t initial=index->accepted.n,bytes=index->accepted_bytes;
     for(size_t i=0;i<e->n;i++)if(chat_equal(e->e[i].value,value)){
         const MdDecisionEvidence *v=&e->e[i];
         ResultItem record={RESULT_SOURCE_ANSWER,(char*)question,"answer",(char*)answer,(char*)v->origin,true,(char*)v->document};
         if(!v->document||!*v->document){index->accepted.complete=false;return true;}
-        if(!record_item(index,&record))return false;
+        if(!record_item(index,&record)){record_rollback(index,initial,bytes,true);return false;}
         found=true;
     }
     if(!found)index->accepted.complete=false;
@@ -64,7 +71,8 @@ bool reading_record(ReadIndex *index,const char *question,const char *answer,con
 }
 bool reading_record_results(ReadIndex *index,const ResultSet *result){
     if(!result||!result->complete||!result->n){index->accepted.complete=false;return true;}
-    for(size_t i=0;i<result->n;i++)if(!record_item(index,&result->items[i]))return false;
+    size_t initial=index->accepted.n,bytes=index->accepted_bytes;bool complete=index->accepted.complete;
+    for(size_t i=0;i<result->n;i++)if(!record_item(index,&result->items[i])){record_rollback(index,initial,bytes,complete);return false;}
     return true;
 }
 static bool add(ReadIndex *r,ReadKind kind,const char *subject,const char *relation,const char *value,EvTense tense,bool negative,const char *source){

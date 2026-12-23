@@ -445,13 +445,14 @@ static bool bind_edges(TaskPlan *p){
         const char *control=ok&&contract.handled&&contract.request?contract.request:raw;
         if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
         if(!ok){free(canonical);artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
-        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false,reference=false;
+        TaskMask mask=0,optional=0;bool selected=false,prior=false,draft=false,reference=false,passage_answers=false;
         if(c.handled){
             for(size_t j=0;j<c.count;j++){
                 const ContentRef *r=&c.sources[j];
                 if(r->owner==CS_PREVIOUS)prior=true;
                 if(r->owner==CS_DRAFT)draft=true;
                 if(r->owner==CS_REFERENCE||r->owner==CS_REFERENCE_ANSWERS)reference=true;
+                if(r->owner==CS_PASSAGE_ANSWERS)passage_answers=true;
                 if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;if(r->selection.all)optional|=found;}
             }
         }else if(a.handled&&a.owner==ART_TASK){
@@ -459,6 +460,7 @@ static bool bind_edges(TaskPlan *p){
         }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
         else if(a.handled&&a.owner==ART_DRAFT)draft=true;
         else if(a.handled&&(a.owner==ART_REFERENCE||a.owner==ART_REFERENCE_ANSWERS))reference=true;
+        else if(a.handled&&a.owner==ART_PASSAGE_ANSWERS)passage_answers=true;
         ReferenceRequest ref=reference_parse(control);
         if(ref.kind!=REF_NONE&&ref.kind!=REF_SET&&ref.kind!=REF_CLEAR)reference=true;
         /* Infer control edges from the parsed header; literal words in
@@ -477,6 +479,9 @@ static bool bind_edges(TaskPlan *p){
         if(reference)for(size_t j=i;j>0;j--){
             ReferenceKind kind=reference_parse(polite(p->steps[j-1].request)).kind;
             if(kind==REF_SET||kind==REF_CLEAR){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
+        }
+        if(passage_answers)for(size_t j=i;j>0;j--){
+            if(passage_header(polite(p->steps[j-1].request))){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
         }
         if(draft)for(size_t j=i;j>0;j--){
             RequestAction k=strict_action(p->steps[j-1].request);

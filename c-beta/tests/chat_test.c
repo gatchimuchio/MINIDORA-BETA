@@ -538,11 +538,11 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Neri calibrated a compass on Tuesday. Neri calibrated a compass on Friday. Question: What did Neri calibrate?","compass");
     check(d,"When?","cannot be established",false);
     exact_document(d,"Passage: Neri calibrated a compass. Neri polished a hinge. Question: What did Neri do?","calibrated a compass; polished a hinge");
-    check(d,"Reference: Dario inspected a lens in the laboratory on Tuesday.","Dario inspected a lens",true);
+    check(d,"Reference: Dario inspected a lens in the laboratory on Tuesday.","Reference retained",true);
     exact_document(d,"Question about the reference: What did Dario inspect?","lens");
     exact_document(d,"Question about the reference: Where?","in the laboratory");
     check_sequence(d,"Write an integrated report from the reference answers.",(const char*[]){"lens","in the laboratory","Accepted reference answers"},3);
-    check(d,"Reference: The new reference contains no preceding answers.","The new reference",true);
+    check(d,"Reference: The new reference contains no preceding answers.","Reference retained",true);
     check(d,"Write an integrated report from the reference answers.","No complete retained answer set",false);
     check(d,"Write a report from the passage answers.","calibrated a compass; polished a hinge",true);
 
@@ -1146,6 +1146,21 @@ static void joint_prose_acceptance(void){
     md_chat_close(c);
 }
 static void public_clause_acceptance(void){
+    /* Storage limits must preserve source ownership and signal incomplete
+       history rather than silently replace earlier accepted coordinates. */
+    ReadIndex archive={0};archive.accepted.complete=true;Evidence answer={0};
+    assert(evidence_add(&answer,"blue","supplied source","The cover is blue.","archive-fixture"));
+    assert(reading_record(&archive,"What color is the cover?","blue","blue",&answer));
+    assert(reading_record(&archive,"What color is the cover?","blue","blue",&answer)&&archive.accepted.n==1);cases++;
+    for(size_t j=1;j<RESULT_MAX;j++){
+        char question[48];snprintf(question,sizeof question,"Source question %zu",j);
+        assert(reading_record(&archive,question,"blue","blue",&answer));
+    }
+    assert(archive.accepted.complete&&archive.accepted.n==RESULT_MAX);cases++;
+    assert(reading_record(&archive,"Additional source question","blue","blue",&answer)&&!archive.accepted.complete&&archive.accepted.n==RESULT_MAX);
+    assert(!strcmp(archive.accepted.items[0].subject,"What color is the cover?"));cases++;
+    evidence_free(&answer);reading_index_free(&archive);
+
     Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
     bool event=false;
     assert(doc_question_event(&k,"To whom did Neri give a compass?",&event)&&event);cases++;

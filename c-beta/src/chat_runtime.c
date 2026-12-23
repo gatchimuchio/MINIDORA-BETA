@@ -1568,9 +1568,6 @@ reading_decide:
                 const char *focus[]={sp.frames[0].subject};sem_focus_set(&doc->focus,focus,1,sp.frames[0].relation);
             }
             if(reply->text){
-                if(ok&&(cursor.valid||cursor.ambiguous)&&cursor_value&&cursor_polar==polar&&chat_equal(cursor_value,v)){
-                    doc_graph_cursor_commit(index->graph,&cursor);committed_cursor=true;
-                }
                 /* A context-dependent label keeps identical elliptical
                    questions about different events distinct in authorship. */
                 if(context_used&&!coordinate_label){
@@ -1578,7 +1575,6 @@ reading_decide:
                     coordinate_label=cb_take(&label);ok=ok&&coordinate_label;
                 }
                 const char *record_question=coordinate_label?coordinate_label:q;
-                if(ok){ok=reading_record(index,record_question,reply->text,v,e);recorded=true;}
                 if(typed_read){
                     for(size_t i=0;i<e->n&&ok;i++)if(chat_equal(e->e[i].value,v))ok=result_add_source_answer(&c->pending_result,record_question,reply->text,e->e[i].origin,e->e[i].document);
                     c->pending_result.complete=ok;
@@ -1586,6 +1582,10 @@ reading_decide:
                     ChatBuf proof={0};for(size_t i=0;i<e->n;i++){if(i)cb_add(&proof,"\n");cb_add(&proof,e->e[i].document);}
                     char *origin=cb_take(&proof);
                     ok=ok&&origin&&result_add(&c->pending_result,RESULT_ANALYSIS,"supplied passage","answer",reply->text,origin,true);free(origin);c->pending_result.complete=ok;
+                }
+                if(ok){ok=reading_record(index,record_question,reply->text,v,e);recorded=true;}
+                if(ok&&(cursor.valid||cursor.ambiguous)&&cursor_value&&cursor_polar==polar&&chat_equal(cursor_value,v)){
+                    doc_graph_cursor_commit(index->graph,&cursor);committed_cursor=true;
                 }
             }
         }else reply->text=chat_dup((rd.conflict||d.items[0].kind==MD_DECISION_CONFLICT)?tr(en,"資料の記述が競合し、回答を確定できません。","The passage contains conflicting evidence; the answer cannot be established."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
