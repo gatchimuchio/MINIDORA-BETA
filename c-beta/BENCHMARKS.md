@@ -957,3 +957,18 @@ The initial source-reading revision [`ed7efc6f`](https://github.com/gatchimuchio
 General comprehension work: explicit measurable quantities and dimensions, nominal enumeration, scoped short definite descriptions, local antecedents and possessed attributes, quote boundaries, explicit naming, accepted source-event participant continuity, multiple independent time/place/manner/tool coordinates, and asserted subject-controlled simultaneous motion actions. Repeated adjuncts are kept instead of invalidating the whole clause. Strict transformation refuses unlicensed multiple-role realization. Exact proof remains source-local; unresolved or conflicting claims are not promoted. Independent development examples (not held-out or official scores, substring checks plus the runtime's closure flag) improved from 19/43 to 34/43 on basic passages. A separate three-long-passage, 24-question diagnostic was only 1/24 on the discourse revision and 5/24 on the final revision. Long narrative parsing, contextual reference, compositional relations, broader instruction interpretation/retention, and unrestricted generation are still major gaps. No benchmark item, answer, or checker adaptation was used. BETA_COMPLETE=false.
 
 [Aggregate evidence](evidence/oracle-observation-20261223-basic-language-coordinates).
+
+## Follow-up — composed source proposition graphs (2026-12-23 JST)
+
+Implementation [`e246544b65eebae0f14b2dbd8166e676d1c57f4a`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/e246544b65eebae0f14b2dbd8166e676d1c57f4a). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51352877557): 1,603 independent requirement/regression turns; Linux, Windows, ASan/UBSan/leak verification passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51352877523): general-index, HTTPS and Windows-local passed. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51352920042): all three jobs passed at the exact product revision, same fixed public datasets, checkers, ordinary API, WEB=0, lexical digest and seed. All 23,510 inputs returned; zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 1.0%; Multi-IF pooled four-metric mean 17.023895843592868%; COLLIE 102/2080 (4.903846153846154%). All official aggregate scores and internal closures (122/7,983; 1,232/13,447; 0/2,080) are unchanged. Closure is not correctness. Maximum attainable scores remain unmet.
+
+| Official evaluation | Previous main | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 1.0% | 1.0% |
+| Multi-IF pooled four-metric mean | 17.023895843592868% | 17.023895843592868% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+Development-only diagnostics (not independently held-out scores): the same author-created basic passage fixtures remain 34/43. The three-long-passage diagnostic improved 5/24 → 8/24, using the runtime closure flag and an expected substring; it still fails 16/24. This measures only the local development examples, not general accuracy. Official CoQA, Multi-IF and COLLIE were unchanged. The added 19 ordinary-entry tests establish specific functionality, not generalized performance. No official benchmark item, answer, or checker was consulted for implementation.
+
+[Aggregate evidence and local diagnostic corpus](evidence/oracle-observation-20261223-composed-source). BETA_COMPLETE=false.

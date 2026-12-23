@@ -1,0 +1,120 @@
+{
+  "kind": "author-created development diagnostic, not official evaluation",
+  "method": "fresh ordinary-entry session per passage; first question contains Passage and Question, later turns contain question only; success if resolved flag equals 1 and expected substring occurs case-insensitively",
+  "previous": 5,
+  "current": 8,
+  "total": 24,
+  "fixtures": [
+    {
+      "passage": "On Friday, the maintenance team arrived at the pumping station shortly after sunrise. Because the pressure gauge was unreliable, Keiko decided to postpone the restart until the instrument had been checked. The team removed the old gauge and installed a replacement they had brought from the workshop. Although the pump itself was undamaged, the isolation valve had become stiff during the winter. After the valve was lubricated, the supervisor approved the restart. The operators completed the test without any further problems.",
+      "questions": [
+        {
+          "question": "Where did the maintenance team arrive?",
+          "expected_substring": "pumping station"
+        },
+        {
+          "question": "When did they arrive?",
+          "expected_substring": "Friday"
+        },
+        {
+          "question": "Why was the restart postponed?",
+          "expected_substring": "pressure gauge"
+        },
+        {
+          "question": "What did they replace?",
+          "expected_substring": "gauge"
+        },
+        {
+          "question": "Where did the replacement come from?",
+          "expected_substring": "workshop"
+        },
+        {
+          "question": "Was the pump damaged?",
+          "expected_substring": "No"
+        },
+        {
+          "question": "What happened to the isolation valve?",
+          "expected_substring": "stiff"
+        },
+        {
+          "question": "What happened before the restart was approved?",
+          "expected_substring": "lubricated"
+        }
+      ]
+    },
+    {
+      "passage": "This morning, Sofia walked to the community garden carrying a basket of seedlings. There she met Daniel, who had already watered the vegetable beds. They planted tomatoes along the fence and put several pots of herbs near the entrance. Sofia had planned to plant cucumbers too, but she realized she had forgotten their seeds. Daniel offered to bring some from his house the following day. Before leaving, Sofia wrote a short note thanking him for his help.",
+      "questions": [
+        {
+          "question": "Where did Sofia go?",
+          "expected_substring": "community garden"
+        },
+        {
+          "question": "What was she carrying?",
+          "expected_substring": "seedlings"
+        },
+        {
+          "question": "Who did she meet?",
+          "expected_substring": "Daniel"
+        },
+        {
+          "question": "What had Daniel already done?",
+          "expected_substring": "watered"
+        },
+        {
+          "question": "Where were the tomatoes planted?",
+          "expected_substring": "fence"
+        },
+        {
+          "question": "What had Sofia forgotten?",
+          "expected_substring": "seeds"
+        },
+        {
+          "question": "What did Daniel offer to do?",
+          "expected_substring": "bring"
+        },
+        {
+          "question": "Why did she write the note?",
+          "expected_substring": "thank"
+        }
+      ]
+    },
+    {
+      "passage": "The museum occupies a converted railway depot on River Street. It was established in 1978 by a group of local volunteers who wanted to preserve the region's industrial heritage. Its permanent collection includes photographs, engineering drawings, and restored machinery. Visitors can explore the exhibition free of charge, but guided tours cost eight dollars per person. The museum closes on Mondays, except during the summer festival, when it stays open every day.",
+      "questions": [
+        {
+          "question": "Where is the museum?",
+          "expected_substring": "River Street"
+        },
+        {
+          "question": "When was it established?",
+          "expected_substring": "1978"
+        },
+        {
+          "question": "Who established it?",
+          "expected_substring": "volunteers"
+        },
+        {
+          "question": "Why was it established?",
+          "expected_substring": "industrial heritage"
+        },
+        {
+          "question": "What is in its collection?",
+          "expected_substring": "photographs"
+        },
+        {
+          "question": "Is admission free?",
+          "expected_substring": "Yes"
+        },
+        {
+          "question": "How much does a guided tour cost?",
+          "expected_substring": "eight dollars"
+        },
+        {
+          "question": "When is it normally closed?",
+          "expected_substring": "Monday"
+        }
+      ]
+    }
+  ]
+}

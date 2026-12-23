@@ -1,0 +1,26 @@
+OK Where did the maintenance team arrive? => at the pumping station
+OK When did they arrive? => On Friday
+shortly after sunrise
+MISS Why was the restart postponed? => The answer cannot be established from the passage.
+MISS What did they replace? => The answer cannot be established from the passage.
+MISS Where did the replacement come from? => The answer cannot be established from the passage.
+MISS Was the pump damaged? => The answer cannot be established from the passage.
+MISS What happened to the isolation valve? => The answer cannot be established from the passage.
+OK What happened before the restart was approved? => the valve was lubricated
+OK Where did Sofia go? => to the community garden
+OK What was she carrying? => basket of seedlings
+OK Who did she meet? => Daniel
+OK What had Daniel already done? => had already watered the vegetable beds
+MISS Where were the tomatoes planted? => The answer cannot be established from the passage.
+MISS What had Sofia forgotten? => The answer cannot be established from the passage.
+OK What did Daniel offer to do? => to bring some from his house the following day
+MISS Why did she write the note? => The answer cannot be established from the passage.
+MISS Where is the museum? => The answer cannot be established from the passage.
+MISS When was it established? => The answer cannot be established from the passage.
+MISS Who established it? => The answer cannot be established from the passage.
+MISS Why was it established? => The answer cannot be established from the passage.
+MISS What is in its collection? => The answer cannot be established from the passage.
+MISS Is admission free? => The answer cannot be established from the passage.
+MISS How much does a guided tour cost? => The answer cannot be established from the passage.
+MISS When is it normally closed? => The answer cannot be established from the passage.
+8 24

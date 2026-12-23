@@ -1,0 +1,18 @@
+{
+  "kind": "coqa",
+  "revision": "e246544b65eebae0f14b2dbd8166e676d1c57f4a",
+  "dataset_sha256": "dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a",
+  "driver_sha256": "f877cd5bc5ccbd055ccf6b3f2e5d34345d53621831a9ba38c36604d148f67e23",
+  "knowledge_sha256": "47a175ef1f6106790e498a22730089ca9fcf157d133876e76b5e5275937d085c",
+  "vocabulary_sha256": "f6c3bfd30b4a01bf166bfda53615b5dd7dbe883534daadd53b2d13bddf14a387",
+  "response_sha256": "a50b53612f8e2a0ff16938219a3fec9312ace47ab42c82e39dd84ad7cde76810",
+  "counts": {
+    "tasks": 500,
+    "turns": 7983,
+    "returned": 7983,
+    "rejected": 0,
+    "internal_closure": 122,
+    "web_calls": 0,
+    "transport_errors": 0
+  }
+}
