@@ -2754,8 +2754,26 @@ static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,si
     }
     return false;
 }
-static int anchor_answer_role(const Clause*c,const SlotRequest*r,const Tokens*q,size_t suffix,size_t z,bool subject_gap){
+/* A spatial complement is sometimes a direct object (visit a city),
+ * rather than a prepositional adjunct. Its type and governing predicate
+ * jointly license a location question; a visited person does not. */
+static bool spatial_object(const DocGraph*g,const Clause*c){
+    if(!c->role[THEME]||(c->aspect&A_PASSIVE)||!one(c->lemma,"visit|enter|reach|cross|occupy|approach|leave|pass|exit|traverse"))return false;
+    Tokens t;tokens(bare(c->role[THEME]),&t);if(!t.n||t.limited)return false;
+    const char *categories[]={"location","structure","geographical area"};
+    for(size_t i=0;i<sizeof categories/sizeof *categories;i++){
+        LexSenses loc={0};
+        if(lexicon_narrow(g->lexicon,bare(c->role[THEME]),categories[i],&loc)&&loc.n&&!loc.limited)return true;
+        if(!named(c->role[THEME])&&lexicon_narrow(g->lexicon,t.t[t.n-1].word,categories[i],&loc)&&loc.n&&!loc.limited){
+            LexSenses person={0};
+            if(lexicon_narrow(g->lexicon,t.t[t.n-1].word,"person",&person)&&!person.n&&!person.limited)return true;
+        }
+    }
+    return false;
+}
+static int anchor_answer_role(const DocGraph*g,const Clause*c,const SlotRequest*r,const Tokens*q,size_t suffix,size_t z,bool subject_gap){
     int role=subject_gap?((c->aspect&A_PASSIVE)?THEME:ACTOR):r->role;
+    if(!subject_gap&&role==PLACE&&!c->role[PLACE]&&!c->role[DEST]&&!c->role[ORIGIN]&&spatial_object(g,c))role=THEME;
     if(!subject_gap&&r->person)role=(c->aspect&A_PASSIVE)?ACTOR:c->role[RECIP]&&recipient_verb(c->lemma)?RECIP:THEME;
     if(suffix<z&&in(q,z-1,"from|to|with|by")){
         if(eq(q,z-1,"by")&&(c->aspect&A_PASSIVE))role=ACTOR;
@@ -2789,7 +2807,7 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
                 if(v+1==z&&!in(&q,0,"who|what"))continue;
             }else if(!anchor_actor_match(g,c,&q,req.aux+1,v,ACTOR))continue;
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
-            int role=anchor_answer_role(c,&req,&q,v+1,z,req.subject_gap);
+            int role=anchor_answer_role(g,c,&req,&q,v+1,z,req.subject_gap);
             unsigned budget=128;
             if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget,NULL))continue;
             SlotRequest typed=req;char *class_name=NULL;
@@ -3042,7 +3060,7 @@ bool doc_graph_auxiliary_roles(const Knowledge*k,const DocGraph*g,const char*que
             if(subject_gap&&!c->role[subject])continue;
             bool exact=false;if(!slot_predicate(k,vg,c,q.t+v,vform,&exact))continue;
             if(!subject_gap&&!anchor_actor_match(vg,c,&q,req.aux+1,v,(int)subject))continue;
-            int role=anchor_answer_role(c,&req,&q,v+1,z,subject_gap);
+            int role=anchor_answer_role(g,c,&req,&q,v+1,z,subject_gap);
             if(role==(int)subject&&!subject_gap)continue;
             if(req.person&&role==DEST)continue;
             if(c->speech&&(!exact||subject_gap||req.role!=THEME||req.classification))continue;
@@ -3095,6 +3113,47 @@ bool doc_graph_relative_question(const Knowledge*k,const DocGraph*g,const char*q
         ok=evidence_add(out,e->value,e->origin,e->document,e->version);
     }
     free(da.focus);evidence_free(&local);free(b.s);free(category);return ok;
+}
+/* A question about what happened requests an event, not an occurrence
+ * of the verb "happen" in the document. Match the explicitly named
+ * affected participant or location against observed propositions.
+ * Prefer no guessed event over multiple competing events. */
+bool doc_graph_open_event(const Knowledge*k,const DocGraph*g,const char*question,Evidence*out){
+    (void)k;
+    if(!g||g->observed||!question)return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<4||!eq(&q,0,"what"))return true;
+    size_t at=0;unsigned time=T_ANY;
+    if(eq(&q,1,"happened")){at=2;time=T_PAST;}
+    else if(in(&q,1,"happens|happen")){at=2;time=T_PRESENT;}
+    else if(in(&q,1,"did|does|do")&&eq(&q,2,"happen")){at=3;time=tense(q.t[1].word);}
+    if(!at||at+1>=z||!in(&q,at,"to|at|in|on"))return true;
+    bool place=!eq(&q,at,"to");size_t start=at+1;
+    if(!np(&q,start,z))return true;
+    for(size_t j=start;j<z;j++)if(q.t[j].quote||in(&q,j,"and|or|not|never|if|then|first|last"))return true;
+    DocGraph view=*g;view.reading_semantic=true;
+    const Clause *winner=NULL;bool affected=false;
+    for(size_t i=0;i<g->n;i++){
+        const Clause*c=&g->v[i];
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->tense!=time||opposed(g,c)||c->predicate_qualifier||!strcmp(c->lemma,"be"))continue;
+        bool actor=false,theme=false,match=false;
+        if(place){
+            match=anchor_role_match(&view,c->role[PLACE],&q,start,z)||anchor_role_match(&view,c->role[DEST],&q,start,z);
+        }else{
+            actor=anchor_actor_match(&view,c,&q,start,z,ACTOR);
+            theme=anchor_actor_match(&view,c,&q,start,z,THEME);
+            match=actor||theme;
+        }
+        if(!match)continue;
+        if(winner&&!same_fact(g,winner,c))return true;
+        winner=c;affected=theme&&!actor;
+    }
+    if(!winner)return true;
+    /* Passive and intransitive events can be described by their explicit
+       action. A distinct agent and patient require the original clause. */
+    const char *value=(!place&&(!affected||(winner->aspect&A_PASSIVE)))?winner->action:winner->source;
+    if(!value||!*value)return true;
+    return evidence_add(out,value,"提示資料（明示された事象の抽出）",winner->source,"reading-open-event-v1");
 }
 /* 名詞で表現された関係を、所有者・関係名・値として観測する。
  * 所有格と of の表記差、同格、明示的なコピュラを同じ座標に

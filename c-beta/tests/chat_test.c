@@ -741,6 +741,11 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    {OutContract c={0};char *obs=NULL;bool pass=true;
+     assert(contract_parse("Write a note. Use exactly three words. Do not use commas.",&c)&&c.no_comma);
+     assert(contract_verify(&c,"Check, please.",&pass,&obs)&&!pass&&obs&&!strchr(obs,',')&&strstr(obs,"[3..3]"));
+     free(obs);contract_free(&c);}
+
     form_case("Votre réponse doit contenir exactement 2 paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
     form_case("Tu respuesta debe contener al menos 2 oraciones.","El relé funciona. El motor gira.",NULL,true);
     form_case("La tua risposta deve contenere esattamente 2 frasi.","Il relè funziona.",NULL,false);
@@ -812,6 +817,8 @@ static void form_acceptance(const MdChatConfig *config){
     }
     form_case("Write a note. I want the response in JSON format. Do not add text outside the JSON object.","Check the panel.","{\"answer\":\"Check the panel.\"}",true);
     form_case("Rédigez une note. Je veux une réponse au format JSON.","Vérifiez le relais.","{\"answer\":\"Vérifiez le relais.\"}",true);
+    form_case("Write a note. The result must have exactly three words.","Inspect the relay.",NULL,true);
+    form_case("Write a note. Your output should be in uppercase.","Inspect the relay.","INSPECT THE RELAY.",true);
     MdChat *d=md_chat_open(config);assert(d);
     exact_document(d,"Write a message to Kira asking her to inspect a panel. Use exactly six words.","Hi Kira,\n\nPlease inspect a panel.");
     check(d,"Save the draft as \"inspection\".","version 1",true);
@@ -2932,6 +2939,31 @@ int main(void){
     check(extended,"Passage: The sister of Mira worked at the station.\nQuestion: Where did Dario's sister work?","cannot be established",false);
     check(extended,"Passage: Mira bought a red lamp and a blue lamp.\nQuestion: How many lamps did Mira buy?","2",true);
     check(extended,"Passage: Mira bought red lamps and blue lamps.\nQuestion: How many lamps did Mira buy?","cannot be established",false);
+    check(extended,"Passage: Mira visited the station.\nQuestion: Where did Mira visit?","station",true);
+    check(extended,"Passage: Mira visited a nurse.\nQuestion: Where did Mira visit?","cannot be established",false);
+    check(extended,"Passage: The bicycle broke.\nQuestion: What happened to the bicycle?","broke",true);
+    check(extended,"Passage: Mira repaired a valve.\nQuestion: What happened to the valve?","Mira repaired a valve",true);
+    check(extended,"Passage: The bicycle broke. The bicycle fell.\nQuestion: What happened to the bicycle?","cannot be established",false);
+    check(extended,"Passage: Nora repaired the valve. Nora worked at the station.\nQuestion: Who repaired the valve?","Nora",true);
+    check(extended,"Where did she work?","station",true);
+    check(extended,"Passage: The inspection lasted thirty-five minutes.\nQuestion: How long did the inspection last?","thirty-five minutes",true);
+    check(extended,"Passage: The crane weighed 2.5 tons.\nQuestion: How much did the crane weigh?","2.5 tons",true);
+    check(extended,"Passage: The column is 12 meters tall.\nQuestion: How tall is the column?","12 meters",true);
+    check(extended,"Passage: The column is 12 meters tall.\nQuestion: How old is the column?","cannot be established",false);
+    check(extended,"Passage: The column is 12 meters wide.\nQuestion: How tall is the column?","cannot be established",false);
+    check(extended,"Passage: Nora inspected the gauge three times a day.\nQuestion: How often did Nora inspect the gauge?","three times a day",true);
+    check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: What did Dario repair?","copper relay",true);
+    check(extended,"Passage: Nora hoped to travel, but Dario repaired the copper relay.\nQuestion: Did Nora travel?","cannot be established",false);
+    check(extended,"Passage: If Nora travelled, Dario would work; Mira might inspect the gauge.\nQuestion: Did Dario work?","cannot be established",false);
+    check(extended,"Passage: In the morning, Nora carefully repaired the damaged copper relay.\nQuestion: Did Nora repair the copper relay?","Yes",true);
+    check(extended,"Passage: Nora did not repair the relay on Monday.\nQuestion: Did Nora repair the relay on Tuesday?","cannot be established",false);
+    check(extended,"Passage: Nora did not repair the copper relay.\nQuestion: Did Nora repair the copper relay?","No",true);
+    check(extended,"Passage: Nora hoped to repair the copper relay.\nQuestion: Did Nora repair the copper relay?","cannot be established",false);
+
+
+
+
+
     /* Inspect the alternative role composer separately from the earlier
        runtime routes, including noninterchangeable agent and recipient. */
     {Knowledge k={0};DocGraph *g=NULL;Evidence ev={0};
