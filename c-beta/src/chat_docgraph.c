@@ -198,7 +198,7 @@ static bool contentverb(const char*s){
     return speechverb(s)||one(s,"think|believe|hope|expect|know|understand|remember|forget|realize|recognize|notice|suspect|assume|imagine|learn|discover|conclude|infer|wonder|suppose|doubt|fear|observe|see|hear|feel|wish|decide|agree|pretend|regret|predict|prove|consider|find");
 }
 static bool infinitiveverb(const char*s){
-    return speechverb(s)||one(s,"want|need|plan|intend|try|attempt|aim|hope|expect|wish|decide|choose|agree|refuse|offer|prepare|manage|fail|learn|forget|remember|start|begin|continue|prefer|like|love|hate|desire|seek|arrange|hesitate|volunteer|allow|enable|encourage|persuade|force|require|permit|invite|teach|help|cause|seem|appear|tend|pretend");
+    return speechverb(s)||one(s,"want|need|plan|intend|try|attempt|aim|hope|expect|wish|decide|choose|agree|refuse|offer|prepare|manage|fail|vote|resolve|pledge|undertake|consent|decline|elect|commit|learn|forget|remember|start|begin|continue|prefer|like|love|hate|desire|seek|arrange|hesitate|volunteer|allow|enable|encourage|persuade|force|require|permit|invite|teach|help|cause|seem|appear|tend|pretend");
 }
 static bool nominal_word(const Knowledge*k,const char*s){
     LexSenses x={0};return lexicon_senses(k->lexicon,s,LEX_EN,LEX_NOUN,&x)&&x.n;
@@ -982,6 +982,37 @@ static bool group_publish(const Knowledge *k,DocGraph *g,const char *source,bool
  * interpretable but whose relative has an opaque controlled complement.
  * The strict rewrite grammar quite properly cannot rewrite such a
  * complement; reading may still retain its exact literal scope. */
+/* A predicative class description licenses its relative property
+ * for the stated subject, not for every member of the named class.
+ * Preserve the exact description as a separate matrix coordinate.
+ * This is distinct from a complement of a belief or report verb. */
+static bool reading_predicative_relative(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<5)return true;
+    size_t relpos=z;
+    for(size_t i=0;i<z;i++){
+        if(t->t[i].quote||in(t,i,"if|unless|whether|or|either|perhaps|possibly|probably|allegedly|not|never"))return true;
+        if(in(t,i,"that|which|who")){if(relpos!=z)return true;relpos=i;}
+    }
+    if(relpos<3||relpos+1>=z||eq(t,relpos-1,","))return true;
+    Clause main={0},rel={0};
+    if(!clause(k,t,0,relpos,NULL,source,&main))return true;
+    if(strcmp(main.lemma,"be")||main.scope!=S_ASSERT||main.negative||main.aspect||main.tense==T_FUTURE||
+       !main.role[ACTOR]||!main.role[THEME]||!(bare(main.role[THEME])!=main.role[THEME]&&(tolower((unsigned char)main.role[THEME][0])=='a'))||main.role[COMP]||
+       main.role[PURPOSE]||main.role[CAUSE])goto miss_pred_relative;
+    Tokens desc;tokens(main.role[THEME],&desc);
+    if(desc.n<2||!np(&desc,0,desc.n)||!nominal_inflected(k,desc.t[desc.n-1].word))goto miss_pred_relative;
+    for(size_t i=0;i<desc.n;i++)if(in(&desc,i,"fake|former|alleged|possible|hypothetical|imaginary|toy|would-be|and|or"))goto miss_pred_relative;
+    if(!clause(k,t,relpos+1,z,main.role[ACTOR],source,&rel)||rel.scope!=S_ASSERT||rel.speech||
+       !rel.role[ACTOR]||rel.negative)goto miss_pred_relative;
+    /* The relative must denote the same subject; no new world entity
+       or actual occurrence of an infinitival complement is asserted. */
+    main.projection=rel.projection=true;
+    if(g->n>DG_FRAMES-2){g->limited=true;clause_free(&main);clause_free(&rel);*used=true;return true;}
+    if(!resolve(g,&main)||!append(g,&rel)||!append(g,&main)){clause_free(&main);clause_free(&rel);return false;}
+    *used=true;return true;
+miss_pred_relative:
+    clause_free(&main);clause_free(&rel);return true;
+}
 static bool reading_terminal_relative(const Knowledge *k,DocGraph *g,const Tokens *t,size_t z,const char *source,bool *used){
     *used=false;
     size_t m=z;
@@ -1178,7 +1209,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
     if(rp.recognized){bool ok=relative_publish(g,&rp,s);relative_free(&rp);return ok;}
     relative_free(&rp);
-    if(!g->observed){bool used=false;if(!reading_terminal_relative(k,g,&t,z,s,&used))return false;if(used)return true;}
+    if(!g->observed){bool used=false;if(!reading_predicative_relative(k,g,&t,z,s,&used))return false;if(used)return true;if(!reading_terminal_relative(k,g,&t,z,s,&used))return false;if(used)return true;}
     bool grouped=false;if(!group_publish(k,g,s,&grouped))return false;if(grouped)return true;
     if(g->observed){
         Clause c={0};Pred p={0};size_t front=0;char original[80]={0};
@@ -2965,10 +2996,17 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
             int role=anchor_answer_role(g,c,&req,&q,v+1,z,req.subject_gap);
             unsigned budget=128;
-            if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget,NULL))continue;
+            /* The complement of the governing event is a distinct
+               question coordinate. Its source may have intervening
+               matrix time/place adjuncts before the infinitive. */
+            bool content_gap=!req.subject_gap&&!req.classification&&!req.person&&eq(&q,0,"what")&&v+3==z&&eq(&q,v+1,"to")&&eq(&q,v+2,"do")&&
+                c->complement==C_INFINITIVE&&c->role[COMP]&&infinitiveverb(c->lemma);
+            if(content_gap)role=COMP;
+            else if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget,NULL))continue;
             SlotRequest typed=req;char *class_name=NULL;
             if(req.subject_gap&&v>req.head){class_name=slice(&q,req.head,v);if(!class_name){ok=false;break;}typed.classification=class_name;}
             char *owned=NULL;const char *answer=open?c->action:slot_value(g,c,&typed,role,&owned);
+            if(content_gap&&answer&&strlen(answer)>3&&tolower((unsigned char)answer[0])=='t'&&tolower((unsigned char)answer[1])=='o'&&answer[2]==' ')answer+=3;
             if(!answer||!*answer){free(class_name);free(owned);continue;}
             unsigned score=exact?3:open?1:2;
             if(score>=best){

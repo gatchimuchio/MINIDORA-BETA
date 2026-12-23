@@ -3148,6 +3148,12 @@ int main(void){
     check(extended,"Passage: The wooden bridge was restored by a local carpenter.\nQuestion: What did the carpenter restore?","bridge",true);
     check(extended,"Passage: The wooden bridge was restored.\nQuestion: Who restored the bridge?","cannot be established",false);
     check(extended,"Passage: The wooden bridge might be restored by a local carpenter.\nQuestion: Who restored the bridge?","cannot be established",false);
+    check(extended,"Passage: The board voted on Monday to extend the opening hours.\nQuestion: What did the board vote to do?","extend the opening hours",true);
+    check(extended,"Passage: The board voted on Monday to extend the opening hours.\nQuestion: Did the board extend the opening hours?","cannot be established",false);
+    check(extended,"Passage: Joanna pledged at the meeting to renovate the playground.\nQuestion: What did Joanna pledge to do?","renovate the playground",true);
+    check(extended,"Passage: A regulator is a device that maintains constant pressure.\nQuestion: What does a regulator maintain?","constant pressure",true);
+    check(extended,"Passage: The module is a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","electrical resistance",true);
+    check(extended,"Passage: The module was not a tool that calculates electrical resistance.\nQuestion: What does the module calculate?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
