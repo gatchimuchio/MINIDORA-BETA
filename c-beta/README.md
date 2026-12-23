@@ -2038,3 +2038,16 @@ Adopted implementation [`189e553490cb0a70f1f57a608475c56be0ff8851`](https://gith
 | COLLIE | 2,080 / 2,080 | 2,080 / 2,080 | 100% |
 
 All official aggregate group metrics retained or increased; all 23,510 inputs were returned through the ordinary API. JSON format strict passes increased from 0 to 217 of 829 instructions by explicit multilingual response-format intent, serializing unresolved status without promoting it to accepted content. Source-local nominal composition, bounded quantity and ownership relations remain connected to the existing HDS decision core. CoQA internal closure changed from 398 to 397 (not a correctness metric); official EM/F1 were unchanged in every domain. No dataset, answer key, scorer, decision core, or frozen implementation changed. CoQA and Multi-IF remain substantially below target; R01–R13 OPEN, BETA_COMPLETE=false. [Aggregate evidence](evidence/oracle-observation-20261224-integrated-semantic-json/aggregate.json).
+
+
+## Follow-up — local polar and measurement coordinates with persistent format controls (2026-12-24 JST)
+
+Adopted implementation [`8f812284d01f2dcd1484fa13f9acfd523ffb5cc7`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8f812284d01f2dcd1484fa13f9acfd523ffb5cc7), based on `3965ab3a7f7d2f4cbb84b4fb8be2957b5e4ddc0f`. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440760609), [actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440760552), [fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51440882884) all passed; 2,052 native dialogue turns.
+
+| Official benchmark | Previous main | Current | Target |
+|---|---:|---:|---:|
+| CoQA EM / F1 | 1.9 / 2.9% | 1.9 / 2.9% | 98.4373 / 99.5703% |
+| Multi-IF pooled average | 17.7034% | **17.8196%** | 100% |
+| COLLIE | 2,080 / 2,080 | 2,080 / 2,080 | 100% |
+
+CoQA children-stories F1 5.4% → 5.5% with all other official group metrics retained; internal closure 397 → 401 (not correctness). Source-local measurement coordinates, independently asserted matrices, grammatical polar entailment and adopted human-answer referents add general capabilities. Output controls preserve deictic format ownership and use explicit interval notation in diagnostics without inserting a comma. The earlier measurement candidate `5181c748b43ed624092740d290e3deb24b9cb48b` was not adopted: its live HTTPS job failed on an invalid HTTP 200 search response; the integrated successor passed live WebRun without any web-code modification. All 23,510 ordinary API inputs returned. No benchmark items or answers embedded, no checker modification, no decision-core or frozen implementation change. Targets remain substantially unmet; R01–R13 OPEN, BETA_COMPLETE=false. [Aggregate evidence](evidence/oracle-observation-20261224-polar-matrix-coordinates/aggregate.json).
