@@ -270,6 +270,14 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
         {"、次に、",true,false},{"、続けて、",true,false},{"、最後に、",true,false},{"、その後、",true,false},{"、その結果を",true,true},{"、別途、",false,false}
     };
     if(narrative_request(s))return NULL;
+    /* A complete, recognized source list owns its conjunctions: e.g.
+       "compare draft named A and draft named B" is one operation. */
+    bool owned_sources=false;
+    if(implicit){
+        ContentRequest content={0};
+        if(content_request(s,&content))owned_sources=content.handled&&content.valid&&content.count>1;
+        content_request_free(&content);
+    }
     const char *stack[16];size_t depth=0;
     for(const char *p=s;*p;){
         if(depth&&at(p,stack[depth-1])){p+=strlen(stack[--depth]);continue;}
@@ -279,11 +287,11 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
             const char *tail=p+(m[i].retain?strlen("、"):strlen(m[i].mark));
             if(action(tail)){*after=tail;*dependent=m[i].dep;return p;}
         }
-        if(implicit&&!depth&&p>s){
+        if(implicit&&!owned_sources&&!depth&&p>s){
             const char *const marks[]={", and "," and ","、"};
             for(size_t j=0;j<sizeof marks/sizeof *marks;j++)if(at(p,marks[j])){
                 const char *tail=p+strlen(marks[j]);RequestAction right=strict_action(tail);
-                if(right==RA_NONE)continue;
+                if(right==RA_NONE||at(tail,"draft named ")||at(tail,"draft version ")||at(tail,"draft of "))continue;
                 char *left=chat_slice(s,(size_t)(p-s));if(!left)return NULL;
                 RequestAction lk=strict_action(left);
                 bool safe=(lk==RA_COMPUTE||lk==RA_RETRIEVE||lk==RA_READ||lk==RA_QUERY)&&
