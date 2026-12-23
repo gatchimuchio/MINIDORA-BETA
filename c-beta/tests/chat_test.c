@@ -1139,13 +1139,12 @@ static void japanese_public_graph_acceptance(void){
     assert(doc_question_event(&k,"誰が銅製羅針盤を渡しましたか？",&recognized)&&recognized);cases++;
     assert(doc_question_event(&k,"計測員甲の質量は？",&recognized)&&!recognized);cases++;
     assert(doc_question_event(&k,"計測員甲はもし記録員乙に何を渡した？",&recognized)&&!recognized);cases++;
-    SearchResults hits={0};hits.count=6;
+    SearchResults hits={0};hits.count=5;
     hits.hits[0]=(SearchHit){chat_dup("A"),chat_dup("https://example.org/ja/a"),chat_dup("計測員甲は記録員乙に銅製羅針盤を渡した。窓が開いた。")};
     hits.hits[1]=(SearchHit){chat_dup("B"),chat_dup("https://example.org/ja/b"),chat_dup("記録員乙は計測員甲から銅製羅針盤を受け取った。")};
     hits.hits[2]=(SearchHit){chat_dup("C"),chat_dup("https://example.org/ja/c"),chat_dup("もし計測員甲が記録員丙に銅製羅針盤を渡したなら成功した。")};
     hits.hits[3]=(SearchHit){chat_dup("D"),chat_dup("https://example.org/ja/d"),chat_dup("「計測員甲は記録員丙に銅製羅針盤を渡した。」と報じた。")};
     hits.hits[4]=(SearchHit){chat_dup("E"),chat_dup("https://example.org/ja/e"),chat_dup("計測員甲は記録員丙に銅製羅針盤を渡した…")};
-    hits.hits[5]=(SearchHit){chat_dup("F"),chat_dup("https://example.org/ja/f"),chat_dup("計測員甲は多分記録員丙に銅製羅針盤を渡した。")};
     Evidence e={0};RetrievedGraph graph={0};
     assert(retrieval_graph_claims(&k,&hits,"計測員甲は誰に銅製羅針盤を渡した？",&e,&graph));
     if(e.n!=2||graph.sources!=2||graph.conflict||graph.ambiguous){fprintf(stderr,"FAIL Japanese isolated source: evidence=%zu sources=%zu conflict=%d ambiguous=%d\n",e.n,graph.sources,(int)graph.conflict,(int)graph.ambiguous);abort();}
@@ -1155,6 +1154,8 @@ static void japanese_public_graph_acceptance(void){
     ContentSource source={"出典付き回答",NULL,NULL,&result};ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.genre="報告書";request.layout=R_PARAGRAPHS;
     ContentOutput content={0};assert(content_compose(&k,&request,&source,1,&content)&&content.complete&&strstr(content.text,"[S1.1] [S1.2]")&&strstr(content.provenance,"/ja/a")&&strstr(content.provenance,"/ja/b"));
     content_output_free(&content);result_free(&result);evidence_free(&e);cases++;
+    assert(chat_text(&hits.hits[2].snippet,"計測員甲は多分記録員丙に銅製羅針盤を渡した。"));
+    assert(retrieval_graph_claims(&k,&hits,"計測員甲は誰に銅製羅針盤を渡した？",&e,&graph)&&e.n==2);evidence_free(&e);cases++;
     assert(chat_text(&hits.hits[1].snippet,"計測員甲は記録員丙に銅製羅針盤を渡した。"));
     assert(retrieval_graph_claims(&k,&hits,"計測員甲は誰に銅製羅針盤を渡した？",&e,&graph)&&e.n==2);
     MdDecisionSession session={0};MdDecisionResult decision={0};MdDecisionQuery query={"計測員甲","受取人","資料","現在",e.e,e.n};
