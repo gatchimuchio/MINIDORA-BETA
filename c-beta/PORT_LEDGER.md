@@ -667,3 +667,8 @@ Implementation `a12a3986ac900fde67688cd41dc9e1feebe941dc`: shared English public
 ### Typed evidence authoring continuation
 
 Implementation `86fe345332b6f48b3163868b79c502042858b1bf`: direct result-to-content composition, scoped qualified descriptions/calculations, equivalent event consolidation with all proof records, retained source-question/answer conflict check and clone preservation. 1,360 ordinary-entry requirement/regression turns and Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Public scores remain unchanged; BETA_COMPLETE=false.
+
+
+### Japanese source-evidence continuation
+
+Implementation `509836a1ce4d785bc85abe66b3a8db75503f43e6`: shared source graph projection for explicit Japanese role/predicate/time/polarity coordinates, inverse transfer perspective, strict source admission and private-scope guard, typed source evidence and integrated report composition; empty-alias-table memory safety correction. 1,372 ordinary-entry requirement/regression turns and Linux/Windows/ASan/UBSan/leak and actual WebRun CI passed. Frozen systems unchanged. Public scores unchanged; BETA_COMPLETE=false.
