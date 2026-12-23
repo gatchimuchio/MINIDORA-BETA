@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [fbc0ba7a](https://github.com/gatchimuchio/MINIDORA-BETA/commit/fbc0ba7a19524da6fabe5543920491a865889ad6) integrates [attributed proposition and purpose semantics](c-beta/README.md#attributed-proposition-and-purpose-semantics) with lexical part-of-speech evidence, ordinary source reading and meaning-preserving drafting. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining functional domains; unrestricted natural-language generation is not established.
+Implementation commit [382bf973](https://github.com/gatchimuchio/MINIDORA-BETA/commit/382bf973b31211892dc3f7168ef204b1e62f8566) introduces [productive composition of ordered meaning units](c-beta/README.md#productive-composition-of-ordered-meaning-units), replacing fixed theme-hash poems and generic dialogue with lexical scene roles, and integrating verified surface selection across creative and practical authoring. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining functional domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51276834576/artifacts/17638292986) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51276834575): 1,299 dialogue turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51276834576): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--attributed-proposition-and-purpose-semantics-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51277067731) completed; maximum attainable scores remain unmet and are a verification gate, not the development purpose.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51279669504/artifacts/17639507849) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51279669572): 1,302 dialogue turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51279669504): all jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--productive-composition-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51280070212) completed; maximum attainable scores remain unmet and are a verification gate, not the development purpose.
 
 ### Quick start (Linux, local PC with network access)
 

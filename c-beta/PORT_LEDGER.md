@@ -637,3 +637,8 @@ Implementation `e5958ce40b9bbacb08f279641d64487e1aed63a9`: reverse/forward dicti
 ### Attributed proposition and purpose continuation
 
 Implementation `fbc0ba7a19524da6fabe5543920491a865889ad6`: attributed and intentional content, purpose/destination separation, compositional interrogatives and lexical POS observations integrated in the source graph and authoring observation. All 1,299 independent normal-entry dialogue turns, Linux/Windows/sanitizer and actual WebRun CI passed. Frozen systems unchanged; BETA_COMPLETE=false. Public scores unchanged; see BENCHMARKS.md.
+
+
+### Productive composition continuation
+
+Implementation `382bf973b31211892dc3f7168ef204b1e62f8566`: ordered meaning units, lexical scene-role selection, independent contract verification of full candidate surfaces, bounded product search, shared with explicit practical authoring. 1,302 independent ordinary-entry turns and all native, sanitizer and actual WebRun CI jobs passed. Legacy implementations unchanged. The public scores remain unchanged; BETA_COMPLETE=false.

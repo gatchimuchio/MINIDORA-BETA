@@ -742,3 +742,17 @@ Implementation [fbc0ba7a](https://github.com/gatchimuchio/MINIDORA-BETA/commit/f
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned; zero API rejections, runtime WebRun calls or transport errors. CoQA internal closures 104→111/7,983; Multi-IF 1,235/13,447 and COLLIE 0/2,080 unchanged. Internal closure is not correctness. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-complement-semantics). No benchmark question, answer, individual response or checker-specific adaptation was used during construction.
+
+
+## Follow-up — productive composition (2026-12-23 JST)
+
+[382bf973](https://github.com/gatchimuchio/MINIDORA-BETA/commit/382bf973b31211892dc3f7168ef204b1e62f8566) passed 1,302 independent normal-entry dialogue requirements/regressions. [Independent fixed-oracle CI 51280070212](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51280070212) used the unchanged official datasets, checker code, seed, normal API and verified lexicon digest.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. Internal closures unchanged: 111/7,983, 1,235/13,447, 0/2,080. Internal closure is not correctness. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-productive-generation). No benchmark question, answer, individual response or checker-specific adaptation used in construction.
