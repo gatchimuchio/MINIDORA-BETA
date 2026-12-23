@@ -24,8 +24,9 @@ typedef enum { EDGE_BEFORE,EDGE_CAUSE,EDGE_WHEN } EdgeKind;
 typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} DiscourseEdge;
 /* A description is a candidate identity link scoped to a source and a
  * stated temporal form. It is not a global class->person mapping. */
-typedef struct {const char *name,*description,*source;unsigned tense;bool denied;} IdentityBinding;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;size_t idn;bool limited;};
+typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
+typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn;bool limited;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -63,7 +64,7 @@ static bool same(const char *a,const char *b){return a&&b&&chat_equal(bare(a),ba
 static bool pron(const char *s){return s&&(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"it")||chat_equal(s,"they"));}
 static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)==s&&!pron(s);}
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);*c=(Clause){0};}
-void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->identities);free(g->edges);free(g->v);free(g);
+void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
 static bool aux(const char *w){
     return one(w,"am|is|are|was|were|has|have|had|do|does|did|will|shall|can|could|may|might|must|should|would|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|don't|doesn't|didn't|won't|can't|couldn't|mightn't|mustn't|shouldn't|wouldn't|shan't");
@@ -417,14 +418,69 @@ static bool copular_identity(const Clause *c){
     return chat_equal(c->lemma,"be")&&!c->aspect&&description(c->role[THEME])&&
         !c->role[RECIP]&&!c->role[DEST]&&!c->role[ORIGIN]&&!c->role[PLACE]&&!c->role[CAUSE]&&!c->role[MANNER]&&!c->role[TOOL];
 }
+static int identity_order(const char *a,const char *b){
+    for(;*a&&*b;a++,b++){
+        int x=tolower((unsigned char)*a),y=tolower((unsigned char)*b);if(x!=y)return x-y;
+    }
+    return (unsigned char)*a-(unsigned char)*b;
+}
+static int description_order(const char *a,unsigned t,const char *b,unsigned u){
+    int c=identity_order(bare(a),bare(b));return c?c:t<u?-1:t>u?1:0;
+}
+static int binding_order(const void *a,const void *b){
+    const IdentityBinding *x=a,*y=b;
+    int c=description_order(x->description,x->tense,y->description,y->tense);
+    return c?c:identity_order(x->name,y->name);
+}
+static size_t identity_group_find(const DocGraph *g,const char *s,unsigned t){
+    if(!s)return SIZE_MAX;
+    size_t a=0,z=g->groupn;
+    while(a<z){
+        size_t m=a+(z-a)/2;const IdentityGroup *x=&g->groups[m];
+        int c=description_order(s,t,x->description,x->tense);
+        if(c<0)z=m;else if(c>0)a=m+1;else return m;
+    }
+    return SIZE_MAX;
+}
 static bool identity_build(DocGraph *g){
     if(!g->n)return true;
     g->identities=calloc(g->n*2,sizeof(*g->identities));if(!g->identities)return false;
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];
         if(c->scope!=S_ASSERT||c->speech||!named(c->role[ACTOR])||c->tense==T_FUTURE)continue;
-        if(description(c->alias))g->identities[g->idn++]=(IdentityBinding){c->role[ACTOR],c->alias,c->source,c->tense,false};
-        if(copular_identity(c))g->identities[g->idn++]=(IdentityBinding){c->role[ACTOR],c->role[THEME],c->source,c->tense,c->negative};
+        if(description(c->alias))g->identities[g->idn++]=(IdentityBinding){c->role[ACTOR],c->alias,c->source,c->tense,false,false};
+        if(copular_identity(c))g->identities[g->idn++]=(IdentityBinding){c->role[ACTOR],c->role[THEME],c->source,c->tense,c->negative,false};
+    }
+    if(!g->idn)return true;
+    g->groups=calloc(g->idn,sizeof(*g->groups));if(!g->groups)return false;
+    qsort(g->identities,g->idn,sizeof(*g->identities),binding_order);
+    for(size_t a=0;a<g->idn;){
+        const IdentityBinding *head=&g->identities[a];size_t z=a+1;
+        while(z<g->idn&&!description_order(head->description,head->tense,g->identities[z].description,g->identities[z].tense))z++;
+        IdentityGroup *x=&g->groups[g->groupn++];
+        *x=(IdentityGroup){head->description,NULL,NULL,head->tense,a,z,g->limited};
+        for(size_t i=a;i<z;){
+            size_t j=i+1;while(j<z&&!identity_order(g->identities[i].name,g->identities[j].name))j++;
+            bool denied=false;const IdentityBinding *positive=NULL;
+            for(size_t k=i;k<j;k++)if(g->identities[k].denied)denied=true;else if(!positive)positive=&g->identities[k];
+            if(positive){
+                if(!x->name){x->name=positive->name;x->source=positive->source;}
+                else x->ambiguous=true;
+                if(denied){x->ambiguous=true;for(size_t k=i;k<j;k++)g->identities[k].opposed=true;}
+            }
+            i=j;
+        }
+        a=z;
+    }
+    /* One pass over source role occurrences records additional competing
+       indefinite introductions. Lookup then needs no whole-graph rescan. */
+    for(size_t i=0;i<g->n;i++){
+        const Clause *c=&g->v[i];if(c->scope!=S_ASSERT||c->speech||c->negative)continue;
+        for(size_t j=0;j<ROLE_N;j++)if(indefinite(c->role[j])){
+            if(j==THEME&&copular_identity(c)&&named(c->role[ACTOR]))continue;
+            size_t k=identity_group_find(g,c->role[j],c->tense);
+            if(k!=SIZE_MAX)g->groups[k].ambiguous=true;
+        }
     }
     return true;
 }
@@ -458,43 +514,20 @@ static void identity_proof(IdentityProof *p,const char *source){
     for(size_t i=0;i<p->n;i++)if(chat_equal(p->docs[i],source))return;
     if(p->n<sizeof(p->docs)/sizeof(*p->docs))p->docs[p->n++]=source;
 }
-static bool binding_denied(const DocGraph *g,const IdentityBinding *b){
-    for(size_t i=0;i<g->idn;i++){
-        const IdentityBinding *z=&g->identities[i];
-        if(z->denied&&z->tense==b->tense&&same(z->description,b->description)&&same(z->name,b->name))return true;
-    }
-    return false;
-}
+static bool binding_denied(const IdentityBinding *b){return b->opposed;}
 static RefTarget referent(const DocGraph *g,const char *s,unsigned t){
-    RefTarget r={0};
-    if(!g->idn||!definite(s))return r;
-    for(size_t i=0;i<g->idn;i++){
-        const IdentityBinding *b=&g->identities[i];
-        if(b->denied||b->tense!=t||!same(b->description,s))continue;
-        if(!r.name){r.name=b->name;r.source=b->source;}
-        else if(!same(r.name,b->name))r.ambiguous=true;
-        if(binding_denied(g,b))r.ambiguous=true;
-    }
-    if(!r.name)return r;
-    if(g->limited)r.ambiguous=true;
-    for(size_t i=0;i<g->n&&!r.ambiguous;i++){
-        const Clause *c=&g->v[i];
-        if(c->scope!=S_ASSERT||c->speech||c->negative||c->tense!=t)continue;
-        for(size_t j=0;j<ROLE_N;j++)if(indefinite(c->role[j])&&same(c->role[j],s)){
-            /* A direct class predication is already a candidate member
-               rather than an independently introduced entity. */
-            if(j==THEME&&copular_identity(c)&&named(c->role[ACTOR]))continue;
-            r.ambiguous=true;break;
-        }
-    }
+    RefTarget r={0};if(!definite(s))return r;
+    size_t i=identity_group_find(g,s,t);
+    if(i!=SIZE_MAX){const IdentityGroup *x=&g->groups[i];r=(RefTarget){x->name,x->source,x->ambiguous};}
     return r;
 }
 static bool named_candidate(const DocGraph *g,const char *label,const char *name,unsigned tense){
     if(!definite(label)||!name)return false;
-    for(size_t i=0;i<g->idn;i++){
-        const IdentityBinding *b=&g->identities[i];
-        if(!b->denied&&b->tense==tense&&same(b->description,label)&&same(b->name,name))return true;
-    }
+    size_t k=identity_group_find(g,label,tense);
+    if(k==SIZE_MAX)return false;
+    const IdentityGroup *x=&g->groups[k];size_t a=x->begin,z=x->end;
+    while(a<z){size_t m=a+(z-a)/2;int c=identity_order(name,g->identities[m].name);if(c>0)a=m+1;else z=m;}
+    for(;a<x->end&&!identity_order(name,g->identities[a].name);a++)if(!g->identities[a].denied)return true;
     return false;
 }
 static RefMatch identity_match(const DocGraph *g,const char *a,const char *b,unsigned tense,IdentityProof *proof){
@@ -585,7 +618,7 @@ static bool described_class(const DocGraph *g,const Clause *c,const char *value,
     const char *actual=target.name?target.name:value;
     for(size_t i=0;i<g->idn;i++){
         const IdentityBinding *b=&g->identities[i];
-        if(!b->denied&&b->tense==c->tense&&same(b->name,actual)&&class_matches(b->description,name)&&!binding_denied(g,b)){
+        if(!b->denied&&b->tense==c->tense&&same(b->name,actual)&&class_matches(b->description,name)&&!binding_denied(b)){
             identity_proof(proof,b->source);identity_proof(proof,target.source);return true;
         }
     }
