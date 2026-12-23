@@ -3,7 +3,7 @@
 #define MD_CHAT_CONTRACT_H
 enum { OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,
        OUT_LINES,OUT_NUMBERED,OUT_ITEMS,OUT_UPPER_WORDS,OUT_LOWER_WORDS,
-       OUT_LETTERS,OUT_DIGITS,OUT_UNITS };
+       OUT_LETTERS,OUT_DIGITS,OUT_TITLES,OUT_HIGHLIGHTS,OUT_PLACEHOLDERS,OUT_UNITS };
 typedef struct {size_t min,max;bool active;} OutRange;
 /* Independent output predicates, evaluated on the actual serialized text.
  * A scoped rule quantifies every nonempty unit of the chosen scope.

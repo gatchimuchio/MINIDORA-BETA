@@ -698,6 +698,9 @@ bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *e
  * a new affirmative answer. */
 typedef struct {const char *a,*z;char stem[80];} SpanWord;
 static void span_stem(char *s){
+    static const struct {const char *form,*base;} irregular[]={
+      {"went","go"},{"gone","go"},{"came","come"},{"left","leave"},{"saw","see"},{"seen","see"},{"bought","buy"},{"brought","bring"},{"broke","break"},{"broken","break"},{"took","take"},{"taken","take"},{"gave","give"},{"given","give"},{"made","make"},{"found","find"},{"thought","think"},{"told","tell"},{"said","say"},{"wrote","write"},{"written","write"},{"ran","run"},{"drank","drink"},{"ate","eat"},{"eaten","eat"},{"drove","drive"},{"spoke","speak"},{"spoken","speak"},{"met","meet"},{"knew","know"},{"known","know"},{"fell","fall"},{"fallen","fall"},{"stood","stand"},{"sat","sit"},{"slept","sleep"},{"held","hold"},{"caught","catch"},{"lost","lose"},{"won","win"},{"paid","pay"},{"spent","spend"},{"sent","send"},{"read","read"},{"heard","hear"},{"began","begin"},{"begun","begin"},{"became","become"},{"grew","grow"},{"grown","grow"},{"died","die"}};
+    for(size_t j=0;j<sizeof irregular/sizeof *irregular;j++)if(!strcmp(s,irregular[j].form)){strcpy(s,irregular[j].base);return;}
     size_t n=strlen(s);
     if(n>4&&!strcmp(s+n-3,"ies"))strcpy(s+n-3,"y");
     else if(n>5&&!strcmp(s+n-3,"ing"))s[n-3]=0;
@@ -743,26 +746,34 @@ static char *span_clean(const char *a,const char *z){
 }
 bool reading_span_query(const char *body,const char *question,Evidence *e){
     if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
-    enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT } kind;
+    enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC } kind;
     if(at(question,"why "))kind=SP_CAUSE;
     else if(at(question,"when "))kind=SP_TIME;
     else if(at(question,"where "))kind=SP_PLACE;
     else if(at(question,"how many "))kind=SP_COUNT;
-    else if(at(question,"what did ")||at(question,"what does ")||at(question,"what do "))kind=SP_OBJECT;
+    else if(at(question,"what did ")||at(question,"what does ")||at(question,"what do ")||at(question,"who did ")||at(question,"who does "))kind=SP_OBJECT;
+    else if(at(question,"who ")&&!at(question,"who is ")&&!at(question,"who was "))kind=SP_PERSON;
+    else if(at(question,"what is ")||at(question,"what was ")||at(question,"what are ")||at(question,"what were ")||at(question,"who is ")||at(question,"who was "))kind=SP_DESC;
     else return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);
     if(nq<3||nq==96)return true;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char *best=NULL,*proof=NULL;bool conflict=false,ok=true;
     for(size_t j=0;j<ns&&ok;j++){
-        const char *s=parts[j];if(!safe_clause(s)||find(s," not ")||find(s," never ")||at(s,"not "))continue;
+        const char *s=parts[j];bool negative=find(s," not ")||find(s," never ")||at(s,"not ");
+        if(!safe_clause(s)||negative)continue;
         SpanWord w[256];size_t nw=span_words(s,w,256);if(nw==256)continue;
         for(size_t i=0;i<nw&&ok;i++){
             const char *a=NULL,*z=NULL;size_t anchors=0;
             if(kind==SP_CAUSE){
-                if(at(w[i].a,"because ")||at(w[i].a,"due to ")){
+                if(i>0&&(at(w[i].a,"because ")||at(w[i].a,"due to "))){
                     if(!span_all(q,nq,w,nw,i,&anchors))continue;
                     a=w[i].a+(at(w[i].a,"because ")?8:7);z=s+strlen(s);
+                }
+                else if(i==0&&at(w[i].a,"because ")){
+                    const char *comma=strchr(s,',');if(!comma)continue;
+                    size_t k=0;while(k<nw&&w[k].a<comma)k++;
+                    if(k<nw&&span_all(q,nq,w+k,nw-k,nw-k,&anchors)){a=s+8;z=comma;}
                 }
             }else if(kind==SP_COUNT){
                 size_t n=0;const char *tail=NULL;char *quantity=NULL;
@@ -782,6 +793,15 @@ bool reading_span_query(const char *body,const char *question,Evidence *e){
                     if(kind==SP_PLACE&&(!width||at(a,"a time ")||at(a,"the time ")))a=NULL;
                     if(kind==SP_TIME&&!time_value(a)&&!width)a=NULL;
                 }
+            }else if(kind==SP_PERSON&&i>0&&nq>1&&span_eq(q+1,w+i)&&span_all(q,nq,w,nw,nw,&anchors)){
+                a=s;z=w[i].a;
+                if(z-a>150||memchr(a,',',(size_t)(z-a))||find(s," and ")||pronoun(w[0].stem)||
+                   at(a,"after ")||at(a,"before ")||at(a,"while ")||at(a,"because ")||at(a,"when ")||at(a,"as ")||at(a,"in ")||at(a,"on ")||at(a,"at ")||at(a,"with ")||at(a,"during ")||
+                   span_stop(w[i-1].stem)||!strcmp(w[i-1].stem,"been")||!strcmp(w[i-1].stem,"being"))a=NULL;
+            }else if(kind==SP_DESC&&i>0&&(at(w[i].a,"is ")||at(w[i].a,"are ")||at(w[i].a,"was ")||at(w[i].a,"were "))&&span_all(q,nq,w,nw,i,&anchors)){
+                bool past=at(question,"what was ")||at(question,"what were ")||at(question,"who was ");
+                if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
+                if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
             }else if(kind==SP_OBJECT&&i>0&&span_eq(q+nq-1,w+i)&&span_all(q,nq,w,nw,i+1,&anchors)){
                 /* Final question predicate aligned to the source verb;
                  * the answer is the following explicit noun phrase. */
@@ -800,7 +820,9 @@ bool reading_span_query(const char *body,const char *question,Evidence *e){
             else{if(!chat_equal(best,candidate))conflict=true;free(candidate);}
         }
     }
-    if(ok&&best&&!conflict)ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
+    if(ok&&best&&!conflict){
+        ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
+    }
     free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);free(parts);return ok;
 }
 char *reading_resolve_question(const ReadIndex *index,const char *question){

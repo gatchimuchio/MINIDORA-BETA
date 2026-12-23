@@ -7,7 +7,7 @@
 #define CG_TOK 384
 #define CG_LIT 24
 #define CG_TEXT 1024
-#define CG_SENT 80
+#define CG_SENT 128
 #define CG_NODES 35000u
 typedef enum {CG_WORD,CG_SENTENCE,CG_PARAGRAPH,CG_PASSAGE} CgLevel;
 typedef enum {CG_LETTERS,CG_CHARS,CG_WORDS,CG_SENTENCES,CG_PARAGRAPHS,CG_METRICS} CgMetric;
@@ -131,7 +131,7 @@ static bool boundary(CgTokens*t,CgPlan*p,int scope){
     bool end=!begin&&(take(t,"end")||take(t,"ends")||take(t,"ending"));if(!begin&&!end)return false;
     if(!take(t,"with")&&!take(t,"in"))return false;
     take(t,"the");int unit=metric(t);(void)unit;
-    if(p->level==CG_WORD){char s[CG_TEXT];if(!end||!literal(t,s,true)||strlen(s)!=1||!isalpha((unsigned char)s[0]))return false;char ch=(char)tolower((unsigned char)s[0]);if(p->ending&&p->ending!=ch)p->invalid=true;p->ending=ch;}
+    if(p->level==CG_WORD){char s[CG_TEXT];if(!end||!literal(t,s,true)||strlen(s)!=1||!isalpha((unsigned char)s[0]))return false;char ch=s[0];if(p->ending&&p->ending!=ch)p->invalid=true;p->ending=ch;}
     else if(begin){if(scope!=CG_SENTENCE||!literal(t,p->begin,true))return false;}
     else{if(!list(t,p->end,&p->nt))return false;p->end_paragraph=scope==CG_PARAGRAPH||p->level==CG_PASSAGE;
         if(scope<0&&p->level==CG_PARAGRAPH&&p->nt==1)return false;
@@ -239,7 +239,7 @@ static bool fits_role(const Knowledge*k,const char*s,int role){
  * of word tokens is labeled a sentence. Role-to-role alternatives encode
  * determiner, adjective, noun and verb dependencies. */
 typedef struct {unsigned next,role;bool terminal;} Edge;
-enum {S_START,S_SN,S_SADJ,S_VERB,S_OBJ,S_ON,S_OADJ,S_END,S_PN,S_PADJ,S_PREP,S_VBASE,S_PRED,S_LABEL_SUB,S_LABEL_OBJ,S_AUX,S_STATES};
+enum {S_START,S_SN,S_SADJ,S_VERB,S_OBJ,S_ON,S_OADJ,S_END,S_PN,S_PADJ,S_PREP,S_VBASE,S_PRED,S_LABEL_SUB,S_LABEL_OBJ,S_AUX,S_LABEL_MORE,S_LABEL_AND,S_STATES};
 static const Edge grammar[S_STATES][16]={
  [S_START]={{S_SN,R_DET,0},{S_VERB,R_SUBJ,0},{S_VERB,R_ACTORS,0},{S_VERB,R_SUBMORE,0},{S_START,R_ADV,0},{S_SN,R_NUMBER,0},{S_VERB,R_PLURAL,0}},
  [S_SN]={{S_VERB,R_ACTOR,0},{S_SADJ,R_ADJ,0},{S_LABEL_SUB,R_LABEL,0},{S_VERB,R_NOUN,0},{S_VERB,R_PLURAL,0},{S_SN,R_NUMBER,0}},[S_SADJ]={{S_VERB,R_ACTOR,0},{S_VERB,R_NOUN,0},{S_VERB,R_PLURAL,0},{S_SADJ,R_ADJ,0}},
@@ -250,11 +250,11 @@ static const Edge grammar[S_STATES][16]={
  [S_PREP]={{S_END,R_PLURAL,1},{S_PN,R_DET,0},{S_PADJ,R_ADJ,0},{S_END,R_SUBJ,1},{S_END,R_OBJECTPRON,1},{S_END,R_NOUN,1},{S_PN,R_NUMBER,0}},
  [S_PN]={{S_END,R_NOUN,1},{S_PADJ,R_ADJ,0},{S_END,R_PLURAL,1}},[S_PADJ]={{S_END,R_NOUN,1},{S_END,R_PLURAL,1},{S_PADJ,R_ADJ,0}},
  [S_VBASE]={{S_END,R_BASE,1},{S_OBJ,R_BASE,0}},[S_PRED]={{S_END,R_PRED,1},{S_PRED,R_ADV,0},{S_ON,R_DET,0},{S_PREP,R_PREP,0},{S_PREP,R_MOREPREP,0},{S_OBJ,R_PARTICLE,0},{S_END,R_PARTICLE,1},{S_END,R_PLURAL,1},{S_END,R_NOUN,1}},
- [S_LABEL_SUB]={{S_VERB,R_LITERAL,0}},[S_LABEL_OBJ]={{S_END,R_LITERAL,1}},[S_AUX]={{S_OBJ,R_BASE,0},{S_END,R_BASE,1},{S_AUX,R_ADV,0}},
+ [S_LABEL_SUB]={{S_VERB,R_LITERAL,0}},[S_LABEL_OBJ]={{S_END,R_LITERAL,1},{S_LABEL_MORE,R_LITERAL,1}},[S_LABEL_MORE]={{S_LABEL_MORE,R_LITERAL,1},{S_LABEL_AND,R_CONJ,0},{S_PREP,R_MOREPREP,0},{S_END,R_ADV,1}},[S_LABEL_AND]={{S_END,R_LITERAL,1}},[S_AUX]={{S_OBJ,R_BASE,0},{S_END,R_BASE,1},{S_AUX,R_ADV,0}},
 };
 /* For each state, only the listed number of edges is meaningful. */
-static const unsigned edges[S_STATES]={3,3,1,3,3,3,1,4,2,1,3,1,2,1,1,0};
-static const unsigned expanded_edges[S_STATES]={7,6,4,7,9,5,3,7,3,3,7,2,9,1,1,3};
+static const unsigned edges[S_STATES]={3,3,1,3,3,3,1,4,2,1,3,1,2,1,1,0,0,0};
+static const unsigned expanded_edges[S_STATES]={7,6,4,7,9,5,3,7,3,3,7,2,9,1,2,3,4,1};
 typedef struct {const Knowledge*k;const CgPlan*p;size_t n,chars,index,nodes;uint32_t need;const char*end;bool positions,expanded;const char*words[CG_SENT];unsigned roles[CG_SENT];unsigned char classes[CG_LIT+CG_MAX+2][R_NROLE];const char*operands[CG_LIT+CG_MAX+2];size_t no;unsigned seed;bool viable[CG_SENT+1][S_STATES];} Search;
 static size_t add_operand(Search*s,const char*w){for(size_t i=0;i<s->no;i++)if(!strcmp(s->operands[i],w))return i;size_t i=s->no++;s->operands[i]=w;for(int r=0;r<R_NROLE;r++)s->classes[i][r]=(unsigned char)fits_role(s->k,w,r);return i;}
 static bool allowed(const CgPlan*p,const char*w){if(!in(p->per_word,strlen(w)))return false;for(size_t j=0;j<p->ne;j++)if(eq(w,p->exclude[j]))return false;return true;}
@@ -285,7 +285,7 @@ static bool viable_suffix(Search*s){
 static bool candidate(Search*s,unsigned state,size_t n,size_t chars,uint32_t seen);
 static bool offer(Search*s,const Edge*e,const char*w,size_t n,size_t chars,uint32_t seen){
     if(!allowed(s->p,w))return false;
-    if(n&&eq(w,s->words[n-1]))return false;
+    if(n&&eq(w,s->words[n-1])&&(!s->expanded||e->role==s->roles[n-1]))return false;
     if(n&&eq(s->words[n-1],"a")&&strchr("aeiouAEIOU",*w))return false;
     if(n&&eq(s->words[n-1],"an")&&!strchr("aeiouAEIOU",*w))return false;
     size_t preps=0,adverbs=0;for(size_t j=n;j>0;j--){if(s->roles[j-1]==R_CONJ)break;preps+=s->roles[j-1]==R_PREP;adverbs+=s->roles[j-1]==R_ADV;}
@@ -300,7 +300,7 @@ static bool offer(Search*s,const Edge*e,const char*w,size_t n,size_t chars,uint3
     s->words[n]=w;s->roles[n]=e->role;return n+1==s->n||candidate(s,e->next,n+1,next,seen);
 }
 static bool candidate(Search*s,unsigned state,size_t n,size_t chars,uint32_t seen){
-    if(++s->nodes>CG_NODES)return false;
+    if(++s->nodes>(s->expanded?100000u:CG_NODES))return false;
     if(s->chars){size_t remaining=s->n-n;if(chars+remaining+(n?remaining:remaining-1)+1>s->chars)return false;}
     if(!s->viable[n][state])return false;
     bool consistent=true;const char *forced=required_at(s,n,&consistent);if(!consistent)return false;
@@ -312,7 +312,7 @@ static bool candidate(Search*s,unsigned state,size_t n,size_t chars,uint32_t see
         size_t z=0;while(z<20&&stock[e->role][z])z++;
         for(size_t j=0;j<z;j++){const char*w=stock[e->role][(j+s->seed+n)%z];
             if(offer(s,e,w,n,chars,seen))return true;
-            if(s->nodes>CG_NODES)return false;}
+            if(s->nodes>(s->expanded?100000u:CG_NODES))return false;}
     }
     return false;
 }
@@ -324,7 +324,7 @@ static bool sentence(const Knowledge*k,const CgPlan*p,size_t index,size_t words,
         s->expanded=true;s->nodes=0;memset(s->viable,0,sizeof s->viable);
         ok=viable_suffix(s)&&candidate(s,S_START,0,0,0);
     }
-    if(ok){for(size_t j=0;j<words&&ok;j++){const char*w=s->words[j];if(j)ok=cb_add(b," ");bool literal=false;for(size_t l=0;l<p->ni;l++)if(!strcmp(w,p->include[l]))literal=true;
+    if(ok){for(size_t j=0;j<words&&ok;j++){const char*w=s->words[j];if(j)ok=cb_add(b,s->roles[j]==R_LITERAL&&s->roles[j-1]==R_LITERAL?", ":" ");bool literal=false;for(size_t l=0;l<p->ni;l++)if(!strcmp(w,p->include[l]))literal=true;
         if(ok&&!j&&!literal&&!*p->begin&&!*p->sentence_position[0]&&!(positions&&*p->position[0])&&islower((unsigned char)*w)){char a=(char)toupper((unsigned char)*w);ok=cb_addn(b,&a,1)&&cb_add(b,w+1);}else if(ok)ok=cb_add(b,w);}if(ok)ok=cb_add(b,".");}
     free(s);return ok;
 }
@@ -404,7 +404,8 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
     bool ok=true;ChatBuf b={0};
     if(p->level==CG_WORD){size_t min=1,max=127;for(int j=0;j<2;j++)if(p->whole[j].set){if(p->whole[j].min>min)min=p->whole[j].min;if(p->whole[j].max<max)max=p->whole[j].max;}
         for(size_t j=0;j<CG_MAX;j++)if(p->letters[j]&&j+1>min)min=j+1;
-        if(!p->ni&&!p->ne&&!p->nt&&!*p->begin&&!p->per_sentence.set&&!p->per_word.set&&!p->whole[CG_SENTENCES].set&&!p->whole[CG_WORDS].set&&!p->whole[CG_PARAGRAPHS].set&&min<=max){char *s=NULL;ok=lexicon_spelling(k->lexicon,min,max,p->letters,p->ending,&s);if(ok&&s&&verify(p,s))*result=s;else free(s);}
+        if(!p->ni&&!p->ne&&!p->nt&&!*p->begin&&!p->per_sentence.set&&!p->per_word.set&&!p->whole[CG_SENTENCES].set&&!p->whole[CG_WORDS].set&&!p->whole[CG_PARAGRAPHS].set&&min<=max){char *s=NULL;ok=lexicon_spelling(k->lexicon,min,max,p->letters,p->ending,&s);if(ok&&s){size_t z=strlen(s);for(size_t j=0;j<z;j++)if(p->letters[j]&&isupper((unsigned char)p->letters[j]))s[j]=(char)toupper((unsigned char)s[j]);if(p->ending&&isupper((unsigned char)p->ending))s[z-1]=(char)toupper((unsigned char)s[z-1]);}
+            if(ok&&s&&verify(p,s))*result=s;else free(s);}
     }else{
         size_t paragraphs=p->level==CG_PASSAGE?requested(p->whole[CG_PARAGRAPHS],p->end_paragraph&&p->nt?p->nt:2,24):1;
         size_t per=requested(p->per_paragraph,3,48);
@@ -422,6 +423,10 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
             for(size_t step=0;step<CG_SENT&&!made;step++){size_t choices[]={w+step,w>step?w-step:0};for(size_t q=0;q<(step?2u:1u)&&!made;q++)if(choices[q]>=2&&choices[q]<=CG_SENT&&in(wr,choices[q])){
                 ChatBuf v={0};made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);if(made)ok=cb_add(&b,v.s);free(v.s);if(!ok)break;
             }if(step>8)break;}
+            if(!made&&end&&!target&&!wr.set&&!p->per_word.set&&!p->ni&&!p->ne&&!*p->begin){
+                bool token=true;for(const unsigned char *z=(const unsigned char*)end;*z;z++)if(!isalnum(*z)&&*z!='-'&&*z!='\''&&*z<128)token=false;
+                if(token)made=cb_fmt(&b,"The final word is %s.",end);
+            }
             if(!made)ok=false;
         }if(ok&&b.s&&verify(p,b.s))*result=cb_take(&b);}
         if(!*result&&p->ni){ChatBuf mentions={0};if(mention_sentence(p,&mentions))*result=cb_take(&mentions);free(mentions.s);}

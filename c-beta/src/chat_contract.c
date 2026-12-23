@@ -135,7 +135,7 @@ static bool quantity(const char **s,size_t *v){
     return false;
 }
 static const char *strip_lead(const char *s){
-    const char *const leads[]={"your response must contain ","your response should contain ","your answer must contain ","the response must contain ","the response should contain ","the answer should contain ","your response must be ","your response should be ","the response must be ","the response should be ","your answer should be ","your answer must be ","please ","respond in ","answer in ","write in ","write ","use ","contain ","include ","consist of ","have ","be ","keep it to ","make it ","in "};
+    const char *const leads[]={"your response must contain ","your response should contain ","your answer must contain ","the response must contain ","the response should contain ","the answer should contain ","your response must be ","your response should be ","the response must be ","the response should be ","your answer should be ","your answer must be ","please ", "respond in ","answer in ","answer with ","respond with ","write in ","write ","use ","contain ","include ","consist of ","have ","be ","keep it to ","make it ","in "};
     for(size_t pass=0;pass<2;pass++){bool matched=false;for(size_t i=0;i<sizeof(leads)/sizeof(*leads);i++)if(at(s,leads[i])){s+=strlen(leads[i]);matched=true;break;}if(!matched)break;}
     return s;
 }
@@ -203,7 +203,7 @@ static bool repetitions(const char *raw,OutRange *r){
     if(!*s){*r=(OutRange){1,SIZE_MAX,true};return true;}
     if(chat_equal(s,"once")){*r=(OutRange){1,1,true};return true;}
     if(chat_equal(s,"twice")){*r=(OutRange){2,2,true};return true;}
-    const char *const ops[]={"exactly ","at least ","at most ","no more than ","no less than ","fewer than ","more than ","between "};
+    const char *const ops[]={"exactly ","at least ","at most ","no more than ","no less than ","fewer than ","more than ","between ","less than "};
     int mode=0;for(size_t i=0;i<sizeof(ops)/sizeof(*ops);i++)if(at(s,ops[i])){mode=(int)i+1;s+=strlen(ops[i]);break;}
     size_t n=0,m=0;
     if(chat_equal(s,"once")||chat_equal(s,"twice")){
@@ -219,7 +219,7 @@ static bool repetitions(const char *raw,OutRange *r){
     *r=(OutRange){n,n,true};
     if(mode==2||mode==5)r->max=SIZE_MAX;else if(mode==3||mode==4)r->min=0;
     else if(mode==6){r->min=0;r->max=n?n-1:0;if(!n)r->min=1;}
-    else if(mode==7){r->min=n+1;r->max=SIZE_MAX;}else if(mode==8)r->max=m;
+    else if(mode==7){r->min=n+1;r->max=SIZE_MAX;}else if(mode==8)r->max=m;else if(mode==9){r->min=n?0:1;r->max=n?n-1:0;}
     return true;
 }
 /* A named lexical operand is distinct from arbitrary unquoted prose.
@@ -328,6 +328,53 @@ static bool parse_case(OutContract *c,const char *raw){
     if(matched){c->handled=true;c->contradictory|=c->uppercase&&c->lowercase;}
     return matched;
 }
+/* Complete typed declarative and imperative forms. All literal values
+ * are supplied by the current user; explanatory examples are syntax,
+ * not content to reproduce. */
+static bool rich_format(OutContract *c,const char *a){
+    if((at(a,"your answer must contain a title")||at(a,"your response must contain a title")||at(a,"include a title")||at(a,"add a title")||at(a,"give the answer a title"))&&
+       (end(a,"double angular brackets")||end(a,"double angle brackets")||(find(a,"<<")&&end(a,">>")))){
+        return range_add(c,OUT_TITLES,1,SIZE_MAX);
+    }
+    const char *p=a;size_t n=0;
+    if(at(p,"highlight at least ")){
+        p+=strlen("highlight at least ");if(quantity(&p,&n)&&(at(p," sections")||at(p," section"))&&find(p,"markdown")&&(end(p,"markdown")||end(p,"*")))return range_add(c,OUT_HIGHLIGHTS,n,SIZE_MAX);
+    }
+    p=a;
+    if(at(p,"the response must contain at least "))p+=strlen("the response must contain at least ");
+    else if(at(p,"your response must contain at least "))p+=strlen("your response must contain at least ");
+    else p=NULL;
+    if(p&&quantity(&p,&n)&&at(p," placeholders")&&find(p,"square brackets")&&(end(p,"square brackets")||end(p,"]")))return range_add(c,OUT_PLACEHOLDERS,n,SIZE_MAX);
+    const char *const finish[]={"finish your response with this exact phrase ","finish your answer with this exact phrase ","end your response with the exact phrase ","end your answer with the exact phrase "};
+    for(size_t i=0;i<sizeof finish/sizeof *finish;i++)if(at(a,finish[i])){
+        const char *v=a+strlen(finish[i]);const char *endp=find(v,". no other words should follow this phrase");
+        if(endp&&!chat_equal(endp,". no other words should follow this phrase"))return false;
+        char *value=endp?chat_slice(v,(size_t)(endp-v)):chat_trim(v);if(!value||!*value){free(value);return false;}
+        bool ok=literal(c,&c->suffix,value);
+        if(!ok){if(c->suffix&&strcmp(c->suffix,value))c->contradictory=true;else if(!c->suffix)ok=chat_text(&c->suffix,value);else ok=true;c->handled=true;}
+        free(value);return ok;
+    }
+    p=a;bool neg=false;
+    if(at(p,"do not include keywords ")){neg=true;p+=strlen("do not include keywords ");}
+    else if(at(p,"include keywords "))p+=strlen("include keywords ");
+    else p=NULL;
+    if(p&&*p=='['){
+        p++;char *values[OUT_RULE_MAX]={0};size_t count=0;bool ok=true;
+        for(;;){while(isspace((unsigned char)*p))p++;const char *tail=NULL;
+            if(count==OUT_RULE_MAX||!extract_literal(p,&values[count],&tail)){ok=false;break;}
+            count++;p=tail;if(*p==']'){p++;break;}if(*p!=','){ok=false;break;}p++;
+        }
+        if(ok)ok=chat_equal(p," in the response")||chat_equal(p," in your response")||chat_equal(p," in the answer")||!*p;
+        for(size_t j=0;j<count&&ok;j++){OutRule r={OS_ALL,OM_WORD,0,values[j],{neg?0:1,neg?0:SIZE_MAX,true}};ok=rule_insert(c,&r,false);}
+        for(size_t j=0;j<count;j++)free(values[j]);
+        return ok&&count;
+    }
+    if(at(a,"in your response, the word ")||at(a,"in your answer, the word ")){
+        p=a+(at(a,"in your response,")?strlen("in your response, the "):strlen("in your answer, the "));
+        return parse_lexical(c,p,OS_ALL);
+    }
+    return false;
+}
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
@@ -337,7 +384,7 @@ static bool parse_clause(OutContract *c,const char *raw){
     if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
     else if(at(predicate,"should ")&&!at(predicate,"should not "))predicate+=7;
     else if(at(predicate,"shall ")&&!at(predicate,"shall not "))predicate+=6;
-    if(parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
+    if(rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
     else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
     else if(chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
@@ -390,7 +437,7 @@ static size_t control_quote(const char *base,const char *p,const char **close){
 static size_t control_separator(const char *p){
     if(at(p," and "))return 5;
     if(at(p,", and "))return 6;
-    if(at(p,"; ")||at(p,", "))return 2;
+    if(at(p,"; ")||at(p,", ")||at(p,". "))return 2;
     if(at(p,"、")||at(p,"；"))return 3;
     if(*p=='\n'||*p==';')return 1;
     return 0;
@@ -461,7 +508,7 @@ static bool previous_contract(const char *input,OutContract *c){
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
-    const char *const standalone[]={"respond in ","answer in ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
+    const char *const standalone[]={ "respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
@@ -655,6 +702,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
            unresolved. Retain its original text; never silently claim the
            combined request was fulfilled. */
         if(i>0&&deictic&&!artifact){c->unparsed_constraint=true;c->handled=true;}
+        if(i>0&&c->suffix&&(chat_equal(parts[i],"No other words should follow this phrase.")||chat_equal(parts[i],"No other words should follow this phrase"))){free(parts[i]);continue;}
         if(i>0&&(!deictic||artifact)&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
             const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
@@ -812,8 +860,8 @@ static bool describe_range(ChatBuf*b,const OutRange*r){
     return cb_fmt(b,"%zu..%zu",r->min,r->max);
 }
 bool contract_description(const OutContract*c,ChatBuf*b,bool english){
-    static const char *const en_units[]={"sentences","paragraphs","words","characters","bullets","lines","numbered items","items","uppercase words","lowercase words","letters","digits"};
-    static const char *const jp_units[]={"文数","段落数","語数","文字数","箇条書き数","行数","番号付き項目数","項目数","大文字語数","小文字語数","英字数","数字数"};
+    static const char *const en_units[]={"sentences","paragraphs","words","characters","bullets","lines","numbered items","items","uppercase words","lowercase words","letters","digits","titles","highlighted sections","placeholders"};
+    static const char *const jp_units[]={"文数","段落数","語数","文字数","箇条書き数","行数","番号付き項目数","項目数","大文字語数","小文字語数","英字数","数字数","表題数","強調箇所数","差込欄数"};
     bool ok=cb_add(b,english?"Response predicates:":"応答条件：");
     if(ok&&!contract_predicates(c))return cb_add(b,english?" none":" なし");
     for(size_t j=0;j<OUT_UNITS&&ok;j++)if(c->range[j].active)ok=cb_fmt(b,"\n%s ",english?en_units[j]:jp_units[j])&&describe_range(b,&c->range[j]);

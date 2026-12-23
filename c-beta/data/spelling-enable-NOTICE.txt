@@ -9,3 +9,16 @@ by one-byte shared prefix length and ASCII suffix terminated by newline.
 No benchmark data, examples or answer mappings were used in its construction.
 Packed SHA256:
 844a71905ff23c8d2ff38e9185e4fbbde50821585619fb6f099a6ca0fb0dc738
+
+Additional independent spelling inventory: Yet Another Word List (YAWL 0.2),
+word.list, April 2000. Its author M. Cooper released word.list to the public
+domain. Credits: M. Cooper, Alan Beale and the contributors identified in
+the original YAWL README.
+Source: https://github.com/en-wl/wordlist/blob/5ef55f9c42730ebe4394a78b77855468a6f15dd2/other/yawl-0.2.tar.gz
+Original word.list SHA256:
+f76ea46bec1132114abbd1ec62112f5f0450a52dec57a0de6c02fbfbd7952833
+All lowercase ASCII alphabetic words not already contained in ENABLE2K;
+90005 entries, same MDSPELL1 lossless front coding. The subtraction uses
+only the two independent dictionaries, not any benchmark data.
+Packed spelling-yawl.bin SHA256:
+082cb15fcfe75ac2e55ef383026e460645fd77cfa9e84152ea1f96efc8e924e6

@@ -3,7 +3,7 @@
 #include <limits.h>
 typedef struct {char key[128];unsigned lang,pos;LexSenses senses;} LexCache;
 #define LEX_CACHE 256u
-struct Lexicon {LexCache cache[LEX_CACHE];FILE *f,*spelling;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
+struct Lexicon {LexCache cache[LEX_CACHE];FILE *f,*spelling,*spelling_extended;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
 static bool bytes(Lexicon*l,uint64_t at,void *out,size_t n){
     return l&&at<=(uint64_t)LONG_MAX&&fseek(l->f,(long)at,SEEK_SET)==0&&fread(out,1,n,l->f)==n;
 }
@@ -41,9 +41,12 @@ Lexicon *lexicon_open(const char *vocabulary_path){
     ChatBuf spelling={0};if(slash)cb_addn(&spelling,vocabulary_path,(size_t)(slash-vocabulary_path)+1);
     cb_add(&spelling,"spelling-enable.bin");char *sp=cb_take(&spelling);
     if(sp){l->spelling=chat_fopen(sp,"rb");free(sp);}
+    ChatBuf extra={0};if(slash)cb_addn(&extra,vocabulary_path,(size_t)(slash-vocabulary_path)+1);
+    cb_add(&extra,"spelling-yawl.bin");char *ep=cb_take(&extra);
+    if(ep){l->spelling_extended=chat_fopen(ep,"rb");free(ep);}
     return l;
 }
-void lexicon_close(Lexicon*l){if(l){fclose(l->f);if(l->spelling)fclose(l->spelling);free(l);}}
+void lexicon_close(Lexicon*l){if(l){fclose(l->f);if(l->spelling)fclose(l->spelling);if(l->spelling_extended)fclose(l->spelling_extended);free(l);}}
 static bool word_row(Lexicon*l,uint32_t i,uint32_t out[4]){return i<l->nw&&row(l,l->word,i,4,out)&&out[3]<=LEX_JA&&out[0]<l->np&&out[1]<l->np;}
 static bool key_make(const char*s,char out[4096]){
     size_t n=0;bool space=false;
@@ -429,15 +432,15 @@ bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
  * spellings, then licensed inflections. Preserve the exact positional
  * conditions and round-trip morphology; never invent a word from letters. */
 static bool spelling_match(const char *word,size_t min,size_t max,const char *positions,char ending){
-    size_t z=strlen(word);if(z<min||z>max||!z||(ending&&word[z-1]!=ending))return false;
-    for(size_t j=0;j<z;j++)if(word[j]<'a'||word[j]>'z'||(positions[j]&&positions[j]!=word[j]))return false;
+    size_t z=strlen(word);if(z<min||z>max||!z||(ending&&word[z-1]!=tolower((unsigned char)ending)))return false;
+    for(size_t j=0;j<z;j++)if(word[j]<'a'||word[j]>'z'||(positions[j]&&tolower((unsigned char)positions[j])!=word[j]))return false;
     return true;
 }
 /* Front-coded independent spelling inventory, an optional lexical
  * resource. A damaged inventory is never interpreted as arbitrary words. */
-static bool spelling_inventory(Lexicon *l,size_t min,size_t max,const char *positions,char ending,char **out){
-    if(!l->spelling)return true;
-    FILE *f=l->spelling;char h[8],word[128]={0};size_t n=0;
+static bool spelling_inventory(FILE *f,size_t min,size_t max,const char *positions,char ending,char **out){
+    if(!f)return true;
+    char h[8],word[128]={0};size_t n=0;
     if(fseek(f,0,SEEK_SET)||fread(h,1,sizeof h,f)!=sizeof h||memcmp(h,"MDSPELL1",8))return false;
     int prefix;
     while((prefix=fgetc(f))!=EOF){
@@ -458,7 +461,7 @@ bool lexicon_spelling(Lexicon *l,size_t min,size_t max,const char *positions,cha
     unsigned char raw[16*1024];char key[4096],word[4096];
     Knowledge k={0};k.lexicon=l;
     for(unsigned phase=0;phase<2;phase++){
-        if(phase){if(!spelling_inventory(l,min,max,positions,ending,out))return false;if(*out)return true;}
+        if(phase){if(!spelling_inventory(l->spelling,min,max,positions,ending,out))return false;if(*out)return true;if(!spelling_inventory(l->spelling_extended,min,max,positions,ending,out))return false;if(*out)return true;}
         for(uint32_t base=0;base<l->nw;){
         uint32_t n=l->nw-base;if(n>1024)n=1024;
         if(!bytes(l,l->word+(uint64_t)base*16,raw,(size_t)n*16))return false;
@@ -472,7 +475,7 @@ bool lexicon_spelling(Lexicon *l,size_t min,size_t max,const char *positions,cha
             if(!phase){if(!spelling_match(key,min,max,positions,ending))continue;}
             else{
                 if(z<2||z+4<min||z>max+2||z>74)continue;
-                bool prefix=true;for(size_t j=0;j<z;j++)if(key[j]<'a'||key[j]>'z'||(j+2<z&&positions[j]&&positions[j]!=key[j])){prefix=false;break;}
+                bool prefix=true;for(size_t j=0;j<z;j++)if(key[j]<'a'||key[j]>'z'||(j+2<z&&positions[j]&&tolower((unsigned char)positions[j])!=key[j])){prefix=false;break;}
                 if(!prefix)continue;
             }
             if(!string_at(l,read32(p+4),word,sizeof word))return false;
