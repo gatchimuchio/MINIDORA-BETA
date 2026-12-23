@@ -268,7 +268,13 @@ static bool query_parse(const Knowledge *k,const char *raw,Query *q){
             else if(q->kind==RD_CLASS&&(at(sub,"a ")||at(sub,"an "))){q->inverse=true;q->value=chat_dup(sub);ok=q->value!=NULL;}
             else{
                 const char *poss=find(sub,"'s ");size_t w=3;if(!poss){poss=find(sub,"’s ");w=strlen("’s ");}
+                const char *of=q->any_be&&at(sub,"the ")?find(sub+4," of "):NULL;
                 if(poss&&q->any_be){q->subject=span(sub,poss);q->relation=chat_dup(kb_alias(k,"relation",poss+w));q->kind=RD_PROPERTY;q->any_be=false;ok=q->subject&&q->relation;}
+                else if(of&&of>sub+4){
+                    char *property=span(sub+4,of);q->subject=chat_trim(of+4);
+                    q->relation=property?chat_dup(kb_alias(k,"relation",property)):NULL;free(property);
+                    q->kind=RD_PROPERTY;q->any_be=false;ok=q->subject&&q->relation;
+                }
                 else{q->subject=chat_dup(sub);ok=q->subject!=NULL;}
             }goto done;
         }

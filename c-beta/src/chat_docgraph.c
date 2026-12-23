@@ -221,22 +221,70 @@ static bool resolve(DocGraph *g,Clause *c){
         if(prior){char *r=chat_dup(prior);ChatBuf b={0};cb_add(&b,p->source);cb_add(&b,"\n");cb_add(&b,c->source);char *proof=cb_take(&b);if(!r||!proof){free(r);free(proof);return false;}free(c->role[ACTOR]);c->role[ACTOR]=r;free(c->source);c->source=proof;}
     }return true;
 }
+/* Build a bounded coordinated clause group before publishing any frame.
+ * The second clause must license its own finite predicate or inherit
+ * only the explicit actor of an asserted, nonnegative first clause.
+ * A disjunction and an object enumeration do not license extra facts. */
+#define DG_CHAIN 12
+typedef struct {Clause clauses[DG_CHAIN];size_t n;} ClauseChain;
+static void chain_free(ClauseChain *c){
+    for(size_t i=0;i<c->n;i++)clause_free(&c->clauses[i]);
+    *c=(ClauseChain){0};
+}
+static bool chain_parse(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *shared,const char *source,ClauseChain *out,unsigned depth,unsigned *budget){
+    if(a>=z||depth==DG_CHAIN||!*budget)return false;
+    --*budget;
+    for(size_t i=a+1;i+1<z;i++)if(!t->t[i].quote&&in(t,i,"and|but|;")){
+        if(!*budget)break;
+        --*budget;
+        Clause left={0};ClauseChain right={0};
+        if(!clause(k,t,a,i,shared,source,&left))continue;
+        if(left.scope!=S_ASSERT||left.speech){clause_free(&left);continue;}
+        bool ok=chain_parse(k,t,i+1,z,NULL,source,&right,depth+1,budget);
+        if(!ok&&!left.negative&&left.role[ACTOR]&&!eq(t,i,";"))
+            ok=chain_parse(k,t,i+1,z,left.role[ACTOR],source,&right,depth+1,budget);
+        if(ok&&right.n<DG_CHAIN){
+            out->clauses[0]=left;
+            for(size_t j=0;j<right.n;j++)out->clauses[j+1]=right.clauses[j];
+            out->n=1+right.n;return true;
+        }
+        chain_free(&right);clause_free(&left);
+    }
+    if(!*budget)return false;
+    Clause c={0};
+    if(!clause(k,t,a,z,shared,source,&c))return false;
+    out->clauses[0]=c;out->n=1;return true;
+}
+static bool append_chain(DocGraph *g,ClauseChain *chain){
+    bool ok=true;
+    for(size_t i=0;i<chain->n&&ok;i++)ok=resolve(g,&chain->clauses[i])&&append(g,&chain->clauses[i]);
+    chain_free(chain);return ok;
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);if(t.limited){g->limited=true;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
-    Clause c={0},d={0};
-    /* A coordinating conjunction only splits when both clauses have
-       independently licensed predicates; no object-list splitting. */
-    for(size_t i=1;i+1<z;i++)if(!t.t[i].quote&&in(&t,i,"and|;")){
-        if(!clause(k,&t,0,i,NULL,s,&c))continue;
-        if(c.scope!=S_ASSERT||c.speech){clause_free(&c);continue;}
-        bool ok=clause(k,&t,i+1,z,NULL,s,&d);
-        if(!ok&&c.role[ACTOR])ok=clause(k,&t,i+1,z,c.role[ACTOR],s,&d);
-        if(ok){ok=resolve(g,&c)&&append(g,&c)&&resolve(g,&d)&&append(g,&d);clause_free(&c);clause_free(&d);return ok;}
-        clause_free(&c);
+    unsigned budget=512;
+    /* A paired, nonrestrictive subject relative binds the same NP in
+     * both clauses: 'Neri, who measured X, inspected Y'. A restrictive
+     * relative, condition, quotation or missing relative predicate is
+     * not converted into an independent assertion. */
+    for(size_t i=1;i+4<z;i++)if(eq(&t,i,",")&&np(&t,0,i)&&in(&t,i+1,"who|which")){
+        size_t j=i+2;while(j<z&&!eq(&t,j,","))j++;
+        if(j+1>=z||j<=i+2)break;
+        char *sub=slice(&t,0,i);if(!sub)return false;
+        ClauseChain relative={0},main={0};
+        bool parsed=chain_parse(k,&t,i+2,j,sub,s,&relative,0,&budget)&&chain_parse(k,&t,j+1,z,sub,s,&main,0,&budget);
+        free(sub);
+        if(parsed){
+            bool valid=true;
+            /* A condition in the relative must not be promoted; the
+             * whole source is retained and only licensed frames used. */
+            for(size_t k2=0;k2<relative.n;k2++)if(relative.clauses[k2].scope!=S_ASSERT||relative.clauses[k2].speech)valid=false;
+            for(size_t k2=0;k2<main.n;k2++)if(main.clauses[k2].scope==S_CONDITION||main.clauses[k2].scope==S_REPORT)valid=false;
+            if(valid){bool ok=append_chain(g,&relative)&&append_chain(g,&main);chain_free(&relative);chain_free(&main);return ok;}
+        }
+        chain_free(&relative);chain_free(&main);break;
     }
-    if(clause(k,&t,0,z,NULL,s,&c)){
-        bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
-    }
+    ClauseChain chain={0};if(chain_parse(k,&t,0,z,NULL,s,&chain,0,&budget))return append_chain(g,&chain);
     /* Apposition is only normalized for a paired comma-delimited NP.
        The alias stays attached to the explicit participant. */
     for(size_t i=1;i+3<z;i++)if(eq(&t,i,",")&&np(&t,0,i)){
@@ -244,8 +292,18 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         if(j+1>=z||!np(&t,i+1,j))break;
         char *sub=slice(&t,0,i);
         if(!sub)return false;
-        bool ok=clause(k,&t,j+1,z,sub,s,&c);free(sub);
-        if(ok){c.alias=slice(&t,i+1,j);ok=c.alias&&resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;}
+        bool ok=chain_parse(k,&t,j+1,z,sub,s,&chain,0,&budget);free(sub);
+        if(ok){
+            for(size_t k2=0;k2<chain.n&&ok;k2++){
+                /* An alias is not transferable to a different actor
+                 * introduced by coordination. */
+                if(k2==0||(chain.clauses[0].role[ACTOR]&&same(chain.clauses[k2].role[ACTOR],chain.clauses[0].role[ACTOR]))){
+                    chain.clauses[k2].alias=slice(&t,i+1,j);ok=chain.clauses[k2].alias!=NULL;
+                }
+            }
+            if(ok)return append_chain(g,&chain);
+            chain_free(&chain);return false;
+        }
         break;
     }
     return true;
@@ -290,8 +348,8 @@ static const char *answer_role(const Clause *c,const DQuery *q){
     return NULL;
 }
 static bool set_focus(DocAnswer *a,const char *s){
-    if(!s||pron(s))return true;
-    if(a->focus&&!same(a->focus,s)){free(a->focus);a->focus=NULL;return true;}
+    if(!s||pron(s)||a->focus_ambiguous)return true;
+    if(a->focus&&!same(a->focus,s)){free(a->focus);a->focus=NULL;a->focus_ambiguous=true;return true;}
     if(!a->focus){a->focus=chat_dup(s);return a->focus!=NULL;}return true;
 }
 static bool same_fact(const Clause *a,const Clause *b){

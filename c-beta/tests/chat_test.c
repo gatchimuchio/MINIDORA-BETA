@@ -617,7 +617,23 @@ static void dimensioned_writer_acceptance(void){
     cases++;md_chat_close(d);
 }
 
+
+static void coordinated_reading_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    check(c,"Passage: Neri, who calibrated a compass, polished a brass case.\nQuestion: What did Neri calibrate?","compass",true);
+    check(c,"What did Neri polish?","brass case",true);
+    check(c,"Passage: Lena cleaned a lens and repaired a stand and photographed a diagram.\nQuestion: What did Lena clean?","lens",true);
+    check(c,"What did Lena repair?","stand",true);
+    check(c,"What did Lena photograph?","diagram",true);
+    check(c,"Passage: The diameter of Rotor Q is 18 mm.\nQuestion: What is the diameter of Rotor Q?","18 mm",true);
+    check(c,"Passage: Iona, who did not polish a lens, cleaned a mirror.\nQuestion: Did Iona polish a lens?","No",true);
+    check(c,"What did Iona clean?","mirror",true);
+    md_chat_close(c);
+}
+
 int main(void){
+    coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
     integrated_content_acceptance();
     goal_and_document_acceptance();
