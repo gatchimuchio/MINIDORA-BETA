@@ -210,7 +210,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);result_free(&c->result);result_free(&c->pending_result);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);result_free(&c->result);result_free(&c->pending_result);named_drafts_free(&c->documents);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -443,10 +443,14 @@ static bool meaning_render(MdChat *c,const MeaningAnswer *a,const char *input,Ch
             ok=cb_add(b,a->english?(a->missing_en?a->missing_en:"The conversation does not establish that inference."):(a->missing_ja?a->missing_ja:"会話の内容だけでは、その推論を確定できません。"));
         }else for(size_t i=0;i<d.count&&ok;i++){
             if(i)ok=cb_add(b,"\n\n");
-            if(ok&&d.items[i].kind==MD_DECISION_CONFIRMED&&d.items[i].value_count==1)ok=cb_add(b,d.items[i].values[0]);
+            if(ok&&d.items[i].kind==MD_DECISION_CONFIRMED&&d.items[i].value_count==1){
+                ok=cb_add(b,d.items[i].values[0]);
+                if(ok&&*resolved)ok=result_add(&c->pending_result,RESULT_ANALYSIS,"conversation","premise-bound analysis",d.items[i].values[0],a->items[i].document,true);
+            }
             else{*resolved=false;ok=cb_add(b,a->english?"That relation is unresolved.":"その関係は未確定です。");}
         }
     }
+    if(ok&&*resolved&&c->pending_result.n)c->pending_result.complete=true;
     (void)input;work_free(&w);md_decision_result_free(&d);return ok;
 }
 static bool meaning_turn(MdChat *c,MeaningAnswer *a,const char *input,MdChatReply *reply,bool record){
@@ -567,7 +571,7 @@ static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool re
     bool ok=e&&revision_document(input,c->last_document,c->last_answer,&handled,&failure,&candidate,&source)&&handled&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);bool en=chat_is_english(input);const char *message=NULL;
-        if(reply->resolved){message=candidate;c->document_candidate=true;}
+        if(reply->resolved){message=candidate;c->document_candidate=true;c->document_update_selected=source==c->last_document;}
         else if(failure&&!strcmp(failure,"no-document"))message=tr(en,"対象の文書がまだありません。","There is no document to revise yet.");
         else if(failure&&!strcmp(failure,"missing"))message=tr(en,"変更対象の文字列が見つかりません。文書は変更していません。","The target text was not found. The document is unchanged.");
         else if(failure&&!strcmp(failure,"ambiguous"))message=tr(en,"変更対象が複数あります。「すべて」を指定するか対象を特定してください。文書は変更していません。","The target occurs more than once. Specify all occurrences or a unique target. The document is unchanged.");
@@ -1034,7 +1038,7 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
     ok=ok&&e&&document_evidence(e,input,source,complete?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions+source_actions;reply->resolved=document_selected(&d,ticket);
-        if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;}
+        if(reply->resolved){reply->text=candidate;candidate=NULL;c->document_candidate=true;c->document_update_selected=p.owner==ART_DRAFT&&p.op==ART_REPHRASE;}
         else if(candidate){
             ChatBuf b={0};cb_add(&b,candidate);
             cb_add(&b,tr(p.english,"\n\n未完了：要求条件または全素材の意味保持を確認できません。","\n\nIncomplete: the requested constraints or full meaning-preserving transformation could not be established."));
@@ -1047,13 +1051,76 @@ static bool artifact_turn(MdChat *c,const char *input,MdChatReply *reply,bool *h
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
+/* Named artifact operations are scoped session control. Selection does
+ * not register file contents as a proposition, nor expose them to WebRun.
+ * A restore adds a version rather than rewriting the historical snapshot. */
+static bool named_draft_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+    NamedDraftRequest r={0};if(!named_draft_parse(input,&r))return false;
+    *handled=r.op!=ND_NONE;if(!*handled){named_draft_request_free(&r);return true;}
+    NamedDrafts *d=&c->documents;size_t i=r.name?named_draft_find(d,r.name):SIZE_MAX;
+    const char *source=NULL,*failure=tr(r.english,"指定した名前・版の下書きがありません。","No saved draft with that name and version.");
+    ChatBuf result={0};bool ok=true,valid=r.valid;
+    if(valid&&r.op==ND_LIST){
+        ok=cb_add(&result,tr(r.english,"保存済み下書き（このセッション）：","Saved drafts in this session:"));
+        for(size_t j=0;j<d->n&&ok;j++){
+            const NamedDraft *x=&d->items[j];ok=cb_fmt(&result,r.english?"\n- %s — versions %zu–%zu%s":"\n- %s — 第%zu〜%zu版%s",x->name,x->revision-x->n+1,x->revision,d->active_valid&&d->active==j?tr(r.english,"（選択中）"," (selected)"):"");
+        }
+        if(ok&&!d->n)ok=cb_add(&result,tr(r.english," なし"," none"));
+        source=result.s;
+    }else if(valid&&r.op==ND_SAVE){
+        source=c->last_document;valid=source&&*source&&(i!=SIZE_MAX||d->n<NAMED_DRAFT_MAX);
+        failure=tr(r.english,"保存する下書きがないか、名前付き文書の上限です。","No draft to save, or the named draft limit has been reached.");
+        if(valid)ok=cb_add(&result,source);
+    }else if(valid&&i!=SIZE_MAX){
+        source=named_draft_version(&d->items[i],r.revision);
+        valid=source!=NULL;
+        if(valid)ok=cb_add(&result,source);
+    }else valid=false;
+    Work w={0};MdDecisionResult dec={0};char ticket[65]={0};
+    Evidence *e=ok?coordinate(&w,"利用者要求","名前付き文書の操作"):NULL;
+    ok=ok&&e&&document_evidence(e,input,source,valid?result.s:NULL,ticket)&&decide(c,&w,&dec);
+    if(ok){
+        reply->decision_actions=dec.actions;reply->resolved=document_selected(&dec,ticket);
+        if(reply->resolved){
+            if(r.op==ND_SAVE){
+                ok=named_draft_save(d,r.name,c->last_document);
+                if(ok){free(result.s);result=(ChatBuf){0};ok=cb_fmt(&result,tr(r.english,"「%s」を第%zu版として保存しました。","Saved \"%s\" as version %zu."),r.name,d->items[d->active].revision);}
+            }else if(r.op==ND_SELECT){
+                ok=chat_text(&c->last_document,source);if(ok){d->active=i;d->active_valid=true;}
+            }else if(r.op==ND_RESTORE){
+                char *working=chat_dup(source);
+                ok=working&&named_draft_save(d,r.name,working);
+                if(ok){free(c->last_document);c->last_document=working;working=NULL;}
+                free(working);
+            }else if(r.op==ND_DELETE){
+                bool active=d->active_valid&&d->active==i;named_draft_delete(d,i);
+                if(active){free(c->last_document);c->last_document=NULL;}
+                free(result.s);result=(ChatBuf){0};ok=cb_fmt(&result,tr(r.english,"「%s」の保存版を破棄しました。","Removed saved draft \"%s\"."),r.name);
+            }
+            if(ok){reply->text=cb_take(&result);ok=reply->text!=NULL;}
+        }else{reply->text=chat_dup(failure);ok=reply->text!=NULL;}
+        if(ok)history_add(c,input,reply->text);
+    }
+    free(result.s);work_free(&w);md_decision_result_free(&dec);named_draft_request_free(&r);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};if(!c||!input||!*input||strlen(input)>CHAT_INPUT_MAX||!chat_utf8(input))return false;
+    bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named)return true;
     ReferenceRequest reference=reference_parse(input);
     if(reference.kind!=REF_NONE)return reference_turn(c,input,reference,reply);
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections)return true;
     if(revision_recognize(input))return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);
+    MeaningAnswer plan={0};bool planned_document=false;
+    if(!infer_plan_query(&c->knowledge,&c->meaning,input,c->reference.text,c->last_document,&plan,&planned_document))return false;
+    if(plan.handled){
+        bool ok=meaning_turn(c,&plan,input,reply,true);
+        if(ok&&reply->resolved&&planned_document)c->document_candidate=true;
+        meaning_answer_free(&plan);return ok;
+    }
+    meaning_answer_free(&plan);
     bool artifact=false;if(!artifact_turn(c,input,reply,&artifact))return false;if(artifact)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     OutContract contract={0};if(!contract_parse(input,&contract))return false;
@@ -1112,15 +1179,15 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
             ok=cb_add(&b,tr(p.english,"前工程が未確定のため、この依存工程は実行していません。","Not executed: the preceding required action is unresolved."));
             resolved=false;continue;
         }
-        c->document_candidate=false;
+        c->document_candidate=false;c->document_update_selected=false;
         MdChatReply part={0};ok=chat_turn_unit(c,p.steps[i].request,&part);
         if(ok){
             actions+=part.decision_actions;
             previous=part.resolved;resolved&=part.resolved;
             ok=cb_add(&b,part.text);
-            if(ok&&part.resolved&&c->document_candidate)ok=chat_text(&c->last_document,part.text);
+            if(ok&&part.resolved&&c->document_candidate)ok=named_draft_commit(&c->documents,&c->last_document,part.text,c->document_update_selected);
         }
-        c->document_candidate=false;md_chat_reply_free(&part);
+        c->document_candidate=false;c->document_update_selected=false;md_chat_reply_free(&part);
     }
     if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);}
     result_free(&c->result);
@@ -1130,9 +1197,9 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
 }
 
 bool md_chat_turn(MdChat *c,const char *input,MdChatReply *reply){
-    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;c->events.used=false;c->document_candidate=false;}
+    if(c){c->web_searches=c->web_sources=c->web_failures=c->web_general=c->web_wikipedia=c->web_configured=0;c->conversation_used=false;c->events.used=false;c->document_candidate=false;c->document_update_selected=false;}
     bool ok=chat_turn_with_contract(c,input,reply);
-    if(ok&&reply->resolved&&c->document_candidate){ok=chat_text(&c->last_document,reply->text);if(!ok)md_chat_reply_free(reply);}
+    if(ok&&reply->resolved&&c->document_candidate){ok=named_draft_commit(&c->documents,&c->last_document,reply->text,c->document_update_selected);if(!ok)md_chat_reply_free(reply);}
     if(ok){if(!c->conversation_used)conv_context_free(&c->conversation);if(!c->events.used)c->events.focus_valid=false;reply->web_searches=c->web_searches;reply->web_sources=c->web_sources;reply->web_failures=c->web_failures;reply->web_general=c->web_general;reply->web_wikipedia=c->web_wikipedia;reply->web_configured=c->web_configured;}
     return ok;
 }

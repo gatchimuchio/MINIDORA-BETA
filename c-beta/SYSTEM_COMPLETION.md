@@ -115,3 +115,43 @@ whole workflows for R01–R13. New gaps follow the actual requirements
 and are recorded here rather than inventing a separate benchmark
 objective. No domain should be considered closed merely because a
 local module, test, or commit exists.
+
+### Integrated goal composition and document ownership (2026-12-23 JST)
+
+The previously shared forward-inference proposition space now also feeds a
+bounded backward dependency search. An arbitrary explicitly expressed goal
+can be connected to its existing condition graph without a topic or verb
+dictionary. Conjunctive prerequisites are combined; disjunctive antecedents
+produce alternative routes; disjunctive consequents do not establish an
+individual branch. Cyclic/self-supporting routes are excluded. Established,
+unobserved, opposed and conflicting conditions remain distinct. Each route
+carries its actual source rules and accepted observations. The same plan
+supports conversational answers, conditional plans, proposals and
+verification checklists. A plan is not a proof of its physical feasibility,
+permission, cost or completion. Inline, retained-reference, selected-draft
+and session source owners remain separate. The source material is never
+executed or sent to retrieval. Unsupported inline statements and exhausted
+searches do not count as complete plans.
+
+Named session documents now have independent immutable version snapshots,
+selection, read-only inspection, explicit save, restoration as a new
+version and deletion of the saved object. Confirmed edits to the selected
+draft update that document; unrelated newly generated documents detach from
+it. Failed edits do not advance any version. Bounded storage is 16 named
+objects, each retaining the latest eight distinct versions; a new version
+beyond the retained window drops the oldest snapshot. These are session
+objects, not persistent files or factual memory. Deleting a named object
+does not erase the conversational history. Accepted premise-bound analysis
+results are transferred with their original evidence scope, not as
+independently verified facts.
+
+This closes additional connections across R02, R03, R04, R07–R09 and R11,
+but none of the functional domains is declared closed. The goal planner
+depends on explicitly available premises and understood clause structure;
+it cannot invent reliable domain actions or automatically acquire a full
+world model from an arbitrary goal. Generation of natural, substantive
+long-form arguments, unstructured conversational and creative responses,
+automatic knowledge acquisition, broad semantic editing, wider reference
+resolution and shared lexical/syntactic realization remain open. Named
+document storage is session-local and bounded. Product readiness remains
+false.

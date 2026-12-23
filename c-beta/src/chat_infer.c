@@ -287,7 +287,7 @@ static bool explain(const Space *s,const Proof *p,ChatBuf *b){
 }
 static bool add_result(const Space *s,MeaningAnswer *a,ChatBuf *b,const Proof *p){
     ChatBuf d={0};
-    if(!proof_doc(s,p,&d)){free(b->s);free(d.s);return false;}
+    if(!proof_doc(s,p,&d)){free(b->s);*b=(ChatBuf){0};free(d.s);return false;}
     return meaning_answer_add(a,b,&d);
 }
 static bool consequent(Space *s,MeaningAnswer *a,Lit l,bool hypothetical){
@@ -477,4 +477,301 @@ bool infer_query(const Knowledge *k,const MeaningGraph *g,const char *input,Mean
     }
     a->truncated|=s->limited;a->complete=a->count>0&&!a->conflict&&!a->truncated;
     space_free(s);free(target);if(!ok)meaning_answer_free(a);return ok;
+}
+
+/* Goal-oriented composition uses the same signed propositions and rules
+ * as forward inference. A branch is a conditional sufficiency witness,
+ * not a prescription, execution or proof that its open leaves can be
+ * achieved. No converse/contraposition, no negative-from-absence. */
+#define RP_LIMIT 12
+#define RP_STEPS 32
+#define RP_DEPTH 24
+#define RP_NODES (2*IP_ATOMS)
+#define RP_WORDS ((RP_NODES+63)/64)
+#define RP_BUDGET 8192
+typedef struct {
+    uint64_t needed[RP_WORDS],known[RP_WORDS],claims[RP_WORDS],src[IP_WORDS];
+    size_t step[RP_STEPS],count;
+} RPath;
+typedef struct {RPath path[RP_LIMIT];size_t n;} RPaths;
+typedef struct {Space *s;uint64_t visiting[RP_WORDS];size_t visits;bool clipped,cycle;} RSearch;
+static size_t rp_id(Lit l){return 2*l.atom+(l.neg?1:0);}
+static Lit rp_lit(size_t i){return (Lit){i/2,(i%2)!=0};}
+static void rp_unset(uint64_t *bits,size_t n){bits[n/64]&=~(UINT64_C(1)<<(n%64));}
+static bool rp_step(RPath *p,size_t rule_id){
+    for(size_t i=0;i<p->count;i++)if(p->step[i]==rule_id)return true;
+    if(p->count>=RP_STEPS)return false;
+    p->step[p->count++]=rule_id;return true;
+}
+static bool rp_consistent(const RPath *p,size_t count){
+    for(size_t i=0;i<count;i+=2)if(bit(p->claims,i)&&bit(p->claims,i+1))return false;
+    return true;
+}
+static bool rp_join(RSearch *r,RPath *p,const RPath *q){
+    for(size_t i=0;i<RP_WORDS;i++){p->needed[i]|=q->needed[i];p->known[i]|=q->known[i];p->claims[i]|=q->claims[i];}
+    for(size_t i=0;i<IP_WORDS;i++)p->src[i]|=q->src[i];
+    for(size_t i=0;i<q->count;i++)if(!rp_step(p,q->step[i])){r->clipped=true;return false;}
+    return rp_consistent(p,2*r->s->count);
+}
+static bool rp_same(const RPath *a,const RPath *b){
+    return a->count==b->count&&!memcmp(a->needed,b->needed,sizeof(a->needed))&&
+        !memcmp(a->known,b->known,sizeof(a->known))&&!memcmp(a->src,b->src,sizeof(a->src));
+}
+static void rp_add(RSearch *r,RPaths *out,const RPath *p){
+    for(size_t i=0;i<out->n;i++)if(rp_same(&out->path[i],p))return;
+    if(out->n>=RP_LIMIT){r->clipped=true;return;}
+    out->path[out->n++]=*p;
+}
+static void rp_expr(RSearch *r,const Expr *e,size_t depth,RPaths *out);
+static void rp_atom(RSearch *r,Lit l,size_t depth,RPaths *out){
+    Space *s=r->s;size_t id=rp_id(l);*out=(RPaths){0};
+    if(depth>=RP_DEPTH||++r->visits>RP_BUDGET){r->clipped=true;return;}
+    if(bit(r->visiting,id)){r->cycle=true;return;}
+    Proof yes=support(s,l,true),no=support(s,(Lit){l.atom,!l.neg},true);
+    if(yes.found&&!no.found&&!tainted(s,&yes)){
+        RPath p={0};set_bit(p.claims,id);set_bit(p.known,id);
+        memcpy(p.src,yes.source,sizeof(p.src));rp_add(r,out,&p);return;
+    }
+    set_bit(r->visiting,id);
+    bool producer=false;
+    for(size_t i=0;i<s->rule_count;i++){
+        const Rule *rule_=&s->rules[i];bool match=false;
+        if(rule_->b.op==IP_OR)continue; /* does not establish a branch */
+        for(size_t j=0;j<rule_->b.n;j++)if(lit_equal(rule_->b.v[j],l))match=true;
+        if(!match)continue;
+        producer=true;RPaths roots={0};rp_expr(r,&rule_->a,depth+1,&roots);
+        for(size_t j=0;j<roots.n;j++){
+            RPath p=roots.path[j];
+            for(size_t z=0;z<rule_->b.n;z++)set_bit(p.claims,rp_id(rule_->b.v[z]));
+            if(!rp_consistent(&p,2*s->count))continue;
+            if(!rp_step(&p,i)){r->clipped=true;continue;}
+            set_bit(p.src,rule_->source);rp_add(r,out,&p);
+        }
+    }
+    rp_unset(r->visiting,id);
+    /* No generating rule: the leaf requires observation or change. It
+       is not asserted or silently replaced with an invented means. */
+    if(!producer){
+        RPath p={0};set_bit(p.needed,id);set_bit(p.claims,id);
+        if(yes.found)for(size_t i=0;i<IP_WORDS;i++)p.src[i]|=yes.source[i];
+        if(no.found)for(size_t i=0;i<IP_WORDS;i++)p.src[i]|=no.source[i];
+        opposing_sources(s,&yes);for(size_t i=0;i<IP_WORDS;i++)p.src[i]|=yes.source[i];
+        rp_add(r,out,&p);
+    }
+}
+static void rp_expr(RSearch *r,const Expr *e,size_t depth,RPaths *out){
+    *out=(RPaths){0};if(!e->n)return;
+    if(depth>=RP_DEPTH||r->visits>RP_BUDGET){r->clipped=true;return;}
+    if(e->op==IP_OR){
+        for(size_t i=0;i<e->n;i++){RPaths part={0};rp_atom(r,e->v[i],depth,&part);
+            for(size_t j=0;j<part.n;j++)rp_add(r,out,&part.path[j]);}
+        return;
+    }
+    out->n=1;
+    for(size_t i=0;i<e->n;i++){
+        RPaths parts={0},next={0};rp_atom(r,e->v[i],depth,&parts);
+        for(size_t a=0;a<out->n;a++)for(size_t b=0;b<parts.n;b++){
+            RPath p=out->path[a];if(rp_join(r,&p,&parts.path[b]))rp_add(r,&next,&p);
+        }
+        *out=next;if(!out->n)break;
+    }
+}
+static bool rp_display_expr(ChatBuf *b,const Space *s,const Expr *e){
+    for(size_t i=0;i<e->n;i++){
+        if(i&&!cb_add(b,e->op==IP_OR?(s->english?" OR ":"、または、"):(s->english?" AND ":"、かつ、")))return false;
+        if(!cb_fmt(b,s->english?"\"%s\"":"「%s」",surface(s,e->v[i])))return false;
+    }
+    return true;
+}
+static bool rp_render(const Space *s,const RPath *p,ChatBuf *b,size_t path_no,bool checklist,bool *blocked){
+    bool en=s->english;
+    if(!cb_fmt(b,en?"\n\n### Route %zu":"\n\n### 経路%zu",path_no))return false;
+    bool known=false,needed=false;
+    for(size_t i=0;i<2*s->count;i++)if(bit(p->known,i)){
+        if(!known&&!cb_add(b,en?"\nEstablished under the provided premises:":"\n提示前提から成立済み："))return false;
+        known=true;if(!cb_fmt(b,checklist?"\n- [x] %s":"\n- %s",surface(s,rp_lit(i))))return false;
+    }
+    for(size_t i=0;i<2*s->count;i++)if(bit(p->needed,i)){
+        if(!needed&&!cb_add(b,en?"\nConditions still to establish:":"\n成立させる必要がある未確定条件："))return false;
+        needed=true;Lit l=rp_lit(i);
+        Proof yes=support(s,l,true),no=support(s,(Lit){l.atom,!l.neg},true);
+        bool conflict=yes.found&&no.found,taint=tainted(s,&yes);
+        *blocked|=no.found||taint;
+        const char *status=conflict?(en?" — conflicting premises":" — 前提が競合"):(no.found?(en?" — contrary premise is recorded":" — 反対の前提が存在"):(taint?(en?" — depends on a conflicting premise":" — 矛盾する前提に依存"):(en?" — not established":" — 未確認")));
+        if(!cb_fmt(b,checklist?"\n- [ ] %s%s":"\n- %s%s",surface(s,l),status))return false;
+    }
+    /* Every intermediate and side effect that has opposing evidence is
+       also a blocker; not only the missing terminal leaves. */
+    for(size_t i=0;i<2*s->count;i++)if(bit(p->claims,i)&&!bit(p->needed,i)&&!bit(p->known,i)){
+        Lit l=rp_lit(i);Proof no=support(s,(Lit){l.atom,!l.neg},true);
+        if(no.found){*blocked=true;
+            if(!cb_fmt(b,en?"\n- Resolve contrary evidence concerning \"%s\" before relying on this route.":"\n- この経路を採用する前に「%s」への反対根拠を解消する。",surface(s,l)))return false;}
+    }
+    if(p->count&&!cb_add(b,en?"\n\nDependency sequence:":"\n\n依存工程："))return false;
+    for(size_t i=0;i<p->count;i++){
+        const Rule *r=&s->rules[p->step[i]];
+        if(!cb_fmt(b,"\n%zu. ",i+1)||!cb_add(b,en?"If ":"")||!rp_display_expr(b,s,&r->a)||
+           !cb_add(b,en?", the stated rule gives ":"が成立すれば、提示条件から")||
+           !rp_display_expr(b,s,&r->b)||!cb_add(b,en?".":"が導かれる。"))return false;
+    }
+    return cb_add(b,*blocked?(en?"\nThis route is conditional on resolving the contrary evidence; do not treat it as executable yet.":"\n反対根拠の解消が前提であり、この経路を実行可能と確定しない。"):
+        (needed?(en?"\nVerify these open conditions before relying on the dependency sequence.":"\n未確定条件の成立を確認してから後続工程へ進む。"):(en?"\nThe stated premises suffice for this route.":"\n提示された前提の範囲ではこの経路が成立する。")));
+}
+/* Parse a goal independently of the requested artifact kind. A literal
+ * planning request, including an inline source, does not become a premise. */
+typedef enum { RP_CONDITIONS,RP_PLAN,RP_PROPOSAL,RP_CHECKLIST } RPGenre;
+static char *rp_target(const char *header,bool en,bool *document,RPGenre *genre){
+    char *h=meaning_key(header);if(!h)return NULL;const char *a=h;*document=false;*genre=RP_CONDITIONS;
+    if(en){
+        const char *const politeness[]={"please ","could you ","can you ","would you "};
+        for(size_t i=0;i<4;i++)if(at(a,politeness[i])){a+=strlen(politeness[i]);break;}
+        const char *const scope[]={"based on our discussion, ","given our premises, ","based on the supplied material, ","from these notes, ","from the following notes, ","based on these notes, ","from the reference, ","based on the reference, ","from the draft, ","based on the draft, "};
+        for(size_t i=0;i<sizeof(scope)/sizeof(*scope);i++)if(at(a,scope[i])){a+=strlen(scope[i]);break;}
+        const char *const ask[]={"what needs to be true for ","what conditions are needed for ","what must be established for ","what would it take for ","what is required for "};
+        bool matched=false;
+        for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(at(a,ask[i])){a+=strlen(ask[i]);matched=true;break;}
+        if(!matched){
+            const char *const verbs[]={"write ","draft ","prepare ","create ","compose ","develop ","give me "};
+            bool write=false;for(size_t i=0;i<sizeof(verbs)/sizeof(*verbs);i++)write|=at(a,verbs[i]);
+            const char *const markers[]={" so that "," to ensure that "," to achieve the state that "," to establish that "};
+            if(!write){free(h);return NULL;}
+            const char *z=NULL;size_t w=0;for(size_t i=0;i<sizeof(markers)/sizeof(*markers);i++){const char *x=loc(a,markers[i]);if(x&&(!z||x<z)){z=x;w=strlen(markers[i]);}}
+            if(!z){free(h);return NULL;}
+            char *kind=chat_slice(a,(size_t)(z-a));if(!kind){free(h);return NULL;}
+            const char *const genres[]={"plan","roadmap","proposal","strategy","procedure","checklist"};
+            for(size_t i=0;i<sizeof(genres)/sizeof(*genres);i++)*document|=chat_ascii_word_match(kind,genres[i]);
+            *genre=chat_ascii_word_match(kind,"proposal")?RP_PROPOSAL:chat_ascii_word_match(kind,"checklist")?RP_CHECKLIST:RP_PLAN;
+            free(kind);if(!*document){free(h);return NULL;}a=z+w;
+        }
+    }else{
+        const char *const scope[]={"これまでの話から","これまでの前提から","会話の前提から","これまでの会話から","提示資料から","次の資料から","以下の資料から","参照資料から","下書きから"};
+        for(size_t i=0;i<sizeof(scope)/sizeof(*scope);i++)if(at(a,scope[i])){a+=strlen(scope[i]);break;}
+        while(at(a,"、")||*a==' ')a+=at(a,"、")?3:1;
+        const char *const ask[]={"ために必要な条件は","ためには何が必要","ために何が必要","ための前提条件は","ために必要なことは","ためにはどうすればいい"};
+        const char *const docs[]={"ための計画を作成して","ための計画を作って","ための工程表を作成して","ための提案書を書いて","ための手順書を書いて","ための計画を書いて","ためのチェックリストを作って"};
+        bool matched=false;
+        for(size_t i=0;i<sizeof(ask)/sizeof(*ask);i++)if(end(a,ask[i])){h[strlen(h)-strlen(ask[i])]=0;matched=true;break;}
+        if(!matched)for(size_t i=0;i<sizeof(docs)/sizeof(*docs);i++)if(end(a,docs[i])){h[strlen(h)-strlen(docs[i])]=0;matched=true;*document=true;*genre=i==3?RP_PROPOSAL:i==6?RP_CHECKLIST:RP_PLAN;break;}
+        if(!matched){free(h);return NULL;}
+    }
+    char *t=chat_trim(a);free(h);if(t&&!*t){free(t);return NULL;}return t;
+}
+/* Infinitive complements in natural planning questions refer to an
+ * existing proposition. Only uniquely matching grammatical alternatives
+ * are accepted; inflection does not turn past/future facts into present
+ * ones or turn ability into a completed action. */
+static bool rp_target_expr(Space *s,const char *goal,Expr *e){
+    if(s->english&&loc(goal," to ")){
+        const char *const from[]={" is "," are "," has "," have "," can "," cannot "," is not "," are not "};
+        const char *const to[]={" to be "," to be "," to have "," to have "," to be able to "," to be unable to "," not to be "," not to be "};
+        size_t found=SIZE_MAX;bool sign=false,ambiguous=false;
+        for(size_t i=0;i<s->count;i++)for(size_t n=0;n<2;n++){
+            const char *v=s->atoms[i].surface[n];if(!v)continue;
+            for(size_t j=0;j<sizeof(from)/sizeof(*from);j++){
+                const char *x=loc(v,from[j]);if(!x||x==v)continue;
+                ChatBuf b={0};cb_addn(&b,v,(size_t)(x-v));cb_add(&b,to[j]);cb_add(&b,x+strlen(from[j]));
+                bool match=b.s&&chat_equal(b.s,goal);free(b.s);
+                if(match){if(found!=SIZE_MAX&&(found!=i||sign!=(n!=0)))ambiguous=true;found=i;sign=n!=0;}
+            }
+        }
+        if(ambiguous)return false;
+        if(found!=SIZE_MAX){*e=(Expr){{{found,sign}},1,IP_SINGLE};return true;}
+    }
+    return expression(s,goal,e);
+}
+bool infer_plan_query(const Knowledge *k,const MeaningGraph *g,const char *input,const char *reference,const char *draft,MeaningAnswer *a,bool *document){
+    *a=(MeaningAnswer){0};*document=false;
+    const char *split=strchr(input,':'),*ja=strstr(input,"：");size_t w=1;
+    if(ja&&(!split||ja<split)){split=ja;w=3;}
+    char *head=split?chat_slice(input,(size_t)(split-input)):chat_dup(input);
+    if(!head)return false;
+    a->english=chat_is_english(head);
+    const char *from=head;
+    const char *const polite_prefix[]={"please ","could you ","can you ","would you "};
+    for(size_t i=0;i<4;i++)if(at(from,polite_prefix[i])){from+=strlen(polite_prefix[i]);break;}
+    bool ref=at(from,"from the reference, ")||at(from,"based on the reference, ")||at(from,"参照資料から");
+    bool selected=at(from,"from the draft, ")||at(from,"based on the draft, ")||at(from,"下書きから");
+    RPGenre genre=RP_CONDITIONS;char *goal=rp_target(head,a->english,document,&genre);free(head);if(!goal)return true;
+    a->handled=true;a->missing_en="No independently grounded conditions for that goal were established. Supply the relevant conditions, constraints or available methods.";
+    a->missing_ja="その目的の成立条件を確認できません。関連する条件・制約・利用可能な手段を提示してください。";
+    /* Inline source is a separate owner: no mixing with unrelated session
+       premises. Unsupported source spans are not executed or assumed. */
+    const char *material=split?split+w:ref?reference:selected?draft:NULL;
+    bool isolated=split||ref||selected;
+    if((isolated&&(!material||!*material))||(split&&(ref||selected))){free(goal);return true;}
+    MeaningGraph empty={0};Space *s=space_new(k,isolated?&empty:g,a->english);
+    if(!s){free(goal);return false;}
+    char **parts=NULL;size_t n=0;bool ok=true,unparsed=false;
+    if(isolated){
+        parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){space_free(s);free(goal);return false;}
+        n=lang_notes(material,parts,CHAT_DOCUMENT_SEGMENTS);
+        if(n>=CHAT_DOCUMENT_SEGMENTS||!n)unparsed=true;
+        for(size_t i=0;i<n&&ok;i++){
+            ConvPlan p={0};ok=conv_parse(k,parts[i],NULL,&p);
+            if(ok&&p.handled&&!p.ambiguous&&!p.contextual&&p.act==CV_RESPOND&&p.count){
+                for(size_t j=0;j<p.count;j++){
+                    const ConvFrame *f=&p.frames[j];
+                    if(f->relation==CV_REPORT){
+                        Expr x={0};if(!expression(s,f->left,&x))unparsed=true;
+                        else if(!observation(s,f->left,parts[i]))ok=false;
+                    }else if(f->relation==CV_CONDITION){
+                        Expr x={0},y={0};if(!expression(s,f->left,&x)||!expression(s,f->right,&y))unparsed=true;
+                        else rule(s,f->left,f->right,parts[i]);
+                    }
+                    else unparsed=true;
+                }
+            }else unparsed=true;
+            conv_free(&p);
+        }
+        saturate(s);
+    }else load(s,g);
+    Expr e={0};RPaths paths={0};RSearch search={0};search.s=s;
+    if(ok&&rp_target_expr(s,goal,&e)){
+        Proof proven=expr_support(s,&e,false),denied=expr_support(s,&e,true);
+        if(proven.found&&!denied.found&&!tainted(s,&proven)){
+            ChatBuf b={0};cb_fmt(&b,a->english?"The stated premises already establish the goal: %s.":"提示された前提から、目的「%s」は既に成立しています。",goal);
+            ok=explain(s,&proven,&b)&&add_result(s,a,&b,&proven);
+            if(!ok)free(b.s);
+        }else{
+            rp_expr(&search,&e,0,&paths);
+            ChatBuf b={0};Proof evidence={0};size_t routes=0,available=0,chosen=0;
+            for(size_t i=0;i<paths.n&&ok;i++){
+                RPath *p=&paths.path[i];if(!p->count)continue;
+                if(!routes){
+                    const char *title=genre==RP_PROPOSAL?(a->english?"Conditional proposal":"条件付き提案書"):genre==RP_CHECKLIST?(a->english?"Condition verification checklist":"条件確認チェックリスト"):(a->english?"Conditional plan":"条件付き計画");
+                    ok=cb_fmt(&b,"## %s\n\n",title)&&cb_add(&b,a->english?"Objective: ":"目的：")&&rp_display_expr(&b,s,&e)&&cb_add(&b,a->english?".\nThe following routes are derived from the stated dependencies, not assumed facts.":"。\n以下は提示された依存関係から構成した経路であり、実行可能性を仮定しない。");
+                }
+                bool blocked=false;
+                if(ok)ok=rp_render(s,p,&b,++routes,genre==RP_CHECKLIST,&blocked);
+                if(!blocked){available++;chosen=routes;}
+                for(size_t j=0;j<IP_WORDS;j++)evidence.source[j]|=p->src[j];
+                for(size_t j=0;j<2*s->count;j++)if(bit(p->claims,j)){
+                    Lit l=rp_lit(j);Proof no=support(s,(Lit){l.atom,!l.neg},true);
+                    if(no.found)combine(&evidence,&no);
+                }
+            }
+            if(ok&&routes){
+                if(genre==RP_PROPOSAL){
+                    if(available==1)ok=cb_fmt(&b,a->english?"\n\nProposed direction: examine route %zu first. It is the only displayed route without contrary evidence; verify its outstanding conditions before committing.":"\n\n提案：経路%zuを先に検討する。提示経路のうち反対根拠のない唯一の経路であり、未確定条件を確認してから採用する。",chosen);
+                    else if(available>1)ok=cb_add(&b,a->english?"\n\nProposed direction: keep the alternatives open until their practical feasibility and constraints can be compared. The premises do not justify ranking them.":"\n\n提案：各経路の実現可能性と制約を比較できるまで複数案を保持する。提示前提から優先順位は確定できない。");
+                    else ok=cb_add(&b,a->english?"\n\nNo route can be recommended before its contrary evidence is resolved.":"\n\n反対根拠を解消するまで、採用を提案できる経路はない。");
+                }
+                if(ok&&search.cycle)ok=cb_add(&b,a->english?"\n\nCircular dependencies were excluded; they are not independent supporting routes.":"\n\n循環する依存関係は独立した根拠にならないため除外した。");
+                if(ok&&(search.clipped||s->limited||unparsed))ok=cb_add(&b,a->english?"\n\nThe source or search is only partially interpreted; this is not an exhaustive plan.":"\n\n資料または探索の解釈が一部に限られるため、全経路を確定したものではない。");
+                if(ok)ok=cb_add(&b,a->english?"\n\nThe means, feasibility, costs and authorization for establishing the open conditions are not proved by this plan.":"\n\n未確定条件を成立させる具体的手段・実現可能性・費用・許可は、この計画だけでは確定しない。");
+                if(ok)ok=explain(s,&evidence,&b)&&add_result(s,a,&b,&evidence);
+                a->conflict=!available;
+            }
+            free(b.s);
+        }
+    }
+    if(!a->count&&search.cycle){
+        a->missing_en="Only circular or unsupported dependencies were found; an independent prerequisite is required.";
+        a->missing_ja="循環する依存関係または根拠のない関係しか確認できません。独立した成立条件が必要です。";
+    }
+    a->truncated|=s->limited||search.clipped||unparsed;
+    a->complete=a->count>0&&!a->conflict&&!a->truncated;
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);
+    space_free(s);free(goal);if(!ok)meaning_answer_free(a);return ok;
 }

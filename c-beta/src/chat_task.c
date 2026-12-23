@@ -18,8 +18,8 @@ static void finish(char *s){
 }
 static bool action(const char *s){
     s=polite(s);
-    const char *const en[]={"calculate ","compute ","convert ","what ","who ","when ","where ","which ","why ","how ","explain ","describe ","compare ","find ","search ","write ","draft ","compose ","prepare ","generate ","create ","summarize ","paraphrase ","rephrase ","rewrite ","turn ","format ","organize ","show ","revise ","edit ","check ","verify ","list ","give me ","tell me "};
-    const char *const ja[]={"計算して","計算してください","換算して","教えて","説明して","調べて","比較して","書いて","作成して","作って","要約して","言い換えて","にして","表示して","修正して","確認して","検索して","？"};
+    const char *const en[]={"calculate ","compute ","convert ","what ","who ","when ","where ","which ","why ","how ","explain ","describe ","compare ","find ","search ","write ","draft ","compose ","prepare ","generate ","create ","summarize ","paraphrase ","rephrase ","rewrite ","turn ","format ","organize ","show ","revise ","edit ","check ","verify ","list ","give me ","tell me ","save ","select ","open ","restore ","delete ","list named "};
+    const char *const ja[]={"計算して","計算してください","換算して","教えて","説明して","調べて","比較して","書いて","作成して","作って","要約して","言い換えて","にして","表示して","修正して","確認して","検索して","保存して","選択して","復元して","？"};
     return head(s,en,sizeof(en)/sizeof(*en))||any(s,ja,sizeof(ja)/sizeof(*ja))||strchr(s,'?')!=NULL;
 }
 void task_free(TaskPlan *p){for(size_t i=0;i<p->n;i++)free(p->steps[i].request);*p=(TaskPlan){0};}
@@ -273,6 +273,7 @@ bool result_material(const ResultSet *r,bool en,char **source){
         if(i)ok=cb_add(&b,"\n\n");
         if(!ok)break;
         if(a->kind==RESULT_CALC)ok=cb_fmt(&b,en?"The calculation yields %s":"計算結果は%sです",a->value);
+        else if(a->kind==RESULT_ANALYSIS)ok=cb_fmt(&b,en?"Analysis within the supplied premises: %s":"提示前提の範囲での分析：%s",a->value);
         else if(a->kind==RESULT_SOURCE)ok=cb_fmt(&b,en?"The retrieved material states: %s":"取得資料には次の記述があります：%s",a->value);
         else if(a->supplied)ok=en?cb_fmt(&b,"According to the supplied material, the recorded %s of %s is %s",a->relation,a->subject,a->value):cb_fmt(&b,"提示資料によると、%sの%sは%sです",a->subject,a->relation,a->value);
         else if(en)ok=cb_fmt(&b,"The recorded %s of %s is %s",a->relation,a->subject,a->value);
@@ -282,4 +283,96 @@ bool result_material(const ResultSet *r,bool en,char **source){
     }
     if(ok&&b.n<=CHAT_DOCUMENT_MAX){*source=cb_take(&b);ok=*source!=NULL;}
     free(b.s);return ok;
+}
+
+/* Named documents are explicit owners and independent from session facts.
+   Names can be quoted; unquoted names are the complete remaining span. */
+void named_draft_request_free(NamedDraftRequest *r){free(r->name);*r=(NamedDraftRequest){0};}
+static void nd_free(NamedDraft *d){free(d->name);for(size_t i=0;i<d->n;i++)free(d->versions[i]);*d=(NamedDraft){0};}
+void named_drafts_free(NamedDrafts *d){for(size_t i=0;i<d->n;i++)nd_free(&d->items[i]);*d=(NamedDrafts){0};}
+size_t named_draft_find(const NamedDrafts *d,const char *name){for(size_t i=0;i<d->n;i++)if(chat_equal(d->items[i].name,name))return i;return SIZE_MAX;}
+const char *named_draft_version(const NamedDraft *d,size_t revision){
+    if(!d->n)return NULL;
+    if(!revision)return d->versions[d->n-1];
+    if(revision>d->revision||revision<=d->revision-d->n)return NULL;
+    return d->versions[revision-(d->revision-d->n)-1];
+}
+static bool nd_push(NamedDraft *d,const char *text){
+    if(d->n&&!strcmp(d->versions[d->n-1],text))return true;
+    if(d->revision==SIZE_MAX)return false;
+    char *copy=chat_dup(text);if(!copy)return false;
+    if(d->n==NAMED_DRAFT_VERSIONS){free(d->versions[0]);memmove(d->versions,d->versions+1,(d->n-1)*sizeof(*d->versions));d->n--;}
+    d->versions[d->n++]=copy;d->revision++;return true;
+}
+bool named_draft_save(NamedDrafts *d,const char *name,const char *text){
+    if(!name||!*name||!text||!*text||strlen(text)>CHAT_DOCUMENT_MAX)return false;
+    size_t i=named_draft_find(d,name);
+    if(i==SIZE_MAX){
+        if(d->n>=NAMED_DRAFT_MAX)return false;
+        i=d->n;d->items[i].name=chat_dup(name);
+        if(!d->items[i].name||!nd_push(&d->items[i],text)){nd_free(&d->items[i]);return false;}
+        d->n++;
+    }else if(!nd_push(&d->items[i],text))return false;
+    d->active=i;d->active_valid=true;return true;
+}
+bool named_draft_commit(NamedDrafts *d,char **working,const char *text,bool update){
+    char *copy=chat_dup(text);if(!copy)return false;
+    if(update&&d->active_valid){
+        if(d->active>=d->n||!nd_push(&d->items[d->active],text)){free(copy);return false;}
+    }else d->active_valid=false;
+    free(*working);*working=copy;return true;
+}
+void named_draft_delete(NamedDrafts *d,size_t index){
+    if(index>=d->n)return;
+    nd_free(&d->items[index]);memmove(d->items+index,d->items+index+1,(d->n-index-1)*sizeof(*d->items));d->n--;
+    d->items[d->n]=(NamedDraft){0};
+    if(d->active_valid){if(d->active==index)d->active_valid=false;else if(d->active>index)d->active--;}
+}
+bool named_draft_parse(const char *input,NamedDraftRequest *r){
+    *r=(NamedDraftRequest){0};char *v=chat_trim(input);if(!v)return false;finish(v);
+    const char *s=polite(v);r->english=chat_is_english(s);
+    if(chat_equal(s,"list named drafts")||chat_equal(s,"show saved drafts")||chat_equal(s,"保存した下書きの一覧を表示して")){
+        r->op=ND_LIST;r->valid=true;free(v);return true;
+    }
+    static const struct {const char *prefix;NamedDraftOp op;} prefixes[]={
+        {"save the draft as ",ND_SAVE},{"save this draft as ",ND_SAVE},{"save the document as ",ND_SAVE},
+        {"select draft named ",ND_SELECT},{"open draft named ",ND_SELECT},{"select document named ",ND_SELECT},
+        {"show draft named ",ND_SHOW},{"show document named ",ND_SHOW},
+        {"restore draft named ",ND_RESTORE},{"delete draft named ",ND_DELETE},
+        {"下書きを保存：",ND_SAVE},{"下書きを保存:",ND_SAVE},
+        {"下書きを選択：",ND_SELECT},{"下書きを選択:",ND_SELECT},
+        {"下書きを表示：",ND_SHOW},{"下書きを表示:",ND_SHOW},
+        {"下書きを復元：",ND_RESTORE},{"下書きを復元:",ND_RESTORE},
+        {"下書きを削除：",ND_DELETE},{"下書きを削除:",ND_DELETE}
+    };
+    const char *a=NULL;for(size_t i=0;i<sizeof(prefixes)/sizeof(*prefixes);i++)if(at(s,prefixes[i].prefix)){
+        a=s+strlen(prefixes[i].prefix);r->op=prefixes[i].op;break;
+    }
+    const char *z=NULL;
+    if(!a&&at(s,"下書きを「")){
+        const char *tail=strstr(s+strlen("下書きを「"),"」として保存して");
+        if(tail&&!tail[strlen("」として保存して")]){a=s+strlen("下書きを「");z=tail;r->op=ND_SAVE;}
+    }
+    if(!a){free(v);return true;}
+    const char *tail=NULL;
+    if(!z){
+        const char *const open[]={"\"","「","『"},*const close[]={"\"","」","』"};
+        for(size_t i=0;i<3;i++)if(at(a,open[i])){a+=strlen(open[i]);z=strstr(a,close[i]);if(z)tail=z+strlen(close[i]);else{free(v);return true;}break;}
+        if(!z){
+            const char *mark=r->english?find(a," version "):find(a," 第");
+            if(mark){z=mark;tail=mark;}else z=a+strlen(a);
+        }
+    }
+    r->name=span(a,z);if(!r->name){free(v);return false;}
+    bool valid=*r->name&&strlen(r->name)<=128&&!strpbrk(r->name,"\r\n:\";")&&!strstr(r->name,"：")&&!strstr(r->name,"「")&&!strstr(r->name,"」");
+    if(tail&&*tail){
+        while(isspace((unsigned char)*tail))tail++;
+        if(at(tail,"version "))tail+=8;else if(at(tail,"第"))tail+=3;else valid=false;
+        char *end=NULL;unsigned long num=strtoul(tail,&end,10);
+        if(end==tail||!num||num>1000000000ul||(*end&&strcmp(end,"版")))valid=false;
+        else r->revision=(size_t)num;
+    }
+    if(r->revision&&r->op!=ND_SHOW&&r->op!=ND_RESTORE)valid=false;
+    if(r->op==ND_RESTORE&&!r->revision)valid=false;
+    r->valid=valid;free(v);return true;
 }

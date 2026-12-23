@@ -848,3 +848,61 @@ reading-comprehension or unrestricted document understanding.
 [Code-checked benchmark observations](BENCHMARKS.md#independent-code-checked-observations--2026-12-23-jst)
 are recorded separately. The source reference feature was not fitted to
 benchmark prompts or responses.
+
+## Goal-driven content planning and independent named drafts
+
+The same signed proposition and condition graph used for forward inference
+can be searched backwards from an explicitly stated goal. Example session:
+
+```text
+If the permit is valid, the gate is open.
+If the reviewer is available and the form is complete, the permit is valid.
+If the supervisor is available, the permit is valid.
+The form is complete.
+What needs to be true for the gate to be open?
+Write a proposal so that the gate is open.
+Save the draft as "permit proposal".
+```
+
+The planner composes independent conditional routes, including the already
+established form, the open reviewer or supervisor conditions, and the
+intermediate permit dependency. It does not assert that the conditions
+have been achieved. If a later observation opposes a condition, the plan
+labels that path rather than adopting it. A proposal recommends examining
+the sole non-opposed route only when one exists; otherwise it preserves
+the alternatives for feasibility comparison. Circular dependencies and
+disjunctive consequents cannot justify an individual branch.
+
+A planning request may use explicit source ownership instead of the
+session: `From the reference, write a checklist so that the garden is ready.`,
+`From the draft, write a plan so that the gate is open.`, or
+`Write a plan so that the gate is open: If the permit is valid, the gate is open.`
+The supplied material is parsed locally, never executed or exported. Missing
+conditions, source interpretations and search bounds remain explicit. The
+planner is bounded to the existing propositional representation; it is not
+unrestricted autonomous problem solving or a domain-specific action model.
+
+Named drafts are session-owned:
+
+- `Save the draft as "inspection report".` saves the current accepted draft
+  and selects the named object.
+- `Select draft named "inspection report".` switches the working draft.
+- Ordinary explicit draft revisions affect only the selected object.
+  New unrelated composition detaches the working draft from the old object.
+- `Show draft named "inspection report" version 1.` reads without selecting.
+- `Restore draft named "inspection report" version 1.` adopts a retained
+  version as the latest working content, with a new version when changed.
+- `List named drafts.` shows retained version ranges and selection.
+- `Delete draft named "inspection report".` removes that named session
+  object (not conversation history or a disk file).
+
+Japanese equivalents include `検査ができるための計画を作成して`,
+`下書きを「検査計画」として保存して`, `下書きを選択：検査計画`,
+and `保存した下書きの一覧を表示して`. Up to 16 named objects are
+retained, with the latest eight distinct versions of each; the oldest
+snapshot is discarded when a ninth version is saved. Source drafts,
+previous responses and persistent factual memory remain distinct.
+
+The [completion ledger](SYSTEM_COMPLETION.md) records the remaining
+functional gaps. The native tests validate these connections, not arbitrary
+natural-language or product completion.

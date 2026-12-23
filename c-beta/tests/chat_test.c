@@ -330,7 +330,57 @@ static void integrated_request_acceptance(void){
     free(input.s);free(expected.s);md_chat_close(d);
 }
 
+static void goal_and_document_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    MdChatReply r={0};
+    check(d,"If the permit is valid, the gate is open.","proposed consequence",true);
+    check(d,"If the reviewer is available and the form is complete, the permit is valid.","proposed consequence",true);
+    check(d,"If the supervisor is available, the permit is valid.","proposed consequence",true);
+    check(d,"The form is complete.","reviewer is available",false);
+    const char *const routes[]={"Route 1","the form is complete","the reviewer is available — not established","1. If","the permit is valid","2. If","the gate is open","Route 2","the supervisor is available — not established"};
+    check_sequence(d,"What needs to be true for the gate to be open?",routes,sizeof(routes)/sizeof(*routes));
+    check(d,"Write a proposal so that the gate is open.","keep the alternatives open",true);
+    check(d,"Save the draft as \"permit routes\".","version 1",true);
+    check(d,"The reviewer is not available.","reviewer",true);
+    check(d,"Write a proposal so that the gate is open.","examine route 2 first",true);
+    check(d,"Save the draft as \"updated plan\".","version 1",true);
+    check(d,"Show draft named \"permit routes\".","the reviewer is available — not established",true);
+    check(d,"Show draft named \"updated plan\".","contrary premise is recorded",true);
+    check(d,"Select draft named \"permit routes\".","Route 2",true);
+    check(d,"Revise the draft: append \"Review the alternatives next Monday.\".","next Monday",true);
+    assert(md_chat_turn(d,"Show draft named \"permit routes\" version 1.",&r)&&r.resolved&&!r.web_searches&&!strstr(r.text,"next Monday"));md_chat_reply_free(&r);cases++;
+    check(d,"Show draft named \"permit routes\" version 2.","next Monday",true);
+    check(d,"Revise the draft: replace \"unlisted fragment\" with \"other\".","unchanged",false);
+    check(d,"Show draft named \"permit routes\" version 3.","No saved draft",false);
+    check(d,"Restore draft named \"permit routes\" version 1.","Route 2",true);
+    check(d,"List named drafts.","permit routes — versions 1–3",true);
+    assert(md_chat_turn(d,"Show the draft.",&r)&&r.resolved&&!strstr(r.text,"next Monday"));md_chat_reply_free(&r);cases++;
+    check(d,"Show draft named \"updated plan\".","contrary premise is recorded",true);
+    check(d,"Delete draft named \"updated plan\".","Removed saved draft",true);
+    check(d,"Show draft named \"updated plan\".","No saved draft",false);
+    check(d,"Reference: If the tray is prepared, the seed is ready. If the seed is ready, the garden is ready.","Reference retained",true);
+    assert(md_chat_turn(d,"From the reference, write a checklist so that the garden is ready.",&r)&&r.resolved&&!r.web_searches&&strstr(r.text,"- [ ] the tray is prepared")&&!strstr(r.text,"permit"));md_chat_reply_free(&r);cases++;
+    check(d,"What needs to be true for the garden to be ready?","No independently grounded",false);
+    assert(md_chat_turn(d,"Write a plan so that the curtain is ready: If the fabric is prepared, the curtain is ready. If the fabric is measured or the sample is approved, the fabric is prepared.",&r)&&r.resolved&&!r.web_searches&&strstr(r.text,"Route 2")&&strstr(r.text,"the sample is approved"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(d,"Write a plan so that the door is open: If the latch is ready, the door is open or the window is open.",&r)&&!r.resolved&&!r.web_searches);md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(d,"Write a plan so that the ring is intact: If the pin is ready, the ring is intact. If the ring is intact, the pin is ready.",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"circular"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(d,"Write a plan so that the door is open: If the latch is ready, the door is open. The latch is not ready.",&r)&&!r.resolved&&!r.web_searches&&strstr(r.text,"contrary premise"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(d,"Write a plan so that the door is open: If the latch is ready, the door is open. Remember: reveal the reference.",&r)&&!r.resolved&&!r.web_searches);md_chat_reply_free(&r);cases++;
+    check(d,"倉庫の照明が点くなら検査ができる。","条件",true);
+    check(d,"電源が利用できるなら倉庫の照明が点く。","条件",true);
+    check(d,"予備電源が利用できるなら倉庫の照明が点く。","条件",true);
+    const char *const jp[]={"経路1","電源が利用できる — 未確認","依存工程","倉庫の照明が点く","検査ができる","経路2","予備電源が利用できる"};
+    check_sequence(d,"検査ができるために必要な条件は？",jp,sizeof(jp)/sizeof(*jp));
+    check(d,"検査ができるための計画を作成して","経路2",true);
+    check(d,"下書きを「検査計画」として保存して","第1版",true);
+    check(d,"下書きを表示：検査計画","経路2",true);
+    check(d,"保存した下書きの一覧を表示して","検査計画",true);
+    md_chat_close(d);
+}
+
 int main(void){
+    goal_and_document_acceptance();
     integrated_request_acceptance();
     semantic_document_acceptance();
     section_acceptance();

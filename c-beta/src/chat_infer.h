@@ -8,4 +8,5 @@
 bool infer_has_connective(const char *text,bool en);
 bool infer_continue(const Knowledge *k,const MeaningGraph *g,const ConvPlan *p,MeaningAnswer *a);
 bool infer_query(const Knowledge *k,const MeaningGraph *g,const char *input,MeaningAnswer *a);
+bool infer_plan_query(const Knowledge *k,const MeaningGraph *g,const char *input,const char *reference,const char *draft,MeaningAnswer *a,bool *document);
 #endif

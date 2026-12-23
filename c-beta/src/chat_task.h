@@ -25,10 +25,26 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
 /* The preceding response's accepted coordinates are a separate owner
  * from its visible prose. No generated candidate becomes a world fact. */
 #define RESULT_MAX 32
-typedef enum { RESULT_FACT,RESULT_CALC,RESULT_SOURCE } ResultKind;
+typedef enum { RESULT_FACT,RESULT_CALC,RESULT_SOURCE,RESULT_ANALYSIS } ResultKind;
 typedef struct {ResultKind kind;char *subject,*relation,*value,*origin;bool supplied;} ResultItem;
 typedef struct {ResultItem items[RESULT_MAX];size_t n;bool complete;} ResultSet;
 void result_free(ResultSet *r);
 bool result_add(ResultSet *r,ResultKind kind,const char *subject,const char *relation,const char *value,const char *origin,bool supplied);
 bool result_material(const ResultSet *r,bool english,char **source);
+/* Session-owned, explicitly named document objects. Versions are immutable
+ * snapshots within a bounded history; no document is a factual memory. */
+#define NAMED_DRAFT_MAX 16
+#define NAMED_DRAFT_VERSIONS 8
+typedef struct {char *name,*versions[NAMED_DRAFT_VERSIONS];size_t n,revision;} NamedDraft;
+typedef struct {NamedDraft items[NAMED_DRAFT_MAX];size_t n,active;bool active_valid;} NamedDrafts;
+typedef enum {ND_NONE,ND_SAVE,ND_SELECT,ND_SHOW,ND_LIST,ND_RESTORE,ND_DELETE} NamedDraftOp;
+typedef struct {NamedDraftOp op;char *name;size_t revision;bool english,valid;} NamedDraftRequest;
+bool named_draft_parse(const char *input,NamedDraftRequest *r);
+void named_draft_request_free(NamedDraftRequest *r);
+void named_drafts_free(NamedDrafts *d);
+size_t named_draft_find(const NamedDrafts *d,const char *name);
+const char *named_draft_version(const NamedDraft *d,size_t revision);
+bool named_draft_save(NamedDrafts *d,const char *name,const char *text);
+bool named_draft_commit(NamedDrafts *d,char **working,const char *text,bool update);
+void named_draft_delete(NamedDrafts *d,size_t index);
 #endif

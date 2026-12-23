@@ -111,7 +111,8 @@ struct MdChat {
     MeaningGraph meaning;
     ReferenceDoc reference;
     ResultSet result,pending_result;
-    bool conversation_used,document_candidate;
+    NamedDrafts documents;
+    bool conversation_used,document_candidate,document_update_selected;
     char *last_topic,*last_relation,*last_input,*last_answer,*last_document;
     bool web_enabled;
     MdWebProvider web_provider;
