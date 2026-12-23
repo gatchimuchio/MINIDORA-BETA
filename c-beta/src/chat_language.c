@@ -115,6 +115,9 @@ bool language_parse(const Knowledge *k,const char *input,const char *topic,const
     const char *social[]={"こんにちは","こんばんは","おはよう","ありがとう","hello","hi","thanks","thank you","ありがとうございます","おはようございます"};
     for(size_t i=0;i<10;i++)if(chat_equal(s,social[i])){q->intent=CHAT_SOCIAL;free(s);return true;}
     if(math_like(s)){q->intent=CHAT_CALCULATE;free(s);return true;}
+    /* A terminal sentence mark is not part of a query coordinate.
+       Preserve the original input and payloads already parsed above. */
+    if(ends(s,"."))s[strlen(s)-1]=0;
     char *entities[4]={0};size_t n=kb_entities(k,s,entities,4);
     const char *compare_words[]={"違い","比較","相違","difference","compare"," versus "," vs ","とどちら"};
     bool comp=contains_any(s,compare_words,8);
