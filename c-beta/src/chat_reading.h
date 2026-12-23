@@ -19,7 +19,7 @@ typedef struct {
     DocGraph *graph;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
-    char *recent_question,*recent_answer;
+    char *recent_question,*recent_answer,*question_focus;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
     bool limited;
@@ -36,7 +36,9 @@ bool reading_polar_exact(const Knowledge *k,const char *body,const char *questio
 bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,char**focus,bool polar);
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus);
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
-bool reading_recent(ReadIndex *index,const char *question,const char *answer);
+bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r);
+bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
+bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);
 char *reading_resolve_question(const ReadIndex *index,const char *question);
 /* Saved references own their immutable text and all derived read state. */

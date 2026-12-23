@@ -2968,6 +2968,27 @@ int main(void){
     check(extended,"Where did she work?","cannot be established",false);
     check(extended,"Passage: Mira worked at the clinic on Tuesday.\nQuestion: What did Mira purchase?","cannot be established",false);
     check(extended,"Where did she sleep?","cannot be established",false);
+    /* Source-grounded semantic coordinates independent of benchmark
+       items: alternative propositions, quantity, retained question
+       topic and multi-sentence anaphoric chains. */
+    exact_document(extended,"Passage: Lina carried a red folder.\nQuestion: Did Lina carry a red folder or a blue folder?","a red folder");
+    check(extended,"Passage: Lina carried a red folder. Lina carried a blue folder.\nQuestion: Did Lina carry a red folder or a blue folder?","cannot be established",false);
+    exact_document(extended,"Passage: A young farmer packed three blue baskets on a truck.\nQuestion: How many baskets?","three");
+    check(extended,"Passage: If four notebooks were in a box, the child would be happy.\nQuestion: How many notebooks?","cannot be established",false);
+    check(extended,"Passage: Four notebooks were on a desk. Three notebooks were in a bag.\nQuestion: How many notebooks?","conflicting evidence",false);
+    check(extended,"Passage: The young gardener repaired a fence in the rain. The gardener walked to the station.\nQuestion: What did the gardener sell?","cannot be established",false);
+    check(extended,"Where did he go?","station",true);
+    check(extended,"Passage: The boy repaired a bicycle. He walked to the station.\nQuestion: What did the boy sell?","cannot be established",false);
+    check(extended,"Where did he go?","station",true);
+    check(extended,"Passage: The gardener repaired a fence. He washed the car. He bought a compass.\nQuestion: What did the gardener buy?","compass",true);
+    check(extended,"Passage: The gardener repaired a fence. He met a doctor. He bought a compass.\nQuestion: What did the gardener buy?","cannot be established",false);
+    /* Relation-preserving nominal rewrites and stranded operands. */
+    exact_document(extended,"Passage: The gardener's daughter, Nia, opened the gate.\nQuestion: Who is the daughter of the gardener?","Nia");
+    exact_document(extended,"Passage: Orla, the chief mechanic of the vessel, inspected a valve.\nQuestion: Who is the vessel's chief mechanic?","Orla");
+    exact_document(extended,"Passage: The statue was made of bronze.\nQuestion: What was the statue made of?","bronze");
+    check(extended,"Passage: If the director of the observatory was Elise, it would be fun.\nQuestion: Who was the observatory's director?","cannot be established",false);
+    check(extended,"Passage: The director of the observatory is Elise. The observatory's director is Fred.\nQuestion: Who is the director of the observatory?","conflicting evidence",false);
+    check(extended,"Passage: The daughter of the gardener, Nia, opened a gate.\nQuestion: Who is the doctor of the gardener?","cannot be established",false);
     check(extended,"Passage: A red bicycle was parked next to the shop.\nQuestion: What's the color of the bicycle?","red",true);
     check(extended,"Passage: Dario is a carpenter.\nQuestion: Who’s the carpenter?","Dario",true);
     check(extended,"Passage: Dario is a carpenter. Emilia is a carpenter.\nQuestion: Who's the carpenter?","cannot be established",false);

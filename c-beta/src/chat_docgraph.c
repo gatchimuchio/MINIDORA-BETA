@@ -2721,6 +2721,207 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
 done_anchor:
     free(req.classification);return ok;
 }
+/* Interrogative inversion with a complete auxiliary chain is a
+ * proposition comparison. Aspect, modality, polarity and source roles
+ * remain independent. Extra asserted adjuncts do not negate a positive
+ * entailment, but a negative answer requires a fully specified match. */
+bool doc_graph_aux_polar_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e,DocAnswer*r){
+    *r=(DocAnswer){0};if(!g||g->observed||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<3||!aux(q.t[0].word)||in(&q,0,"did|does|do"))return true;
+    for(size_t i=1;i<z;i++)if(q.t[i].quote||in(&q,i,"or|if|unless|whether|all|every|any|none"))return true;
+    bool ok=true;
+    for(size_t split=2;split<=z&&ok;split++){
+        if(!np(&q,1,split))continue;
+        char*tail=split<z?slice(&q,split,z):NULL;ChatBuf b={0};
+        ok=cb_add(&b,q.t[0].word)&&(!tail||(cb_add(&b," ")&&cb_add(&b,tail)));free(tail);
+        if(!ok){free(b.s);break;}
+        Tokens vp;tokens(b.s,&vp);Pred p={0};
+        bool parsed=!vp.limited&&predicate(k,&vp,0,vp.n,LX_BASE|LX_PAST|LX_THIRD,&p)&&!p.modified;
+        free(b.s);if(!parsed||!p.end)continue;
+        size_t suffix=split+p.end-1;if(suffix>z)continue;
+        /* The existing exact-polar route owns plain copular questions.
+           This route adds only aspect, possession and modal predicates. */
+        if(!p.aspect&&p.scope==S_ASSERT&&!strcmp(p.lemma,"be"))continue;
+        const char*identity=NULL;bool ambiguous=false;
+        for(size_t i=0;i<g->n;i++){
+            Clause*c=g->v+i;int sr=(p.aspect&A_PASSIVE)?THEME:ACTOR;
+            if(!c->role[sr]||!anchor_actor_match(g,c,&q,1,split,sr))continue;
+            if(!identity)identity=c->role[sr];else if(!same(identity,c->role[sr]))ambiguous=true;
+        }
+        if(!identity||ambiguous)continue;
+        for(size_t i=0;i<g->n&&ok;i++){
+            const Clause*c=g->v+i;int sr=(p.aspect&A_PASSIVE)?THEME:ACTOR;
+            if(c->japanese||c->speech||c->predicate_qualifier||c->scope!=p.scope||
+               c->aspect!=p.aspect||c->tense!=p.tense||strcmp(c->lemma,p.lemma)||
+               strcmp(c->modal_word,p.modal_word)||!same(c->role[sr],identity))continue;
+            unsigned budget=128;
+            if(!anchor_tail_search(g,c,&q,suffix,z,-1,1u<<sr,0,&budget,NULL))continue;
+            if(c->negative!=p.negative){
+                /* Do not equate a qualified negative proposition with
+                   its unqualified counterpart. */
+                bool complete=true;
+                for(size_t j=0;j<ROLE_N;j++)if((int)j!=sr&&c->role[j]){
+                    bool mentioned=false;
+                    for(size_t a=suffix;a<z&&!mentioned;a++)for(size_t end=a+1;end<=z;end++)if(anchor_role_match(g,c->role[j],&q,a,end)){mentioned=true;break;}
+                    if(!mentioned)complete=false;
+                }
+                if(!complete)continue;
+            }
+            if(opposed(g,c)){r->conflict=true;continue;}
+            if(e->n==CHAT_EVIDENCE_MAX){r->blocked=true;break;}
+            ok=evidence_add(e,c->negative==p.negative?"一致":"反証","提示資料（助動詞・相・法と命題の照合）",c->source,"reading-auxiliary-polar-v1")&&set_focus(r,c->role[sr]);
+        }
+    }
+    if(r->conflict||r->blocked)evidence_free(e);
+    r->handled=r->polar=e->n>0;return ok;
+}
+/* Recover a local proposition when global clause segmentation could not
+ * select its finite predicate. The question supplies a grammatical gap
+ * and a predicate constraint, not a fact. Every adopted coordinate still
+ * comes from the source; all competing propositions reach the same core. */
+static bool partial_scope(const Tokens*t,size_t a,size_t z){
+    for(size_t i=a;i<z;i++){
+        if(t->t[i].quote||in(t,i,"if|unless|whether|although|perhaps|possibly|probably|allegedly|reportedly|maybe|instead|rather|or"))return false;
+    }
+    return true;
+}
+static bool partial_nominal(const Knowledge*k,const Tokens*t,size_t a,size_t z){
+    if(!np(t,a,z)||in(t,a,"then|later|finally|however|there|because|before|after|while|when|as|in|on|at|with|from|to"))return false;
+    for(size_t i=a;i<z;i++){
+        if(in(t,i,"and|or|but|because|while|when|after|before|that|which|who|said|told|thought|believed|wanted|tried|planned|hoped|seemed"))return false;
+        if(i>a&&in(t,i,"not|never|very|too"))return false;
+        if(i>a&&i+1<z&&!isupper((unsigned char)*t->t[i].a)){
+            LexVerb v={0};
+            if(verb(k,t,i,LX_PAST|LX_THIRD,&v)&&!nominal_word(k,t->t[i].word)){
+                LexSenses adj={0};if(!lexicon_senses(k->lexicon,t->t[i].word,LEX_EN,LEX_ADJ,&adj)||!adj.n)return false;
+            }
+        }
+    }
+    return true;
+}
+static bool partial_predicate(const Knowledge*k,const DocGraph*g,const Tokens*q,size_t qz,const Tokens*t,size_t v,size_t z,Pred*p){
+    if(predicate(k,t,v,z,LX_PAST|LX_THIRD|LX_BASE,p)&&p->scope==S_ASSERT){
+        for(size_t j=0;j<qz;j++){
+            Clause fake={0};strcpy(fake.lemma,p->lemma);bool exact=false;
+            if(slot_predicate(k,g,&fake,q->t+j,LX_BASE|LX_PAST|LX_THIRD|LX_PART|LX_ING,&exact)&&exact)return true;
+            if(aux(q->t[j].word)&&aux(t->t[v].word)&&tense(q->t[j].word)==p->tense)return true;
+        }
+    }
+    /* The interrogative operand can disambiguate a finite inflection
+       which the unconstrained morphological parser could not select. */
+    if(aux(t->t[v].word))return false;
+    LexVerbs src={0};
+    if(!lexical_verbs(k,t->t[v].word,&src)||src.limited)return false;
+    for(size_t i=0;i<src.count;i++){
+        LexVerb *x=src.candidates+i;if(!x->known||!(x->forms&(LX_PAST|LX_THIRD|LX_BASE)))continue;
+        for(size_t j=1;j<qz;j++){
+            Clause fake={0};strcpy(fake.lemma,x->lemma);bool exact=false;
+            if(!slot_predicate(k,g,&fake,q->t+j,LX_BASE|LX_PAST|LX_THIRD|LX_PART|LX_ING,&exact)||!exact)continue;
+            *p=(Pred){0};strcpy(p->lemma,x->lemma);p->head=p->lexpos=v;p->end=v+1;
+            p->tense=(x->forms&LX_PAST)?T_PAST:T_PRESENT;return true;
+        }
+    }
+    return false;
+}
+static bool partial_frame(const Knowledge*k,const DocGraph*g,const Tokens*q,size_t qz,const Tokens*t,size_t a,size_t se,size_t v,size_t z,const char*source,Clause*c){
+    *c=(Clause){0};
+    if(!partial_nominal(k,t,a,se)||!partial_scope(t,a,z))return false;
+    Pred p={0};if(!partial_predicate(k,g,q,qz,t,v,z,&p)||p.modified||p.end>z)return false;
+    if(!aux(t->t[v].word)&&p.tense==T_PRESENT){
+        LexVerbs form={0};if(!lexical_verbs(k,t->t[v].word,&form))return false;
+        bool plural=lexical_nominal_plural(t->t[se-1].word)||in(t,a,"i|you|we|they");
+        LexVerb selected={0};if(!lexical_select(&form,plural?LX_BASE:LX_THIRD,p.lemma,&selected))return false;
+    }
+    if(speechverb(p.lemma))return false;
+    strcpy(c->lemma,p.lemma);c->tense=p.tense;c->aspect=p.aspect;c->negative=p.negative;
+    c->projection=true;
+    unsigned sr=(p.aspect&A_PASSIVE)?THEME:ACTOR;
+    c->role[sr]=slice(t,a,se);if(!c->role[sr])goto miss;
+    if(se<v&&!put(c,MANNER,t,se,v))goto miss;
+    size_t embedded=z;
+    if(!roles(k,t,p.end,z,c,&embedded))goto miss;
+    for(size_t i=p.end;i<embedded;i++)if(in(t,i,"that|which|who|while|although|if|unless|whether"))goto miss;
+    c->source=chat_dup(source);c->action=slice(t,v,z);
+    if(!c->source||!c->action)goto miss;
+    return true;
+miss:
+    clause_free(c);return false;
+}
+static bool partial_actor_bound(const DocGraph*g,const Tokens*q,size_t qz,const Clause*c){
+    SlotRequest r={0};bool slot=slot_request(q,qz,&r);
+    size_t auxpos=slot?r.aux:0;
+    if(slot&&r.subject_gap){free(r.classification);return true;}
+    if(!slot&&!aux(q->t[0].word)){free(r.classification);return false;}
+    if(auxpos>=qz||!aux(q->t[auxpos].word)){free(r.classification);return false;}
+    const char*actor=c->role[(c->aspect&A_PASSIVE)?THEME:ACTOR];
+    bool gap=slot&&in(q,0,"who|what|which")&&in(q,auxpos,"is|are|was|were|has|have|had");
+    bool match=gap;
+    for(size_t i=auxpos+2;i<=qz&&!match;i++)match=anchor_role_match(g,actor,q,auxpos+1,i);
+    free(r.classification);return match;
+}
+static bool partial_add(DocGraph*g,Clause*c){
+    for(size_t i=0;i<g->n;i++){
+        Clause*x=g->v+i;
+        if(!chat_equal(x->lemma,c->lemma)||x->tense!=c->tense||x->aspect!=c->aspect||x->scope!=c->scope||x->negative!=c->negative||!chat_equal(x->source,c->source))continue;
+        bool same_roles=true;
+        for(size_t j=0;j<ROLE_N;j++)if((x->role[j]||c->role[j])&&!same(x->role[j],c->role[j]))same_roles=false;
+        if(same_roles){clause_free(c);return true;}
+    }
+    return append(g,c);
+}
+bool doc_graph_partial_query(const Knowledge*k,const DocGraph*original,const char*body,const char*question,Evidence*e,DocAnswer*r){
+    *r=(DocAnswer){0};if(!original||original->observed||!body||!question||!chat_is_english(question))return true;
+    Tokens q;tokens(question,&q);size_t qz=endpunct(&q,q.n);
+    if(q.limited||qz<3||(!in(&q,0,"who|what|which|where|when|why|how")&&!aux(q.t[0].word)))return true;
+    if(!partial_scope(&q,0,qz))return true;
+    DocGraph g=*original;g.v=NULL;g.cap=g.n=0;
+    /* Original identities retain their original frame indices. */
+    if(original->n){
+        g.v=malloc(original->n*sizeof(*g.v));if(!g.v)return false;
+        memcpy(g.v,original->v,original->n*sizeof(*g.v));g.n=g.cap=original->n;
+    }
+    g.cursor=(DocCursor){0};g.bridge=false;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(g.v);return false;}
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t j=0;j<n&&ok&&g.n<DG_FRAMES;j++){
+        Tokens t;tokens(parts[j],&t);size_t z=endpunct(&t,t.n);
+        if(t.limited||z<2||eq(&t,t.n-1,"?")||!partial_scope(&t,0,z))continue;
+        for(size_t a=0;a+1<z&&ok;a++){
+            /* A sentence boundary, independent semicolon or an explicit
+               fronted adjunct licenses a matrix subject. No free search
+               for a nearby name inside an object or reported content. */
+            if(a&&!(eq(&t,a-1,";")||
+               (eq(&t,a-1,",")&&(in(&t,0,"in|on|at|during|after|before|later|finally|then|however|meanwhile|yesterday|today|tomorrow")||timephrase(&t,0,a-1)))||
+               (a==1&&in(&t,0,"then|later|finally|subsequently|meanwhile|afterwards"))||
+               (a>=2&&eq(&t,a-2,",")&&in(&t,a-1,"and|but|yet"))))continue;
+            size_t limit=z;
+            for(size_t i=a+1;i<z;i++)if(eq(&t,i,";")||(eq(&t,i,",")&&in(&t,i+1,"and|but|yet"))){limit=i;break;}
+            for(size_t v=a+1;v<limit&&v<=a+24&&ok;v++){
+                size_t se=v;while(se>a+1&&adverb(t.t[se-1].word))se--;
+                Clause c={0};
+                if(!partial_frame(k,original,&q,qz,&t,a,se,v,limit,parts[j],&c))continue;
+                if(partial_actor_bound(original,&q,qz,&c))ok=partial_add(&g,&c);
+                clause_free(&c);
+            }
+        }
+    }
+    for(size_t j=0;j<n;j++)free(parts[j]);
+    free(parts);
+    if(ok&&g.n>original->n){
+        ok=query_run(k,&g,question,e,r,NULL);
+        if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=source_slot_search(k,&g,question,e,r);}
+        if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=source_aux_slot_search(k,&g,question,e,r);}
+        if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=doc_graph_anchor_query(k,&g,question,e);}
+        if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=source_polar_search(k,&g,question,e,r);}
+    }
+    /* A transient local frame is not a persistent accepted cursor. */
+    r->cursor=(DocCursor){0};
+    for(size_t j=original->n;j<g.n;j++)clause_free(&g.v[j]);
+    free(g.v);
+    if(r->conflict||r->blocked)evidence_free(e);
+    return ok;
+}
 /* Auxiliary-aware extraction. Treat the surface subject of a passive
  * as the theme, independently of the requested role. Retain aspect and
  * tense rather than replacing a perfect or ongoing event by a completed
