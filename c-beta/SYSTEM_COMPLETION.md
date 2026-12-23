@@ -155,3 +155,38 @@ automatic knowledge acquisition, broad semantic editing, wider reference
 resolution and shared lexical/syntactic realization remain open. Named
 document storage is session-local and bounded. Product readiness remains
 false.
+
+### Source semantics, reading scope and constraint conjunction (2026-12-23 JST)
+
+A common source-to-content composer binds explicit subject/property observations
+and explicit causal/conditional relations to their source owner. Compatible
+quantities share the existing normalization/comparison contract, including
+numeric differences; mutually inconsistent observations and incomparable
+dimensions are not resolved by selecting one value. Repeated observations from
+distinct document versions are compared as source-specific descriptions, not
+one pooled world fact. Causal chains remain descriptions of stated relations.
+Generated documents carry a separate immutable semantic material snapshot
+through save, select and restore. Rendering, headings, and citation numbers
+are not new evidence. Literal edits that change a generated document invalidate
+the original snapshot; no stale source facts are silently retained.
+
+A passage followed by an explicit question line opens a local reading scope.
+Existing event and explicit-property parsers are reused across subsequent
+questions; direct answers are emitted from HDS-selected evidence. Unrecognized
+or contradictory requested relations remain unresolved, and the source is
+never sent to WebRun. Legacy inline Text/資料 questions remain one-shot.
+This path does not yet cover arbitrary narrative, pronoun chains, embedded
+speech, implicit inference or general reading comprehension.
+
+Output constraint conjunctions, bounded numeric ranges and explicit previous
+response/draft formatting now share the contract engine. Failed transformations
+do not commit changes. This does not yet provide arbitrary lexical constraints,
+productive multilingual writing, general constrained generation or fluent
+unrestricted authorship.
+
+The owner additionally requires maximum attainable official benchmark scores,
+without benchmark-specific development or embedding evaluation data. This is
+a verification gate in addition to (not in place of) R01–R13. CoQA's official
+leave-one-reference-out EM/F1 scoring has intrinsically non-perfect reference
+agreement; see BENCHMARKS.md for the mathematical audit. No R01–R13 row is
+closed by benchmark performance. Whole product remains IN PROGRESS.

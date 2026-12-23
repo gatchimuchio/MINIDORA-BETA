@@ -60,17 +60,6 @@ static bool criteria_read(const Knowledge *k,const char *s,bool en,Criterion *c,
     }
     return true;
 }
-static bool quantitative(const char *s,long double *v,char **unit){
-    *unit=NULL;char *z=NULL;errno=0;long double x=strtold(s,&z);
-    if(z==s||errno==ERANGE||!isfinite(x))return false;
-    /* A scalar and simple unit only; no ranges, conditional values,
-       percentages embedded in prose, or incompatible units. */
-    char *u=chat_trim(z);if(!u)return false;
-    const char *const bad[]={"から","まで","以上","以下","程度","くらい","約","～","〜","より","だと","です","である","or ","and "," to ","about ","approximately","estimated"};
-    const char *dimension=NULL;long double base=0;bool known=quantity_base(u,x,&dimension,&base);
-    if(strlen(u)>24||(!known&&strpbrk(u,"0123456789,?;:"))||any(u,bad,sizeof(bad)/sizeof(*bad))){free(u);return false;}
-    *v=x;*unit=u;return true;
-}
 static void alternative_free(Alternative *a){for(size_t i=0;i<CRITERIA;i++)free(a->unit[i]);}
 /* Bind the requested alternatives independently of the measured facts.
  * In particular a named but completely unmeasured option cannot disappear
@@ -111,24 +100,12 @@ static bool named_options(const Knowledge *k,const char *input,bool en,char **na
 }
 static size_t index_of(const char *name,Alternative *a,size_t n){for(size_t i=0;i<n;i++)if(same(a[i].name,name))return i;return n;}
 static bool doc_add(ChatBuf *d,const char *s){return (!d->n||cb_add(d,"\n"))&&cb_add(d,s);}
-static bool compare_quantity(long double a,const char *au,long double b,const char *bu,int *order){
-    if(!au||!bu)return false;
-    if(strcmp(au,bu)){
-        const char *ad=NULL,*bd=NULL;long double av=0,bv=0;
-        if(!quantity_base(au,a,&ad,&av)||!quantity_base(bu,b,&bd,&bv)||strcmp(ad,bd))return false;
-        a=av;b=bv;
-        /* Small representation differences from conversion are not evidence
-           of a strict improvement. Treat only rounding-scale deltas as equal. */
-        long double tolerance=8*LDBL_EPSILON*fmaxl(fabsl(a),fabsl(b));
-        if(fabsl(a-b)<=tolerance){*order=0;return true;}
-    }
-    *order=(a>b)-(a<b);return true;
-}
+static bool compare_quantity(long double a,const char *au,long double b,const char *bu,int *order){return quantity_order(a,au,b,bu,order,NULL,NULL);}
 static void limit_free(Limit *l){free(l->unit);free(l->original);}
 static void criterion_free(Criterion *c){free(c->relation);limit_free(&c->lower);limit_free(&c->upper);}
 static bool limit_add(const Knowledge *k,Criterion *c,size_t *nc,const char *r,const char *raw,bool lower,bool strict,bool *ambiguous){
     long double number=0;char *unit=NULL;
-    if(!quantitative(raw,&number,&unit)){*ambiguous=true;return true;}
+    if(!quantity_read(raw,&number,&unit)){*ambiguous=true;return true;}
     const char *relation=kb_alias(k,"relation",r);size_t i=0;
     for(;i<*nc;i++)if(same(c[i].relation,relation))break;
     if(i==*nc){
@@ -246,7 +223,7 @@ bool deliberate_query(const Knowledge *k,const MeaningGraph *g,const char *input
         if(ai==na){if(na==OPTIONS){truncated=true;continue;}a[na++].name=x->subject;}
         if(ci==nc)continue;
         Alternative *v=&a[ai];
-        long double number;char *unit=NULL;bool quant=quantitative(x->value,&number,&unit);
+        long double number;char *unit=NULL;bool quant=quantity_read(x->value,&number,&unit);
         if(v->value[ci]){
             int order=0;if(!quant||!compare_quantity(v->number[ci],v->unit[ci],number,unit,&order)||order)v->conflict[ci]=true;
             free(unit);

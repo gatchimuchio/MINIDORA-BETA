@@ -906,3 +906,29 @@ previous responses and persistent factual memory remain distinct.
 The [completion ledger](SYSTEM_COMPLETION.md) records the remaining
 functional gaps. The native tests validate these connections, not arbitrary
 natural-language or product completion.
+
+### Source-bound comparative writing and document reading
+
+A comparison or synthesis can use inline notes, a retained reference, the
+current draft, or named draft versions. For example:
+`Compare these notes: Valve A's mass is 2 kg. Valve B's mass is 1500 g.`
+or `Compare draft named "inspection report" version 1 and the reference.`
+The composer preserves observation ownership, polarity, source text, and
+provenance. It compares compatible quantities and stated descriptions and
+connects explicitly stated causal/conditional relations. It does not invent
+missing attributes, infer undescribed mechanisms or infer actual causality
+from a stated causal claim. Generated documents retain typed source snapshots
+through version operations; arbitrary literal edits invalidate that snapshot.
+
+A multiline `Passage: ...` followed by `Question: ...` opens an independent
+reading scope for subsequent questions. Explicit properties and event roles
+are answered directly when evidence is sufficient, without global facts or
+external retrieval. Legacy inline Text/資料 questions remain one-shot.
+Non-question tasks leave the reading scope.
+
+The output contract supports conjunctions and numeric ranges, and explicitly
+scoped formatting such as `Format the draft in exactly 2 paragraphs and in
+uppercase` when the underlying content supports it. Failed transformation
+does not replace the document. The native implementation remains bounded;
+these additions are not a claim of unrestricted language comprehension or
+writing.

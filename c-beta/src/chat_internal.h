@@ -63,6 +63,8 @@ void query_free(ChatQuery *q);
 bool language_parse(const Knowledge *k,const char *input,const char *last_topic,const char *last_relation,ChatQuery *out);
 bool calculation(const char *text,Evidence *ev);
 bool quantity_base(const char *unit,long double value,const char **dimension,long double *base);
+bool quantity_read(const char *s,long double *v,char **unit);
+bool quantity_order(long double a,const char *au,long double b,const char *bu,int *order,long double *delta,const char **delta_unit);
 bool summarize(const char *text,Evidence *ev);
 bool summary_document(const char *text,char **candidate);
 typedef struct {char *title,*url,*snippet;} SearchHit;
@@ -99,6 +101,7 @@ bool web_available(void);
 #include "chat_ground.h"
 #include "chat_synthesis.h"
 #include "chat_task.h"
+#include "chat_content.h"
 typedef struct {char *input,*answer;} Turn;
 struct MdChat {
     Knowledge knowledge;
@@ -109,11 +112,13 @@ struct MdChat {
     EventGraph events;
     ConvContext conversation;
     MeaningGraph meaning;
-    ReferenceDoc reference;
+    ReferenceDoc reference,reading;
+    EventGraph reading_events;bool reading_active;
     ResultSet result,pending_result;
     NamedDrafts documents;
     bool conversation_used,document_candidate,document_update_selected;
     char *last_topic,*last_relation,*last_input,*last_answer,*last_document;
+    ContentMaterial *document_material,*pending_material;
     bool web_enabled;
     MdWebProvider web_provider;
     size_t web_searches,web_sources,web_failures,web_general,web_wikipedia,web_configured;

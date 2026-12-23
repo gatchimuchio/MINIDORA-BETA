@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include <errno.h>
+#include <float.h>
 typedef struct {const char *p;bool error;size_t depth,operations;} Expr;
 static void skip(Expr *e){while(isspace((unsigned char)*e->p))e->p++;}
 static long double expression(Expr *e);
@@ -61,6 +62,45 @@ bool quantity_base(const char *unit,long double value,const char **dimension,lon
     *dimension=u->dimension;
     *base=value*u->scale+u->offset;
     return isfinite(*base);
+}
+/* Shared scalar observation contract. Exact dimensions are converted
+ * before comparison; unknown simple units are opaque and match only
+ * identical spelling. Qualifiers/ranges are not exact measurements. */
+bool quantity_read(const char *s,long double *v,char **unit){
+    *unit=NULL;char *z=NULL;errno=0;long double x=strtold(s,&z);
+    if(z==s||errno==ERANGE||!isfinite(x))return false;
+    char *u=chat_trim(z);if(!u)return false;
+    const char *dimension=NULL;long double base=0;bool known=quantity_base(u,x,&dimension,&base);
+    const char *const bad[]={"から","まで","以上","以下","程度","くらい","約","～","〜","より","だと","です","である","or ","and "," to ","about ","approximately","estimated","not ","if "," per ","±","未満","超","可能性","かもしれ"};
+    bool valid=strlen(u)<=24;
+    for(size_t i=0;i<sizeof(bad)/sizeof(*bad);i++)if(chat_contains(u,bad[i]))valid=false;
+    /* Permit opaque single unit tokens (e.g. V, USD, 個, %) but no prose,
+       another number, sign, mathematical expression, or date separator. */
+    if(valid&&!known){
+        for(const unsigned char *p=(const unsigned char*)u;*p;p++){
+            if(*p<128&&!(isalpha(*p)||*p=='%'||*p=='/')){valid=false;break;}
+        }
+        if(*u=='/'||(*u&&u[strlen(u)-1]=='/'))valid=false;
+    }
+    if(!valid){free(u);return false;}*v=x;*unit=u;return true;
+}
+bool quantity_order(long double a,const char *au,long double b,const char *bu,int *order,long double *delta,const char **delta_unit){
+    if(!au||!bu||!isfinite(a)||!isfinite(b))return false;
+    const char *unit=au;
+    if(strcmp(au,bu)){
+        const char *ad=NULL,*bd=NULL;long double av=0,bv=0;
+        if(!quantity_base(au,a,&ad,&av)||!quantity_base(bu,b,&bd,&bv)||strcmp(ad,bd)||!isfinite(av)||!isfinite(bv))return false;
+        static const struct {const char *dimension,*unit;} bases[]={{"length","m"},{"mass","kg"},{"volume","L"},{"time","s"},{"pressure","Pa"},{"power","W"},{"energy","J"},{"temperature","K"},{"speed","m/s"}};
+        unit=NULL;for(size_t i=0;i<sizeof(bases)/sizeof(*bases);i++)if(!strcmp(ad,bases[i].dimension)){unit=bases[i].unit;break;}
+        if(!unit)return false;
+        a=av;b=bv;
+        long double tolerance=8*LDBL_EPSILON*fmaxl(fabsl(a),fabsl(b));
+        if(fabsl(a-b)<=tolerance){*order=0;if(delta)*delta=0;if(delta_unit)*delta_unit=unit;return true;}
+    }
+    *order=(a>b)-(a<b);
+    if(delta){*delta=fabsl(a-b);if(!isfinite(*delta))return false;}
+    if(delta_unit)*delta_unit=unit;
+    return true;
 }
 static bool replace_owned(char **s,const char *a,const char *b){char *n=chat_replace(*s,a,b);if(!n)return false;free(*s);*s=n;return true;}
 static char *normalize(const char *text){

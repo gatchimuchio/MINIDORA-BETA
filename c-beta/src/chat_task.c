@@ -230,8 +230,22 @@ static bool rephrase_unit(const Knowledge *k,const char *s,char **out){
     }
     free(text.s);conv_free(&a);conv_free(&b);return ok;
 }
-bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units){
-    *candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
+bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material){
+    *material=NULL;*candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
+    /* Generic authorship can use the same semantic content engine when
+       a source fully supports integrated facts/relationships, rather
+       than mechanically restating independent sentences. Correspondence
+       and explicit rhetoric retain their specialized roles. */
+    if(p->op==ART_WRITE&&(p->owner==ART_INLINE||p->owner==ART_REFERENCE||p->owner==ART_DRAFT)&&p->genre&&
+       !find(p->genre,"email")&&!find(p->genre,"letter")&&!find(p->genre,"e-mail")&&!find(p->genre,"メール")&&!discourse_anchor(source)){
+        ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=p->english;request.genre=p->genre;request.layout=p->layout;
+        ContentSource body={p->english?"Supplied material":"提示資料",source,source_material,NULL};ContentOutput generated={0};
+        if(!content_compose(k,&request,&body,1,&generated))return false;
+        if(generated.complete&&generated.derived&&generated.units>1&&!generated.conflict){
+            *candidate=generated.text;generated.text=NULL;*material=generated.material;generated.material=NULL;*units=generated.units;*changed=generated.derived;content_output_free(&generated);return true;
+        }
+        content_output_free(&generated);
+    }
     if(p->op==ART_SUMMARY||p->op==ART_FORMAT||(p->op==ART_WRITE&&p->layout==R_TABLE)){
         RequestPlan r={0};r.kind=p->op==ART_SUMMARY?R_SOURCE_SUMMARY:R_SOURCE_REWRITE;r.layout=p->layout;r.english=p->english;r.source=(char*)source;
         return request_document(&r,candidate);
@@ -288,7 +302,7 @@ bool result_material(const ResultSet *r,bool en,char **source){
 /* Named documents are explicit owners and independent from session facts.
    Names can be quoted; unquoted names are the complete remaining span. */
 void named_draft_request_free(NamedDraftRequest *r){free(r->name);*r=(NamedDraftRequest){0};}
-static void nd_free(NamedDraft *d){free(d->name);for(size_t i=0;i<d->n;i++)free(d->versions[i]);*d=(NamedDraft){0};}
+static void nd_free(NamedDraft *d){free(d->name);for(size_t i=0;i<d->n;i++){free(d->versions[i]);content_material_free(d->materials[i]);}*d=(NamedDraft){0};}
 void named_drafts_free(NamedDrafts *d){for(size_t i=0;i<d->n;i++)nd_free(&d->items[i]);*d=(NamedDrafts){0};}
 size_t named_draft_find(const NamedDrafts *d,const char *name){for(size_t i=0;i<d->n;i++)if(chat_equal(d->items[i].name,name))return i;return SIZE_MAX;}
 const char *named_draft_version(const NamedDraft *d,size_t revision){
@@ -297,29 +311,41 @@ const char *named_draft_version(const NamedDraft *d,size_t revision){
     if(revision>d->revision||revision<=d->revision-d->n)return NULL;
     return d->versions[revision-(d->revision-d->n)-1];
 }
-static bool nd_push(NamedDraft *d,const char *text){
+const ContentMaterial *named_draft_material(const NamedDraft *d,size_t revision){
+    if(!named_draft_version(d,revision))return NULL;
+    return d->materials[revision?revision-(d->revision-d->n)-1:d->n-1];
+}
+static bool nd_push(NamedDraft *d,const char *text,const ContentMaterial *material){
     if(d->n&&!strcmp(d->versions[d->n-1],text))return true;
     if(d->revision==SIZE_MAX)return false;
-    char *copy=chat_dup(text);if(!copy)return false;
-    if(d->n==NAMED_DRAFT_VERSIONS){free(d->versions[0]);memmove(d->versions,d->versions+1,(d->n-1)*sizeof(*d->versions));d->n--;}
-    d->versions[d->n++]=copy;d->revision++;return true;
+    char *copy=chat_dup(text);ContentMaterial *snapshot=NULL;
+    if(!copy||!content_material_clone(material,&snapshot)){free(copy);return false;}
+    if(d->n==NAMED_DRAFT_VERSIONS){
+        free(d->versions[0]);content_material_free(d->materials[0]);
+        memmove(d->versions,d->versions+1,(d->n-1)*sizeof(*d->versions));
+        memmove(d->materials,d->materials+1,(d->n-1)*sizeof(*d->materials));d->n--;
+    }
+    d->versions[d->n]=copy;d->materials[d->n++]=snapshot;d->revision++;return true;
 }
-bool named_draft_save(NamedDrafts *d,const char *name,const char *text){
+bool named_draft_save(NamedDrafts *d,const char *name,const char *text,const ContentMaterial *material){
     if(!name||!*name||!text||!*text||strlen(text)>CHAT_DOCUMENT_MAX)return false;
     size_t i=named_draft_find(d,name);
     if(i==SIZE_MAX){
         if(d->n>=NAMED_DRAFT_MAX)return false;
         i=d->n;d->items[i].name=chat_dup(name);
-        if(!d->items[i].name||!nd_push(&d->items[i],text)){nd_free(&d->items[i]);return false;}
+        if(!d->items[i].name||!nd_push(&d->items[i],text,material)){nd_free(&d->items[i]);return false;}
         d->n++;
-    }else if(!nd_push(&d->items[i],text))return false;
+    }else if(!nd_push(&d->items[i],text,material))return false;
     d->active=i;d->active_valid=true;return true;
 }
-bool named_draft_commit(NamedDrafts *d,char **working,const char *text,bool update){
+bool named_draft_commit(NamedDrafts *d,char **working,ContentMaterial **working_material,const char *text,bool update,ContentMaterial **pending){
     char *copy=chat_dup(text);if(!copy)return false;
+    bool unchanged=*working&&!strcmp(*working,text);
+    const ContentMaterial *material=*pending?*pending:unchanged?*working_material:NULL;
     if(update&&d->active_valid){
-        if(d->active>=d->n||!nd_push(&d->items[d->active],text)){free(copy);return false;}
+        if(d->active>=d->n||!nd_push(&d->items[d->active],text,material)){free(copy);return false;}
     }else d->active_valid=false;
+    if(*pending||!unchanged){content_material_free(*working_material);*working_material=*pending;*pending=NULL;}
     free(*working);*working=copy;return true;
 }
 void named_draft_delete(NamedDrafts *d,size_t index){

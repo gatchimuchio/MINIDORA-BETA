@@ -21,7 +21,8 @@ bool artifact_plan(const char *input,ArtifactPlan *p);
 void artifact_free(ArtifactPlan *p);
 /* Semantic realization: transform only full recognized relations, retain
  * unrecognized source spans as literal. Count verified substitutions. */
-bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units);
+typedef struct ContentMaterial ContentMaterial;
+bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material);
 /* The preceding response's accepted coordinates are a separate owner
  * from its visible prose. No generated candidate becomes a world fact. */
 #define RESULT_MAX 32
@@ -35,7 +36,7 @@ bool result_material(const ResultSet *r,bool english,char **source);
  * snapshots within a bounded history; no document is a factual memory. */
 #define NAMED_DRAFT_MAX 16
 #define NAMED_DRAFT_VERSIONS 8
-typedef struct {char *name,*versions[NAMED_DRAFT_VERSIONS];size_t n,revision;} NamedDraft;
+typedef struct {char *name,*versions[NAMED_DRAFT_VERSIONS];ContentMaterial *materials[NAMED_DRAFT_VERSIONS];size_t n,revision;} NamedDraft;
 typedef struct {NamedDraft items[NAMED_DRAFT_MAX];size_t n,active;bool active_valid;} NamedDrafts;
 typedef enum {ND_NONE,ND_SAVE,ND_SELECT,ND_SHOW,ND_LIST,ND_RESTORE,ND_DELETE} NamedDraftOp;
 typedef struct {NamedDraftOp op;char *name;size_t revision;bool english,valid;} NamedDraftRequest;
@@ -44,7 +45,8 @@ void named_draft_request_free(NamedDraftRequest *r);
 void named_drafts_free(NamedDrafts *d);
 size_t named_draft_find(const NamedDrafts *d,const char *name);
 const char *named_draft_version(const NamedDraft *d,size_t revision);
-bool named_draft_save(NamedDrafts *d,const char *name,const char *text);
-bool named_draft_commit(NamedDrafts *d,char **working,const char *text,bool update);
+const ContentMaterial *named_draft_material(const NamedDraft *d,size_t revision);
+bool named_draft_save(NamedDrafts *d,const char *name,const char *text,const ContentMaterial *material);
+bool named_draft_commit(NamedDrafts *d,char **working,ContentMaterial **working_material,const char *text,bool update,ContentMaterial **pending);
 void named_draft_delete(NamedDrafts *d,size_t index);
 #endif

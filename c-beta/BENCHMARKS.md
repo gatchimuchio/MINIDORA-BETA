@@ -1,8 +1,9 @@
 # Dialogue and writing observations
 
-These are external observations only, not acceptance requirements, training
-data, target scores or regression gates. Development requirements are ordinary
-natural-language dialogue and text creation. No benchmark question, answer,
+These were originally external diagnostic observations only. The owner now
+requests maximum attainable scores on the code-checked evaluations as an
+additional verification gate, not the development purpose. Development
+requirements remain ordinary natural-language dialogue and text creation. No benchmark question, answer,
 rubric or response is embedded in the runtime or product tests. No LLM is used
 by the runtime.
 
@@ -247,4 +248,26 @@ python3 /external/evaluate-v1.0.py --data-file /external/coqa-dev-v1.0.json \
 [evidence/oracle-observation-20261223](evidence/oracle-observation-20261223)
 contains aggregate scores, full execution counts and source/output hashes.
 Raw requests, predictions and reference data are intentionally not committed.
-The observations do not determine further implementation priorities or gates.
+The historical observations do not determine implementation design. The
+additional owner-directed gate is recorded below.
+
+
+## Official scoring feasibility audit — 2026-12-23 JST
+
+The owner's instruction is to seek full marks without treating a benchmark
+as the product purpose. Multi-IF and COLLIE retain 100% as the requested
+target. CoQA's unchanged official evaluator averages the maximum match over
+the other references after excluding each individual reference. For any turn
+with multiple references and no duplicate normalized answer, the EM score
+of any single response is at most (n-1)/n. F1 has the corresponding
+non-perfect condition when normalized token multisets have no duplicate.
+An aggregate-only audit of the released development references establishes:
+
+- 7,983 turns; 499 turns cannot yield EM 100% for any single answer.
+- Exact theoretical aggregate EM ceiling: **98.4373042715771%**.
+- 497 turns cannot yield F1 100% for any single answer.
+
+This is a limitation of the scoring rule, not of the product. It does not
+excuse any gap below the ceiling. No references, questions, answer strings,
+or scoring labels from the audit are used for implementation; the checker
+and dataset are unchanged. No altered scoring is called an official score.

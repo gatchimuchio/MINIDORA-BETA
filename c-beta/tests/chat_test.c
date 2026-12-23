@@ -379,7 +379,49 @@ static void goal_and_document_acceptance(void){
     md_chat_close(d);
 }
 
+static void integrated_content_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,true,"http://127.0.0.1:1/search",MD_WEB_AUTO};
+    MdChat *d=md_chat_open(&config);assert(d);
+    check_sequence(d,"Compare these notes: Alder's mass is 2 kg. Birch's mass is 1500 g. Alder's color is green. Birch's color is green.",(const char*[]){"0.5 kg","descriptions match","[S1.1]"},3);
+    check(d,"次の資料を比較して：機器Aの質量は3 kgです。機器Bの質量は1800 gです。","1.2 kg",true);
+    check(d,"Compare these notes: Alder's mass is 2 kg. Alder's mass is 3 kg. Birch's mass is 1500 g.","More than one distinct observation",false);
+    check(d,"Compare these notes: Alder's mass is 2 kg. Birch's mass is 3 L.","incompatible",false);
+    check(d,"Compare these notes: Cedar's color is not red. Birch's color is not red.","exclusions match",true);
+    check(d,"Compare these notes: Cedar's mass is 3 kg if the valve is closed. Birch's mass is 1 kg.","Incomplete",false);
+    check_sequence(d,"Synthesize the following notes: The plate bends because the plate heats up. The plate heats up because the heater operates.",(const char*[]){"the heater operates","The plate heats up","The plate bends","not an independent causal proof"},4);
+    check(d,"Write a comparative report from these notes: Pump A's flow is 3 L. Pump B's flow is 4 L. Pump A's material is steel. Pump B's material is brass.","1 L",true);
+    check(d,"Save the draft as North","version 1",true);
+    check(d,"Reference: Pump A's flow is 7 L. Pump A's material is steel.","Reference retained",true);
+    check_sequence(d,"Compare draft named \"North\" and the reference",(const char*[]){"Comparison by source","North version 1: 3 L","Retained reference: 7 L","4 L higher","equivalent observations"},5);
+    check(d,"Compare the reference and the draft","4 L higher",true);
+    check(d,"Write a comparative report from these notes: Pump A's flow is 9 L. Pump B's flow is 4 L.","5 L",true);
+    check(d,"Save the draft as North","version 2",true);
+    check(d,"Compare draft named \"North\" version 1 and draft named \"North\" version 2","6 L higher",true);
+    /* Restore must preserve source meaning even after later revision. */
+    check(d,"Restore draft named \"North\" version 1","3 L",true);
+    check(d,"Compare the reference and the draft","4 L higher",true);
+    md_chat_close(d);
+    d=md_chat_open(&config);assert(d);
+    exact_document(d,"Passage: Taro's mass is 2 kg. Emi installed a motor in the workshop yesterday. There are several other details.\nQuestion: What is Taro's mass?","2 kg");
+    exact_document(d,"Who installed a motor?","Emi");
+    exact_document(d,"Where did Emi install a motor?","workshop");
+    exact_document(d,"When did Emi install a motor?","yesterday");
+    check(d,"What is Taro's color?","cannot be established",false);
+    check(d,"Passage: Taro's color is blue. Taro's color is red.\nQuestion: What is Taro's color?","conflicting evidence",false);
+    check(d,"Passage: Taro's color is not blue. Taro's color is blue.\nQuestion: What is Taro's color?","cannot be established",false);
+    exact_document(d,"Passage: Taro's mass is 4 kg.\nQuestion: What is Taro's mass?","4 kg");
+    exact_document(d,"Write a report: Result: Test passed.","Result: Test passed.\n");
+    check(d,"What is the capital of France?","Paris",true);
+    exact_document(d,"Write a report: Result: Test passed.","Result: Test passed.\n");
+    exact_document(d,"Format the draft in uppercase and start with \"REPORT\"","REPORT RESULT: TEST PASSED.\n");
+    exact_document(d,"Format the draft in exactly 1 paragraph and in uppercase","REPORT RESULT: TEST PASSED.\n");
+    check(d,"Format the draft in exactly 5 paragraphs and in lowercase","could not be fulfilled",false);
+    exact_document(d,"Show the draft","REPORT RESULT: TEST PASSED.\n");
+    check(d,"Format the draft in between 1 and 2 paragraphs and in uppercase","REPORT RESULT",true);
+    md_chat_close(d);
+}
 int main(void){
+    integrated_content_acceptance();
     goal_and_document_acceptance();
     integrated_request_acceptance();
     semantic_document_acceptance();

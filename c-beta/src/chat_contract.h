@@ -9,6 +9,7 @@ typedef struct {
     char *request,*prefix,*suffix,*required,*forbidden;
     bool handled,english,json,quoted,no_comma,bullets,contradictory,unparsed_constraint;
     bool uppercase,lowercase;
+    unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 /* Output constraints are explicit requirements distinct from the content
  * request. Only syntactically recognized clauses are removed. */
