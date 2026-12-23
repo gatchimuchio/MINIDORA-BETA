@@ -87,7 +87,30 @@ static bool np(const Tokens *t,size_t a,size_t z){
         if(aux(t->t[i].word)&&!isupper((unsigned char)*t->t[i].a))return false;
     }return true;
 }
-static bool verb(const Knowledge *k,const Tokens *t,size_t i,unsigned forms,LexVerb *v){LexVerbs x={0};return i<t->n&&lexical_verbs(k,t->t[i].word,&x)&&lexical_select(&x,forms,NULL,v);}
+static bool grammatical_function(const char*w){
+    return one(w,"the|a|an|this|that|these|those|my|your|his|her|its|our|their|some|any|every|each|no|all|both|one|two|three|me|he|she|you|him|them|us|it|they|we|i|and|or|of|in|on|at|from|with|by|for|as|if|whether|who|which|where|when|why|how|what|to");
+}
+static bool explicit_verb(const Knowledge*k,const char*lemma){
+    for(size_t i=0;i<k->alias_count;i++)if(!strcmp(k->aliases[i].kind,"verb-en")&&chat_equal(k->aliases[i].alias,lemma))return true;
+    return false;
+}
+/* Hunspell affix licences do not determine part of speech. Combine
+   their productive morphology with the independent lexical concept
+   inventory. An attested verb reading outranks nominal-only readings;
+   unresolved competing verbs are not selected by word order. */
+static bool verb(const Knowledge*k,const Tokens*t,size_t i,unsigned forms,LexVerb*v){
+    if(i>=t->n||grammatical_function(t->t[i].word))return false;
+    LexVerbs x={0},licensed={0},open={0};
+    if(!lexical_verbs(k,t->t[i].word,&x)||x.limited)return false;
+    for(size_t j=0;j<x.count;j++){
+        LexVerb c=x.candidates[j];if(!(c.forms&forms)||grammatical_function(c.lemma))continue;
+        LexSenses vset={0},nom={0},adj={0};
+        if(!lexicon_senses(k->lexicon,c.lemma,LEX_EN,LEX_VERB,&vset)||!lexicon_senses(k->lexicon,c.lemma,LEX_EN,LEX_NOUN,&nom)||!lexicon_senses(k->lexicon,c.lemma,LEX_EN,LEX_ADJ,&adj))return false;
+        if(vset.n||explicit_verb(k,c.lemma))licensed.candidates[licensed.count++]=c;
+        else if(!nom.n&&!adj.n)open.candidates[open.count++]=c; /* new productive form */
+    }
+    return lexical_select(licensed.count?&licensed:&open,forms,NULL,v);
+}
 typedef struct {size_t end,head,lexpos;char lemma[80],modal_word[16];unsigned tense,aspect,scope;bool negative,modified;} Pred;
 static bool predicate(const Knowledge *k,const Tokens *t,size_t p,size_t z,unsigned allowed,Pred *v){
     *v=(Pred){0};v->head=v->lexpos=p;

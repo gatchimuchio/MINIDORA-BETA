@@ -922,6 +922,10 @@ static void embedded_semantics_acceptance(const MdChatConfig *config){
     check(d,"Passage: Lena told Max that the package had arrived.\nQuestion: What did Lena tell Max?","the package had arrived",true);
     check(d,"Passage: Nara did not plan to leave.\nQuestion: Did Nara plan to leave?","No",true);
     check(d,"Passage: Nara thought that Dario repaired the stand and Emil cleaned the lens.\nQuestion: Did Emil clean the lens?","cannot be established",false);
+    check(d,"Passage: The coastal villages welcomed visitors.\nQuestion: What welcomed visitors?","coastal villages",true);
+    check(d,"Passage: The shipping containers held spare parts.\nQuestion: What held spare parts?","shipping containers",true);
+    check(d,"Passage: The museum curators inspected the sculpture.\nQuestion: Who inspected the sculpture?","museum curators",true);
+    check(d,"Passage: Nolan went to the workshop.\nQuestion: Where did Nolan go?","workshop",true);
     exact_document(d,"Paraphrase the following: Mira waited in order to check the pressure.","In order to check the pressure, Mira waited.");
     exact_document(d,"Paraphrase the following: Nadia didn't intend to repair the connector.","Nadia did not intend to repair the connector.");
     exact_document(d,"Paraphrase the following: Nara didn't think that Dario repaired the stand.","Nara did not think that Dario repaired the stand.");
