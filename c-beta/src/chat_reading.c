@@ -671,7 +671,10 @@ char *reading_resolve_question(const ReadIndex *index,const char *question){
     }
     const char *const aux[]={" is "," are "," was "," were "," did "," does "," do "};
     for(size_t i=0;i<sizeof(aux)/sizeof(*aux);i++){
-        const char *z=find(question,aux[i]);if(!z)continue;const char *a=z+strlen(aux[i]);
+        const char *z=find(question,aux[i]);const char *a=NULL;
+        if(z)a=z+strlen(aux[i]);
+        else if(at(question,aux[i]+1))a=question+strlen(aux[i])-1;
+        if(!a)continue;
         const char *const pron[]={"he","she","it","they","his","her","its","their"};
         for(size_t j=0;j<sizeof(pron)/sizeof(*pron);j++)if(at(a,pron[j])&&(!a[strlen(pron[j])]||!isalnum((unsigned char)a[strlen(pron[j])]))){
             ChatBuf b={0};cb_addn(&b,question,(size_t)(a-question));cb_add(&b,index->focus);

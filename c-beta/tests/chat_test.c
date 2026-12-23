@@ -566,6 +566,22 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Because the bearing overheated, Neri lubricated the shaft. Question: Why did Neri lubricate the shaft?","the bearing overheated");
     exact_document(d,"Passage: The apprentice transported the panel from the warehouse to the shed. Question: Where did the apprentice transport the panel from?","from the warehouse");
     exact_document(d,"Passage: The mechanic assembled three gauges and four brackets. Question: How many brackets did the mechanic assemble?","four");
+    /* General source-local coordinates, with no external evaluation items. */
+    exact_document(d,"Passage: The primary fault was a damaged valve. Question: What was the fault?","damaged valve");
+    check(d,"Passage: The red valve leaked. The blue valve leaked. Question: Did the valve leak?","cannot be established",false);
+    exact_document(d,"Passage: The meeting began at noon. It continued for two hours. Question: How long did the meeting continue?","two hours");
+    exact_document(d,"Passage: The cabin is 10 meters high. Question: How tall is the cabin?","10 meters");
+    exact_document(d,"Passage: Lina is 29 years old. Question: How old is Lina?","29 years");
+    exact_document(d,"Passage: The operator paid $14. Question: How much did the operator pay?","$14");
+    check(d,"How old is the operator?","cannot be established",false);
+    exact_document(d,"Passage: The controller records voltage, current, and temperature. Question: What does the controller record?","voltage, current, and temperature");
+    exact_document(d,"Passage: A blue jay sat on the branch. Question: What kind of bird sat on the branch?","A blue jay");
+    exact_document(d,"Passage: The bird sang loudly. Question: How did the bird sing?","loudly");
+    exact_document(d,"Passage: Marco, a skilled technician, repaired the boiler in the basement. He finished the work on Tuesday. Question: When did Marco finish the work?","on Tuesday");
+    exact_document(d,"Passage: Nina bought three notebooks and two pens. She paid $12 for the supplies. The shopkeeper gave her a receipt. Question: What did the shopkeeper give Nina?","receipt");
+    check(d,"Passage: Neri met Ivo. He left at noon. Question: When did Neri leave?","cannot be established",false);
+    exact_document(d,"Passage: Mira was tired. Question: Was Mira tired?","Yes");
+    exact_document(d,"Was she tired?","Yes");
     /* Independently designed bidirectional clause/authoring requirements. */
     exact_document(d,"Paraphrase the following: The mechanic calibrated the spectrometer on Tuesday.","The spectrometer was calibrated by the mechanic on Tuesday.");
     exact_document(d,"Paraphrase the following: The spectrometer was calibrated by the mechanic.","The mechanic calibrated the spectrometer.");

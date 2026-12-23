@@ -63,7 +63,11 @@ static const char *bare(const char *s){
 }
 static bool same(const char *a,const char *b){return a&&b&&chat_equal(bare(a),bare(b));}
 static bool pron(const char *s){return s&&(chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"it")||chat_equal(s,"they"));}
-static bool named(const char *s){return s&&isupper((unsigned char)s[0])&&bare(s)==s&&!pron(s);}
+static bool named(const char *s){
+    if(!s||!isupper((unsigned char)s[0])||bare(s)!=s||pron(s))return false;
+    Tokens t;tokens(s,&t);
+    return t.n&&!in(&t,0,"his|her|its|their|my|your|our|he|she|it|they|we|i|you|him|them|us|this|that|these|those")&&!strstr(s,"'s ");
+}
 static void clause_free(Clause *c){for(size_t i=0;i<ROLE_N;i++)free(c->role[i]);free(c->source);free(c->action);free(c->alias);free(c->relative_head);free(c->relative_full);*c=(Clause){0};}
 void doc_graph_free(DocGraph *g){if(!g)return;for(size_t i=0;i<g->n;i++)clause_free(&g->v[i]);for(size_t i=0;i<g->en;i++){free(g->edges[i].from_text);free(g->edges[i].to_text);}free(g->groups);free(g->identities);free(g->edges);free(g->v);free(g);}
 static bool put(Clause *c,unsigned role,const Tokens *t,size_t a,size_t z){if(a>=z)return true;if(c->role[role])return false;c->role[role]=slice(t,a,z);return c->role[role]!=NULL;}
@@ -73,7 +77,7 @@ static bool aux(const char *w){
 static unsigned tense(const char *w){if(one(w,"was|were|had|did"))return T_PAST;if(one(w,"will|shall"))return T_FUTURE;return T_PRESENT;}
 static bool modal(const char *w){return one(w,"can|could|may|might|must|should|would|shall");}
 static bool adverb(const char *w){size_t n=strlen(w);return (n>3&&!strcmp(w+n-2,"ly"))||one(w,"never|not|also|still|already|just|then|often|sometimes|always|now");}
-static bool timeword(const char *w){return one(w,"yesterday|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|night|january|february|march|april|may|june|july|august|september|october|november|december|noon|midnight|week|month|year|hours|days|weeks|months|years");}
+static bool timeword(const char *w){return one(w,"yesterday|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|night|january|february|march|april|may|june|july|august|september|october|november|december|noon|midnight|dawn|dusk|week|month|year|hours|days|weeks|months|years");}
 static bool timephrase(const Tokens *t,size_t a,size_t z){
     bool marked=false;
     for(size_t i=a;i<z;i++){
@@ -161,7 +165,7 @@ static bool predicate(const Knowledge *k,const Tokens *t,size_t p,size_t z,unsig
 }
 static int adjunct(const Tokens *t,size_t i,size_t z,bool speech,bool passive){
     if(in(t,i,"because"))return CAUSE;
-    if(in(t,i,"before|after|during|since|until"))return TIME;
+    if(in(t,i,"before|after|during|since|until")||(eq(t,i,"for")&&timephrase(t,i+1,z)))return TIME;
     if(in(t,i,"in|at|on")&&timephrase(t,i+1,z))return TIME;
     if(in(t,i,"in|at|on|under|over|inside|outside|near|beside|behind|between|among|across|through|around"))return PLACE;
     if(eq(t,i,"from"))return ORIGIN;
@@ -209,8 +213,8 @@ static bool double_object_verb(const char *lemma){
 }
 static bool object_pronoun(const char *s){return one(s,"me|you|him|her|it|us|them");}
 static bool entity_chunk(const Knowledge *k,const Tokens *t,size_t a,size_t z){
-    if(!np(t,a,z))return false;
     if(z==a+1&&object_pronoun(t->t[a].word))return true;
+    if(!np(t,a,z))return false;
     if(isupper((unsigned char)*t->t[a].a)){
         for(size_t i=a;i<z;i++)if(!isupper((unsigned char)*t->t[i].a))return false;
         return true;
@@ -239,7 +243,33 @@ static int tail_slot(const Knowledge*k,const Tokens*t,size_t i,size_t z,const Cl
     if(infinitive_start(k,t,i,z,infinitiveverb(c->lemma)))return infinitiveverb(c->lemma)&&eq(t,i,"to")?COMP:PURPOSE;
     if(eq(t,i,"about")&&contentverb(c->lemma))return TOPIC;
     if(eq(t,i,"to")&&recipient_verb(c->lemma))return RECIP;
+    if(i+1==z&&adverb(t->t[i].word)){
+        LexSenses a={0};
+        if(lexicon_senses(k->lexicon,t->t[i].word,LEX_EN,LEX_ADV,&a)&&a.n)return MANNER;
+    }
     return adjunct(t,i,z,c->speech,(c->aspect&A_PASSIVE));
+}
+/* A comma-delimited nominal list with an explicit final coordinator is
+ * one argument. Never promote its members to separate assertions. */
+static size_t nominal_list(const Knowledge *k,const Tokens *t,size_t a,size_t z){
+    size_t item=a,commas=0;bool joined=false;
+    for(size_t i=a;i<=z;i++){
+        if(i<z&&!in(t,i,",|and|or"))continue;
+        if(i==z&&!joined)return a;
+        if(i==item&&i<z&&commas&&in(t,i,"and|or")&&!joined){joined=true;item=i+1;continue;}
+        if(i==item||!np(t,item,i))return a;
+        for(size_t j=item;j<i;j++){
+            LexVerb v={0};
+            if(aux(t->t[j].word)||adjunct(t,j,i,false,false)>=0||
+               (verb(k,t,j,LX_PAST|LX_THIRD,&v)&&!nominal_word(k,t->t[j].word)))return a;
+        }
+        if(i==z)return commas?z:a;
+        if(joined)return a;
+        if(eq(t,i,","))commas++;
+        else joined=true;
+        item=i+1;
+    }
+    return a;
 }
 static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,size_t*embedded){
     if(embedded)*embedded=z;
@@ -265,7 +295,12 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
             }
             return true;
         }
-        if(role==CAUSE)j=z;
+        /* Quantified copular age retains its entire adjective phrase,
+           rather than treating its internal time unit as an adjunct. */
+        if(role==THEME&&!strcmp(c->lemma,"be")&&eq(t,z-1,"old")&&
+           (isdigit((unsigned char)t->t[b].word[0])||in(t,b,"one|two|three|four|five|six|seven|eight|nine|ten"))&&z>b+2)j=z;
+        else if(role==THEME&&nominal_list(k,t,b,z)==z)j=z;
+        else if(role==CAUSE)j=z;
         else while(j<z&&!punct(t,j)&&(tail_slot(k,t,j,z,c)<0||(role==TIME&&timeword(t->t[j].word))))j++;
         if(role==ACTOR&&eq(t,start,"by"))start++;
         if(role==CAUSE&&eq(t,start,"because"))start++;
@@ -347,18 +382,75 @@ static bool append(DocGraph *g,Clause *c){
     if(c->relative_full)g->relative_count++;
     g->v[g->n++]=*c;*c=(Clause){0};g->bridge=true;return true;
 }
+/* Resolve only local antecedents supported by participant coordinates.
+ * A second possible person blocks a person pronoun; a non-person
+ * reference requires an unambiguous prior subject or object. */
+static bool possible_person(const DocGraph *g,const char *s){
+    if(!s)return false;
+    if(named(s)||chat_equal(s,"he")||chat_equal(s,"she")||chat_equal(s,"him")||chat_equal(s,"her"))return true;
+    Tokens t;tokens(s,&t);
+    for(size_t i=0;i<t.n;i++)if(isupper((unsigned char)*t.t[i].a)&&i>0)return true;
+    LexClassResult r=LEX_UNOBSERVED;
+    if(lexicon_classify(g->lexicon,bare(s),"person",&r,NULL)&&r!=LEX_UNOBSERVED)return true;
+    if(t.n&&lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED)return true;
+    return false;
+}
+static bool person_antecedent(const DocGraph *g,const Clause *p){
+    return named(p->role[ACTOR])&&!p->role[RECIP]&&!p->role[DEST]&&
+        !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
+}
+static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
+    ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
+    char *r=cb_take(&b);if(!r)return false;free(c->role[role]);c->role[role]=r;return true;
+}
 static bool resolve(DocGraph *g,Clause *c){
-    if(!g->n||(g->observed&&!g->bridge)||c->scope!=S_ASSERT||c->speech)return true;
+    if(!g->n||!g->bridge||c->scope!=S_ASSERT||c->speech)return true;
     Clause *p=&g->v[g->n-1];if(p->japanese||c->japanese||p->scope!=S_ASSERT||p->speech||p->role[COMP]||p->role[PURPOSE])return true;
     char *a=c->role[ACTOR];const char *prior=NULL;
+    bool changed=false;
     if(a&&pron(a)){
         if(chat_equal(a,"it")){
             if(p->role[THEME]&&named(p->role[ACTOR])&&!named(p->role[THEME])&&!p->role[RECIP]&&!p->role[DEST]&&!p->role[PLACE])prior=p->role[THEME];
+            else if(p->role[ACTOR]&&bare(p->role[ACTOR])!=p->role[ACTOR]&&!p->role[THEME]&&!p->role[RECIP]&&!p->role[DEST]&&
+                !possible_person(g,p->role[ACTOR]))prior=p->role[ACTOR];
         }else if(chat_equal(a,"they")){
             if(p->role[ACTOR]&&(strstr(p->role[ACTOR]," and ")||lexical_nominal_plural(p->role[ACTOR]))&&!p->role[RECIP])prior=p->role[ACTOR];
-        }else if(named(p->role[ACTOR])&&!p->role[RECIP]&&!p->role[THEME]&&!p->role[DEST])prior=p->role[ACTOR];
-        if(prior){char *r=chat_dup(prior);ChatBuf b={0};cb_add(&b,p->source);cb_add(&b,"\n");cb_add(&b,c->source);char *proof=cb_take(&b);if(!r||!proof){free(r);free(proof);return false;}free(c->role[ACTOR]);c->role[ACTOR]=r;free(c->source);c->source=proof;}
-    }return true;
+        }else if(person_antecedent(g,p))prior=p->role[ACTOR];
+        char *owner=NULL;
+        if(!prior&&(chat_equal(a,"he")||chat_equal(a,"she"))&&p->role[ACTOR]&&!p->role[RECIP]&&!p->role[DEST]&&!possible_person(g,p->role[THEME])){
+            const char *poss=strstr(p->role[ACTOR],"'s ");
+            if(poss&&!possible_person(g,poss+3)){
+                owner=chat_slice(p->role[ACTOR],(size_t)(poss-p->role[ACTOR]));
+                if(owner&&named(owner))prior=owner;
+            }
+        }
+        if(prior){if(!replace_role(c,ACTOR,prior,NULL)){free(owner);return false;}changed=true;}
+        free(owner);
+    }
+    /* An explicit possessed attribute retains its owner as part of its
+       subject. It does not become the person in the next sentence. */
+    if(!changed&&a&&person_antecedent(g,p)){
+        Tokens t;tokens(a,&t);
+        if(t.n>1&&in(&t,0,"his|her")&&!possible_person(g,t.t[1].a)){
+            ChatBuf b={0};
+            if(!cb_add(&b,p->role[ACTOR])||!cb_add(&b,"'s ")||!cb_add(&b,t.t[1].a)){free(b.s);return false;}
+            char *owned=cb_take(&b);if(!owned)return false;
+            free(c->role[ACTOR]);c->role[ACTOR]=owned;changed=true;
+        }
+    }
+    /* Recipients of a subsequent transfer may refer to the unique named
+       previous actor, but never to the current actor (reflexive case). */
+    if(c->role[RECIP]&&one(c->role[RECIP],"him|her")&&person_antecedent(g,p)&&
+       c->role[ACTOR]&&!pron(c->role[ACTOR])&&!same(c->role[ACTOR],p->role[ACTOR])){
+        if(!replace_role(c,RECIP,p->role[ACTOR],NULL))return false;
+        changed=true;
+    }
+    if(changed){
+        ChatBuf b={0};
+        if(!cb_add(&b,p->source)||!cb_add(&b,"\n")||!cb_add(&b,c->source)){free(b.s);return false;}
+        char *proof=cb_take(&b);if(!proof)return false;free(c->source);c->source=proof;
+    }
+    return true;
 }
 /* Build a bounded coordinated clause group before publishing any frame.
  * The second clause must license its own finite predicate or inherit
@@ -563,6 +655,7 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         }
         break;
     }
+    g->bridge=false;
     return true;
 }
 /* Identity compilation is performed after all source frames are present.
@@ -708,7 +801,8 @@ bool doc_graph_build_observed(const Knowledge *k,const char *body,DocGraph **out
 bool doc_graph_source_limited(const DocGraph *g){return !g||g->limited;}
 /* Query inversion uses the same predicate and adjunct parser. It binds
  * only explicit coordinates; it cannot create a missing participant. */
-typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person;} DQuery;
+typedef enum {MEASURE_NONE,MEASURE_AGE,MEASURE_EXTENT,MEASURE_AMOUNT,MEASURE_HEIGHT,MEASURE_WIDTH,MEASURE_WEIGHT,MEASURE_DISTANCE,MEASURE_SPEED} Measure;
+typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person;Measure measure;const char *time_prep;} DQuery;
 static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(DQuery){0};}
 /* Preserve the literal participant, canonical candidate and proof
  * separately. Ambiguity blocks only matching coordinates, not unrelated
@@ -801,6 +895,32 @@ static bool participant_role(size_t role){return role==ACTOR||role==THEME||role=
 static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const char *b,unsigned t,IdentityProof *proof){
     return participant_role(role)?identity_match(g,a,b,t,proof):same(a,b)?IDREF_MATCH:IDREF_NONE;
 }
+static bool short_form(const char *longer,const char *shorter){
+    if(!description(longer)||!description(shorter)||!definite(shorter))return false;
+    const char *a=bare(longer),*b=bare(shorter);size_t n=strlen(a),m=strlen(b);
+    return n>m&&a[n-m-1]==' '&&chat_equal(a+n-m,b);
+}
+static RefMatch short_reference(const DocGraph *g,const Clause *c,size_t role,const char *q,IdentityProof *proof){
+    if(!definite(q)||!participant_role(role))return IDREF_NONE;
+    const char *candidate=c->role[role],*full=NULL;
+    if(short_form(candidate,q))full=candidate;
+    if(role==ACTOR&&short_form(c->alias,q))full=c->alias;
+    if(!full)return IDREF_NONE;
+    const char *owner=NULL;
+    for(size_t i=0;i<g->n;i++){
+        const Clause *x=&g->v[i];
+        for(size_t j=0;j<ROLE_N;j++)if(participant_role(j)){
+            const char *v=x->role[j];
+            if(short_form(v,q)&&!same(v,full))return IDREF_AMBIGUOUS;
+            if(indefinite(v)&&same(v,q))return IDREF_AMBIGUOUS;
+        }
+        if(short_form(x->alias,q)){
+            if(!same(x->alias,full)||(owner&&!same(owner,x->role[ACTOR])))return IDREF_AMBIGUOUS;
+            owner=x->role[ACTOR];
+        }
+    }
+    identity_proof(proof,c->source);return IDREF_MATCH;
+}
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
     if(c->japanese!=x->japanese)return IDREF_NONE;
@@ -809,10 +929,15 @@ static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,Id
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     if(q->passive&&!(c->aspect&A_PASSIVE))return IDREF_NONE;
     if(x->complement&&x->complement!=c->complement)return IDREF_NONE;
+    if(q->time_prep){
+        if(!c->role[TIME])return IDREF_NONE;
+        Tokens tt;tokens(c->role[TIME],&tt);if(!eq(&tt,0,q->time_prep))return IDREF_NONE;
+    }
     bool ambiguous=false;
     for(size_t i=0;i<ROLE_N;i++)if(x->role[i]){
         RefMatch m=role_match(g,i,c->role[i],x->role[i],c->tense,proof);
         if(i==ACTOR&&m==IDREF_NONE&&same(c->alias,x->role[i])&&!definite(x->role[i]))m=IDREF_MATCH;
+        if(m==IDREF_NONE)m=short_reference(g,c,i,x->role[i],proof);
         if(m==IDREF_NONE)return IDREF_NONE;
         if(m==IDREF_AMBIGUOUS)ambiguous=true;
     }
@@ -878,6 +1003,40 @@ static char *quantity(const DocGraph*g,const char *value,const char *name,Identi
             }
         }
         a=z+1;
+    }
+    return NULL;
+}
+/* Quantities are copied from an explicit role; dimensions are not
+ * inferred from its value or converted to unrelated units. */
+static char *measure_value(const Clause *c,Measure kind){
+    const char *fields[]={c->role[THEME],c->role[TIME],c->role[MANNER],c->role[PLACE],c->role[DEST]};
+    for(size_t f=0;f<sizeof fields/sizeof *fields;f++)if(fields[f]){
+        Tokens t;tokens(fields[f],&t);
+        for(size_t i=0;i<t.n;i++){
+            size_t a=i,j=i;
+            bool currency=in(&t,i,"$|£|€|¥");
+            if(currency)j++;
+            if(j>=t.n)continue;
+            if(!isdigit((unsigned char)t.t[j].word[0])&&!in(&t,j,"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half|quarter"))continue;
+            j++;
+            while(j<t.n&&(in(&t,j,"one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million")||(eq(&t,j,".")&&j+1<t.n&&isdigit((unsigned char)t.t[j+1].word[0])))){
+                if(eq(&t,j,"."))j+=2;else j++;
+            }
+            bool duration=in(&t,j,"second|seconds|minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years");
+            bool length=in(&t,j,"mm|cm|m|km|millimeter|millimeters|centimeter|centimeters|meter|meters|kilometer|kilometers|inch|inches|foot|feet|yard|yards|mile|miles");
+            bool mass=in(&t,j,"g|kg|gram|grams|kilogram|kilograms|pound|pounds|ounce|ounces|ton|tons");
+            bool money=currency||in(&t,j,"dollar|dollars|yen|euro|euros|pence|cents|pounds");
+            bool ok=false;
+            if(kind==MEASURE_AGE)ok=duration&&eq(&t,j+1,"old");
+            else if(kind==MEASURE_EXTENT)ok=(duration&&f==1)||(length&&eq(&t,j+1,"long"));
+            else if(kind==MEASURE_AMOUNT)ok=money;
+            else if(kind==MEASURE_HEIGHT)ok=length&&in(&t,j+1,"high|tall");
+            else if(kind==MEASURE_WIDTH)ok=length&&eq(&t,j+1,"wide");
+            else if(kind==MEASURE_WEIGHT)ok=mass;
+            else if(kind==MEASURE_DISTANCE)ok=length;
+            else if(kind==MEASURE_SPEED)ok=in(&t,j,"mph|kph|km/h");
+            if(ok)return slice(&t,a,currency?j:j+1);
+        }
     }
     return NULL;
 }
@@ -958,8 +1117,11 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         if(q->open&&cursor_unbound(c)){r->identity_blocked=true;continue;}
-        const char *val=q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
-        if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val)))))continue;
+        char *dimension=q->measure?measure_value(c,q->measure):NULL;
+        if(q->measure&&!dimension)continue;
+        if(dimension)r->semantic_used=true;
+        const char *val=dimension?dimension:q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
+        if(!val||(!q->polar&&(c->negative!=q->c.negative||(!q->count&&!described_class(g,c,val,q->class_name,&proof))||(q->ask==ACTOR&&pron(val))))){free(dimension);continue;}
         if(q->polar&&c->negative!=q->c.negative){
             bool extra=false;for(size_t role=THEME;role<ROLE_N;role++)if(c->role[role]&&!q->c.role[role])extra=true;
             if(extra)continue;
@@ -969,11 +1131,11 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
             if(target.ambiguous){r->identity_blocked=true;continue;}
             if(target.name){val=target.name;identity_proof(&proof,target.source);}
         }
-        char *qty=q->count?quantity(g,val,q->class_name,&proof):NULL;
+        char *qty=q->count?quantity(g,val,q->class_name,&proof):dimension;
         if(q->count&&!qty)continue;
         if(qty)val=qty;
         if(!q->polar)for(size_t j=0;j<g->n;j++)if(g->v[j].scope==S_ASSERT&&g->v[j].negative!=c->negative&&same_fact(g,c,&g->v[j])){r->conflict=true;break;}
-        exact=true;r->handled=true;r->polar=q->polar;cursor_note(r,c,q,i);
+        exact=true;r->handled=true;r->polar=q->polar;if(!q->measure&&!q->time_prep)cursor_note(r,c,q,i);
         const char *shown=q->polar||q->ask!=THEME||q->open||c->speech?val:bare(val);
         char *literal=NULL;
         if(!q->polar&&c->role[COMP]&&val==c->role[COMP]){
@@ -1173,6 +1335,17 @@ static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
         if(eq(t,i,"where"))q->ask=PLACE;else if(eq(t,i,"when"))q->ask=TIME;else if(eq(t,i,"why"))q->ask=CAUSE;else if(eq(t,i,"how"))q->ask=MANNER;else if(eq(t,i,"whom"))q->ask=RECIP;else q->ask=THEME;
         q->person=in(t,wh,"who|whom");
         i++;
+        if(eq(t,wh,"how")&&i<t->n){
+            if(eq(t,i,"old"))q->measure=MEASURE_AGE;
+            else if(eq(t,i,"long"))q->measure=MEASURE_EXTENT;
+            else if(eq(t,i,"much"))q->measure=MEASURE_AMOUNT;
+            else if(in(t,i,"high|tall"))q->measure=MEASURE_HEIGHT;
+            else if(eq(t,i,"wide"))q->measure=MEASURE_WIDTH;
+            else if(eq(t,i,"heavy"))q->measure=MEASURE_WEIGHT;
+            else if(eq(t,i,"far"))q->measure=MEASURE_DISTANCE;
+            else if(eq(t,i,"fast"))q->measure=MEASURE_SPEED;
+            if(q->measure){i++;q->ask=MANNER;}
+        }
         if(eq(t,wh,"how")&&eq(t,wh+1,"many")){
             q->count=true;q->ask=THEME;i++;
             size_t j=i;while(j<t->n&&!aux(t->t[j].word)&&!punct(t,j))j++;
@@ -1181,7 +1354,7 @@ static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
         }
         if(eq(t,wh,"which")||eq(t,wh,"what")){
             size_t j=i;while(j<t->n&&!aux(t->t[j].word)&&!punct(t,j))j++;
-            if(j>i&&j<t->n&&aux(t->t[j].word)){q->class_name=slice(t,i,j);if(!q->class_name)return false;i=j;}
+            if(j>i&&j<t->n&&aux(t->t[j].word)){q->class_name=slice(t,(in(t,i,"kind|type|sort")&&eq(t,i+1,"of")&&j>i+2)?i+2:i,j);if(!q->class_name)return false;i=j;}
         }
     }
     *start=i;return true;
@@ -1282,7 +1455,7 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
         for(size_t j=a+1;j<z&&ok;j++){
             if(!np(&t,a,j))continue;
             Pred p={0};if(!predicate(k,&t,j,z,LX_THIRD|LX_PAST|LX_BASE,&p))continue;
-            DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=slice(&t,a,j);
+            DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=slice(&t,(in(&t,a,"kind|type|sort")&&eq(&t,a+1,"of")&&j>a+2)?a+2:a,j);
             if(!q.class_name){ok=false;break;}
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
             if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
@@ -1308,16 +1481,20 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
                 strcpy(c.lemma,p.lemma);c.tense=p.tense;c.aspect=p.aspect;c.negative=p.negative;c.scope=p.scope;strcpy(c.modal_word,p.modal_word);c.speech=speechverb(p.lemma);
                 if((p.aspect&A_PASSIVE))c.role[THEME]=chat_dup(subject);else c.role[ACTOR]=chat_dup(subject);
                 size_t tail=st.n;int ask=pattern.ask;
-                if(!pattern.polar&&tail>p.end&&in(&st,tail-1,"from|to|by|with")){
+                if(!pattern.polar&&tail>p.end&&in(&st,tail-1,"from|to|by|with|until|since")){
+                    if(in(&st,tail-1,"until|since")&&ask!=TIME){clause_free(&c);free(subject);free(raw);continue;}
+
                     if(eq(&st,tail-1,"from"))ask=ORIGIN;
                     else if(eq(&st,tail-1,"by"))ask=ACTOR;
                     else if(eq(&st,tail-1,"with"))ask=TOOL;
+                    else if(in(&st,tail-1,"until|since"))ask=TIME;
                     else ask=c.speech||recipient_verb(c.lemma)?RECIP:DEST;
                     tail--;
                 }
                 if((c.role[ACTOR]||c.role[THEME])&&roles(k,&st,p.end,tail,&c,NULL)){
                     DQuery q={0};q.c=c;c=(Clause){0};q.ask=ask;q.polar=pattern.polar;q.open=!q.polar&&eq(&t,0,"what")&&chat_equal(q.c.lemma,"do")&&!q.c.role[THEME];
-                    q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;q.person=pattern.person;
+                    q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;q.person=pattern.person;q.measure=pattern.measure;
+                    if(tail<st.n&&in(&st,tail,"until|since"))q.time_prep=st.t[tail].word;
                     /* A pro-verb is a missing embedded action, not an
                        assertion that the source action was 'do'. */
                     if(!q.polar&&eq(&t,0,"what")&&!q.class_name){
