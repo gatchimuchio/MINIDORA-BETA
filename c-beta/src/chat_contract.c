@@ -17,6 +17,14 @@ bool contract_clone(const OutContract *c,OutContract *out){
     return true;
 fail:contract_free(out);return false;
 }
+void form_snapshot_free(FormSnapshot *s){free(s->base);contract_free(&s->format);*s=(FormSnapshot){0};}
+bool form_snapshot_set(FormSnapshot *s,const char *base,const OutContract *format){
+    FormSnapshot v={0};v.base=chat_dup(base);
+    if(!v.base||(format&&!contract_clone(format,&v.format))){form_snapshot_free(&v);return false;}
+    free(v.format.request);v.format.request=NULL;v.format.owner=0;v.format.additive=v.format.reset=false;
+    v.format.english=chat_is_english(base);
+    form_snapshot_free(s);*s=v;return true;
+}
 static bool rule_same(const OutRule *a,const OutRule *b){
     if(a->scope!=b->scope||a->measure!=b->measure||a->unit!=b->unit)return false;
     if(!a->literal||!b->literal)return a->literal==b->literal;
@@ -35,10 +43,17 @@ static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
     if(r->literal&&!next->literal)return false;
     c->rule_count++;c->handled=true;c->contradictory|=r->range.min>r->range.max;return true;
 }
+static bool contract_merge(OutContract *c,OutContract *v);
 bool contract_update(OutContract *c,const OutContract *change){
-    OutContract next={0};if(!contract_clone(c,&next))return false;
+    OutContract next={0};if(!change->reset&&!contract_clone(c,&next))return false;
+    if(change->additive){
+        OutContract delta={0};if(!contract_clone(change,&delta))goto fail;
+        bool ok=contract_merge(&next,&delta);contract_free(&delta);if(!ok)goto fail;
+        next.english=change->english;
+        goto adopted;
+    }
     for(size_t i=0;i<OUT_UNITS;i++)if(change->range[i].active)next.range[i]=change->range[i];
-    next.handled|=change->handled;next.english=change->english;
+    next.handled|=change->handled&&!change->reset;next.english=change->english;
     next.json|=change->json;next.quoted|=change->quoted;next.no_comma|=change->no_comma;if(change->bullets&&!change->numbered){
         if(next.numbered&&next.range[OUT_NUMBERED].active&&!change->range[OUT_BULLETS].active)next.range[OUT_BULLETS]=next.range[OUT_NUMBERED];
         next.numbered=false;next.range[OUT_NUMBERED]=(OutRange){0};
@@ -54,7 +69,8 @@ bool contract_update(OutContract *c,const OutContract *change){
     REPLACE(prefix);REPLACE(suffix);
     for(size_t i=0;i<change->rule_count;i++)if(!rule_insert(&next,&change->rules[i],true))goto fail;
 #undef REPLACE
-    free(next.request);next.request=NULL;next.owner=0;contract_free(c);*c=next;return true;
+    adopted:
+    free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=false;contract_free(c);*c=next;return true;
 fail:contract_free(&next);return false;
 }
 static bool range_add(OutContract *c,int unit,size_t lo,size_t hi){
@@ -220,9 +236,9 @@ static bool parse_clause(OutContract *c,const char *raw){
     const char *lex=a;const char *const subjects[]={"your response ","your answer ","the response ","the answer ","the text "};
     for(size_t i=0;i<sizeof(subjects)/sizeof(*subjects);i++)if(at(lex,subjects[i])){lex+=strlen(subjects[i]);break;}
     if(parse_count(c,a)||parse_case(c,a)||parse_scoped(c,a)){}
-    else if(chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
-    else if(chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
-    else if(chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
+    else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
+    else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
+    else if(chat_equal(a,"json")||chat_equal(a,"in json")||chat_equal(a,"format your answer as json")||chat_equal(a,"respond in json")||chat_equal(a,"answer in json")||chat_equal(a,"as json")||chat_equal(a,"use json")||chat_equal(a,"JSON形式で答えて")||chat_equal(a,"JSON形式で")){c->json=true;c->handled=true;}
     else if(chat_equal(a,"do not use commas")||chat_equal(a,"do not use any commas")||chat_equal(a,"no commas")||chat_equal(a,"avoid commas")||chat_equal(a,"you are not allowed to use any commas in your response")||chat_equal(a,"読点を使わないで")||chat_equal(a,"読点を使わずに")){c->no_comma=true;c->handled=true;}
     else if(chat_equal(a,"wrap your response in double quotation marks")||chat_equal(a,"wrap your entire response with double quotation marks")||chat_equal(a,"wrap your whole response with double quotation marks")||chat_equal(a,"enclose the answer in double quotation marks")){c->quoted=true;c->handled=true;}
     else if(at(a,"start with "))ok=literal(c,&c->prefix,a+11);
@@ -278,13 +294,45 @@ static bool clauses(OutContract *c,const char *raw,unsigned depth){
     }
     return false;
 }
+/* Pure format changes bind to a previous accepted output, not to the
+ * input prompt or an arbitrary earlier topic. An additive operation
+ * intersects requirements; a normal edit replaces the selected axis.
+ * Explicit reset restores the adopted unformatted content. */
+static bool reset_surface(const char *s){
+    return chat_equal(s,"plain text")||chat_equal(s,"as plain text")||chat_equal(s,"in plain text")||chat_equal(s,"without formatting")||chat_equal(s,"書式なし")||chat_equal(s,"プレーンテキスト");
+}
 static bool previous_contract(const char *input,OutContract *c){
-    const char *const heads[]={"format the previous answer ","format the previous response ","format your last answer ","make the previous answer ","make your last answer ","format the draft ","make the draft ","put the draft ","put the previous answer "};
-    const unsigned owners[]={1,1,1,1,1,2,2,2,1};
-    for(size_t i=0;i<sizeof(heads)/sizeof(*heads);i++)if(at(input,heads[i])){
-        char *raw=chat_trim(input+strlen(heads[i]));if(!raw)return false;
-        const char *body=raw;if(at(body,"in ")&&!at(body,"in exactly ")&&!at(body,"in at least ")&&!at(body,"in at most "))body+=3;
-        bool ok=clauses(c,body,0);free(raw);if(ok)c->owner=owners[i];return ok;
+    const char *a=input;if(at(a,"please "))a+=7;
+    bool additive=false;
+    if(at(a,"also ")){a+=5;additive=true;}else if(at(a,"additionally ")){a+=13;additive=true;}
+    const struct {const char *head;unsigned owner;bool reset;} forms[]={
+        {"format the previous answer ",1,false},{"format the previous response ",1,false},{"format your last answer ",1,false},
+        {"make the previous answer ",1,false},{"make your last answer ",1,false},{"format the draft ",2,false},
+        {"make the draft ",2,false},{"put the draft ",2,false},{"put the previous answer ",1,false},
+        {"format it ",1,false},{"make it ",1,false},{"put it ",1,false},{"keep it to ",1,false},
+        {"rewrite it ",1,false},{"reformat it ",1,false},{"reformat the draft ",2,false},
+        {"remove all formatting from the previous answer",1,true},{"remove all formatting from the draft",2,true},
+        {"remove all formatting from it",1,true},{"前の回答を",1,false},{"直前の回答を",1,false},{"下書きを",2,false}
+    };
+    for(size_t i=0;i<sizeof(forms)/sizeof(*forms);i++)if(at(a,forms[i].head)){
+        char *raw=chat_trim(a+strlen(forms[i].head));if(!raw)return false;clean(raw);
+        const char *body=raw;
+        bool pure_reset=forms[i].reset&&!*body;
+        if(at(body,"in ")&&!at(body,"in exactly ")&&!at(body,"in at least ")&&!at(body,"in at most "))body+=3;
+        bool reset=pure_reset||reset_surface(body);
+        OutContract tmp={0};bool ok=reset||clauses(&tmp,body,0);
+        free(raw);
+        if(ok){tmp.english=c->english;tmp.handled=true;tmp.owner=forms[i].owner;tmp.additive=additive;tmp.reset=reset;*c=tmp;return true;}
+        contract_free(&tmp);
+    }
+    /* An otherwise complete standalone response-control clause does not
+       contain its own content request. Do not treat a new writing task
+       or source payload as this operation. */
+    const char *const standalone[]={"respond in ","answer in ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response "};
+    bool eligible=additive;
+    for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
+    if(eligible){
+        OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;*c=tmp;return true;}contract_free(&tmp);
     }
     return false;
 }

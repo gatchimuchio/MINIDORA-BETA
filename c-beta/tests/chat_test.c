@@ -420,6 +420,39 @@ static void integrated_content_acceptance(void){
     check(d,"Format the draft in between 1 and 2 paragraphs and in uppercase","REPORT RESULT",true);
     md_chat_close(d);
 }
+/* Independent multi-turn requirements: retain semantic output and the
+ * adopted constraint set, not a formatted string or failure message. */
+static void retained_form_acceptance(const MdChatConfig *config){
+    MdChat *d=md_chat_open(config);assert(d);
+    exact_document(d,"Passage: The gauge is in a locker. Question: Where is the gauge? Respond in JSON.","{\"answer\":\"in a locker\"}");
+    exact_document(d,"Make it in JSON.","{\"answer\":\"in a locker\"}");
+    exact_document(d,"Also do not use commas.","{\"answer\":\"in a locker\"}");
+    check(d,"Also include the word \"absent\".","could not be fulfilled",false);
+    exact_document(d,"Format the previous answer as plain text.","in a locker");
+    exact_document(d,"Make it uppercase.","IN A LOCKER");
+    exact_document(d,"Also end with \"OK\".","IN A LOCKER OK");
+    check(d,"Also answer in lowercase.","could not be fulfilled",false);
+    exact_document(d,"Make it lowercase and end with \"ok\".","in a locker ok");
+    exact_document(d,"Remove all formatting from it.","in a locker");
+    check(d,"What is the capital of France?","Paris",true);
+    check(d,"Make it uppercase.","PARIS",true);
+    check(d,"What is the capital of Japan?","Tokyo",true);
+    check(d,"Make it lowercase.","tokyo",true);
+    check(d,"What is the capital of my private unregistered Thira?","",false);
+    check(d,"Make it uppercase.","could not be fulfilled",false);
+    exact_document(d,"Write a report: Result: Calibration confirmed.","Result: Calibration confirmed.\n");
+    exact_document(d,"Format the draft as JSON.","{\"answer\":\"Result: Calibration confirmed.\\n\"}");
+    check(d,"Save the draft as \"calibration surface\".","version 1",true);
+    exact_document(d,"Format the draft as plain text.","Result: Calibration confirmed.\n");
+    check(d,"Restore draft named \"calibration surface\" version 1.","answer",true);
+    exact_document(d,"Format the draft as plain text.","Result: Calibration confirmed.\n");
+    exact_document(d,"Format the draft in uppercase.","RESULT: CALIBRATION CONFIRMED.\n");
+    exact_document(d,"Format the draft in lowercase.","result: calibration confirmed.\n");
+    check(d,"Calculate 12 * 7.","84",true);
+    check(d,"Start with \"Computed\".","Computed",true);
+    check(d,"Write a report based on the previous answer.","84",true);
+    md_chat_close(d);
+}
 /* Independent capability acceptance, using newly authored source material
  * and ordinary dialogue. No benchmark examples or answer keys. */
 static void integrated_author_reading(const MdChatConfig *config){
@@ -791,6 +824,7 @@ int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
+    retained_form_acceptance(&config);
     integrated_author_reading(&config);
     form_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);

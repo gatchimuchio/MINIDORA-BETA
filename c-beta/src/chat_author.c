@@ -373,8 +373,8 @@ bool author_render(const AuthorPlan *p,char **candidate,char **proof){return aut
  * the propositions or required acts; actual output verification is still
  * the sole acceptance condition. The bounded search is not a claim that
  * all satisfiable text constraints are decidable by these surfaces. */
-bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **observation,bool *fulfilled){
-    *candidate=*proof=*observation=NULL;*fulfilled=false;
+bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **observation,bool *fulfilled,char **base){
+    *candidate=*proof=*observation=NULL;*fulfilled=false;*base=NULL;
     if(!p->valid||!p->count)return true;
     uint32_t all=(UINT32_C(1)<<p->count)-1u,masks[128];size_t n=0;
     masks[n++]=0;masks[n++]=all;
@@ -393,8 +393,10 @@ bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **obs
                 if(p->format.handled)ok=contract_realize(&p->format,raw,&out,&pass,&obs);
                 else{out=raw;raw=NULL;pass=true;}
                 if(ok&&(pass||!*candidate)){
-                    free(*candidate);free(*proof);free(*observation);
-                    *candidate=out;*proof=plan;*observation=obs;out=plan=obs=NULL;*fulfilled=pass;
+                    char *plain=chat_dup(raw?raw:out);
+                    if(!plain)ok=false;
+                    if(ok){free(*base);*base=plain;free(*candidate);free(*proof);free(*observation);
+                    *candidate=out;*proof=plan;*observation=obs;out=plan=obs=NULL;*fulfilled=pass;}
                 }
             }
             free(raw);free(plan);free(out);free(obs);
@@ -402,6 +404,6 @@ bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **obs
         }
         if(p->format.contradictory||p->format.unparsed_constraint)break;
     }
-    if(!ok){free(*candidate);free(*proof);free(*observation);*candidate=*proof=*observation=NULL;*fulfilled=false;}
+    if(!ok){free(*base);*base=NULL;free(*candidate);free(*proof);free(*observation);*candidate=*proof=*observation=NULL;*fulfilled=false;}
     return ok;
 }

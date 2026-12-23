@@ -18,13 +18,18 @@ typedef struct {
     OutRule rules[OUT_RULE_MAX];size_t rule_count;
     char *request,*prefix,*suffix;
     bool handled,english,json,quoted,no_comma,bullets,numbered,contradictory,unparsed_constraint;
-    bool uppercase,lowercase;
+    bool uppercase,lowercase,additive,reset; /* revision controls, not output predicates */
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 bool contract_parse(const char *input,OutContract *c);
 void contract_free(OutContract *c);
 bool contract_clone(const OutContract *c,OutContract *out);
 bool contract_update(OutContract *c,const OutContract *change);
+/* Adopted content and its output contract are distinct from the printed
+ * result. The snapshot never stores an unaccepted diagnostic surface. */
+typedef struct {char *base;OutContract format;} FormSnapshot;
+void form_snapshot_free(FormSnapshot *s);
+bool form_snapshot_set(FormSnapshot *s,const char *base,const OutContract *format);
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation);
 /* Independent pure verification; realization can compare multiple
    semantics-preserving surfaces against the same predicate set. */

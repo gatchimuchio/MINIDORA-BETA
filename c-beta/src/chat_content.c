@@ -218,14 +218,27 @@ typedef struct {
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
 static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);}
 static void corpus_free(Corpus *c){for(size_t i=0;i<c->n;i++)unit_free(&c->u[i]);free(c->u);*c=(Corpus){0};}
-struct ContentMaterial {Corpus c;AuthorPlan *author;};
+struct ContentMaterial {Corpus c;AuthorPlan *author;FormSnapshot form;};
+const FormSnapshot *content_material_form(const ContentMaterial *m){return m&&m->form.base?&m->form:NULL;}
+bool content_material_set_form(ContentMaterial **m,const FormSnapshot *form){
+    if(!form||!form->base||!form->format.handled){
+        if(*m)form_snapshot_free(&(*m)->form);
+        return true;
+    }
+    bool created=!*m;
+    if(created){*m=calloc(1,sizeof(**m));if(!*m)return false;}
+    if(!form_snapshot_set(&(*m)->form,form->base,&form->format)){
+        if(created){content_material_free(*m);*m=NULL;}return false;
+    }
+    return true;
+}
 const AuthorPlan *content_material_author(const ContentMaterial *m){return m?m->author:NULL;}
 bool content_material_from_author(const AuthorPlan *p,ContentMaterial **m){
     *m=calloc(1,sizeof(**m));if(!*m)return false;
     (*m)->author=calloc(1,sizeof(AuthorPlan));if(!(*m)->author||!author_clone(p,(*m)->author)){content_material_free(*m);*m=NULL;return false;}
     return true;
 }
-void content_material_free(ContentMaterial *m){if(m){corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
+void content_material_free(ContentMaterial *m){if(m){form_snapshot_free(&m->form);corpus_free(&m->c);if(m->author){author_free(m->author);free(m->author);}free(m);}}
 static bool unit_clone(const Unit *in,Unit *out){
     *out=*in;
     out->raw=out->subject=out->relation=out->value=out->q_unit=out->left=out->right=out->origin=out->event_key=out->event_actor=out->event_alt=NULL;
@@ -235,11 +248,18 @@ static bool unit_clone(const Unit *in,Unit *out){
     return true;
 }
 bool content_material_clone(const ContentMaterial *m,ContentMaterial **copy){
-    *copy=NULL;if(!m)return true;if(m->author)return content_material_from_author(m->author,copy);
-    ContentMaterial *z=calloc(1,sizeof(*z));if(!z)return false;
-    z->c.english=m->c.english;z->c.limited=m->c.limited;
-    z->c.u=calloc(m->c.n?m->c.n:1,sizeof(*z->c.u));if(!z->c.u){free(z);return false;}
-    for(size_t i=0;i<m->c.n;i++)if(!unit_clone(&m->c.u[i],&z->c.u[z->c.n++])){content_material_free(z);return false;}
+    *copy=NULL;if(!m)return true;
+    ContentMaterial *z=NULL;
+    if(m->author){if(!content_material_from_author(m->author,&z))return false;}
+    else{
+        z=calloc(1,sizeof(*z));if(!z)return false;
+        z->c.english=m->c.english;z->c.limited=m->c.limited;
+        if(m->c.u){
+            z->c.u=calloc(m->c.n?m->c.n:1,sizeof(*z->c.u));if(!z->c.u){free(z);return false;}
+            for(size_t i=0;i<m->c.n;i++)if(!unit_clone(&m->c.u[i],&z->c.u[z->c.n++])){content_material_free(z);return false;}
+        }
+    }
+    if(!content_material_set_form(&z,&m->form)){content_material_free(z);return false;}
     *copy=z;return true;
 }
 static bool unsafe_term(const char *s){
@@ -359,7 +379,7 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
         size_t start=c->n;
         if(s->material&&s->material->author){
             if(s->text&&*s->text){ok=unit_add(k,c,s->text,i,0,"Authored communication; not factual evidence");if(ok&&c->n>start){Unit *u=&c->u[c->n-1];u->property=u->linked=u->recognized=false;u->discourse=DOC_EDGE_NONE;free(u->event_key);free(u->event_actor);free(u->event_alt);u->event_key=u->event_actor=u->event_alt=NULL;}}else c->limited=true;
-        }else if(s->material){
+        }else if(s->material&&s->material->c.u){
             const Corpus *src=&s->material->c;
             c->limited|=src->limited;
             for(size_t j=0;j<src->n&&ok;j++){
@@ -379,7 +399,7 @@ static bool corpus_build(const Knowledge *k,const ContentSource *sources,size_t 
         }else c->limited=true;
         for(size_t j=start;j<c->n&&ok;j++){
             Unit *u=&c->u[j];
-            if(!s->material&&s->label){
+            if((!s->material||(!s->material->author&&!s->material->c.u))&&s->label){
                 ChatBuf b={0};cb_fmt(&b,"%s [%zu]%s%s",s->label,u->ordinal+1,u->origin?": ":"",u->origin?u->origin:"");
                 char *origin=cb_take(&b);if(!origin)ok=false;else{free(u->origin);u->origin=origin;}
             }

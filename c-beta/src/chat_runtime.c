@@ -210,7 +210,7 @@ MdChat *md_chat_open(const MdChatConfig *config){
 }
 void md_chat_close(MdChat *c){
     if(!c)return;
-    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
+    kb_close(&c->knowledge);md_decision_session_free(&c->decision);sem_focus_free(&c->focus);logic_free(&c->premise_context);relation_free(&c->relation_context);event_graph_free(&c->events);conv_context_free(&c->conversation);meaning_graph_free(&c->meaning);reference_free(&c->reference);reference_free(&c->reading);event_graph_free(&c->reading_events);reading_index_free(&c->reading_index);reading_index_free(&c->reference_index);event_graph_free(&c->reference_events);result_free(&c->result);result_free(&c->pending_result);result_free(&c->answer_form_result);form_snapshot_free(&c->answer_form);form_snapshot_free(&c->pending_form);task_archive_free(&c->tasks);named_drafts_free(&c->documents);content_material_free(c->document_material);content_material_free(c->pending_material);
     free(c->search_endpoint);free(c->last_topic);free(c->last_relation);free(c->last_input);free(c->last_answer);free(c->last_document);
     for(size_t i=0;i<c->turn_count;i++){free(c->history[i].input);free(c->history[i].answer);}free(c);
 }
@@ -993,6 +993,14 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
     }
     const char *failure=p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
     OutContract contract={0};ok=ok&&(format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract));
+    /* A semantic edit of a selected draft keeps its prior accepted
+       format unless the user explicitly changes those dimensions. */
+    const FormSnapshot *prior_form=p.owner==ART_DRAFT&&p.op==ART_REPHRASE?content_material_form(c->document_material):NULL;
+    if(ok&&prior_form){
+        OutContract adopted={0};ok=contract_clone(&prior_form->format,&adopted)&&contract_update(&adopted,&contract);
+        if(ok){contract_free(&contract);contract=adopted;source=prior_form->base;contract.english=chat_is_english(source);}
+        else contract_free(&adopted);
+    }
     /* Unsupported requested conditions cannot silently disappear. */
     const char *const constraints[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
     bool constrained=false;for(size_t i=0;i<sizeof(constraints)/sizeof(*constraints);i++)if(chat_contains(p.control,constraints[i]))constrained=true;
@@ -1019,6 +1027,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
             failure=tr(p.english,"意味関係を保持して言い換えられる構造を確認できません。","No meaning-preserving alternative expression could be established.");
             complete=changed==units&&changed>0;
         }else failure=tr(p.english,"指定資料から文書を構成できません。","The source could not be composed into the requested artifact.");
+        if(ok&&candidate)ok=form_snapshot_set(&c->pending_form,candidate,&contract);
         if(ok&&candidate&&contract.handled){
             char *realized=NULL;bool fulfilled=false;
             ok=contract_realize(&contract,candidate,&realized,&fulfilled,&observation);
@@ -1325,25 +1334,33 @@ static bool contract_adds_content(const OutContract *c){
     return false;
 }
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
-    const char *source=contract->owner==2?c->last_document:c->last_answer;
-    char *candidate=NULL,*observation=NULL;bool fulfilled=false;
-    bool ok=!source||contract_realize(contract,source,&candidate,&fulfilled,&observation);
+    const bool draft=contract->owner==2;
+    const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
+    const char *source=saved&&saved->base?saved->base:draft?c->last_document:NULL;
+    OutContract adopted={0};char *candidate=NULL,*observation=NULL;bool fulfilled=false;
+    bool ok=(!saved||!saved->base||contract_clone(&saved->format,&adopted))&&contract_update(&adopted,contract);
+    if(ok&&source){
+        adopted.english=chat_is_english(source);
+        ok=contract_realize(&adopted,source,&candidate,&fulfilled,&observation);
+    }
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};
     Evidence *e=ok?coordinate(&w,"利用者要求","既存出力の形式変更"):NULL;
     ok=ok&&e&&document_evidence(e,input,source,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
         if(reply->resolved){
-            if(contract->owner==2){
+            ok=form_snapshot_set(&c->pending_form,source,&adopted);
+            if(ok&&draft){
                 c->document_candidate=true;c->document_update_selected=true;
-                if(!contract_adds_content(contract)||!strcmp(candidate,source))ok=content_material_clone(c->document_material,&c->pending_material);
+                if(!contract_adds_content(&adopted)||!strcmp(candidate,source))ok=content_material_clone(c->document_material,&c->pending_material);
             }
+            if(ok&&!draft)ok=result_copy(&c->pending_result,&c->answer_form_result);
             reply->text=candidate;candidate=NULL;
         }
         else{ChatBuf b={0};cb_add(&b,tr(contract->english,"指定された既存出力または出力条件を満たせません。","The specified prior output or formatting conditions could not be fulfilled."));if(observation)cb_fmt(&b," %s",observation);reply->text=cb_take(&b);}
         ok=ok&&reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
-    free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+    contract_free(&adopted);free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
 /* One adopted author plan survives across explicit semantic edits and
  * named document snapshots. The format contract is bound to the plan,
@@ -1362,10 +1379,10 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
     if(!ok){author_free(&p);return false;}
     *handled=p.handled;if(!p.handled){author_free(&p);return true;}
     if(parsed->handled&&p.valid)ok=contract_update(&p.format,parsed);
-    char *candidate=NULL,*proof=NULL,*observation=NULL;
+    char *candidate=NULL,*proof=NULL,*observation=NULL,*plain=NULL;
     bool fulfilled=false;
-    if(ok&&p.valid)ok=author_satisfy(&p,&candidate,&proof,&observation,&fulfilled);
-    if(ok&&fulfilled)ok=content_material_from_author(&p,&c->pending_material);
+    if(ok&&p.valid)ok=author_satisfy(&p,&candidate,&proof,&observation,&fulfilled,&plain);
+    if(ok&&fulfilled)ok=content_material_from_author(&p,&c->pending_material)&&form_snapshot_set(&c->pending_form,plain,&p.format);
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};ChatBuf plan={0};
     if(ok&&proof)ok=cb_add(&plan,proof);
     if(ok&&observation)ok=cb_fmt(&plan,"\nOutput verification: %s",observation);
@@ -1383,7 +1400,7 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
         }
         ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
     }
-    free(candidate);free(proof);free(observation);free(plan.s);work_free(&w);md_decision_result_free(&d);author_free(&p);
+    free(plain);free(candidate);free(proof);free(observation);free(plan.s);work_free(&w);md_decision_result_free(&d);author_free(&p);
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
@@ -1475,7 +1492,8 @@ static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *han
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
-        c->reading_active=false;
+        if(format->owner==2)c->reading_active=false;
+        else{c->conversation_used=true;c->events.used=true;}
         bool authored=false,ok=author_turn(c,original,format,reply,&authored);
         if(ok&&!authored)ok=format_prior_turn(c,original,format,reply);
         *validated=true;return ok;
@@ -1536,25 +1554,37 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
     if(!ok||!reply->resolved){c->document_candidate=false;c->document_update_selected=false;}
     free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);return ok;
 }
+/* Publish only an accepted content surface and the exact contract used.
+ * A rejected format revision retains its selected preceding owner so
+ * a correction can retry without treating the diagnostic as content. */
+static bool publish_answer_form(MdChat *c,const MdChatReply *reply,bool retain){
+    if(!reply->resolved){if(!retain){form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);}return true;}
+    if(!c->pending_form.base&&!form_snapshot_set(&c->pending_form,reply->text,NULL))return false;
+    ResultSet result={0};if(!result_copy(&result,&c->pending_result))return false;
+    if(c->document_candidate&&!content_material_set_form(&c->pending_material,&c->pending_form)){result_free(&result);return false;}
+    form_snapshot_free(&c->answer_form);c->answer_form=c->pending_form;c->pending_form=(FormSnapshot){0};
+    result_free(&c->answer_form_result);c->answer_form_result=result;return true;
+}
 static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
-    result_free(&c->pending_result);
+    result_free(&c->pending_result);form_snapshot_free(&c->pending_form);
     OutContract format={0};bool validated=false;
     bool ok=contract_parse(input,&format);
     const char *control=ok&&format.handled&&format.request?format.request:input;
     if(ok)ok=chat_turn_unit_impl(c,control,input,&format,reply,&validated);
+    if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
     if(ok&&format.handled){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);
         if(ok&&c->turn_count){Turn *last=&c->history[c->turn_count-1];ok=chat_text(&last->input,input)&&chat_text(&last->answer,reply->text);}
     }
-    contract_free(&format);
+    if(ok)ok=publish_answer_form(c,reply,format.owner==1);
+    contract_free(&format);form_snapshot_free(&c->pending_form);
     if(ok){
         result_free(&c->result);c->last_resolved=reply->resolved;
         if(reply->resolved){c->result=c->pending_result;c->pending_result=(ResultSet){0};}
     }else md_chat_reply_free(reply);
     result_free(&c->pending_result);return ok;
 }
-
 /* Execute an adopted dependency plan through ordinary unit dispatch. Each
  * result retains its identity and each successful document is committed
  * independently; a failed prerequisite cannot become a content source. */
@@ -1646,6 +1676,9 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
         if(!c->result.complete)result_free(&c->result);
     }
     if(ok){reply->text=cb_take(&b);reply->resolved=resolved;reply->decision_actions=actions;ok=reply->text!=NULL;if(ok){history_add(c,input,reply->text);c->last_resolved=resolved;}}
+    /* The aggregate response supersedes intermediate step surfaces. */
+    form_snapshot_free(&c->answer_form);result_free(&c->answer_form_result);
+    if(ok&&resolved)ok=form_snapshot_set(&c->answer_form,reply->text,NULL)&&result_copy(&c->answer_form_result,&c->result);
     free(b.s);free(plan.s);work_free(&w);md_decision_result_free(&d);task_free(&p);
     if(!ok)md_chat_reply_free(reply);
     return ok;

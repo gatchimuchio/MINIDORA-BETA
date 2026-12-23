@@ -120,7 +120,8 @@ struct MdChat {
     MeaningGraph meaning;
     ReferenceDoc reference,reading;
     EventGraph reading_events,reference_events;ReadIndex reading_index,reference_index;bool reading_active;
-    ResultSet result,pending_result;
+    ResultSet result,pending_result,answer_form_result;
+    FormSnapshot answer_form,pending_form;
     TaskArchive tasks;
     bool last_resolved;
     NamedDrafts documents;
