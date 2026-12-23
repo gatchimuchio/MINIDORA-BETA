@@ -928,6 +928,14 @@ static void clause_group_acceptance(void){
     check(c,"Passage: Neri cleaned a lens. However, Dario polished a rail.\nQuestion: Who polished a rail?","Dario",true);
     check(c,"Passage: Neri gave Dario a compass. Iona gave Neri a lantern.\nQuestion: Who did Neri give a compass to?","Dario",true);
     check(c,"What did Neri give Dario?","compass",true);
+    check(c,"Who did Iona give a lantern to?","Neri",true);
+    /* Diagnose the same grammatical coordinate without the dialogue owner. */
+    {Knowledge k={0};DocGraph *graph=NULL;Evidence ev={0};DocAnswer a={0};
+     assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+     assert(doc_graph_build(&k,"Neri gave Dario a compass. Iona gave Neri a lantern.",&graph));
+     bool ok=doc_graph_query(&k,graph,"To whom did Iona give a lantern?",&ev,&a);
+     if(!ok||!ev.n){fprintf(stderr,"FAIL fronted role coordinate: ok=%d handled=%d conflict=%d blocked=%d n=%zu\n",(int)ok,(int)a.handled,(int)a.conflict,(int)a.blocked,ev.n);abort();}
+     free(a.focus);evidence_free(&ev);doc_graph_free(graph);kb_close(&k);}
     check(c,"To whom did Iona give a lantern?","Neri",true);
     check_sequence(c,"Passage: Neri inspected a copper valve. Neri inspected a steel valve. Iona inspected a brass valve.\nQuestion: Which valves did Neri inspect?",(const char*[]){"copper valve","steel valve"},2);
     check(c,"Passage: Neri gave a compass to Dario.\nQuestion: What did Neri give Dario?","compass",true);
