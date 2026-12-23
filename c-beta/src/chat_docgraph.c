@@ -33,7 +33,7 @@ static bool one(const char *s,const char *list){
 }
 static bool eq(const Tokens *t,size_t i,const char *s){return i<t->n&&!strcmp(t->t[i].word,s);}
 static bool in(const Tokens *t,size_t i,const char *s){return i<t->n&&one(t->t[i].word,s);}
-static bool wordbyte(unsigned char c){return isalnum(c)||c>=128||c=='_'||c=='-'||c=='\\'';}
+static bool wordbyte(unsigned char c){return isalnum(c)||c>=128||c=='_'||c=='-'||c=='\'';}
 static bool abbreviation_dot(const char *start,const char *dot){
     const char *a=start;while(a<dot&&isalpha((unsigned char)*a))a++;
     if(a!=dot)return false;
