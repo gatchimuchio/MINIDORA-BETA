@@ -691,6 +691,118 @@ bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *e
     if(ok&&!e->n&&!r->conflict&&!q.handled)ok=count_event(k,events,question,e,r);
     read_query_free(&q);return ok;
 }
+/* Source-local span completion for questions not resolved by the structured
+ * interpretation paths. It uses typed interrogatives and aligned lexical
+ * coordinates, not an answer corpus or the most similar whole sentence.
+ * Ambiguous, negated, reported, and hypothetical clauses do not establish
+ * a new affirmative answer. */
+typedef struct {const char *a,*z;char stem[80];} SpanWord;
+static void span_stem(char *s){
+    size_t n=strlen(s);
+    if(n>4&&!strcmp(s+n-3,"ies"))strcpy(s+n-3,"y");
+    else if(n>5&&!strcmp(s+n-3,"ing"))s[n-3]=0;
+    else if(n>4&&!strcmp(s+n-2,"ed"))s[n-2]=0;
+    else if(n>3&&s[n-1]=='s'&&s[n-2]!='s')s[n-1]=0;
+}
+static size_t span_words(const char *s,SpanWord *w,size_t cap){
+    size_t n=0;
+    while(*s&&n<cap){
+        if(!isalnum((unsigned char)*s)){s++;continue;}
+        const char *a=s;while(isalnum((unsigned char)*s)||(*s=='\''&&isalnum((unsigned char)s[1]))||(*s=='-'&&isalnum((unsigned char)s[1])))s++;
+        size_t z=(size_t)(s-a);if(z>=sizeof w[n].stem)continue;
+        w[n].a=a;w[n].z=s;
+        for(size_t j=0;j<z;j++)w[n].stem[j]=(char)tolower((unsigned char)a[j]);
+        w[n].stem[z]=0;span_stem(w[n].stem);n++;
+    }
+    return n;
+}
+static bool span_eq(const SpanWord *a,const SpanWord *b){
+    if(!strcmp(a->stem,b->stem))return true;
+    size_t n=strlen(a->stem),m=strlen(b->stem);
+    return (n==m+1&&a->stem[n-1]=='e'&&!strncmp(a->stem,b->stem,m))||
+           (m==n+1&&b->stem[m-1]=='e'&&!strncmp(a->stem,b->stem,n));
+}
+static bool span_stop(const char *s){
+    static const char *const words[]={"what","where","when","why","which","who","how","many","much","did","do","doe","wa","were","is","are","be","a","an","the","of","to","in","on","at","by","from","for","with","and","or","it","he","she","they","her","his","their","its","that","thi","there","then","have","ha","had","would","could","can","will","about"};
+    for(size_t i=0;i<sizeof words/sizeof *words;i++)if(!strcmp(s,words[i]))return true;
+    return false;
+}
+static bool span_all(const SpanWord *q,size_t nq,const SpanWord *w,size_t nw,size_t stop,size_t *anchors){
+    *anchors=0;
+    for(size_t i=0;i<nq;i++)if(!span_stop(q[i].stem)){
+        bool found=false;for(size_t j=0;j<stop&&j<nw;j++)if(span_eq(q+i,w+j)){found=true;break;}
+        if(!found)return false;
+        (*anchors)++;
+    }
+    return *anchors>=2;
+}
+static bool span_boundary(const char *s){return !*s||isspace((unsigned char)*s)||strchr(".,;:!?)]",*s)!=NULL;}
+static char *span_clean(const char *a,const char *z){
+    while(z>a&&(isspace((unsigned char)z[-1])||strchr(".,;:!?",z[-1])))z--;
+    return z>a?span(a,z):NULL;
+}
+bool reading_span_query(const char *body,const char *question,Evidence *e){
+    if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
+    enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT } kind;
+    if(at(question,"why "))kind=SP_CAUSE;
+    else if(at(question,"when "))kind=SP_TIME;
+    else if(at(question,"where "))kind=SP_PLACE;
+    else if(at(question,"how many "))kind=SP_COUNT;
+    else if(at(question,"what did ")||at(question,"what does ")||at(question,"what do "))kind=SP_OBJECT;
+    else return true;
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<3||nq==96)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char *best=NULL,*proof=NULL;bool conflict=false,ok=true;
+    for(size_t j=0;j<ns&&ok;j++){
+        const char *s=parts[j];if(!safe_clause(s)||find(s," not ")||find(s," never ")||at(s,"not "))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw==256)continue;
+        for(size_t i=0;i<nw&&ok;i++){
+            const char *a=NULL,*z=NULL;size_t anchors=0;
+            if(kind==SP_CAUSE){
+                if(at(w[i].a,"because ")||at(w[i].a,"due to ")){
+                    if(!span_all(q,nq,w,nw,i,&anchors))continue;
+                    a=w[i].a+(at(w[i].a,"because ")?8:7);z=s+strlen(s);
+                }
+            }else if(kind==SP_COUNT){
+                size_t n=0;const char *tail=NULL;char *quantity=NULL;
+                if(!quantity_prefix(w[i].a,&n,&tail,&quantity)){free(quantity);continue;}
+                /* The measured noun must follow the value and be the
+                 * explicitly requested kind. The other coordinates still
+                 * have to align elsewhere in the same source clause. */
+                bool unit=i+1<nw&&nq>2&&span_eq(q+2,w+i+1);
+                if(unit&&span_all(q,nq,w,nw,nw,&anchors)){a=w[i].a;z=a+strlen(quantity);}
+                free(quantity);
+            }else if(kind==SP_TIME||kind==SP_PLACE){
+                ReadKind type=RD_STATE;size_t width=0;
+                const char *v=adjunct(w[i].a,&type,&width);
+                if(v&&((kind==SP_TIME&&type==RD_TIME)||(kind==SP_PLACE&&type==RD_PLACE))&&span_all(q,nq,w,nw,i,&anchors)){
+                    a=v;z=s+strlen(s);
+                    for(const char *p=a;*p;p++)if(*p==','||*p==';'||at(p," because ")||at(p," after ")||at(p," before ")||at(p," and ")){z=p;break;}
+                    if(kind==SP_PLACE&&(!width||at(a,"a time ")||at(a,"the time ")))a=NULL;
+                    if(kind==SP_TIME&&!time_value(a)&&!width)a=NULL;
+                }
+            }else if(kind==SP_OBJECT&&i>0&&span_eq(q+nq-1,w+i)&&span_all(q,nq,w,nw,i+1,&anchors)){
+                /* Final question predicate aligned to the source verb;
+                 * the answer is the following explicit noun phrase. */
+                if(i+1<nw){
+                    a=w[i+1].a;z=s+strlen(s);
+                    for(const char *p=a;*p;p++)if(*p==','||*p==';'||at(p," because ")||at(p," while ")||at(p," when ")||at(p," after ")||at(p," before ")){z=p;break;}
+                    if(at(a,"it")&&span_boundary(a+2))a=NULL;
+                    else if(at(a,"them")&&span_boundary(a+4))a=NULL;
+                    else if(at(a,"him")&&span_boundary(a+3))a=NULL;
+                    else if(at(a,"her")&&span_boundary(a+3))a=NULL;
+                }
+            }
+            if(!a||!z||z<=a||z-a>300)continue;
+            char *candidate=span_clean(a,z);if(!candidate)continue;
+            if(!best){best=candidate;proof=chat_dup(s);ok=proof!=NULL;}
+            else{if(!chat_equal(best,candidate))conflict=true;free(candidate);}
+        }
+    }
+    if(ok&&best&&!conflict)ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
+    free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);free(parts);return ok;
+}
 char *reading_resolve_question(const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal
        entity. Substitute at a word boundary in a subject slot immediately

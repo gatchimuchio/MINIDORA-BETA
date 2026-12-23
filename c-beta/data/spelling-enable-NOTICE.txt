@@ -1,0 +1,11 @@
+Independent spelling inventory: ENABLE2K WORD.LST (April 2000), by M. Cooper
+and Alan Beale, released to the public domain by its originators.
+Source: https://github.com/en-wl/wordlist/blob/5ef55f9c42730ebe4394a78b77855468a6f15dd2/other/enable2k.zip
+Archive member WORD.LST SHA256:
+f1e9b50e535a31d0d8451f7b373bb7966637d225e256a7c485983a0c7545fcd3
+All lowercase ASCII alphabetic words (1–127 characters), sorted/deduplicated;
+173528 entries. Front-coded independent word list, MDSPELL1 header followed
+by one-byte shared prefix length and ASCII suffix terminated by newline.
+No benchmark data, examples or answer mappings were used in its construction.
+Packed SHA256:
+844a71905ff23c8d2ff38e9185e4fbbde50821585619fb6f099a6ca0fb0dc738

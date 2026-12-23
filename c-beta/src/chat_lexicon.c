@@ -3,7 +3,7 @@
 #include <limits.h>
 typedef struct {char key[128];unsigned lang,pos;LexSenses senses;} LexCache;
 #define LEX_CACHE 256u
-struct Lexicon {LexCache cache[LEX_CACHE];FILE *f;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
+struct Lexicon {LexCache cache[LEX_CACHE];FILE *f,*spelling;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
 static bool bytes(Lexicon*l,uint64_t at,void *out,size_t n){
     return l&&at<=(uint64_t)LONG_MAX&&fseek(l->f,(long)at,SEEK_SET)==0&&fread(out,1,n,l->f)==n;
 }
@@ -38,9 +38,12 @@ Lexicon *lexicon_open(const char *vocabulary_path){
     l->member=l->edge+(uint64_t)l->ne*12;l->pool=l->member+(uint64_t)l->nm*8;
     uint64_t end=l->pool+l->np;
     if(!l->nw||!l->ns||l->nm!=l->nw||!l->np||end>128u*1024u*1024u||fseek(f,0,SEEK_END)||ftell(f)!=(long)end){lexicon_close(l);return NULL;}
+    ChatBuf spelling={0};if(slash)cb_addn(&spelling,vocabulary_path,(size_t)(slash-vocabulary_path)+1);
+    cb_add(&spelling,"spelling-enable.bin");char *sp=cb_take(&spelling);
+    if(sp){l->spelling=chat_fopen(sp,"rb");free(sp);}
     return l;
 }
-void lexicon_close(Lexicon*l){if(l){fclose(l->f);free(l);}}
+void lexicon_close(Lexicon*l){if(l){fclose(l->f);if(l->spelling)fclose(l->spelling);free(l);}}
 static bool word_row(Lexicon*l,uint32_t i,uint32_t out[4]){return i<l->nw&&row(l,l->word,i,4,out)&&out[3]<=LEX_JA&&out[0]<l->np&&out[1]<l->np;}
 static bool key_make(const char*s,char out[4096]){
     size_t n=0;bool space=false;
@@ -422,26 +425,77 @@ bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
     if(senses.limited)cb_add(&b,en?" Additional senses exceed the display limit.":" 表示上限を超える語義があります。");
     *out=cb_take(&b);*handled=*out!=NULL;return *handled;
 }
-/* The dictionary is independent of evaluation data. No synthesized spelling
- * is accepted as a word. Read word records in blocks to bound I/O cost. */
+/* The dictionary is independent of evaluation data. First search base
+ * spellings, then licensed inflections. Preserve the exact positional
+ * conditions and round-trip morphology; never invent a word from letters. */
+static bool spelling_match(const char *word,size_t min,size_t max,const char *positions,char ending){
+    size_t z=strlen(word);if(z<min||z>max||!z||(ending&&word[z-1]!=ending))return false;
+    for(size_t j=0;j<z;j++)if(word[j]<'a'||word[j]>'z'||(positions[j]&&positions[j]!=word[j]))return false;
+    return true;
+}
+/* Front-coded independent spelling inventory, an optional lexical
+ * resource. A damaged inventory is never interpreted as arbitrary words. */
+static bool spelling_inventory(Lexicon *l,size_t min,size_t max,const char *positions,char ending,char **out){
+    if(!l->spelling)return true;
+    FILE *f=l->spelling;char h[8],word[128]={0};size_t n=0;
+    if(fseek(f,0,SEEK_SET)||fread(h,1,sizeof h,f)!=sizeof h||memcmp(h,"MDSPELL1",8))return false;
+    int prefix;
+    while((prefix=fgetc(f))!=EOF){
+        if((size_t)prefix>n)return false;
+        size_t z=(size_t)prefix;int c;
+        while((c=fgetc(f))!=EOF&&c!='\n'){
+            if(c<'a'||c>'z'||z==127)return false;
+            word[z++]=(char)c;
+        }
+        if(c==EOF||z==(size_t)prefix)return false;
+        word[z]=0;n=z;
+        if(spelling_match(word,min,max,positions,ending)){*out=chat_dup(word);return *out!=NULL;}
+    }
+    return !ferror(f);
+}
 bool lexicon_spelling(Lexicon *l,size_t min,size_t max,const char *positions,char ending,char **out){
     *out=NULL;if(!l||min>max||max>127)return true;
     unsigned char raw[16*1024];char key[4096],word[4096];
-    for(uint32_t base=0;base<l->nw;){
+    Knowledge k={0};k.lexicon=l;
+    for(unsigned phase=0;phase<2;phase++){
+        if(phase){if(!spelling_inventory(l,min,max,positions,ending,out))return false;if(*out)return true;}
+        for(uint32_t base=0;base<l->nw;){
         uint32_t n=l->nw-base;if(n>1024)n=1024;
         if(!bytes(l,l->word+(uint64_t)base*16,raw,(size_t)n*16))return false;
         for(uint32_t i=0;i<n;i++){
             const unsigned char *p=raw+i*16;
             if(read32(p+12)!=LEX_EN)continue;
+            unsigned pos=read32(p+8)%8;
+            if(phase&&pos!=LEX_NOUN&&pos!=LEX_VERB)continue;
             if(!string_at(l,read32(p),key,sizeof key))return false;
-            size_t z=strlen(key);if(z<min||z>max||!z||(ending&&key[z-1]!=ending))continue;
-            bool match=true;for(size_t j=0;j<z;j++)if(key[j]<'a'||key[j]>'z'||(positions[j]&&positions[j]!=key[j])){match=false;break;}
-            if(!match)continue;
+            size_t z=strlen(key);
+            if(!phase){if(!spelling_match(key,min,max,positions,ending))continue;}
+            else{
+                if(z<2||z+4<min||z>max+2||z>74)continue;
+                bool prefix=true;for(size_t j=0;j<z;j++)if(key[j]<'a'||key[j]>'z'||(j+2<z&&positions[j]&&positions[j]!=key[j])){prefix=false;break;}
+                if(!prefix)continue;
+            }
             if(!string_at(l,read32(p+4),word,sizeof word))return false;
-            if(strcmp(key,word))continue; /* avoid proper names and multiword labels */
-            *out=chat_dup(word);return *out!=NULL;
+            if(strcmp(key,word))continue;
+            if(!phase){*out=chat_dup(word);return *out!=NULL;}
+            if(pos==LEX_VERB){
+                const unsigned forms[]={LX_THIRD,LX_PAST,LX_PART,LX_ING};
+                for(size_t f=0;f<sizeof forms/sizeof *forms;f++){
+                    char *surface=NULL;if(!lexical_realize(&k,key,forms[f],&surface))return false;
+                    if(surface&&spelling_match(surface,min,max,positions,ending)){*out=surface;return true;}free(surface);
+                }
+            }else if(lexical_nominal_number(key)==1){
+                char plural[80];strcpy(plural,key);
+                if(z>1&&key[z-1]=='y'&&!strchr("aeiou",key[z-2]))strcpy(plural+z-1,"ies");
+                else if(strchr("sxz",key[z-1])||(z>1&&(!strcmp(key+z-2,"ch")||!strcmp(key+z-2,"sh"))))strcat(plural,"es");
+                else strcat(plural,"s");
+                if(spelling_match(plural,min,max,positions,ending)){
+                    LexSenses senses;if(!lexicon_nominal_senses(l,plural,LEX_EN,&senses))return false;
+                    for(size_t j=0;j<senses.n;j++)if(senses.id[j]==read32(p+8)){*out=chat_dup(plural);return *out!=NULL;}
+                }
+            }
+        }base+=n;
         }
-        base+=n;
     }
     return true;
 }

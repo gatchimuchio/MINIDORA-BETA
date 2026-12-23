@@ -31,6 +31,7 @@ bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *e
 bool reading_focus(ReadIndex *index,const char *subject);
 bool reading_record(ReadIndex *index,const char *question,const char *answer,const char *value,const Evidence *e);
 bool reading_record_results(ReadIndex *index,const ResultSet *result);
+bool reading_span_query(const char *body,const char *question,Evidence *e);
 char *reading_resolve_question(const ReadIndex *index,const char *question);
 /* Saved references own their immutable text and all derived read state. */
 #define REFERENCE_NAMES 16u

@@ -1787,6 +1787,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             }
             free(da.focus);
         }
+        if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+            ok=reading_span_query(doc->text,q,e);
+            if(ok&&e->n){typed_read=true;polar=false;use_event=false;}
+        }
     }
 reading_decide:
     if(ok)ok=decide(c,&w,&d);

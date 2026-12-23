@@ -101,6 +101,9 @@ static void constraint_generation_acceptance(const MdChatConfig *cfg){
     }
     MdChat*c=md_chat_open(cfg);assert(c);
     MdChatReply r={0};assert(md_chat_turn(c,"Generate a word with exactly 3 letters and exactly 6 letters.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
+    check(c,"Generate a sentence containing the words 'quuxmora', 'zylbrin' and 'xevnot'.","quuxmora",true);
+    assert(md_chat_turn(c,"Generate a word with exactly 9 characters and the 1st, 4th, 9th characters to be 't', 'l', 's' respectively.",&r)&&r.resolved&&strlen(r.text)==9&&r.text[0]=='t'&&r.text[3]=='l'&&r.text[8]=='s');md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Generate a sentence with exactly 7 words, where the 2nd word is 'could' and the 5th word is 'in'.",&r)&&r.resolved&&strstr(r.text," could ")&&strstr(r.text," in "));md_chat_reply_free(&r);cases++;
     md_chat_close(c);
 }
 static void document_acceptance(const MdChatConfig *config){
@@ -1019,6 +1022,10 @@ static void coordinated_reading_acceptance(void){
     check(c,"Passage: Iona, who did not polish a lens, cleaned a mirror.\nQuestion: Did Iona polish a lens?","No",true);
     check(c,"What did Iona clean?","mirror",true);
     check(c,"Passage: Dario painted a red and blue cabinet.\nQuestion: What did Dario paint?","red and blue cabinet",true);
+    check(c,"Passage: The restoration team decided to move the antique cabinet because the ceiling was leaking.\nQuestion: Why did the restoration team move the antique cabinet?","the ceiling was leaking",true);
+    check(c,"Passage: The curator, after a long afternoon of careful work, displayed the restored portrait.\nQuestion: What did the curator display?","restored portrait",true);
+    check(c,"Passage: The crew eventually installed twelve sensors along the eastern wall.\nQuestion: How many sensors did the crew install?","twelve",true);
+    check(c,"Passage: The restorer moved the cabinet because the ceiling was leaking. The restorer moved the cabinet because the floor was uneven.\nQuestion: Why did the restorer move the cabinet?","the floor was uneven",true);
     md_chat_close(c);
 }
 
