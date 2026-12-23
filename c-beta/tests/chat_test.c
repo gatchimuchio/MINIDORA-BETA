@@ -1346,8 +1346,11 @@ static void named_reference_acceptance(const MdChatConfig *config){
     assert(reference_current(&d->references)==a->state);
     check(d,"Show reference named \"second\" version 1.","18 kg",true);
     assert(reference_current(&d->references)==a->state);
-    check(d,"Write an integrated report from reference named \"first\" and reference named \"second\".","12 kg",true);
-    check(d,"Write an integrated report from accepted answers from reference named \"first\" and accepted answers from reference named \"second\".","lens",true);
+    MdChatReply report={0};
+    assert(md_chat_turn(d,"Write an integrated report from reference named \"first\" and reference named \"second\".",&report)&&!report.resolved&&report.decision_actions&&
+        strstr(report.text,"competing descriptions")&&strstr(report.text,"12 kg")&&strstr(report.text,"18 kg")&&strstr(report.text,"first version 1")&&strstr(report.text,"second version 1")&&!report.web_searches);
+    md_chat_reply_free(&report);cases++;
+    check_sequence(d,"Write an integrated report from accepted answers from reference named \"first\" and accepted answers from reference named \"second\".",(const char*[]){"lens","compass","first version 1","second version 1"},4);
     check(d,"Update reference named \"second\": Object R's mass is 21 kg.","version 2",true);
     ReferenceVersion *v2=reference_version(reference_name(&d->references,"second"),2);assert(v2&&v2->state->index.accepted.n==0&&b->state->index.accepted.n);
     check(d,"Question about reference named \"second\" version 1: What is Object R's mass?","18 kg",true);
@@ -1372,7 +1375,9 @@ static void named_reference_acceptance(const MdChatConfig *config){
     check(d,"Delete reference named \"second\".","deleted",true);
     assert(!reference_name(&d->references,"second")&&reference_name(&d->references,"first"));
     md_chat_close(d);
-    d=md_chat_open(config);assert(d);check(d,"List saved references.","none",true);md_chat_close(d);
+    d=md_chat_open(config);assert(d);check(d,"List saved references.","none",true);
+    check_sequence(d,"Reference named \"work\": \"Dario inspected the compass in the laboratory.\"; Then question about reference named \"work\": What did Dario inspect?",(const char*[]){"version 1","compass"},2);
+    md_chat_close(d);
 }
 int main(void){
     japanese_public_graph_acceptance();

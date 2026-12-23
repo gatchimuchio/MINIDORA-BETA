@@ -60,7 +60,7 @@ static bool source_item(ContentRequest *p,const char *raw,bool *recognized){
     if(selection.handled)return task_source_add(p,&selection);
     NamedReferenceRequest nr={0};bool named_answers=false;
     if(named_reference_source(raw,&nr,&named_answers)){
-        if(!nr.valid){p->valid=false;return true;}
+        if(!nr.valid){p->valid=false;return source_add(p,named_answers?CS_NAMED_REFERENCE_ANSWERS:CS_NAMED_REFERENCE,nr.name,nr.revision);}
         return source_add(p,named_answers?CS_NAMED_REFERENCE_ANSWERS:CS_NAMED_REFERENCE,nr.name,nr.revision);
     }
     unsigned answers=task_answer_sources(raw,true);
@@ -153,7 +153,9 @@ bool content_request(const char *input,ContentRequest *p){
         }else{
             const char *const from[]={" based on "," using "," from "," according to "};size_t width=0;
             const char *z=first(a,from,4,&width);
-            if(z){owned=span(a,z);if(!owned)return false;targets=owned;source=z+width;}
+            NamedReferenceRequest nr={0};bool answer_owner=false;
+            if(named_reference_source(a,&nr,&answer_owner))source=a;
+            else if(z){owned=span(a,z);if(!owned)return false;targets=owned;source=z+width;}
             else source=a;
         }
     }else{
@@ -165,7 +167,12 @@ bool content_request(const char *input,ContentRequest *p){
             p->document=loc(s,"書いて")||loc(s,"作成して")||loc(s,"にして")||loc(s,"作って");
             if(p->document){p->genre=chat_dup(cmp?"比較報告書":ana?"分析報告書":"統合説明文");if(!p->genre)return false;}
             const char *const sourcewords[]={"参照資料への全回答","参照資料への採用回答","提示資料への全回答","提示資料への採用回答","参照資料と下書き","参照資料と直前の回答","参照資料","下書き","直前の回答","その結果","以下の資料","次の資料","以下のメモ","次のメモ"};
-            for(size_t i=0;i<sizeof(sourcewords)/sizeof(*sourcewords);i++)if(at(s,sourcewords[i])){source=sourcewords[i];break;}
+            if(at(s,"参照資料「")||at(s,"参照資料の採用回答「")){
+                const char *const terminal[]={"を比較して","を分析して","を統合して","から","に基づいて"};size_t tw=0;
+                const char *z=first(s,terminal,5,&tw);
+                if(z){owned=span(s,z);if(!owned)return false;source=owned;}
+            }
+            if(!source)for(size_t i=0;i<sizeof(sourcewords)/sizeof(*sourcewords);i++)if(at(s,sourcewords[i])){source=sourcewords[i];break;}
             if(!source){
                 const char *const ends[]={"を比較して","を分析して","を統合して","を関係","から","に基づいて"};
                 size_t w=0;const char *z=first(s,ends,sizeof ends/sizeof *ends,&w);
