@@ -15,7 +15,8 @@ static void check(MdChat *c,const char *input,const char *expected,bool resolved
  * only the first keyword would allow dropping goals or source clauses. */
 static void check_sequence(MdChat *c,const char *input,const char *const *parts,size_t n){
     MdChatReply r={0};
-    assert(md_chat_turn(c,input,&r)&&r.resolved&&r.decision_actions&&r.text);
+    bool ok=md_chat_turn(c,input,&r);
+    if(!ok||!r.resolved||!r.decision_actions||!r.text){fprintf(stderr,"FAIL sequence closure: %s => %s (ok=%d resolved=%d actions=%zu)\n",input,r.text?r.text:"(error)",(int)ok,(int)r.resolved,r.decision_actions);abort();}
     const char *next=r.text;
     for(size_t i=0;i<n;i++){
         next=strstr(next,parts[i]);
