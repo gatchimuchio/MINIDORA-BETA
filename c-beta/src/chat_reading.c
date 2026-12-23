@@ -769,22 +769,56 @@ static bool span_past(const Knowledge *k,const SpanWord *actual,const SpanWord *
     return span_inflected(k,actual,base,LX_PAST);
 }
 static bool span_subject(const SpanWord *q,size_t n,const SpanWord *w,size_t m);
+static bool span_article(const SpanWord *w);
 static bool span_negated_aux(const SpanWord *w,const SpanWord *aux){
-    const char *pairs[][2]={{"didn't","did"},{"doesn't","does"},{"don't","do"},{"isn't","is"},{"aren't","are"},{"wasn't","was"},{"weren't","were"},{"hasn't","has"},{"haven't","have"}};
+    const char *pairs[][2]={{"didn't","did"},{"doesn't","does"},{"don't","do"},{"isn't","is"},{"aren't","are"},{"wasn't","was"},{"weren't","were"},{"hasn't","has"},{"haven't","have"},{"hadn't","had"},{"can't","can"},{"couldn't","could"},{"won't","will"},{"wouldn't","would"},{"shouldn't","should"},{"mustn't","must"}};
     for(size_t j=0;j<sizeof pairs/sizeof *pairs;j++)if(span_raw_is(w,pairs[j][0])&&span_raw_is(aux,pairs[j][1]))return true;
     return false;
+}
+/* Calendar/time qualification of an affirmative event entails that
+ * event without a requested time. Negated or hypothetical assertions
+ * do not license removing time: "not on Monday" is not "never". */
+static bool read_polar_temporal_tail(const SpanWord *w,size_t n){
+    if(!n)return false;
+    ReadKind type=RD_STATE;size_t width=0;const char *value=adjunct(w[0].a,&type,&width);
+    if(!value||type!=RD_TIME||!time_value(value))return false;
+    for(size_t j=0;j<n;j++)if(span_raw_is(w+j,"and")||span_raw_is(w+j,"or")||span_raw_is(w+j,"but")||span_raw_is(w+j,"not")||span_raw_is(w+j,"never")||span_raw_is(w+j,"only")||span_raw_is(w+j,"except"))return false;
+    /* Accept the closed calendar phrase, not an unparsed subordinate
+       event introduced by a temporal preposition. */
+    return n<=5;
 }
 bool reading_polar_exact(const Knowledge *k,const char *body,const char *question,Evidence *e){
     if(!chat_is_english(question)||find(question,"n't"))return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
     bool past=span_raw_is(q,"did"),third=span_raw_is(q,"does"),present=span_raw_is(q,"do");
-    bool state=span_raw_is(q,"is")||span_raw_is(q,"are")||span_raw_is(q,"was")||span_raw_is(q,"were")||span_raw_is(q,"has")||span_raw_is(q,"have");
+    bool modal=span_raw_is(q,"can")||span_raw_is(q,"could")||span_raw_is(q,"will")||span_raw_is(q,"would")||
+        span_raw_is(q,"must")||span_raw_is(q,"should")||span_raw_is(q,"may")||span_raw_is(q,"might");
+    bool state=modal||span_raw_is(q,"is")||span_raw_is(q,"are")||span_raw_is(q,"was")||span_raw_is(q,"were")||span_raw_is(q,"has")||span_raw_is(q,"have")||span_raw_is(q,"had");
     if(!state&&!past&&!third&&!present)return true;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
     for(size_t j=0;j<ns&&ok;j++){
-        const char *s=parts[j];if(!safe_clause(s)||strpbrk(s,",;:")||find(s," and ")||find(s," or ")||find(s," but ")||find(s," because "))continue;
-        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<2||nw==256||pronoun(w[0].stem)||w[0].a!=s)continue;
+        const char *s=parts[j],*assertion=s;
+        /* A preposed, closed time adjunct does not change the
+           proposition's affirmative polarity. Retain it as evidence. */
+        const char *comma=strchr(s,',');
+        if(comma){
+            ReadKind kind=RD_STATE;size_t width=0;const char *time=adjunct(s,&kind,&width);
+            if(!time||kind!=RD_TIME||!time_value(time)||strchr(comma+1,','))continue;
+            assertion=comma+1;while(isspace((unsigned char)*assertion))assertion++;
+        }
+        if(strpbrk(assertion,",;:")||find(s," and ")||find(s," or ")||find(s," but ")||find(s," because "))continue;
+        SpanWord w[256];size_t nw=span_words(assertion,w,256);if(nw<2||nw==256||pronoun(w[0].stem)||w[0].a!=assertion)continue;
+        if(!safe_clause(s)){
+            if(!modal)continue;
+            /* Verify the exact modal separately. Its mere presence
+               is not hypothetical evidence for an unmodalized event. */
+            size_t hit=SIZE_MAX;
+            for(size_t t=1;t<nw;t++)if(span_raw_equal(w+t,q)||span_negated_aux(w+t,q)){if(hit!=SIZE_MAX){hit=SIZE_MAX;break;}hit=t;}
+            if(hit==SIZE_MAX)continue;
+            ChatBuf probe={0};bool built=cb_addn(&probe,s,(size_t)(w[hit].a-s))&&cb_add(&probe,w[hit].z);
+            bool safe=built&&safe_clause(probe.s);free(probe.s);if(!safe)continue;
+        }
         for(size_t split=1;split<nw&&ok;split++)for(size_t qs=1;qs<nq-1&&ok;qs++){
             if(!span_subject(q+1,qs,w,split))continue;
             size_t a=split,b=qs+1;bool neg=false,qneg=false;
@@ -799,10 +833,17 @@ bool reading_polar_exact(const Knowledge *k,const char *body,const char *questio
                 if(b>=nq||!span_inflected(k,w+a,q+b,past?LX_PAST:third?LX_THIRD:LX_BASE))continue;
                 a++;b++;
             }
-            if(nw-a!=nq-b)continue;
-            while(a<nw&&span_raw_equal(w+a,q+b)){a++;b++;}
-            if(a!=nw)continue;
-            char *subject=span(s,w[split].a);bool safe=safe_subject(subject);free(subject);if(!safe)continue;
+            /* Normalize articles only in a positive proposition.
+               A determiner does not replace a requested noun, and
+               other quantifiers/prepositions stay mandatory. */
+            while(a<nw&&b<nq){
+                if(span_raw_equal(w+a,q+b)){a++;b++;continue;}
+                if(!neg&&!qneg&&span_article(w+a)&&span_article(q+b)){a++;b++;continue;}
+                break;
+            }
+            if(b!=nq)continue;
+            if((a!=nw&&(neg||qneg||modal||!read_polar_temporal_tail(w+a,nw-a)))||(comma&&(neg||qneg||modal)))continue;
+            char *subject=span(assertion,w[split].a);bool safe=safe_subject(subject);free(subject);if(!safe)continue;
             ok=evidence_add(e,neg==qneg?"一致":"反証","提示資料（命題の完全対応）",s,"reading-polar-exact-v2");
         }
     }
@@ -934,7 +975,8 @@ static bool reading_object_gap(const Knowledge *k,const char *body,const char *q
         }
     }
     if(ok&&best&&!conflict){ok=evidence_add(e,best,"提示資料（明示主体・述語・目的語）",proof,"reading-object-gap-v1");if(ok&&proper(actor)){*focus=chat_dup(actor);ok=*focus!=NULL;}}
-    free(best);free(proof);free(actor);for(size_t j=0;j<ns;j++)free(parts[j]);free(parts);return ok;
+    free(best);free(proof);free(actor);for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);return ok;
 }
 /* Speech has a separate epistemic coordinate: quoted words are
  * evidence of what was reported, never evidence that their content
@@ -2117,6 +2159,349 @@ static bool read_temporal_projection(const Knowledge*k,const char*body,const cha
     for(size_t j=0;j<ns;j++)free(parts[j]);
     free(parts);free(probe);if(limited)evidence_free(e);return ok;
 }
+/* A requested typed adjunct can occur before, inside, or after
+ * the source's remaining coordinates. Align all content anchors
+ * outside that role; do not require their order to be identical to
+ * inverted question syntax. Quantity heads and modifiers are independently
+ * aligned to the noun phrase governed by the observed quantity. */
+static bool read_grounded_adjunct(const Knowledge*k,const char*body,const char*question,Evidence*out){
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<3||nq==96)return true;
+    bool count=span_raw_is(q,"how")&&span_raw_is(q+1,"many");
+    bool calendar=(span_raw_is(q,"what")||span_raw_is(q,"which"))&&span_raw_is(q+1,"year");
+    bool when=span_raw_is(q,"when")||calendar,where=span_raw_is(q,"where");
+    if(!when&&!where&&!count)return true;
+    size_t head=2;
+    if(count){
+        while(head+1<nq&&!read_aux_be(q+head+1)&&!read_aux_do(q+head+1)&&
+              !span_finite_action(k,q+head+1,true)&&!span_finite_action(k,q+head+1,false)&&head<7)head++;
+        if(head>=nq)return true;
+    }
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<ns&&ok;j++){
+        const char *source=parts[j];if(!safe_clause(source)||find(source," not ")||find(source," never ")||find(source,"n't"))continue;
+        SpanWord w[256];size_t nw=span_words(source,w,256);if(nw<3||nw==256)continue;
+        for(size_t i=0;i<nw&&ok;i++){
+            size_t a=i,z=i;char *value=NULL;
+            if(count){
+                size_t quantity=0;const char *tail=NULL;char *surface=NULL;
+                if(!quantity_prefix(w[i].a,&quantity,&tail,&surface)||!tail){free(surface);continue;}
+                z=i+1;while(z<nw&&w[z].a<tail)z++;
+                if(z>=nw){free(surface);continue;}
+                size_t end=z;
+                while(end<nw&&end<z+5&&!span_preposition(w+end)&&!read_clause_boundary(w[i].a,w[end].z)){
+                    if(span_eq(q+head,w+end))break;
+                    if(span_finite_action(k,w+end,true))break;
+                    end++;
+                }
+                if(end>=nw||end>=z+5||!span_eq(q+head,w+end)){free(surface);continue;}
+                size_t m=2;for(size_t x=z;x<=end&&m<=head;x++)if(span_eq(q+m,w+x))m++;
+                if(m<=head){free(surface);continue;}
+                z=end+1;value=surface;
+            }else{
+                ReadKind type=RD_STATE;size_t width=0;const char *v=adjunct(w[i].a,&type,&width);
+                if(!v&&where&&(span_raw_is(w+i,"to")||span_raw_is(w+i,"into")||span_raw_is(w+i,"onto"))&&i+1<nw&&!span_finite_action(k,w+i+1,false)){
+                    v=w[i+1].a;type=RD_PLACE;width=(size_t)(v-w[i].a);
+                }
+                if(!v||(when&&type!=RD_TIME)||(where&&(type!=RD_PLACE||!width)))continue;
+                if(when&&!time_value(v))continue;
+                a=i;size_t first=i;while(first<nw&&w[first].a<v)first++;
+                if(first>=nw)continue;
+                z=first+1;
+                if(when){
+                    /* Calendar names are complete time constituents
+                       unless followed by an explicit date number.
+                       Do not absorb the following proper-noun subject. */
+                    while(z<nw&&z<first+4&&
+                          (isdigit((unsigned char)*w[z].a)||span_raw_is(w+z,"am")||span_raw_is(w+z,"pm")||
+                           ((span_raw_is(w+first,"last")||span_raw_is(w+first,"next"))&&z==first+1)))z++;
+                }else while(z<nw&&z<first+6&&!read_clause_boundary(w[z-1].z,w[z].a)&&!span_preposition(w+z)&&
+                      !span_finite_action(k,w+z,true)&&!span_finite_action(k,w+z,false))z++;
+                /* An exact temporal/locative preposition is the role
+                   marker; retain its actual bounded operand. */
+                if(where){
+                    char *noun=span(w[z-1].a,w[z-1].z);LexSenses location={0};
+                    bool loc=isupper((unsigned char)*w[first].a)||(noun&&lexicon_narrow(k->lexicon,noun,"location",&location)&&location.n&&!location.limited);
+                    free(noun);if(!loc)continue;
+                }
+                value=span(v,w[z-1].z);if(calendar)value=read_calendar_part(value,q+1);
+            }
+            if(!value||!*value){free(value);continue;}
+            bool all=true;size_t anchors=0;
+            for(size_t x=count?head+1:calendar?2:1;x<nq;x++){
+                if(span_stop(q[x].stem))continue;
+                bool hit=false;
+                for(size_t y=0;y<nw;y++)if(y<a||y>=z){if(span_eq(q+x,w+y)){hit=true;break;}}
+                if(!hit){all=false;break;}anchors++;
+            }
+            if(all&&anchors>=(count?1u:2u)){
+                if(out->n>=CHAT_EVIDENCE_MAX)limited=true;
+                else ok=evidence_add(out,value,"提示資料（明示役割と質問座標の照合）",source,"reading-adjunct-alignment-v1");
+            }
+            free(value);
+        }
+    }
+    if(limited)evidence_free(out);
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);return ok;
+}
+/* Preserve independent assertions in nonrestrictive relative clauses
+ * and appositions. A closed comma pair and an explicit nominal prefix
+ * establish the antecedent. No quoted, conditional or conjectural
+ * content is promoted to fact by this transformation. */
+static bool read_appositive_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,bool polar){
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<n&&ok;j++){
+        const char *source=parts[j],*a=strchr(source,',');if(!a||!safe_clause(source))continue;
+        const char *z=strchr(a+1,',');if(!z||strchr(z+1,','))continue;
+        char *actor=span(source,a),*extra=span(a+1,z),*main=chat_trim(z+1);
+        if(!actor||!extra||!main){free(actor);free(extra);free(main);ok=false;break;}
+        SpanWord subject[32],relative[96],tail[96];size_t ns=span_words(actor,subject,32),nr=span_words(extra,relative,96),nt=span_words(main,tail,96);
+        bool nominal=ns&&ns<32&&nr&&nr<96&&nt&&nt<96&&safe_subject(actor)&&!pronoun(subject[0].stem);
+        if(nominal){
+            bool named=proper(actor);
+            for(size_t t=0;t<ns&&named;t++)if(!isupper((unsigned char)*subject[t].a))named=false;
+            if(!named&&!span_article(subject))nominal=false;
+            if(!named)for(size_t t=1;t<ns;t++)if(span_finite_action(k,subject+t,true)||span_finite_action(k,subject+t,false))nominal=false;
+        }
+        bool relative_clause=nr>1&&(span_raw_is(relative,"who")||span_raw_is(relative,"which"))&&
+            (span_finite_action(k,relative+1,true)||span_finite_action(k,relative+1,false)||read_aux_be(relative+1));
+        bool appositive=nr>1&&span_article(relative)&&safe_subject(extra);
+        if(appositive)for(size_t t=1;t<nr;t++)if(span_finite_action(k,relative+t,true))appositive=false;
+        if(nominal&&(relative_clause||appositive)&&(read_aux_be(tail)||span_finite_action(k,tail,true)||span_finite_action(k,tail,false))){
+            ChatBuf b={0};ok=cb_fmt(&b,"%s %s",actor,main);
+            if(ok)ok=read_projected_candidate(k,b.s,source,q,e,polar);
+            free(b.s);b=(ChatBuf){0};
+            if(ok&&relative_clause)ok=cb_fmt(&b,"%s %s",actor,relative[1].a);
+            else if(ok){
+                bool past=span_raw_is(tail,"was")||span_raw_is(tail,"were")||span_finite_action(k,tail,true);
+                ok=cb_fmt(&b,"%s %s %s",actor,past?"was":"is",extra);
+            }
+            if(ok)ok=read_projected_candidate(k,b.s,source,q,e,polar);
+            free(b.s);
+        }
+        free(actor);free(extra);free(main);if(e->n>=CHAT_EVIDENCE_MAX){limited=true;break;}
+    }
+    for(size_t j=0;j<n;j++)free(parts[j]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+/* Alternative questions have a value gap, not a yes/no gap. Expand
+ * a single explicit disjunction into two polar propositions sharing
+ * the same prefix. Only a complete affirmative source match licenses
+ * the corresponding alternative; absence is never a negative proof. */
+static bool read_alternative_query(const Knowledge*k,const char*body,const char*question,Evidence*out){
+    SpanWord q[96];size_t n=span_words(question,q,96),split=SIZE_MAX;
+    if(n<5||n==96||(!read_aux_be(q)&&!read_aux_do(q)))return true;
+    for(size_t j=1;j<n;j++){
+        if(span_raw_is(q+j,"or")){if(split!=SIZE_MAX)return true;split=j;}
+        else if(span_raw_is(q+j,"and")||span_raw_is(q+j,"not")||span_raw_is(q+j,"never")||
+                span_raw_is(q+j,"if")||span_raw_is(q+j,"unless"))return true;
+    }
+    if(split==SIZE_MAX||split<3||split+1>=n||split>16||n-split>8)return true;
+    char *left=span(question,q[split-1].z),*right=span(q[split+1].a,q[n-1].z);
+    if(!left||!right){free(left);free(right);return false;}
+    if(!safe_subject(right)){free(left);free(right);return true;}
+    Evidence first={0};bool ok=reading_polar_exact(k,body,left,&first);
+    /* Split before the actual changed constituent. Prefer the
+       longest shared grammatical prefix that supports the alternative;
+       the original left proposition is unchanged at every boundary. */
+    for(size_t a=split-1;a>=2&&ok;a--){
+        if(span_preposition(q+a)||read_aux_do(q+a)||read_aux_be(q+a))continue;
+        char *option=span(q[a].a,q[split-1].z);if(!option){ok=false;break;}
+        if(!safe_subject(option)){free(option);continue;}
+        ChatBuf b={0};ok=cb_addn(&b,question,(size_t)(q[a].a-question))&&cb_add(&b,right);
+        Evidence second={0};if(ok)ok=reading_polar_exact(k,body,b.s,&second);
+        bool l=false,r=false,ln=false,rn=false;
+        for(size_t j=0;j<first.n;j++){l|=chat_equal(first.e[j].value,"一致");ln|=chat_equal(first.e[j].value,"反証");}
+        for(size_t j=0;j<second.n;j++){r|=chat_equal(second.e[j].value,"一致");rn|=chat_equal(second.e[j].value,"反証");}
+        /* For one-word alternatives the change boundary is explicit.
+           For longer alternatives require matched parallel lengths,
+           or evidence for the second complete proposition to locate
+           its exact shared prefix. */
+        bool aligned=(split-a==n-split-1);
+        if(ok&&((l&&!ln&&aligned)||(r&&!rn))){
+            if(l&&!ln&&aligned)for(size_t j=0;j<first.n&&ok&&out->n<CHAT_EVIDENCE_MAX;j++)
+                if(chat_equal(first.e[j].value,"一致"))ok=evidence_add(out,option,"提示資料（選択疑問の肯定根拠）",first.e[j].document,"reading-alternative-v1");
+            if(r&&!rn)for(size_t j=0;j<second.n&&ok&&out->n<CHAT_EVIDENCE_MAX;j++)
+                if(chat_equal(second.e[j].value,"一致"))ok=evidence_add(out,right,"提示資料（選択疑問の肯定根拠）",second.e[j].document,"reading-alternative-v1");
+        }
+        evidence_free(&second);free(b.s);free(option);
+        if(out->n||a==2)break;
+    }
+    evidence_free(&first);free(left);free(right);return ok;
+}
+/* 文書内で省略された主語を、明示された先行主体から連続して
+ * 束縛する。発話・別の人物・曖昧な節は連鎖を切る。各候補の
+ * 原資料を残し、採用の可否は判断コアへ渡す。 */
+static bool read_actor_chain(const Knowledge*k,const char*body,const char*q,Evidence*e,bool polar){
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    char *actor=NULL;ChatBuf proof={0};
+    for(size_t i=0;i<ns&&ok&&!limited;i++){
+        const char *source=parts[i];SpanWord w[256];size_t n=span_words(source,w,256);
+        bool continuation=n>=2&&n<256&&(span_raw_is(w,"he")||span_raw_is(w,"she"));
+        if(actor&&continuation&&safe_clause(source)){
+            ChatBuf clause={0};ok=cb_fmt(&clause,"%s%s",actor,w[0].z);
+            if(ok&&proof.n+strlen(source)+1<=CHAT_TEXT_MAX)ok=cb_fmt(&proof,"\n%s",source);
+            else if(ok){free(actor);actor=NULL;free(proof.s);proof=(ChatBuf){0};}
+            if(ok&&actor&&chat_ascii_word_match(q,actor)){
+                ok=read_projected_candidate(k,clause.s,proof.s,q,e,polar);
+                limited=e->n>=CHAT_EVIDENCE_MAX;
+            }
+            /* 継続節が新たな人物を導入したら次の代名詞を束縛しない。 */
+            char *next=ok&&actor?read_single_actor(k,clause.s):NULL;
+            if(!next||!np_equal(actor,next)){free(actor);actor=NULL;free(proof.s);proof=(ChatBuf){0};}
+            free(next);free(clause.s);
+        }else{
+            free(actor);free(proof.s);proof=(ChatBuf){0};
+            actor=read_single_actor(k,source);
+            if(actor)ok=cb_add(&proof,source);
+        }
+    }
+    free(actor);free(proof.s);
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+/* 名称の前方・後方省略を資料に含まれる完全な名称へ展開する。
+ * 略称候補が複数なら不確定。疑問文の対象だけを置換して、
+ * 元の述語・引数・時制を既存の役割処理に再入力する。 */
+static bool read_name_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,bool polar){
+    SpanWord ask[96];size_t n=span_words(q,ask,96),a=0;
+    if(n<3||n==96)return true;
+    while(a<n&&a<6&&!read_aux_do(ask+a)&&!read_aux_be(ask+a)&&!span_raw_is(ask+a,"has")&&!span_raw_is(ask+a,"have")&&!span_raw_is(ask+a,"had"))a++;
+    if(a>=n-1||a>=6)return true;
+    size_t start=a+1,z=start;
+    while(z<n&&z<start+5&&isupper((unsigned char)*ask[z].a)&&!pronoun(ask[z].stem)&&!span_article(ask+z))z++;
+    if(z==start)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char *name=NULL;bool conflict=false,ok=true;
+    for(size_t i=0;i<ns&&ok&&!conflict;i++){
+        SpanWord w[256];size_t nw=span_words(parts[i],w,256);
+        if(nw==256||!safe_clause(parts[i]))continue;
+        for(size_t j=0;j<nw;){
+            if(!isupper((unsigned char)*w[j].a)||span_article(w+j)||pronoun(w[j].stem)){j++;continue;}
+            size_t end=j+1;
+            while(end<nw&&end-j<6&&isupper((unsigned char)*w[end].a)&&!span_article(w+end)&&!pronoun(w[end].stem)&&!read_clause_boundary(w[end-1].z,w[end].a))end++;
+            if(end-j>z-start){
+                size_t len=z-start;
+                bool head=true,tail=true;
+                for(size_t t=0;t<len;t++){
+                    head&=span_raw_equal(ask+start+t,w+j+t);
+                    tail&=span_raw_equal(ask+start+t,w+end-len+t);
+                }
+                if(head||tail){
+                    char *candidate=span(w[j].a,w[end-1].z);
+                    if(!candidate){ok=false;break;}
+                    if(!safe_subject(candidate)){free(candidate);j=end;continue;}
+                    if(!name)name=candidate;
+                    else{if(!chat_equal(name,candidate))conflict=true;free(candidate);}
+                }
+            }
+            j=end;
+        }
+    }
+    if(ok&&name&&!conflict){
+        ChatBuf expanded={0};
+        ok=cb_addn(&expanded,q,(size_t)(ask[start].a-q))&&cb_add(&expanded,name)&&cb_add(&expanded,ask[z-1].z);
+        for(size_t i=0;i<ns&&ok&&e->n<CHAT_EVIDENCE_MAX;i++)ok=read_projected_candidate(k,parts[i],parts[i],expanded.s,e,polar);
+        if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);
+        free(expanded.s);
+    }
+    free(name);for(size_t i=0;i<ns;i++)free(parts[i]);free(parts);return ok;
+}
+/* 「どの種類の主体が作用したか」を一般の主語欠落質問へ射影する。
+ * 求められる種類の根拠は語彙の上位概念関係から独立に照合する。 */
+static bool read_typed_subject(const Knowledge*k,const char*body,const char*q,Evidence*e){
+    SpanWord ask[96];size_t n=span_words(q,ask,96);
+    if(n<3||n==96||(!span_raw_is(ask,"which")&&!span_raw_is(ask,"what")))return true;
+    for(size_t v=2;v<n&&v<6;v++){
+        if(read_aux_do(ask+v)||read_aux_be(ask+v)||!span_finite_action(k,ask+v,true))continue;
+        char *category=span(ask[1].a,ask[v-1].z);if(!category)return false;
+        LexSenses categories={0};
+        bool recognized=lexicon_nominal_senses(k->lexicon,category,LEX_EN,&categories)&&categories.n&&!categories.limited;
+        if(!recognized){free(category);continue;}
+        ChatBuf question={0};bool ok=cb_fmt(&question,"What %s",ask[v].a);
+        char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));
+        if(!parts){free(category);free(question.s);return false;}
+        size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+        for(size_t i=0;i<ns&&ok&&e->n<CHAT_EVIDENCE_MAX;i++){
+            char *value=NULL;ok=read_role_clause(k,parts[i],question.s,&value);
+            if(value){SpanWord w[96];size_t nw=span_words(value,w,96);
+                char *head=nw&&nw<96?span(w[nw-1].a,w[nw-1].z):NULL;LexSenses senses={0};
+                bool valid=head&&lexicon_narrow(k->lexicon,head,category,&senses)&&senses.n&&!senses.limited;
+                if(valid)ok=evidence_add(e,value,"提示資料（主体の作用と語彙上位概念）",parts[i],"reading-typed-subject-v1");
+                free(head);free(value);
+            }
+        }
+        for(size_t i=0;i<ns;i++)free(parts[i]);
+        free(parts);free(category);free(question.s);
+        if(!ok)return false;
+        if(e->n>=CHAT_EVIDENCE_MAX){evidence_free(e);break;}
+    }
+    return true;
+}
+/* 主語名詞句の表層差を、資料の名詞句が質問の種類と修飾条件を
+ * 含意する場合だけ解消する。述語の一致は独立条件で、名詞語彙の
+ * 類似度を根拠とした任意の文の採用はしない。 */
+static bool read_nominal_entails(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw){
+    if(nq<2||nw<2||!span_article(q)||!span_article(w)||nq>nw)return false;
+    if(span_subject_description(q,nq,w,nw))return false; /* 既存経路 */
+    for(size_t j=1;j<nw;j++)if(isupper((unsigned char)*w[j].a)||span_preposition(w+j)||strchr(w[j].stem,'\'')||
+       span_raw_is(w+j,"not")||span_raw_is(w+j,"other")||span_raw_is(w+j,"another"))return false;
+    size_t qi=1;
+    for(size_t j=1;j+1<nw&&qi+1<nq;j++)if(span_raw_equal(q+qi,w+j))qi++;
+    if(qi+1!=nq)return false;
+    char *asked=span(q[nq-1].a,q[nq-1].z),*observed=span(w[nw-1].a,w[nw-1].z);
+    if(!asked||!observed){free(asked);free(observed);return false;}
+    LexClassResult relation=LEX_UNOBSERVED;ChatBuf fact={0};
+    bool ok=lexicon_classify(k->lexicon,observed,asked,&relation,&fact)&&relation==LEX_CONFIRMED;
+    if(!ok)ok=lexicon_equivalent(k->lexicon,observed,asked,LEX_EN,LEX_NOUN);
+    free(fact.s);free(asked);free(observed);return ok;
+}
+static bool read_nominal_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,bool polar){
+    SpanWord ask[96];size_t nq=span_words(q,ask,96),a=0;
+    if(nq<3||nq==96)return true;
+    while(a<nq&&a<6&&!read_aux_do(ask+a)&&!read_aux_be(ask+a))a++;
+    if(a+2>=nq||a>=6||!span_article(ask+a+1))return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<ns&&ok&&!limited;i++){
+        const char *source=parts[i];if(!projection_scope(source))continue;
+        SpanWord w[256];size_t nw=span_words(source,w,256),start=0;
+        if(nw<3||nw==256)continue;
+        if(!span_article(w)){const char *comma=strchr(source,',');ReadKind type=RD_STATE;size_t width=0;
+            if(!comma||!adjunct(source,&type,&width))continue;
+            while(start<nw&&w[start].a<comma)start++;
+        }
+        if(start>=nw-2||!span_article(w+start))continue;
+        for(size_t v=start+2;v<nw&&v<start+9&&ok;v++){
+            if(read_clause_boundary(w[start].a,w[v-1].z))break;
+            size_t se=v;
+            while(se>start+2&&span_adverb(k,w+se-1))se--;
+            for(size_t x=a+3;x<=nq&&ok;x++){
+                bool copula=read_aux_be(ask+a);
+                if(!copula){
+                    if(x==nq||!span_finite_action(k,ask+x,false))continue;
+                    bool past=span_raw_is(ask+a,"did");
+                    bool action_gap=x+1==nq&&span_raw_is(ask+x,"do")&&span_raw_is(ask,"what");
+                    if(action_gap){if(!span_finite_action(k,w+v,past))continue;}
+                    else if(past?!span_past(k,w+v,ask+x):!span_eq(w+v,ask+x))continue;
+                }else if(!read_aux_be(w+v)||!span_raw_equal(ask+a,w+v))continue;
+                if(!read_nominal_entails(k,ask+a+1,x-a-1,w+start,se-start))continue;
+                char *subject=span(w[start].a,w[se-1].z);if(!subject){ok=false;break;}
+                ChatBuf expanded={0};
+                ok=cb_addn(&expanded,q,(size_t)(ask[a+1].a-q))&&cb_add(&expanded,subject)&&cb_add(&expanded,ask[x-1].z);
+                if(ok)ok=read_projected_candidate(k,source,source,expanded.s,e,polar);
+                free(subject);free(expanded.s);if(e->n>=CHAT_EVIDENCE_MAX){limited=true;break;}
+            }
+            if(limited)break;
+        }
+    }
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar){
     *polar=false;
     SpanWord q[96];size_t nq=span_words(question,q,96);
@@ -2124,7 +2509,31 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     bool is_polar=read_aux_do(q)||read_aux_be(q);
     bool wh=span_raw_is(q,"who")||span_raw_is(q,"what")||span_raw_is(q,"when")||
             span_raw_is(q,"where")||span_raw_is(q,"why")||span_raw_is(q,"how")||span_raw_is(q,"which");
+    {
+        /* Interrogative contractions are grammatical alternatives, not
+           distinct entities. For ambiguous 's, require independently
+           grounded agreement or a unique candidate across both readings. */
+        static const char *const heads[]={"what","who","where","when","why","how"};
+        for(size_t j=0;j<sizeof heads/sizeof *heads;j++){
+            size_t n=strlen(heads[j]);if(!at(question,heads[j]))continue;
+            const char *tail=question+n;size_t width=at(tail,"'s ")?3:at(tail,"’s ")?5:0;
+            if(!width)continue;
+            const char *const aux[]={" is "," has "};bool ok=true;
+            for(size_t a=0;a<2&&ok;a++){
+                ChatBuf expanded={0};ok=cb_add(&expanded,heads[j])&&cb_add(&expanded,aux[a])&&cb_add(&expanded,tail+width);
+                Evidence local={0};bool pp=false;
+                if(ok)ok=reading_expanded_query(k,body,expanded.s,&local,&pp);
+                if(ok&&!local.n){char *focus=NULL;ok=reading_span_query(k,body,expanded.s,&local,&focus);free(focus);}
+                for(size_t i=0;i<local.n&&ok;i++){
+                    const MdDecisionEvidence *item=&local.e[i];ok=evidence_add(e,item->value,item->origin,item->document,item->version);
+                }
+                evidence_free(&local);free(expanded.s);
+            }
+            return ok;
+        }
+    }
     if(!wh&&!is_polar)return true;
+    if(is_polar){if(!read_alternative_query(k,body,question,e))return false;if(e->n)return true;}
     if(!is_polar){if(!read_attribute_query(k,body,question,e))return false;if(e->n)return true; if(!reading_nominal_gap(k,body,question,e))return false;if(e->n)return true;}
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
@@ -2172,9 +2581,15 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     free(parts);if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);if(ok&&e->n)*polar=is_polar;
     if(ok&&!e->n){ok=read_composite_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n){ok=read_temporal_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
+    if(ok&&!e->n){ok=read_appositive_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     if(ok&&!e->n&&!is_polar)ok=reading_dialogue_quote(k,body,question,e);
     if(ok&&!e->n&&!is_polar)ok=read_lexical_projection(k,body,question,e);
+    if(ok&&!e->n&&!is_polar)ok=read_grounded_adjunct(k,body,question,e);
     if(ok&&!e->n)ok=read_pronoun_coordinate(k,body,question,e,polar);
+    if(ok&&!e->n){ok=read_actor_chain(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
+    if(ok&&!e->n){ok=read_name_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
+    if(ok&&!e->n&&!is_polar)ok=read_typed_subject(k,body,question,e);
+    if(ok&&!e->n){ok=read_nominal_projection(k,body,question,e,is_polar);if(ok&&e->n)*polar=is_polar;}
     return ok;
 }
 
@@ -2192,11 +2607,28 @@ bool reading_recent(ReadIndex *index,const char *question,const char *answer){
     index->recent_question=q;index->recent_answer=a;return true;
 }
 static char *reading_elliptical(const ReadIndex *index,const char *question){
-    if(!index->recent_question||!index->recent_answer)return NULL;
+    if(!index->recent_question)return NULL;
     SpanWord q[96],old[96];size_t n=span_words(question,q,96),m=span_words(index->recent_question,old,96);
-    if(n!=1||m<4||m==96||!read_aux_do(old+1))return NULL;
+    if(n!=1||m<3||m==96)return NULL;
     bool role=span_raw_is(q,"when")||span_raw_is(q,"where")||span_raw_is(q,"why")||span_raw_is(q,"how");
     if(!role)return NULL;
+    /* A complete earlier polar proposition or an adjunct-gap question
+       denotes its event even when its answer was not established.
+       Changing only the interrogative role does not assert that event. */
+    if(!index->recent_answer){
+        size_t aux=0;
+        if(span_raw_is(old,"where")||span_raw_is(old,"when")||span_raw_is(old,"why")||span_raw_is(old,"how"))aux=1;
+        if(aux+2>=m||(!read_aux_do(old+aux)&&!read_aux_be(old+aux)))return NULL;
+        for(size_t j=aux+1;j<m;j++){
+            if(pronoun(old[j].stem)||span_raw_is(old+j,"not")||span_raw_is(old+j,"never")||
+               span_raw_is(old+j,"and")||span_raw_is(old+j,"or")||span_raw_is(old+j,"but")||
+               span_raw_is(old+j,"if")||span_raw_is(old+j,"unless")||span_raw_is(old+j,"whether"))return NULL;
+        }
+        ChatBuf b={0};bool ok=cb_addn(&b,q[0].a,(size_t)(q[0].z-q[0].a))&&cb_add(&b," ")&&
+            cb_addn(&b,old[aux].a,(size_t)(old[m-1].z-old[aux].a))&&cb_add(&b,"?");
+        if(!ok){free(b.s);return NULL;}return cb_take(&b);
+    }
+    if(m<4||!read_aux_do(old+1))return NULL;
     /* Where/when/why after an accepted "what did X VERB" retains
        the adopted object. An action question ending in DO has no
        such role and is not rewritten. */
@@ -2215,14 +2647,32 @@ static char *reading_elliptical(const ReadIndex *index,const char *question){
  * participant in that question. The new proposition still must find evidence
  * independently in the source. */
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
-    if(index->focus||index->recent_answer||!index->recent_question)return NULL;
+    if(index->recent_answer||!index->recent_question)return NULL;
     SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
     if(n<4||n==96||m<3||m==96)return NULL;
     size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;
-    if(aux+2>=n||aux>3||!isupper((unsigned char)*old[aux+1].a))return NULL;
-    size_t a=aux+1,z=a;
-    while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
-    if(z>=n||z<a+1||z-a>4)return NULL;
+    if(aux+2>=n||aux>3)return NULL;
+    size_t a=aux+1,z=a;bool definite=span_raw_is(old+a,"the"),common_human=false;
+    if(definite){
+        /* A definite human noun phrase can be the discourse referent
+         * as well as a name. Identify its complete nominal head and
+         * the next finite verb rather than treating a lexical hit as
+         * an assertion. Ambiguous boundaries remain unresolved. */
+        for(size_t j=a+2;j<n&&j<=a+5;j++){
+            if(!read_aux_be(old+aux)&&!span_finite_action(k,old+j,false))continue;
+            char *head=span(old[j-1].a,old[j-1].z);if(!head)return NULL;
+            LexSenses people={0};bool human=lexicon_narrow(k->lexicon,head,"person",&people)&&people.n&&!people.limited;
+            free(head);
+            if(!human)continue;
+            if(z!=a)return NULL;
+            z=j;common_human=true;
+        }
+        if(!common_human)return NULL;
+    }else{
+        if(!isupper((unsigned char)*old[a].a))return NULL;
+        while(z<n&&isupper((unsigned char)*old[z].a)&&!pronoun(old[z].stem)&&!span_article(old+z))z++;
+    }
+    if(z>=n||z<a+1||z-a>5)return NULL;
     if(!read_aux_be(old+aux)&&!span_finite_action(k,old+z,false))return NULL;
     for(size_t i=z+1;i<n;i++){
         if(isupper((unsigned char)*old[i].a)||pronoun(old[i].stem))return NULL;
@@ -2233,9 +2683,10 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
         free(word);if(human)return NULL;
     }
     char *actor=span(old[a].a,old[z-1].z);
-    if(!actor||!proper(actor)||!safe_subject(actor)){free(actor);return NULL;}
+    if(!actor||(!common_human&&!proper(actor))||!safe_subject(actor)){free(actor);return NULL;}
     size_t which=0;while(which<m&&!read_aux_do(q+which)&&!read_aux_be(q+which))which++;
     if(which+2>=m||which>3||(!span_raw_is(q+which+1,"he")&&!span_raw_is(q+which+1,"she")&&!span_raw_is(q+which+1,"they")&&!span_raw_is(q+which+1,"it"))){free(actor);return NULL;}
+    if(common_human&&span_raw_is(q+which+1,"it")){free(actor);return NULL;}
     ChatBuf out={0};bool ok=cb_addn(&out,question,(size_t)(q[which+1].a-question))&&cb_add(&out,actor)&&cb_add(&out,q[which+1].z);
     free(actor);if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
