@@ -590,6 +590,8 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Mira carried a parcel to the market. Question: Who carried a parcel?","Mira");
     exact_document(d,"Could you tell me what Mira carried?","parcel");
     exact_document(d,"Passage: You carried a lantern to the station. Question: What did you carry?","lantern");
+    exact_document(d,"Passage: Clara met Dr. Lee. Question: Who did Clara meet?","Dr. Lee");
+    exact_document(d,"Passage: Clara handed the book to Mr. Smith. Question: Who did Clara hand the book to?","Mr. Smith");
     /* Source-bound query snapshots: change the requested coordinate or
        the unique constrained participant without copying a transcript. */
     exact_document(d,"Passage: Neri calibrated the compass at noon in the workshop. Dario calibrated the lens on Tuesday in the laboratory. Question: What did Neri calibrate?","compass");
