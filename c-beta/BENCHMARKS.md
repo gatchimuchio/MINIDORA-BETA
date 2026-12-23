@@ -361,3 +361,33 @@ or encode benchmark material; retain the requirements-led completion gate.
 [Aggregate evidence and hashes](evidence/oracle-observation-20261223-form-realization)
 include all counts and official scores; the CoQA reference-agreement
 ceiling is unchanged. Evaluation text and references are not committed.
+
+## Follow-up — lexical clause graph (2026-12-23 JST)
+
+Implementation [797e2b526](https://github.com/gatchimuchio/MINIDORA-BETA/commit/797e2b526f7070bbc4bf136d21ecf23fe5ce34c9)
+has the exact content tree `adb9b780c8de70bab12814885630f98eeea58982`
+used by measurement revision `eac8936eec8c49b923f471308db6f6c85bdef9cb`.
+All evaluation inputs, official checkers and transport were unchanged.
+No external AI, answer repair, WebRun or benchmark-specific implementation
+participated in these closed-material/output-contract evaluations.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.1% | 0.5% |
+| CoQA F1 | 0.5% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.0042% | 17.0042% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned replies without transport errors. Internal
+decision closures were 99/7,983 (previously 52), 1,231/13,447 and 0/2,080.
+Closure is not accuracy. The general English inflection candidate table
+and source-local clause graph extend the actual document-reading
+mechanism; they do not constitute a general language understanding
+system. CoQA improves, but all requested maximum-score gates remain
+unmet (CoQA official EM has an inherent 98.4373042715771% ceiling).
+Multilingual comprehension, discourse, productive generation and
+constructive realization of compound requirements remain open.
+
+[Aggregate evidence and hashes](evidence/oracle-observation-20261223-clause-graph)
+contain the exact official scores, execution counts and data/driver/output
+hashes. No evaluation material or reference answers are committed.

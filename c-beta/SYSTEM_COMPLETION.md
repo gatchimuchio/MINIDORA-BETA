@@ -267,3 +267,38 @@ Actual HTTPS, general-index and Windows local WebRun jobs passed in
 [CI 51238248662](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662).
 The portable Windows build and installed Unicode data notice are available
 in [artifact 17621784838](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662/artifacts/17621784838).
+
+### Dictionary-backed source-local clause graph (2026-12-23 JST)
+
+R01, R03–R06 gain a source-local extraction fallback that separates
+finite predicate, aspect, polarity, modality/qualification, source
+attribution and explicit semantic participants. Licensed static
+inflection candidates replace dependence on a small verb alias list
+for this path. Query inversion matches source roles, including quoted
+speech, origin/destination, explicit quantities, bounded coordination
+and local antecedents; an unresolved pronoun is not a factual identity.
+
+The independent public-dialogue acceptance suite added 21 cases
+(1,065 total) and all local core/regression tests passed for
+[797e2b526](https://github.com/gatchimuchio/MINIDORA-BETA/commit/797e2b526f7070bbc4bf136d21ecf23fe5ce34c9).
+No R01–R13 domain is closed. The graph is an additional fallback, not
+yet a uniform semantic representation for all language inputs.
+English inflection candidates are not a complete lexicon or syntactic
+oracle. General discourse, scope reconciliation across legacy routes,
+unregistered verbs, complex clause attachment, rich reference resolution,
+multilingual understanding and productive arbitrary writing remain
+substantial gaps. The existing open domains and requirements-led
+completion gate are retained.
+
+Official benchmark observation: CoQA EM 0.5%, F1 0.9% (up from 0.1%,
+0.5%); Multi-IF 17.0042% and COLLIE 4.9038% unchanged. All maximum
+score gates remain unmet; see BENCHMARKS.md for the official
+aggregate records and CoQA ceiling. No benchmark examples or
+answers entered the implementation.
+
+All Linux, Windows and leak-enabled sanitizer jobs passed in
+[CI 51240890869](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890869).
+Actual HTTPS, general-index and Windows local WebRun jobs passed in
+[CI 51240890764](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764).
+The latest portable Windows artifact is
+[17622294992](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764/artifacts/17622294992).

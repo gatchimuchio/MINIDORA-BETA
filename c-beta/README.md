@@ -1001,3 +1001,37 @@ Example: `Write a message to Kira asking her to inspect a panel. Use exactly
 six words.` selects a shorter grammatical realization without losing the
 recipient or request. `Format the draft in exactly two numbered items`
 can use the authored acts as list elements where the plan supports it.
+
+### Dictionary-backed source-local clause graph
+
+A deterministic C17 inflection module compiles 6,757 lower-case English
+stem candidates from the licensed SCOWL/Hunspell dictionary with
+inflection flags; regular and common irregular conjugation primitives
+select a lemma only when the permitted grammatical form is unambiguous.
+These are spelling/inflection candidates, not semantic facts or trained
+parameters. See [LEXICAL-NOTICE.txt](LEXICAL-NOTICE.txt), included in the
+installed build. The derivative data is reproducible with
+`python3 tests/generate_lexical_data.py /usr/share/hunspell/en_US.dic /tmp/lexical.h`
+and the recorded dictionary SHA-256
+`829a043cf078d1e80e886289a13823454977f442a239a859d2133ea61944aa60`.
+
+For retained references and supplied passages, the source-local clause
+graph represents predicate, participant roles, source span, time,
+aspect, negation, quotation and qualification separately. The query
+inversion binds explicit participants to the same role coordinates;
+quotation contents are returned as attributed material, not asserted
+as facts. The graph is an additional fallback after the established
+typed reading and event routes, not global factual memory. It handles
+bounded explicit auxiliary/finite clauses, selected coordination,
+apposition, unambiguous local pronouns, explicit quantities and
+prepositional roles. Unsupported syntax or ambiguous references remain
+unresolved rather than acquiring fabricated participants.
+
+This is an intentionally bounded English parser. Complex relative
+clauses, embedded clauses, polysemy, broader lexical and syntactic
+ambiguity, coreference across arbitrary context, general temporal
+reasoning, arbitrary multilingual semantics, and the integration of
+all prior reading paths are incomplete. Roles are finite grammar
+coordinates, not a claim that every natural-language sentence maps
+to them. Independent tests add 21 normal public-dialogue cases, all
+passing locally alongside the earlier 1,044.

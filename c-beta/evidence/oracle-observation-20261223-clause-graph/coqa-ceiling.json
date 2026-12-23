@@ -1,0 +1,7 @@
+{
+  "turns": 7983,
+  "EM_100_impossible_turns": 499,
+  "EM_theoretical_ceiling_percent": 98.4373042715771,
+  "F1_100_impossible_turns": 497,
+  "method": "For each reference set of size n>1, if all normalized answers are unique, the maximum exact-match score across n leave-one-out evaluations is (n-1)/n; otherwise 1. For F1 perfect score the necessary condition is a duplicate normalized token multiset. Aggregate only."
+}

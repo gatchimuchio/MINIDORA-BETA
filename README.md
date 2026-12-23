@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [`033336949`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/0333369492e290cd9eed6237ab08b98559877d62) adds [unified output adoption, typed compound/scoped constraints, meaning-preserving realization and Unicode measurement](c-beta/README.md#unified-output-adoption-and-constraint-realization). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
+Implementation commit [`797e2b526`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/797e2b526f7070bbc4bf136d21ecf23fe5ce34c9) adds [dictionary-backed inflection, source-local clause roles and discourse extraction](c-beta/README.md#dictionary-backed-source-local-clause-graph). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662/artifacts/17621784838) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248677): 1,044 dialogue turns (18 added); all jobs passed, including the intentional leak control.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51238248662): all jobs passed, including real HTTPS and general-index retrieval, Windows and HTTP loopback.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--unified-output-adoption-and-form-realization-2026-12-23-jst): 23,510 input turns; CoQA EM 0.1%, F1 0.5%, Multi-IF pooled average 17.0042%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764/artifacts/17622294992) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890869): 1,065 dialogue turns (21 added); all jobs passed, including the intentional leak control.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51240890764): all jobs passed, including real HTTPS and general-index retrieval, Windows and HTTP loopback.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--lexical-clause-graph-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0042%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
 
 **Independent implementations**
 
