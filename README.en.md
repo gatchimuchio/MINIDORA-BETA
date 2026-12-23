@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA build
 
-Implementation commit [`3fe2eb83`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/3fe2eb83d513cba36d7dc880074f6b62a6a359b5) adds [explicit topic/dimension writing and scoped creative/proposal generation](c-beta/README.md#dimensioned-writing-and-scoped-generation). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
+Implementation commit [`7f1f0dad`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/7f1f0dad69dd89966a2ff2221a9716ac389b4249) extends [coordinated source discourse and explicit relation questions](c-beta/README.md#coordinated-source-discourse). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks all open functional domains; unrestricted natural-language generation and product readiness are not claimed.
 
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887/artifacts/17625386174) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267996): 1,091 dialogue turns (26 added); all jobs passed, including the intentional leak control.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51243267887): all jobs passed, including real HTTPS and general-index retrieval, Windows and HTTP loopback.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--dimensioned-writing-and-scoped-generation-2026-12-23-jst): 23,510 input turns; CoQA EM 0.4%, F1 0.8%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--coordinated-source-discourse-2026-12-23-jst): 23,510 input turns; CoQA EM 0.4%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. Maximum attainable public scores are an additional owner-directed verification gate, not the development purpose. The requested results remain unmet; CoQA's scorer has a theoretical EM ceiling below 100%. No new IFEval run or LLM judge was used.
 
 ### Quick start (Linux, local PC with network access)
 

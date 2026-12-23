@@ -373,3 +373,33 @@ executed 23,510 original turns, without transport errors. CoQA EM 0.4%,
 F1 0.8%, COLLIE 4.9038% unchanged; Multi-IF pooled mean 17.00104776796519%
 (previous 17.004165946948664%). The small decline is retained rather
 than hidden. The benchmark records are in BENCHMARKS.md.
+
+
+### Coordinated source discourse (2026-12-23 JST)
+
+R01, R03, R07–R08: the document clause graph now builds bounded
+coordinated clause groups and binds paired nonrestrictive subject
+relatives to the explicit subject, while preserving source spans,
+separate polarity and scope. Shared-actor coordination requires a
+licensed finite predicate; descriptive nominal conjunctions are not
+independently admitted simply because they contain a verb homograph.
+Source property questions gain explicit attribute-of-subject parsing.
+Ambiguous answer focus does not reselect a later candidate.
+Independent requirements tests add 9 cases (1,112 total passing).
+Remaining limitations include unrestricted relative and embedded clauses,
+cross-sentence coreference, all clause scopes, multilingual grammar,
+full content generation and joint requirement realization.
+No R01–R13 domain is closed.
+
+Implementation [7f1f0dad](https://github.com/gatchimuchio/MINIDORA-BETA/commit/7f1f0dad69dd89966a2ff2221a9716ac389b4249)
+passed [Linux/Windows/sanitizer 51248498835](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498835)
+and [real WebRun 51248498824](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498824)
+before fast-forward to main; latest [portable Windows artifact 17626434591](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498824/artifacts/17626434591).
+
+Fixed benchmark run [51248660810](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810):
+23,510 turns, zero transport failures; CoQA EM 0.4%, F1 0.9% (up 0.1
+percentage point), Multi-IF 17.00104776796519% and COLLIE 4.9038% unchanged.
+All maximum score goals remain unmet. Product work remains active.
+Next construction must further reconcile the existing request, meaning,
+content, source/reference and output-contract paths into a compositional
+normal-entry request plan, not add benchmark-specific responses.

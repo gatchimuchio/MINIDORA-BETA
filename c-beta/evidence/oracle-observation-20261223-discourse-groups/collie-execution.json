@@ -1,0 +1,18 @@
+{
+  "kind": "collie",
+  "revision": "7f1f0dad69dd89966a2ff2221a9716ac389b4249",
+  "dataset_sha256": "d8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009",
+  "driver_sha256": "b8113803aff217feffd09d24176efb571d4052970cb8b5f55731f3f090470907",
+  "knowledge_sha256": "47a175ef1f6106790e498a22730089ca9fcf157d133876e76b5e5275937d085c",
+  "vocabulary_sha256": "f6c3bfd30b4a01bf166bfda53615b5dd7dbe883534daadd53b2d13bddf14a387",
+  "response_sha256": "0e32fa140cb4161822c4afb0bc95770f602d39e1e72c99f79550f6056bf39d77",
+  "counts": {
+    "tasks": 2080,
+    "turns": 2080,
+    "returned": 2080,
+    "rejected": 0,
+    "internal_closure": 0,
+    "web_calls": 0,
+    "transport_errors": 0
+  }
+}

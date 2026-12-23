@@ -460,3 +460,34 @@ CI logs. Complete original aggregate score files are retained as the
 [Multi-IF artifact 17626237744](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569/artifacts/17626237744),
 and [COLLIE artifact 17626766902](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51247080569/artifacts/17626766902).
 No raw prompts or answers are included in those artifacts or the repository.
+
+
+## Follow-up — coordinated source discourse (2026-12-23 JST)
+
+The identical product commit
+[7f1f0dad](https://github.com/gatchimuchio/MINIDORA-BETA/commit/7f1f0dad69dd89966a2ff2221a9716ac389b4249) was measured in
+[independent benchmark CI 51248660810](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810)
+with the same original data hashes, checkers, seeds and public API.
+The evaluator-only branch selects that exact implementation; no
+benchmark inputs or checker metadata enter the product implementation.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.4% | 0.4% |
+| CoQA F1 | 0.8% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned exact replies with no rejection, transport
+error or WebRun calls. Internal closures: 100/7,983 (previous 92),
+1,233/13,447, 0/2,080. The original scorer is not modified; the CoQA EM
+ceiling remains 98.4373042715771%. Neither the small score movement
+nor the 1,112 passing native test turns establishes product completion.
+Maximum score requirements remain unmet.
+
+[Aggregate observation records](evidence/oracle-observation-20261223-discourse-groups)
+contain the execution records and aggregate scores from CI logs.
+Full score artifacts: [CoQA 17627323382](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810/artifacts/17627323382),
+[Multi-IF 17627219021](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810/artifacts/17627219021),
+[COLLIE 17628125536](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248660810/artifacts/17628125536).
+No prompts or reference answers are committed.

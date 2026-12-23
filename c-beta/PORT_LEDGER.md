@@ -532,3 +532,12 @@ Linux/Windows/sanitizer and real WebRun CI successful. Existing legacy
 systems remain frozen. Scores and remaining requirements are tracked in
 BENCHMARKS.md and SYSTEM_COMPLETION.md; arbitrary response and writing
 are not complete.
+
+
+### Coordinated source discourse continuation
+
+Implementation `7f1f0dad69dd89966a2ff2221a9716ac389b4249`: bounded source clause chains, nonrestrictive
+subject relatives, attribute-of-subject query interpretation and ambiguity
+retention. All 1,112 normal-entry regressions/requirements cases passed;
+Linux/Windows, sanitizer and live WebRun CI passed. No completion
+declaration; see SYSTEM_COMPLETION.md and BENCHMARKS.md.

@@ -1110,3 +1110,30 @@ verification passed: [C17 CI 51246575682](https://github.com/gatchimuchio/MINIDO
 and [WebRun CI 51246576112](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51246576112).
 The product is not complete. The official code-checked scores remain
 far below the requested maximum; see [BENCHMARKS.md](BENCHMARKS.md).
+
+
+### Coordinated source discourse
+
+The existing source-local clause graph can now compile a bounded chain of
+coordinated predicates before publishing frames, binding a shared
+subject only where a finite predicate licenses it. Conjunctions are
+not automatically treated as separate assertions; an object list or
+descriptive noun phrase must retain its scope. Asserted nonrestrictive
+subject-relative clauses with paired commas can bind the explicit
+subject to both clause groups, retaining the original full source span.
+Negation stays local to each clause; conditional and reporting scopes
+are not promoted to assertions. A finite parse budget bounds recursion.
+An explicit attribute-of-subject question also uses the retained
+source-local property coordinate. Once source-answer focus is ambiguous,
+a later candidate cannot silently reselect it.
+
+This extends supplied-passage and retained-reference comprehension.
+It is not a complete clause or discourse parser: restrictive relatives,
+arbitrary embedding, pronoun ambiguity, all coordination types,
+temporal/quantifier scope and Japanese/multilingual clause graphs
+remain unresolved. The new acceptance cases and all prior regressions
+passed: 1,112 public dialogue turns. Exact implementation
+[7f1f0dad](https://github.com/gatchimuchio/MINIDORA-BETA/commit/7f1f0dad69dd89966a2ff2221a9716ac389b4249),
+[C17 CI 51248498835](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498835)
+and [live WebRun CI 51248498824](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51248498824).
+See BENCHMARKS.md for the actual fixed-checker measurements.
