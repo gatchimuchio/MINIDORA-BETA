@@ -365,6 +365,7 @@ static bool finite_person(const Knowledge *k,const Tokens *t,const Pred *p,int p
  * were a noun. An unresolved equal-evidence split is not a fact. */
 static int finite_boundary(const Knowledge*k,const Tokens*t,size_t a,size_t se,size_t z,const Pred*p){
     int subject=nominal_support(k,t,a,se),person=phrase_person(k,t,a,se);
+    fprintf(stderr,"DG head=%s pred=%s person=%d support=%d agrees=%d\n",t->t[se-1].word,p->lemma,person,subject,(int)finite_person(k,t,p,person));
     if(subject<0||!finite_person(k,t,p,person))return -1;
     Clause trial={0};strcpy(trial.lemma,p->lemma);trial.aspect=p->aspect;trial.speech=speechverb(p->lemma);
     if(!roles(k,t,p->end,z,&trial,NULL)){clause_free(&trial);return -1;}
@@ -373,6 +374,7 @@ static int finite_boundary(const Knowledge*k,const Tokens*t,size_t a,size_t se,s
         Tokens obj;tokens(trial.role[THEME],&obj);
         if(!obj.limited)object=nominal_support(k,&obj,0,obj.n);
     }
+    fprintf(stderr,"DG object=%d theme=%s comp=%s\n",object,trial.role[THEME]?trial.role[THEME]:"-",trial.role[COMP]?trial.role[COMP]:"-");
     clause_free(&trial);
     if(object<0)return -1;
     return (subject>0?2:0)+(person!=0?1:0)+(object>0?1:0);
@@ -411,7 +413,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
             if(rank>best){pi=i;subend=se;p=x;best=rank;ambiguous=false;}
             else if(rank==best&&pi!=i)ambiguous=true;
         }
-        if(ambiguous)return false;
+        fprintf(stderr,"DG selection %s best=%d ambiguous=%d pi=%zu\n",source,best,(int)ambiguous,pi);if(ambiguous)return false;
     }
     if(pi==z)return false;
     strcpy(c->lemma,p.lemma);c->tense=p.tense;c->aspect=p.aspect;c->negative=p.negative;c->speech=speechverb(p.lemma);strcpy(c->modal_word,p.modal_word);
