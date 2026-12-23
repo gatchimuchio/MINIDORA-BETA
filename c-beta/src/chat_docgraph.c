@@ -966,15 +966,10 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
 }
 static bool interrogative(const Tokens *t,size_t *start,DQuery *q){
     size_t i=0;q->ask=-1;q->polar=true;
-    int front=-1;
-    if(t->n>2&&in(t,0,"to|from|by|with")&&in(t,1,"who|whom|what|which|where")){
-        front=eq(t,0,"to")?RECIP:eq(t,0,"from")?ORIGIN:eq(t,0,"by")?ACTOR:TOOL;i++;
-    }
     size_t wh=i;
     if(in(t,i,"who|what|which|where|when|why|how|whom")){
         q->polar=false;
         if(eq(t,i,"where"))q->ask=PLACE;else if(eq(t,i,"when"))q->ask=TIME;else if(eq(t,i,"why"))q->ask=CAUSE;else if(eq(t,i,"how"))q->ask=MANNER;else if(eq(t,i,"whom"))q->ask=RECIP;else q->ask=THEME;
-        if(front>=0)q->ask=front;
         q->person=in(t,wh,"who|whom");
         i++;
         if(eq(t,wh,"how")&&eq(t,wh+1,"many")){
@@ -1000,6 +995,19 @@ static bool query_np(const DocGraph *g,const Tokens *t,size_t a,size_t z){
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};if(!g||!g->n)return true;
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
+    /* Pied-piped and stranded prepositions are alternative forms of
+       the same requested argument. Compile both through the one
+       inverted-clause grammar (not separate answer heuristics). */
+    if(z>3&&in(&t,0,"to|from|by|with")&&in(&t,1,"who|whom|what|which|where")&&!in(&t,2,"extent|degree")){
+        size_t auxpos=2;while(auxpos<z&&!aux(t.t[auxpos].word)&&!punct(&t,auxpos))auxpos++;
+        if(auxpos+2<z){
+            char *body=slice(&t,eq(&t,1,"whom")?2:1,z);
+            if(!body)return false;
+            ChatBuf normalized={0};bool ok=cb_fmt(&normalized,"%s%s %s?",eq(&t,1,"whom")?"Who ":"",body,t.t[0].word);
+            free(body);if(!ok){free(normalized.s);return false;}
+            ok=doc_graph_query(k,g,normalized.s,e,r);free(normalized.s);return ok;
+        }
+    }
     DQuery pattern={0};size_t a=0;if(!interrogative(&t,&a,&pattern)){dg_query_free(&pattern);return false;}
     if(a>=z){dg_query_free(&pattern);return true;}
     bool ok=true;

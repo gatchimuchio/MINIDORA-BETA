@@ -115,7 +115,7 @@ bool passage_request(const char *input,char **body,char **question,bool *handled
     return true;
 }
 bool passage_question(const char *input){
-    const char *const heads[]={"what ","who ","where ","when ","why ","which ","how ","did ","does ","do ","is ","are ","was ","were ","has ","have ","can ","could ","would ","will ","and what ","and who ","and where ","and when ","and why ","question:"};
+    const char *const heads[]={"what ","who ","where ","when ","why ","which ","how ","did ","does ","do ","is ","are ","was ","were ","has ","have ","can ","could ","would ","will ","and what ","and who ","and where ","and when ","and why ","to whom ","to who ","from whom ","from where ","by whom ","with what ","with which ","question:"};
     for(size_t i=0;i<sizeof(heads)/sizeof(*heads);i++)if(at(input,heads[i]))return true;
     size_t n=strlen(input);return n&& (input[n-1]=='?'||(n>=3&&!strcmp(input+n-3,"？")));
 }
