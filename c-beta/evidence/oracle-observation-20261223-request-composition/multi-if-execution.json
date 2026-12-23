@@ -1,0 +1,18 @@
+{
+  "kind": "multi-if",
+  "revision": "2e04672d6130b2a0b18ccb318d064a31734b3951",
+  "dataset_sha256": "6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018",
+  "driver_sha256": "89cc0353b9cc6270c5d80e85133ca3c917b2591f449d01433d33d67b547682ba",
+  "knowledge_sha256": "47a175ef1f6106790e498a22730089ca9fcf157d133876e76b5e5275937d085c",
+  "vocabulary_sha256": "f6c3bfd30b4a01bf166bfda53615b5dd7dbe883534daadd53b2d13bddf14a387",
+  "response_sha256": "fd154ce0efef6b48af008bbfa32b2a66cd0a0c2bd28c1663fec4cb366a4a9baa",
+  "counts": {
+    "tasks": 4501,
+    "turns": 13447,
+    "returned": 13447,
+    "rejected": 0,
+    "internal_closure": 1232,
+    "web_calls": 0,
+    "transport_errors": 0
+  }
+}

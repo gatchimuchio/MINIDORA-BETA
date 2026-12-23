@@ -972,3 +972,19 @@ Implementation [`e246544b65eebae0f14b2dbd8166e676d1c57f4a`](https://github.com/g
 Development-only diagnostics (not independently held-out scores): the same author-created basic passage fixtures remain 34/43. The three-long-passage diagnostic improved 5/24 → 8/24, using the runtime closure flag and an expected substring; it still fails 16/24. This measures only the local development examples, not general accuracy. Official CoQA, Multi-IF and COLLIE were unchanged. The added 19 ordinary-entry tests establish specific functionality, not generalized performance. No official benchmark item, answer, or checker was consulted for implementation.
 
 [Aggregate evidence and local diagnostic corpus](evidence/oracle-observation-20261223-composed-source). BETA_COMPLETE=false.
+
+
+## Follow-up — scoped request compilation and complete-fact realization (2026-12-23 JST)
+
+Implementation [`2e04672d6130b2a0b18ccb318d064a31734b3951`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2e04672d6130b2a0b18ccb318d064a31734b3951). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51355954718): 1,622 requirement/regression turns; Linux, Windows, ASan/UBSan/leak verification passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51355954730): general-index, HTTPS and Windows-local passed. [Independent fixed-oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51355996533): all three scoring jobs passed on the exact product revision. All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 1.0%; Multi-IF pooled four-metric mean 17.029173234564485% (previous 17.023895843592868%); COLLIE 102/2080 (4.903846153846154%). Internal closures unchanged: 122/7,983; 1,232/13,447; 0/2,080. Maximum attainable scores remain unmet. The fixed datasets, public oracle checkers, ordinary API, WEB=0, seed and lexical digest are unchanged.
+
+| Official evaluation | Previous main | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 1.0% | 1.0% |
+| Multi-IF pooled four-metric mean | 17.023895843592868% | 17.029173234564485% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+The 19 new ordinary-entry examples cover control placement, compound/output form, complete fact preservation, contradictory counts, missing evidence, paraphrase and source/control ownership. The previous development-only short/basic reading and long-passage fixtures remain 34/43 and 8/24; these are not independently held-out benchmarks. The small Multi-IF gain (+0.005277390971617 percentage points) is confined to the first-turn aggregate. Second and third turns remain unchanged, with third-turn strict prompt compliance only 0.31496062992125984%. This does not demonstrate adequate multi-turn competence or general writing ability. Remaining high-priority gaps include open natural-language compilation beyond explicit forms, ordinary multi-turn requirement retention and amendment, long discourse, substantive open-topic content planning, fluency, arbitrary semantic revision and language coverage. R01–R13 remain OPEN; BETA_COMPLETE=false. No benchmark question, expected answer, or checker adaptation was used.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-request-composition).
