@@ -16,7 +16,7 @@ Implementation commit [`18df5ba`](https://github.com/gatchimuchio/MINIDORA-BETA/
 
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465140372/artifacts/17718343330) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465140354): 2,122 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072869): all jobs passed, including general index and local Windows WebRun.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465140372): all jobs passed, including general index and local Windows WebRun.
 - [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--document-topic-and-compatible-output-conditions-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.5479%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; Multi-IF 18.4394 → 18.5479%; CoQA raw F1 3.12688 → 3.13063% (rounded overall F1 unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465149480). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Quick start (Linux, local PC with network access)
