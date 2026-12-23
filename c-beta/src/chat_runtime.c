@@ -1140,12 +1140,17 @@ static bool section_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
 /* A source is selected by ownership, not by injecting its content into a
  * second prompt. All candidate effects remain under the existing HDS gate. */
 /* Result coordinates enter composition before any textual realization.
- * Pure calculation reports keep their established compact presentation.
- * The presence of semantic evidence invokes the shared content engine. */
+ * Single calculation or property reports keep their established compact
+ * presentation. Source answers and multi-property findings compose the
+ * underlying evidence in the shared content engine. */
 static bool semantic_result(const ResultSet *r){
     if(!r||!r->complete)return false;
-    for(size_t i=0;i<r->n;i++)if(r->items[i].kind==RESULT_FACT||r->items[i].kind==RESULT_SOURCE_ANSWER)return true;
+    for(size_t i=0;i<r->n;i++)if(r->items[i].kind==RESULT_SOURCE_ANSWER)return true;
     return false;
+}
+static size_t semantic_facts(const ResultSet *r){
+    size_t n=0;if(r&&r->complete)for(size_t i=0;i<r->n;i++)if(r->items[i].kind==RESULT_FACT)n++;
+    return n;
 }
 static bool artifact_semantic_genre(const ArtifactPlan *p){
     return p->op==ART_WRITE&&p->genre&&
@@ -1159,7 +1164,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
     size_t changed=0,units=0,source_actions=0;bool ok=true,complete=true;char *selected_material=NULL;MdChatReply acquired={0};
     const ContentMaterial *selected_snapshot=p.owner==ART_DRAFT?c->document_material:NULL;
     ContentSource typed[CONTENT_SOURCES]={0};char typed_labels[CONTENT_SOURCES][48]={{0}};
-    size_t typed_count=0;bool typed_semantic=false,typed_overflow=false;
+    size_t typed_count=0,typed_facts=0;bool typed_semantic=false,typed_overflow=false;
     if(p.owner==ART_TASK&&p.valid){
         ok=task_archive_material(&c->tasks,&p.selection,p.english,&selected_material,&selected_snapshot);
         source=selected_material;
@@ -1167,7 +1172,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
         if(ok&&task_archive_mask(&c->tasks,&p.selection,&mask)){
             for(size_t i=0;i<c->tasks.n;i++)if(mask&(UINT32_C(1)<<i)){
                 const TaskRecord *record=&c->tasks.records[i];
-                typed_semantic|=semantic_result(&record->result);
+                typed_semantic|=semantic_result(&record->result);typed_facts+=semantic_facts(&record->result);
                 if(typed_count==CONTENT_SOURCES){typed_overflow=true;continue;}
                 snprintf(typed_labels[typed_count],sizeof(typed_labels[typed_count]),p.english?"Step %zu":"工程 %zu",i+1);
                 typed[typed_count]=(ContentSource){typed_labels[typed_count],record->text,record->material,&record->result};
@@ -1179,7 +1184,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
         ok=result_material(&c->result,p.english,&selected_material);
         if(selected_material)source=selected_material;
         typed[0]=(ContentSource){p.english?"Previous accepted result":"直前の採用結果",c->last_answer,NULL,&c->result};
-        typed_count=1;typed_semantic=semantic_result(&c->result);
+        typed_count=1;typed_semantic=semantic_result(&c->result);typed_facts=semantic_facts(&c->result);
     }
     const char *failure=p.owner==ART_TASK?tr(p.english,"指定工程の採用結果を確認できません。未確定・未実行・未保存の工程は資料にできません。","The selected step results are unavailable. Unresolved, unexecuted or unretained steps cannot be used as sources."):tr(p.english,"資料・直前の回答・下書き・参照資料のうち、処理対象を一つ指定してください。","Select exactly one available source: supplied material, the previous answer, the draft or the reference.");
     OutContract contract={0};ok=ok&&(format&&format->handled?contract_clone(format,&contract):contract_parse(p.control,&contract));
@@ -1206,7 +1211,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
                 ok=result_material(&c->pending_result,p.english,&selected_material);
                 source=selected_material?selected_material:acquired.text;
                 typed[0]=(ContentSource){p.english?"Acquired topic material":"取得した主題資料",acquired.text,NULL,&c->pending_result};
-                typed_count=1;typed_semantic=semantic_result(&c->pending_result);
+                typed_count=1;typed_semantic=semantic_result(&c->pending_result);typed_facts=semantic_facts(&c->pending_result);
             }else {
                 failure=tr(p.english,"処理対象となる文章または具体的な主題を提示してください。","Please provide the source text or specific topic.");
                 if(c->web_searches&&acquired.text){candidate=chat_dup(acquired.text);ok=candidate!=NULL;complete=false;}
@@ -1214,7 +1219,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
         }
     }
     if(ok&&p.valid&&source&&*source&&(!constrained||contract.handled)){
-        if(typed_semantic&&artifact_semantic_genre(&p)){
+        if((typed_semantic||typed_facts>1)&&artifact_semantic_genre(&p)){
             ContentOutput generated={0};ContentRequest composition={0};
             composition.mode=CONTENT_SYNTHESIZE;composition.english=p.english;composition.genre=p.genre;composition.layout=p.layout;
             if(!typed_overflow)ok=content_compose(&c->knowledge,&composition,typed,typed_count,&generated);
