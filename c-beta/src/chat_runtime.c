@@ -363,19 +363,21 @@ static bool public_clause_turn(MdChat *c,const char *question,const char *input,
 /* Public explanatory requests with no typed local explanation obtain a
    source-grounded response. The current question alone is sent to the
    configured host transport. Conversation history never leaves this route. */
-static bool grounded_turn(MdChat *c,const GroundQuestion *q,const char *input,MdChatReply *reply,bool record){
-    Work w={0};MdDecisionResult d={0};ChatBuf b={0};SearchResults hits={0};GroundAnswer answer={0};
-    bool fetched=fetch_search(c,input,true,&hits),ok=true;
-    if(fetched)ok=ground_collect(&c->knowledge,q,&hits,&answer);
-    /* A successful search may be insufficient for the requested relation.
-       Inspect the alternate standard provider once, not an unbounded crawl. */
-    if(ok&&fetched&&!answer.count&&!c->search_endpoint&&c->web_provider==MD_WEB_AUTO&&c->web_wikipedia==0&&c->web_searches<4){
+static bool grounded_observe(MdChat *c,const GroundQuestion *q,const char *input,SearchResults *hits,GroundAnswer *answer,bool *fetched){
+    *fetched=fetch_search(c,input,true,hits);bool ok=true;
+    if(*fetched)ok=ground_collect(&c->knowledge,q,hits,answer);
+    if(ok&&*fetched&&!answer->count&&!c->search_endpoint&&c->web_provider==MD_WEB_AUTO&&c->web_wikipedia==0&&c->web_searches<4){
         SearchResults more={0};if(fetch_one(c,q->target,MD_WEB_WIKIPEDIA,&more)&&more.count){
             GroundAnswer alt={0};ok=ground_collect(&c->knowledge,q,&more,&alt);
-            if(ok&&alt.count){ground_answer_free(&answer);answer=alt;alt=(GroundAnswer){0};search_results_free(&hits);hits=more;more=(SearchResults){0};}
+            if(ok&&alt.count){ground_answer_free(answer);*answer=alt;alt=(GroundAnswer){0};search_results_free(hits);*hits=more;more=(SearchResults){0};}
             ground_answer_free(&alt);
         }search_results_free(&more);
     }
+    return ok;
+}
+static bool grounded_turn(MdChat *c,const GroundQuestion *q,const char *input,MdChatReply *reply,bool record){
+    Work w={0};MdDecisionResult d={0};ChatBuf b={0};SearchResults hits={0};GroundAnswer answer={0};
+    bool fetched=false,ok=grounded_observe(c,q,input,&hits,&answer,&fetched);
     /* When the existing explanatory provider cannot bind a relation,
        use the same fully accounted source graph as document reading. */
     if(ok&&fetched&&!answer.count){
@@ -1955,25 +1957,56 @@ static bool writer_evidence_copy(Evidence *out,const Evidence *in){
     for(size_t j=0;j<in->n;j++){const MdDecisionEvidence *v=&in->e[j];if(!evidence_add(out,v->value,v->origin,v->document,v->version))return false;}
     return true;
 }
+/* Open-subject composition does not request a single guessed property
+ * and then mistake it for the entire explanation. Reuse the ordinary
+ * grounded explanation acquisition. Each relevant observed statement
+ * is a distinct coordinate, with the original source retained. */
+static bool writer_auto_ground(MdChat *c,WritePlan *p,GroundAnswer *answer,bool *attempted){
+    *attempted=false;
+    if(!c->web_enabled||!p->automatic||p->count!=1||!chat_equal(p->axes[0],"definition")||
+       p->session_scope||!ground_public_scope(p->topic)||sessionfact_private(&c->knowledge,&c->meaning,p->topic,false))return true;
+    Work probe={0};bool ok=fact(&probe,&c->knowledge,writeplan_subject_key(&c->knowledge,p->topic),"definition",p->english);
+    bool local=ok&&probe.n&&probe.evidence[0].n;work_free(&probe);if(!ok||local)return ok;
+    GroundQuestion q={GROUND_EXPLAIN,chat_dup(p->topic),p->english};SearchResults hits={0};
+    ChatBuf query={0};bool fetched=false;*attempted=true;
+    ok=q.target&&cb_fmt(&query,p->english?"Explain %s":"%sについて説明して",p->topic)&&grounded_observe(c,&q,query.s,&hits,answer,&fetched);
+    if(ok&&answer->complete&&answer->count){
+        free(p->axes[0]);p->axes[0]=NULL;p->count=0;
+        for(size_t i=0;i<answer->count&&ok;i++){
+            ChatBuf name={0};ok=cb_fmt(&name,"source statement %zu",i+1);
+            if(ok){p->axes[p->count]=cb_take(&name);ok=p->axes[p->count]!=NULL;if(ok)p->count++;}
+            else free(name.s);
+        }
+    }
+    free(query.s);ground_question_free(&q);search_results_free(&hits);return ok;
+}
 static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const WriterState *prior,const OutContract *format,bool editing,MdChatReply *reply){
     Work w={0},accept={0};MdDecisionResult d={0},ad={0};
     ChatBuf candidate={0},proof={0},supp={0};size_t actions=0;bool complete=false,ok=true,fresh=false;
     bool external[WRITE_AXES]={0},session[WRITE_AXES]={0};bool retained[WRITE_AXES]={0};
     char ticket[65]={0};char *realized=NULL,*observation=NULL;
-    bool external_any=false,session_any=false;
+    bool external_any=false,session_any=false,auto_attempt=false;GroundAnswer auto_ground={0};
     size_t min_scene=prior&&chat_equal(prior->plan.topic,p->topic)?prior->scene_units:0;
     bool visible_origins=(prior&&prior->visible_origins)||chat_contains(input,"evidence")||chat_contains(input,"source")||chat_contains(input,"citation")||chat_contains(input,"根拠")||chat_contains(input,"出典");
     if(p->valid&&p->kind==WP_EXPOSITION){
         const char *subjects[WRITE_SUBJECTS]={0};bool session_subject[WRITE_SUBJECTS]={0};size_t nsubjects=p->other_count+1;
-        if(p->session_scope&&!p->count&&nsubjects==1){
+        bool implicit_session=p->automatic&&sessionfact_private(&c->knowledge,&c->meaning,p->topic,true);
+        if((p->session_scope||implicit_session)&&!p->count&&nsubjects==1){
             bool overflow=false;ok=sessionfact_axes(&c->knowledge,&c->meaning,kb_alias(&c->knowledge,"entity",p->topic),p->english,p->axes,WRITE_AXES,&p->count,&overflow);
             if(overflow)p->valid=false;
         }
+        if(ok&&p->automatic&&!p->count&&!p->session_scope&&!implicit_session){
+            ok=writeplan_auto_axes(&c->knowledge,p);
+            /* A privacy guard covers the entire original request before
+               the public-topic acquisition, not merely its parsed noun. */
+            if(ok&&ground_public_scope(input)&&!sessionfact_private(&c->knowledge,&c->meaning,input,false))
+                ok=writer_auto_ground(c,p,&auto_ground,&auto_attempt);
+        }
         if(!p->count||nsubjects*p->count>WRITE_AXES)p->valid=false;
-        bool public=!p->session_scope&&ground_public_scope(input)&&!sessionfact_private(&c->knowledge,&c->meaning,input,false);
+        bool public=!auto_attempt&&!p->session_scope&&ground_public_scope(input)&&!sessionfact_private(&c->knowledge,&c->meaning,input,false);
         bool refresh=current_request(input);
         for(size_t h=0;h<nsubjects&&p->valid;h++){
-            const char *topic=writeplan_subject(p,h);subjects[h]=kb_alias(&c->knowledge,"entity",topic);
+            const char *topic=writeplan_subject(p,h);subjects[h]=writeplan_subject_key(&c->knowledge,topic);
             session_subject[h]=p->session_scope||sessionfact_private(&c->knowledge,&c->meaning,topic,true);
             if(!ground_public_scope(topic)||session_subject[h])public=false;
             for(size_t j=0;j<h;j++)if(chat_equal(subjects[j],subjects[h]))p->valid=false;
@@ -1984,7 +2017,10 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
             if(!p->valid)break;
             if(!ground_public_scope(p->axes[i])||sessionfact_private(&c->knowledge,&c->meaning,p->axes[i],true))public=false;
             const WriteCoordinate *old=refresh?NULL:writer_prior_coordinate(prior,subjects[h],relation);
-            if(old){
+            if(auto_attempt&&auto_ground.complete&&i<auto_ground.count){
+                size_t at=w.n;const GroundItem *item=&auto_ground.items[i];Evidence *e=coordinate(&w,subjects[h],relation);
+                ok=e&&evidence_add(e,item->text,item->origin,item->document,"grounded-response-v1");external[at]=true;
+            }else if(old){
                 size_t at=w.n;Evidence *e=coordinate(&w,subjects[h],relation);
                 ok=e&&writer_evidence_copy(e,&old->evidence);
                 external[at]=old->external;session[at]=old->session;retained[at]=true;
@@ -2003,7 +2039,7 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
             for(size_t i=0;i<w.n;i++){if(missing[i]&&!retained[i]&&w.evidence[i].n&&c->web_searches)external[i]=true;external_any|=external[i];session_any|=session[i];}
             if(ok)ok=decide(c,&w,&d);
             if(ok){
-                actions+=d.actions;complete=d.closed&&d.count==w.n&&!fresh&&!c->web_failures;
+                actions+=d.actions;complete=d.closed&&d.count==w.n&&!fresh&&!c->web_failures&&(!auto_attempt||auto_ground.complete);
                 if(p->document)ok=cb_add(&candidate,"# ");
                 else if(p->english)ok=cb_add(&candidate,"About ");
                 for(size_t h=0;h<nsubjects&&ok;h++){
@@ -2041,13 +2077,13 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                         for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
                         if(ok){origins[i]=cb_take(&origin);ok=origins[i]!=NULL;}else free(origin.s);
                         const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p->english):it->values[0];
-                        facts[i]=(WriteFact){writeplan_subject(p,i/p->count),p->axes[i%p->count],w.relations[i],value,origins[i],external[i],session[i]};
+                        facts[i]=(WriteFact){writeplan_subject(p,i/p->count),p->automatic?kb_label(&c->knowledge,"relation",w.relations[i],p->english):p->axes[i%p->count],w.relations[i],value,origins[i],external[i],session[i]};
                         if(ok)ok=cb_fmt(&proof,"; subject[%zu]=%s; axis=%s; value=%s; origin=%s; retained=%d; external=%d; session=%d",i,w.subjects[i],facts[i].axis,value,origins[i],(int)retained[i],(int)external[i],(int)session[i]);
                     }
-                    if(ok&&format->handled&&!supp.n){
+                    if(ok&&(format->handled||p->automatic)&&(!supp.n||p->automatic)){
                         char *test=NULL,*obs=NULL;bool pass=false;
                         ok=contract_realize(format,candidate.s,&test,&pass,&obs);free(test);free(obs);
-                        if(ok&&!pass){
+                        if(ok&&(!pass||p->automatic)){
                             char *base=NULL;bool built=false;
                             ok=writeplan_fact_surface(p,facts,d.count,format,visible,&base,&built,&proof);
                             if(ok&&built){free(candidate.s);candidate=(ChatBuf){0};ok=cb_add(&candidate,base);}
@@ -2098,7 +2134,7 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
                 c->pending_writer=state;state=NULL;
                 c->document_candidate=p->document;c->document_update_selected=p->document&&editing;
                 if(p->kind==WP_EXPOSITION){
-                    const char *focus[WRITE_SUBJECTS]={0};for(size_t i=0;i<=p->other_count;i++)focus[i]=kb_alias(&c->knowledge,"entity",writeplan_subject(p,i));
+                    const char *focus[WRITE_SUBJECTS]={0};for(size_t i=0;i<=p->other_count;i++)focus[i]=writeplan_subject_key(&c->knowledge,writeplan_subject(p,i));
                     sem_focus_set(&c->focus,focus,p->other_count+1,NULL);
                     ok=chat_text(&c->last_topic,focus[0])&&chat_text(&c->last_relation,"definition");
                 }
@@ -2107,12 +2143,13 @@ static bool writer_execute(MdChat *c,const char *input,WritePlan *p,const Writer
         }else{
             if(candidate.n)ok=cb_add(&candidate,"\n\n");
             if(ok)ok=cb_add(&candidate,p->valid?tr(p->english,"未完了：指定された観点または出力条件のすべてを成立させられていません。","Incomplete: not every requested dimension or output constraint is established."):tr(p->english,"未完了：主題・対象読者・観点・指定された編集対象または付加条件を一意に処理できません。","Incomplete: the topic, audience, dimensions, selected edit owner or additional conditions cannot be fully interpreted."));
+            if(ok&&observation&&p->automatic)ok=cb_add(&candidate,tr(p->english," 出力条件未適合。"," Output constraints not fully satisfied."));
             if(ok&&observation)ok=cb_fmt(&candidate," %s",observation);
             if(ok){reply->text=cb_take(&candidate);ok=reply->text!=NULL;}
         }
         if(ok)history_add(c,input,reply->text);
     }
-    free(realized);free(observation);free(candidate.s);free(proof.s);free(supp.s);work_free(&w);work_free(&accept);
+    ground_answer_free(&auto_ground);free(realized);free(observation);free(candidate.s);free(proof.s);free(supp.s);work_free(&w);work_free(&accept);
     md_decision_result_free(&d);md_decision_result_free(&ad);if(!ok)md_chat_reply_free(reply);return ok;
 }
 /* A concrete owner must be selected before a continuation is compiled.
@@ -2140,7 +2177,7 @@ static bool writer_turn(MdChat *c,const char *input,const OutContract *format,Md
     /* A quantity belonging to the requested original prose is an
        initial contract coordinate. Subsequent explicit amendments
        update the retained coordinate, rather than reimposing it. */
-    if(ok&&p.kind==WP_PROSE&&!prior&&p.valid&&p.prose_count_explicit){
+    if(ok&&(p.kind==WP_PROSE||p.kind==WP_EXPOSITION)&&!prior&&p.valid&&p.prose_count_explicit){
         OutContract shape={0};shape.handled=true;shape.english=p.english;
         shape.range[p.prose_unit]=(OutRange){p.prose_units,p.prose_units,true};
         ok=contract_clone(format,&adopted)&&contract_intersect(&adopted,&shape);adopted.english=p.english;effective=&adopted;

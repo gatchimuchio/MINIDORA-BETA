@@ -1765,7 +1765,55 @@ static void original_prose_acceptance(void){
     check(c,"庭について例文を書いて、30文字以内で","庭",true);
     md_chat_close(c);
 }
+/* Check the new general subject plan through the ordinary API rather
+ * than deriving acceptance from its parser's own output. */
+static void automatic_fact_prose_acceptance(void){
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);MdChatReply r={0};
+    const char *const gen[]={"mechanical energy","electrical energy","electromagnetic induction"};
+    const char *const prompts[]={"Write a paragraph about generator.","I would like a paragraph about the generator.","Would it be possible to write a short text about generator?","Can I have a paragraph about a generator?","I'd appreciate it if you could compose a paragraph about generator.","Produce a passage about the generator."};
+    for(size_t i=0;i<sizeof prompts/sizeof *prompts;i++){
+        assert(md_chat_turn(c,prompts[i],&r)&&r.resolved&&!r.web_searches&&r.text&&r.decision_actions);
+        for(size_t j=0;j<sizeof gen/sizeof *gen;j++)assert(strstr(r.text,gen[j]));
+        assert(!strstr(r.text,"\n\n"));md_chat_reply_free(&r);cases++;
+    }
+    assert(md_chat_turn(c,"Write two paragraphs about generator.",&r)&&r.resolved&&strstr(r.text,"\n\n")&&strstr(r.text,"electrical energy"));
+    size_t metrics[OUT_UNITS]={0};bool word=false;assert(contract_measure(r.text,metrics,&word)&&metrics[OUT_PARAGRAPHS]==2);md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Write a paragraph about generator. Use exactly three sentences.",&r)&&r.resolved&&contract_measure(r.text,metrics,&word)&&metrics[OUT_SENTENCES]==3&&metrics[OUT_PARAGRAPHS]==1);
+    for(size_t j=0;j<sizeof gen/sizeof *gen;j++)assert(strstr(r.text,gen[j]));
+    md_chat_reply_free(&r);cases++;
+    check_sequence(c,"Do the same for motor.",(const char*[]){"electrical energy","mechanical energy"},2);
+    check(c,"Explain generator. It must be waterproof.","not fully satisfied",false);
+    check(c,"Write a paragraph about generator. Use exactly two paragraphs.","contradictory",false);
+    check(c,"Write a paragraph about a completely undocumented object ZZXJ.","Insufficient evidence",false);
+    check_sequence(c,"Write an article about narwhal.",(const char*[]){"WordNet","whale"},2);
+    check_sequence(c,"Could I have a brief overview of Earth?",(const char*[]){"third planet","atmosphere"},2);
+    check_sequence(c,"Compose a passage about photosynthesis.",(const char*[]){"light energy","chemical energy","oxygen"},3);
+    check_sequence(c,"発電機についての記事をお願いします。",(const char*[]){"機械エネルギー","電気エネルギー","電磁誘導"},3);
+    check(c,"太陽についての段落を書いて","核融合",true);
+    check(c,"発電機について文章を書いて","電磁誘導",true);
+    check(c,"モーターについて説明をお願いします。","電気エネルギー",true);
+    check(c,"Write a paragraph about generator.","Its output is electrical energy",true);
+    check(c,"Also discuss classification.","electrical equipment",true);
+    assert(md_chat_turn(c,"Show the previous answer.",&r)&&r.resolved&&strstr(r.text,"electromagnetic induction")&&strstr(r.text,"electrical equipment"));md_chat_reply_free(&r);cases++;
+    assert(md_chat_turn(c,"Make it uppercase.",&r)&&r.resolved&&strstr(r.text,"ELECTROMAGNETIC INDUCTION"));char *prior=chat_dup(r.text);assert(prior);md_chat_reply_free(&r);cases++;
+    exact_document(c,"Show the previous answer.",prior);free(prior);
+    check(c,"PrivateObjectK's mass is 5 kg.","5 kg",true);
+    check(c,"PrivateObjectK's color is green.","green",true);
+    assert(md_chat_turn(c,"Write a paragraph about PrivateObjectK.",&r)&&r.resolved&&!r.web_searches&&strstr(r.text,"5 kg")&&strstr(r.text,"green")&&strstr(r.text,"speaker statement"));md_chat_reply_free(&r);cases++;
+    check(c,"PrivateObjectK's mass is 8 kg.","8 kg",true);
+    check(c,"Write a paragraph about PrivateObjectK.","Conflicting evidence",false);
+    check(c,"Write a report about a device that contains the word \"orchard\".","specific topic",false);
+    check(c,"Write a sentence that contains the word \"orchard\".","orchard",true);
+    char *surface=NULL;assert(request_surface_compile(NULL,"I need a motor.",&surface)&&!surface);cases++;
+    OutContract f={0};assert(contract_parse("What is a device that contains the word \"orchard\"?",&f)&&!f.handled);contract_free(&f);cases++;
+    assert(contract_parse("Write a report about a device that contains the word \"orchard\".",&f)&&!f.handled);contract_free(&f);cases++;
+    assert(contract_parse("Write a sentence that contains the word \"orchard\".",&f)&&f.handled&&f.rule_count==1&&f.request&&strstr(f.request,"sentence"));contract_free(&f);cases++;
+    assert(contract_parse("Explain generator. It must be waterproof.",&f)&&f.handled&&f.unparsed_constraint&&strstr(f.request,"waterproof"));contract_free(&f);cases++;
+    md_chat_close(c);
+}
 int main(void){
+    automatic_fact_prose_acceptance();
     original_prose_acceptance();
     japanese_public_graph_acceptance();
     joint_prose_acceptance();

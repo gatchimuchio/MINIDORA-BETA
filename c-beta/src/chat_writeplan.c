@@ -121,13 +121,13 @@ static bool parse_en(char *s,WritePlan *p){
     const char *a=s,*end=s+strlen(s);
     const char *const commands[]={"could you please ","could you ","please ","can you "};
     for(size_t i=0;i<sizeof commands/sizeof *commands;i++)if(at(a,commands[i])){a+=strlen(commands[i]);break;}
-    const char *const work[]={"write ","draft ","compose ","create ","prepare "};
+    const char *const work[]={"write ","draft ","compose ","create ","prepare ","generate ","produce ","give me "};
     for(size_t i=0;i<sizeof work/sizeof *work;i++)if(at(a,work[i])){p->document=true;a+=strlen(work[i]);break;}
     bool explain=false,compare=false;
     if(!p->document){if(at(a,"explain ")){explain=true;a+=8;}else if(at(a,"describe ")){explain=true;a+=9;}else if(at(a,"compare ")){explain=compare=true;a+=8;}else return true;}
     else {
         if(at(a,"a "))a+=2;else if(at(a,"an "))a+=3;
-        if(at(a,"short "))a+=6;else if(at(a,"brief "))a+=6;
+        if(at(a,"short ")){a+=6;p->brief=true;}else if(at(a,"brief ")){a+=6;p->brief=true;}
         const char *const genres[]={"article ","report ","overview ","explanation ","guide ","essay ","poem ","dialogue ","conversation ","plan ","action plan ","proposal ","comparison "};
         size_t g=0;for(;g<sizeof genres/sizeof *genres;g++)if(at(a,genres[g]))break;
         if(g==sizeof genres/sizeof *genres)return true;
@@ -146,7 +146,10 @@ static bool parse_en(char *s,WritePlan *p){
     const char *const facet[]={" covering "," including "," addressing "," focusing on "};
     size_t which=0;const char *z=first(a,facet,sizeof facet/sizeof *facet,&which);
     /* Existing general topical exposition remains the fallback. */
-    if(p->kind==WP_EXPOSITION&&!z&&(!p->session_scope||compare)){p->kind=WP_NONE;return true;}
+    if(p->kind==WP_EXPOSITION&&!z&&(!p->session_scope||compare)){
+        if(!p->document||compare){p->kind=WP_NONE;return true;}
+        p->automatic=p->auto_axes=true;
+    }
     p->handled=true;p->valid=true;
     const char *topic_end=z?z:end;
     const char *aud=loc(a," for ");if(aud&&p->kind!=WP_PLAN){
@@ -164,6 +167,9 @@ static bool parse_en(char *s,WritePlan *p){
     if(compare){if(!subjects(p,a,topic_end))return false;}else{p->topic=part(a,topic_end);if(!p->topic)return false;}
     if(!scoped_topic(p->topic)||!audience_supported(p->audience)||extra_controls(p->topic))p->valid=false;
     for(size_t i=0;i<p->count;i++)if(extra_controls(p->axes[i]))p->valid=false;
+    /* A complex or source-bearing subject belongs to the existing owner
+       parser. The default-facet route cannot silently clip its conditions. */
+    if(p->automatic&&!p->valid){writeplan_free(p);p->english=true;}
     return true;
 }
 static bool parse_ja(char *s,WritePlan *p){
@@ -183,7 +189,17 @@ static bool parse_ja(char *s,WritePlan *p){
         const char *lead=loc(s,"を含めて、");
         const char *const tail[]={"について説明して","について解説して","についての記事を書いて","についての解説を書いて","についての報告書を書いて"};
         size_t i=0;for(;i<sizeof tail/sizeof *tail;i++)if(ends(s,tail[i]))break;
-        if(!lead||i==sizeof tail/sizeof *tail)return true;
+        if(!lead||i==sizeof tail/sizeof *tail){
+            const char *const genres[]={"についての記事を書いて","について記事を書いて","についての報告書を書いて","について報告書を書いて","について説明文を書いて","についての説明文を書いて","について文章を書いて","について短い文章を書いて","についての概要を書いて","について解説を書いて","についての段落を書いて"};
+            for(size_t j=0;j<sizeof genres/sizeof *genres;j++)if(ends(s,genres[j])){
+                char *topic=part(s,end-strlen(genres[j]));if(!topic)return false;
+                if(!scoped_topic(topic)||extra_controls(topic)){free(topic);return true;}
+                p->kind=WP_EXPOSITION;p->handled=p->valid=p->document=p->automatic=p->auto_axes=true;p->topic=topic;p->brief=j==7;
+                if(j==10){p->prose_units=1;p->prose_unit=OUT_PARAGRAPHS;p->prose_count_explicit=true;}
+                return true;
+            }
+            return true;
+        }
         begin=s;axis_end=lead;topic_start=lead+strlen("を含めて、");topic_end=end-strlen(tail[i]);p->document=i>=2;
     }
     p->handled=p->valid=true;p->kind=WP_EXPOSITION;
@@ -237,6 +253,43 @@ const char *writeplan_relation(const Knowledge *k,const char *axis){
     for(size_t i=0;i<sizeof map/sizeof *map;i++)if(chat_equal(axis,map[i].alias))return map[i].relation;
     return canonical; /* no assumed equivalence for arbitrary facets */
 }
+const char *writeplan_subject_key(const Knowledge *k,const char *topic){
+    const char *subject=kb_alias(k,"entity",topic);
+    for(size_t i=0;i<k->count;i++)if(chat_equal(subject,k->facts[i].subject))return subject;
+    /* A determiner is optional only when its removal identifies an
+       actual registered subject. Do not alter unknown names or senses. */
+    const char *const articles[]={"the ","a ","an "};
+    for(size_t j=0;j<sizeof articles/sizeof *articles;j++)if(at(topic,articles[j])){
+        const char *alt=kb_alias(k,"entity",topic+strlen(articles[j]));
+        for(size_t i=0;i<k->count;i++)if(chat_equal(alt,k->facts[i].subject))return alt;
+    }
+    return subject;
+}
+bool writeplan_auto_axes(const Knowledge *k,WritePlan *p){
+    if(p->count||!p->topic||p->other_count)return true;
+    const char *subject=writeplan_subject_key(k,p->topic);
+    static const char *const order[]={"definition","principle","input","output","use","composition","is_a","cause","example","benefit","limitation","risk","location","period","unit","formula","history","cost"};
+    size_t cap=p->brief?4:WRITE_AXES;
+    if(p->prose_count_explicit&&p->prose_unit==OUT_PARAGRAPHS&&p->prose_units==1)cap=4;
+    const char *observed[WRITE_AXES]={0};size_t n=0;
+    for(size_t i=0;i<sizeof order/sizeof *order&&n<cap;i++){
+        for(size_t j=0;j<k->count;j++)if(chat_equal(k->facts[j].subject,subject)){
+            const char *r=k->facts[j].relation;
+            size_t z=strlen(order[i]);bool parallel=p->english&&strlen(r)==z+3&&!strncmp(r,order[i],z)&&!strcmp(r+z,"_en");
+            if(chat_equal(r,order[i])||parallel){observed[n++]=order[i];break;}
+        }
+    }
+    /* Include domain-specific stored relations without hardcoding each
+       subject. Exclude memory and alternate-language duplicate axes. */
+    for(size_t j=0;j<k->count&&n<cap;j++){
+        const Fact *f=&k->facts[j];if(!chat_equal(f->subject,subject)||ends(f->relation,"_en")||chat_equal(f->relation,"memory"))continue;
+        bool seen=false;for(size_t i=0;i<n;i++)if(chat_equal(observed[i],f->relation))seen=true;
+        if(!seen)observed[n++]=f->relation;
+    }
+    if(!n)observed[n++]="definition"; /* evidence still required */
+    for(size_t i=0;i<n;i++){p->axes[p->count]=chat_dup(observed[i]);if(!p->axes[p->count])return false;p->count++;}
+    return true;
+}
 void writefollow_free(WriteFollow *f){free(f->operand);free(f->replacement);*f=(WriteFollow){0};}
 bool writefollow_parse(const char *input,WriteFollow *f){
     *f=(WriteFollow){0};if(strlen(input)>CHAT_QUERY_MAX||strpbrk(input,"\r\n:;"))return true;
@@ -244,8 +297,8 @@ bool writefollow_parse(const char *input,WriteFollow *f){
     const char *a=s,*z=s+strlen(s);if(at(a,"please "))a+=7;if(at(a,"now "))a+=4;
     static const struct {const char *head;WriteFollowKind kind;bool draft;} en[]={
         {"do the same for ",WF_NEW_SUBJECT,false},{"same for ",WF_NEW_SUBJECT,false},{"write the same kind of document about ",WF_NEW_SUBJECT,false},
-        {"also cover ",WF_ADD_AXES,false},{"add a section on ",WF_ADD_AXES,true},{"add sections on ",WF_ADD_AXES,true},
-        {"remove the section on ",WF_REMOVE_AXES,true},{"drop the section on ",WF_REMOVE_AXES,true},
+        {"also cover ",WF_ADD_AXES,false},{"also discuss ",WF_ADD_AXES,false},{"also explain ",WF_ADD_AXES,false},{"add coverage of ",WF_ADD_AXES,false},{"add a section on ",WF_ADD_AXES,true},{"include a section on ",WF_ADD_AXES,true},{"add a section about ",WF_ADD_AXES,true},{"add sections on ",WF_ADD_AXES,true},
+        {"remove the section on ",WF_REMOVE_AXES,true},{"remove the section about ",WF_REMOVE_AXES,true},{"drop the section on ",WF_REMOVE_AXES,true},
         {"replace the section on ",WF_REPLACE_AXIS,true},{"change the audience to ",WF_AUDIENCE,true}
     };
     for(size_t i=0;i<sizeof en/sizeof *en;i++)if(at(a,en[i].head)){
@@ -282,11 +335,13 @@ bool writefollow_apply(const Knowledge *k,const WriteFollow *f,const WritePlan *
     if(f->kind==WF_NEW_SUBJECT){
         if(p->other_count){p->valid=false;return true;}
         if(!chat_text(&p->topic,f->operand))return false;
+        if(p->auto_axes){for(size_t i=0;i<p->count;i++){free(p->axes[i]);p->axes[i]=NULL;}p->count=0;}
     }else if(f->kind==WF_AUDIENCE){
         if(p->kind!=WP_EXPOSITION||!audience_supported(f->operand)){p->valid=false;return true;}
         if(!chat_text(&p->audience,f->operand))return false;
     }else{
         if(p->kind!=WP_EXPOSITION){p->valid=false;return true;}
+        p->auto_axes=false;
         if(f->kind==WF_ADD_AXES){
             /* Interpret additions as dimensions, not literal prose.
                Preserve original ordering and every unaffected axis. */
@@ -519,7 +574,18 @@ static bool fact_variant(const WritePlan *p,const WriteFact *f,size_t index,unsi
     bool plain_stop=p->english?ends(value,"."):ends(value,"。");
     if(plain_stop)len-=p->english?1u:3u;
     if(p->english){
-        if(variant==0)cb_fmt(b,"%s — %s: ",topic,axis);
+        if(variant==0&&p->automatic&&!f->external&&!f->session){
+            bool noun_definition=chat_equal(f->relation,"definition")&&(at(value,"a ")||at(value,"an ")||at(value,"the "));
+            bool nominal_role=!chat_equal(f->relation,"definition")&&!strpbrk(value,"\r\n:;!?")&&fact_fragment(value,true);
+            if(noun_definition){
+                if(at(topic,"the ")||at(topic,"a ")||at(topic,"an "))cb_fmt(b,"%s%s refers to ",at(topic,"the ")?"The term ":"The expression ",strchr(topic,' ')+1);else cb_fmt(b,"The term %s refers to ",topic);
+                /* Article capitalization is purely sentential, not a
+                   change to the defined concept. */
+                char initial=(char)tolower((unsigned char)*value);cb_addn(b,&initial,1);value++;len--;
+            }else if(nominal_role&&index&&!p->other_count)cb_fmt(b,"Its %s is ",axis);
+            else if(nominal_role)cb_fmt(b,"The %s of %s is ",axis,topic);
+            else cb_fmt(b,"%s — %s: ",topic,axis);
+        }else if(variant==0)cb_fmt(b,"%s — %s: ",topic,axis);
         else if(variant==1)cb_fmt(b,"%s of %s: ",axis,topic);
         else if(variant==2){if(index&&!p->other_count)cb_fmt(b,"Its %s: ",axis);else cb_fmt(b,"%s / %s: ",topic,axis);}
         else cb_fmt(b,"For %s, the %s is: ",topic,axis);
@@ -563,7 +629,7 @@ bool writeplan_fact_surface(const WritePlan *p,const WriteFact *facts,size_t n,c
         for(size_t g=0;g<groups;g++)group_start[g*n/groups]=true;
         for(size_t i=0;i<n&&ok;i++){
             SurfaceUnit *u=&plan.units[i];u->count=SURFACE_ALTS;
-            u->join=!i?"":group_start[i]?(p->document?"\n\n":" "):p->english?" ":"";
+            u->join=!i?"":group_start[i]?(p->document&&(!p->automatic||!p->prose_count_explicit||p->prose_unit!=OUT_PARAGRAPHS||p->prose_units>1)?"\n\n":p->english?" ":""):p->english?" ":"";
             bool last=i+1==n||group_start[i+1];
             for(unsigned a=0;a<SURFACE_ALTS&&ok;a++){
                 ChatBuf b={0};ok=fact_variant(p,&facts[i],i,a,visible_origin,last,&b);

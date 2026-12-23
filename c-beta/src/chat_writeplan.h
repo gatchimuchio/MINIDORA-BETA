@@ -11,7 +11,7 @@ typedef struct {
     char *axes[WRITE_AXES];
     size_t count;
     size_t prose_units;int prose_unit;bool prose_count_explicit;
-    bool handled,valid,english,document,session_scope;
+    bool handled,valid,english,document,session_scope,automatic,auto_axes,brief;
 } WritePlan;
 /* Original example/prose construction: content is intentionally
  * invented; no candidate becomes a factual proposition. */
@@ -35,6 +35,10 @@ void writefollow_free(WriteFollow *f);
 bool writefollow_apply(const Knowledge *k,const WriteFollow *f,const WritePlan *old,WritePlan *p);
 /* The relation name is normalized, but the original requested axis survives. */
 const char *writeplan_relation(const Knowledge *k,const char *axis);
+/* Select a bounded ordered subset of observed properties when the user
+ * delegates which facets to cover. Never invent a property value. */
+bool writeplan_auto_axes(const Knowledge *k,WritePlan *p);
+const char *writeplan_subject_key(const Knowledge *k,const char *topic);
 /* Immutable adopted meaning coordinates. The caller owns values and
  * provenance and has already selected them through HDS. A surface
  * construction must cover every coordinate, even in compact layouts. */

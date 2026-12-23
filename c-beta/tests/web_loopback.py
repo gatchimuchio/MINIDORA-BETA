@@ -146,7 +146,7 @@ try:
     assert "web_searches=1 web_sources=2" in out, out
     out = run("--search-endpoint", endpoint, "--trace", "--once", f"Why does {process} shrink?")
     assert "resolved=false" in out and "do not establish" in out, out
-    for question in (f"Describe {new_topic}.", f"Write an article about {new_topic}."):
+    for question in (f"Describe {new_topic}.", f"Write an article about {new_topic}.", f"Write a paragraph about {new_topic}.", f"I would like a short text about {new_topic}."):
         out = run("--search-endpoint", endpoint, "--trace", "--once", question)
         assert "acoustic monitoring instrument" in out and "vibration signals" in out and "17 kg" in out, out
         assert "/definition/" in out and "/function/" in out and "bicycle" not in out and "resolved=true" in out, out
@@ -210,6 +210,7 @@ try:
         ("--once", "3kmは何m？"),
         ("--once", "なぜ私はそんな失敗をするの？"),
         ("--once", "Write an article about my private experiment."),
+        ("--once", "I would like a paragraph about my private experiment."),
     ):
         assert "web_searches=0 web_sources=0 web_failures=0" in run("--search-endpoint", endpoint, "--trace", *command)
     assert len(seen) == before, seen

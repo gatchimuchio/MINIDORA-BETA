@@ -28,7 +28,7 @@ static const struct {const char *suffix;RequestAction kind;} ja_actions[]={
     {"表示して",RA_STATE},{"保存して",RA_STATE},{"選択して",RA_STATE},{"復元して",RA_STATE},{"覚えて",RA_STATE},{"忘れて",RA_STATE}
 };
 static const char *polite(const char *s){
-    const char *const p[]={"please ","could you ","can you ","would you ","will you ","would you please ","i would like you to ","i'd like you to ","i need you to ","i want you to "};
+    const char *const p[]={"please ","could you ","can you ","would you ","will you ","would you please ","i would like you to ","i'd like you to ","i need you to ","i want you to ","would it be possible for you to ","would it be possible to ","i would appreciate it if you could ","i'd appreciate it if you could ","could you help me ","can you help me "};
     for(unsigned pass=0;pass<4;pass++){
         bool changed=false;for(size_t i=0;i<sizeof p/sizeof *p;i++)if(at(s,p[i])){s+=strlen(p[i]);changed=true;break;}
         if(!changed)break;
@@ -70,8 +70,47 @@ static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
     }
     return RA_NONE;
 }
+/* Nominal requests license composition only if the object is a named
+ * authored artifact. "I need a motor" is not a request to write prose,
+ * and the original operand is copied byte-for-byte. */
+static const char *nominal_author(const char *s){
+    const char *const shells[]={"i would like ","i'd like ","i need ","i want ","could i have ","can i have ","may i have ","could i get ","can i get "};
+    const char *body=NULL;for(size_t j=0;j<sizeof shells/sizeof *shells;j++)if(at(s,shells[j])){body=s+strlen(shells[j]);break;}
+    if(!body)return NULL;
+    const char *a=body;
+    if(at(a,"a "))a+=2;else if(at(a,"an "))a+=3;else if(at(a,"some "))a+=5;else if(isdigit((unsigned char)*a)){while(isdigit((unsigned char)*a))a++;if(*a!=' ')return NULL;a++;}
+    else return NULL;
+    for(unsigned j=0;j<3;j++){
+        if(at(a,"short "))a+=6;else if(at(a,"brief "))a+=6;else if(at(a,"creative "))a+=9;else if(at(a,"original "))a+=9;else if(at(a,"sample "))a+=7;else break;
+    }
+    const char *const genres[]={"sentence","sentences","paragraph","paragraphs","article","report","overview","guide","essay","explanation","poem","story","dialogue","conversation","plan","proposal","message","email","letter","passage","text"};
+    for(size_t j=0;j<sizeof genres/sizeof *genres;j++){
+        size_t n=strlen(genres[j]);if(at(a,genres[j])&&(!a[n]||isspace((unsigned char)a[n])||strchr(".!?:",a[n])))return body;
+    }
+    return NULL;
+}
+/* Nominal Japanese polite authoring/explanation request: no payload is
+ * scanned or rewritten. A simple topic prefix remains byte-identical. */
+static bool japanese_nominal(const char *s,char **out){
+    *out=NULL;size_t n=strlen(s);
+    if(strpbrk(s,"\r\n:\";")||find(s,"：")||find(s,"「")||find(s,"『")||find(s,"、"))return true;
+    while(n>=3&&(!memcmp(s+n-3,"。",3)||!memcmp(s+n-3,"？",3)||!memcmp(s+n-3,"！",3)))n-=3;
+    const struct {const char *tail,*render;} forms[]={
+        {"について説明をお願いします","について説明して"},{"についての説明をお願いします","について説明して"},{"の説明をお願いします","について説明して"},
+        {"について解説をお願いします","について解説して"},{"についての解説をお願いします","について解説して"},
+        {"についての記事をお願いします","についての記事を書いて"},{"についての報告書をお願いします","についての報告書を書いて"},
+        {"についての文章をお願いします","について文章を書いて"},{"についての例文をお願いします","について例文を書いて"},
+        {"の比較をお願いします","を比較して"},{"の定義をお願いします","とは何ですか"}};
+    for(size_t j=0;j<sizeof forms/sizeof *forms;j++){
+        size_t z=strlen(forms[j].tail);if(n<=z||memcmp(s+n-z,forms[j].tail,z))continue;
+        ChatBuf b={0};if(!cb_addn(&b,s,n-z)||!cb_add(&b,forms[j].render)){free(b.s);return false;}
+        *out=cb_take(&b);return *out!=NULL;
+    }
+    return true;
+}
 static RequestAction strict_action(const char *s){
     const char *a=polite(s);
+    if(nominal_author(a))return RA_AUTHOR;
     if(content_question_mode(a,NULL,NULL,NULL)!=CONTENT_NONE)return RA_READ;
     bool previous=false;if(revision_scope(a,&previous)==REV_LITERAL)return RA_EDIT;
     const char *const draft_controls[]={"下書きを保存：","下書きを保存:","下書きを選択：","下書きを選択:","下書きを表示：","下書きを表示:","下書きを復元：","下書きを復元:","下書きを削除：","下書きを削除:"};
@@ -121,6 +160,9 @@ bool request_surface_compile(const Knowledge *k,const char *input,char **surface
     if(!doc_question_surface(input,surface))return false;
     if(*surface)return true;
     const char *a=polite(input);const ActionWord *v=english_action(a,false);
+    const char *nominal=nominal_author(a);
+    if(nominal){ChatBuf b={0};cb_fmt(&b,"write %s",nominal);*surface=cb_take(&b);return *surface!=NULL;}
+    if(!chat_is_english(input)){if(!japanese_nominal(input,surface))return false;if(*surface)return true;}
     if(at(input,"would you mind ")){
         const char *body=input+15;v=english_action(body,true);
         if(v&&v->kind!=RA_STATE){ChatBuf b={0};cb_fmt(&b,"%s%s",v->head,body+strlen(v->gerund));*surface=cb_take(&b);return *surface!=NULL;}

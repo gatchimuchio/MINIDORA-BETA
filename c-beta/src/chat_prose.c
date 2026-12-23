@@ -32,7 +32,7 @@ static bool topic_safe(const char *s){
     return true;
 }
 bool prose_parse(const char *input,WritePlan *p){
-    const char *a=input;size_t n=0;int unit=OUT_SENTENCES;bool explicit_count=false,creative=false,singular=false,found=false;
+    const char *a=input;size_t n=0;int unit=OUT_SENTENCES;bool explicit_count=false,creative=false,singular=false,found=false,factual=false,brief=false;
     if(p->english){
         if(take(&a,"please ")){}
         const char *const verbs[]={"write ","generate ","create ","compose ","produce ","draft ","prepare ","give me "};
@@ -41,7 +41,7 @@ bool prose_parse(const char *input,WritePlan *p){
         if(take(&a,"a ")||take(&a,"an ")){n=1;explicit_count=true;}
         else if(number(&a,&n))explicit_count=true;
         for(unsigned i=0;i<3;i++){
-            if(take(&a,"short ")||take(&a,"brief "))continue;
+            if(take(&a,"short ")||take(&a,"brief ")){brief=true;continue;}
             if(take(&a,"original ")||take(&a,"creative ")||take(&a,"fictional ")||take(&a,"example ")||take(&a,"sample ")){creative=true;continue;}
             break;
         }
@@ -59,7 +59,7 @@ bool prose_parse(const char *input,WritePlan *p){
              * Empty-topic text and expressly creative/sample prose grant
              * discretion. Sentences are themselves requested examples. */
             const char *tail=skip(a+z);
-            if(kinds[j].prose&&!creative&&*tail)return true;
+            if(kinds[j].prose&&!creative&&*tail)factual=true;
             a=tail;unit=kinds[j].unit;singular=kinds[j].singular;found=true;break;
         }
         if(!found)return true;
@@ -76,8 +76,10 @@ bool prose_parse(const char *input,WritePlan *p){
     }
     if(!explicit_count)n=singular?1:3;
     p->topic=chat_dup(a);if(!p->topic)return false;
-    p->kind=WP_PROSE;p->handled=p->document=true;
+    p->kind=factual?WP_EXPOSITION:WP_PROSE;p->handled=p->document=true;
+    p->automatic=p->auto_axes=factual;p->brief=brief;
     p->valid=topic_safe(p->topic)&&n>0&&n<=PROSE_MAX;
+    if(factual&&(!*p->topic||!p->valid)){free(p->topic);p->topic=NULL;p->handled=p->valid=p->document=p->automatic=p->auto_axes=false;p->kind=WP_NONE;return true;}
     p->prose_units=n;p->prose_unit=unit;p->prose_count_explicit=explicit_count||singular;
     return true;
 }

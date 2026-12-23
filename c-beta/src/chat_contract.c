@@ -482,7 +482,7 @@ static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
     if(at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし")||at(input,"send ")||at(input,"delete "))return false;
-    const char *const head[]={ "compare ","also cover ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","produce ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
+    const char *const head[]={ "compare ", "also cover ","also discuss ","also explain ","add coverage of ","include a section on ","add a section about ","remove the section about ","add a section on ","add sections on ","remove the section on ","drop the section on ","replace the section on ","change the audience to ","do the same for ","same for ","now do the same for ","write ","draft ","create ","generate ","compose ","produce ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","比較して","観点に追加して","節を追加して","節を削除して","同じ形式で","同じように","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
@@ -543,6 +543,25 @@ static bool prefix_controls(const char *input,OutContract *c,const char **body){
  * Suffix candidates are quoted-span safe and require a complete
  * predicate conjunction. Embedded subject/genre modifiers are handled
  * separately rather than changing the meaning of the payload. */
+/* A relative clause on a domain object is not a formatting request.
+   Lexical-output modifiers can bind to a requested artifact, or to an
+   explicit response action, never by mere occurrence of a word marker.
+   The topic boundary matters for relative clauses ("a report about X
+   that contains ..."). */
+static bool artifact_head(const char *s){
+    if(at(s,"please "))s+=7;
+    const char *const heads[]={"write ","draft ","compose ","prepare ","create ","generate ","produce ","give me ","rewrite ","paraphrase ","rephrase "};
+    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(at(s,heads[j]))return true;
+    return false;
+}
+static bool lexical_output_owner(const char *s,const char *p,bool relative){
+    if(!artifact_head(s))return !relative&&(at(s,"answer ")||at(s,"respond ")||at(s,"explain ")||at(s,"describe "));
+    if(!relative)return true;
+    const char *const topic[]={" about "," on "," regarding "," of "," for "," from "," based on "," to "};
+    for(const char *a=s;a<p;a++)for(size_t j=0;j<sizeof topic/sizeof *topic;j++)
+        if(at(a,topic[j]))return false;
+    return true;
+}
 static bool suffix_control(OutContract *c,char *s){
     const char *quote=NULL;
     for(char *p=s;*p;){
@@ -560,6 +579,12 @@ static bool suffix_control(OutContract *c,char *s){
             OutContract tmp={0};bool parsed=clauses(&tmp,tail,0);
             if(!parsed&&at(p," with ")){contract_free(&tmp);parsed=clauses(&tmp,p+6,0);}
             if(parsed){
+                bool relative=at(p," that contains ")||at(p," which contains ")||at(p," that includes ");
+                bool lexical_adjunct=relative||at(p," with ")||at(p," using ")||at(p," containing ")||at(p," including ");
+                /* Numeric/layout "with" remains universal. Only lexical
+                   requirements introduced by ambiguous adjuncts require a
+                   demonstrably textual output owner. */
+                if(lexical_adjunct&&tmp.rule_count&&!lexical_output_owner(s,p,relative)){contract_free(&tmp);p++;continue;}
                 bool ok=contract_merge(c,&tmp);contract_free(&tmp);if(!ok)return false;
                 *p=0;clean(s);return true;
             }
@@ -593,13 +618,19 @@ static bool contract_parse_plain(const char *input,OutContract *c){
     if(!eligible(input))return true;
     char *parts[64]={0};size_t n=lang_sentences(input,parts,64);if(!n)return true;
     ChatBuf b={0};bool ok=true;size_t kept=0;
+    bool artifact=artifact_head(parts[0]);
     for(size_t i=0;i<n;i++){
         /* An entire standalone control clause can be detached. A suffix
            can be detached only when its complete syntax is recognized. */
-        if(i>0&&clauses(c,parts[i],0)){free(parts[i]);continue;}
+        bool deictic=at(parts[i],"it must ")||at(parts[i],"it should ");
+        /* With a non-artifact antecedent the condition is semantically
+           unresolved. Retain its original text; never silently claim the
+           combined request was fulfilled. */
+        if(i>0&&deictic&&!artifact){c->unparsed_constraint=true;c->handled=true;}
+        if(i>0&&(!deictic||artifact)&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
-            const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","it must ","it should ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
-            bool unknown=false;for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
+            const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
+            bool unknown=deictic&&artifact;for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
             if(!unknown&&(at(parts[i],"each ")||at(parts[i],"every "))){
                 const char *t=parts[i]+(at(parts[i],"each ")?5:6);
                 const char *const scopes[]={"sentence ","paragraph ","line ","list item ","bullet point ","item "};
