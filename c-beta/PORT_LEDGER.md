@@ -551,3 +551,21 @@ and failure isolation. 1,134 independent regression/requirements cases
 passed. Native C17/Linux/Windows/sanitizers and actual WebRun verified
 (the general-index provider initially returned HTTP 202; rerun succeeded
 without changes). Completion remains open.
+
+
+### Conditional workflow continuation
+
+Implementation `4977bee40518ec8bcb02af8a48c2e189dbd78622`:
+observed-state guards, HDS-controlled branch selection, inactive states,
+and typed optional edges for aggregate results. 1,144 ordinary API
+acceptance/regression turns. Linux/Windows/sanitizers and real WebRun
+all succeeded. BETA_COMPLETE=false; frozen systems untouched.
+
+
+### Explicit source discourse edge continuation
+
+Implementation `0dc6167b47c762c8d8f3645cc8756d9e25cca767`: document-scoped directed causality,
+chronology/co-occurrence and exact source-span anchor traversal.
+1,156 normal-entry requirement/regression turns passed. Linux/Windows,
+sanitizers and WebRun passed; actual provider retry documented.
+No change to the decision core or frozen systems. BETA_COMPLETE=false.

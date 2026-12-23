@@ -1165,3 +1165,42 @@ factual memory. All 1,134 ordinary dialogue turns (22 added) passed.
 [live WebRun CI 51250962221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51250962221)
 passed after a failed general-index HTTP 202 observation and rerun of
 the failed connection test, without changing product or test code.
+
+
+### Conditional workflow execution
+
+The dependency graph distinguishes completed, unresolved, blocked
+and condition-inactive actions. An explicit condition over the observed
+state of a preceding step is evaluated by the existing HDS boundary.
+An otherwise branch is bound to the preceding condition, not to an
+arbitrary subsequent execution result. All-results selection excludes
+inactive branches, but does not hide failed or blocked required results.
+Individual inactive branches cannot be used as sources. A successful
+fallback does not retroactively turn an unresolved request into a
+completed one. General conditions about the world, permission,
+unexpressed dependencies, and nested workflow composition remain open.
+1,144 independent normal-entry dialogue turns passed (10 added).
+[Native CI 51252231735](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252231735) and
+[actual WebRun CI 51252231649](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252231649) passed all jobs.
+
+
+### Explicit discourse relationships
+
+Document-local finite clauses can share explicit directed causal and
+temporal edges without inferring order from paragraph order. Both
+independently asserted clauses are indexed, and their original source
+spans and direction are retained, including fronted subordinate clauses.
+Queries over an explicit event anchor can retrieve the prior/later
+event, stated cause/effect or explicit co-occurrence. The inferred
+answer is extracted from the source rather than re-created as a claim
+about the external world. Conflicting evidence blocks adoption;
+qualified, reported, hypothetical, negative-ambiguous and future
+temporal clauses are not projected into actual event edges.
+This remains bounded English clause-graph composition, not arbitrary
+discourse understanding, transitive causal inference or global temporal
+reasoning. Japanese realization, nested reference chains, implicit
+relationships, rhetorical structure and open generation remain open.
+Verified 1,156 normal-entry dialogue turns (12 added).
+[Native C17 CI 51253246221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246221);
+[actual WebRun CI 51253246223](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246223) succeeded after retrying
+the failed HTTPS connection test on the same revision.

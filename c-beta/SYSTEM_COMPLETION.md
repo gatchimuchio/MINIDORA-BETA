@@ -432,3 +432,50 @@ all 23,510 original inputs returned; CoQA EM 0.4%, F1 0.9%, Multi-IF
 closed and all maximum-score requirements remain unmet. Explicit
 workflow dependencies alone are not unrestricted comprehension or
 productive generation.
+
+
+### Conditional workflow execution (2026-12-23 JST)
+
+R02/R04/R07–R12: explicit guards over observed step state enter the
+request plan and HDS decision path; inactive actions are distinguished
+from unresolved/blocked actions. Optional result edges for all-results
+composition do not treat inactive branches as evidence, and mandatory
+dependencies still require completion. Otherwise is linked to the
+preceding guard. Fallback actions do not erase original failure.
+No general evaluation of unobserved external propositions is claimed.
+
+Verified implementation [4977bee4](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4977bee40518ec8bcb02af8a48c2e189dbd78622):
+1,144 independent normal-entry dialogue turns passed (10 new).
+Native [C17 CI 51252231735](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252231735) and
+[actual WebRun CI 51252231649](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252231649) passed all jobs.
+[Windows artifact 17629036190](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252231649/artifacts/17629036190).
+Fixed independent checker [51252568111](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51252568111) returned
+23,510/23,510 inputs, no rejections or transport errors. Scores unchanged;
+see BENCHMARKS.md. Product requirements and maximum scores remain open.
+
+
+### Explicit source-local discourse edges (2026-12-23 JST)
+
+R01/R03/R05/R07/R08: source-local clause parsing now constructs
+directed cause/effect, before/after and co-occurrence edges over finite
+asserted clauses; the original clause spans and source owner are
+retained. The ordinary reading path binds a query anchor to the graph
+and submits matching source evidence to HDS. No chronology is inferred
+from presentation order, and opposing actual claims block the answer.
+No unrestricted discourse parsing, implicit causal reasoning or
+productive free writing is claimed.
+
+Implementation [0dc6167b](https://github.com/gatchimuchio/MINIDORA-BETA/commit/0dc6167b47c762c8d8f3645cc8756d9e25cca767) passed 1,156 normal-entry
+requirement/regression turns, including 12 new discourse cases.
+[Native C17 CI 51253246221](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246221) passed all jobs.
+[Actual WebRun CI 51253246223](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246223): first Wikipedia API
+observation did not return the required source format (HTTP 200 invalid
+response); general-index fallback and deterministic loopback controls
+worked. Retrying the failed HTTPS job passed without altering code or
+tests. [Windows native build 17628218832](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253246223/artifacts/17628218832).
+No domain closed.
+
+Official fixed-checker [51253635625](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51253635625) returned
+23,510/23,510 inputs. CoQA EM 0.5% (previous 0.4%), F1 0.9%,
+Multi-IF 17.00104776796519%, COLLIE 4.9038%. All maximum score
+requirements still unmet. See BENCHMARKS.md.
