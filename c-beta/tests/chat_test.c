@@ -1056,6 +1056,33 @@ static void embedded_semantics_acceptance(const MdChatConfig *config){
     exact_document(d,"Paraphrase the following: Nara didn't think that Dario repaired the stand.","Nara did not think that Dario repaired the stand.");
     md_chat_close(d);
 }
+/* A semantic surface solver must not solve a word limit by dropping
+ * an observed coordinate or substituting a conflicting value. */
+static void joint_prose_acceptance(void){
+    Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    const char *notes="Alder's mass is 2 kg. Alder's color is green.";
+    ContentSource source={"Original observations",notes,NULL,NULL};
+    ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=true;request.document=true;request.layout=R_PARAGRAPHS;
+    ContentOutput result={0};assert(content_compose(&k,&request,&source,1,&result)&&result.complete);
+    assert(strstr(result.text,"The recorded mass of Alder is 2 kg.")&&strstr(result.text,"The recorded color of Alder is green.")&&strstr(result.provenance,"Original observations"));
+    content_output_free(&result);cases++;
+    OutContract form={0};form.english=true;form.handled=true;form.range[OUT_WORDS]=(OutRange){13,13,true};request.format=&form;
+    assert(content_compose(&k,&request,&source,1,&result)&&result.complete&&result.base);
+    bool pass=false;char *observation=NULL;assert(contract_verify(&form,result.text,&pass,&observation)&&pass);
+    assert(strstr(result.text,"The mass of Alder is 2 kg")&&strstr(result.text,"The color of Alder is green")&&strstr(result.provenance,"Alder's mass is 2 kg")&&result.material);
+    free(observation);content_output_free(&result);cases++;
+    form.range[OUT_WORDS]=(OutRange){1,1,true};
+    assert(content_compose(&k,&request,&source,1,&result)&&!result.base);
+    content_output_free(&result);cases++;
+    source.text="Alder's mass is 2 kg. Alder's mass is 3 kg.";
+    assert(content_compose(&k,&request,&source,1,&result)&&result.conflict&&!result.complete&&!result.base);
+    content_output_free(&result);cases++;kb_close(&k);
+    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&cfg);assert(c);
+    check_sequence(c,"Write an integrated report from these notes in exactly 13 words: Alder's mass is 2 kg. Alder's color is green.",(const char*[]){"The mass of Alder is 2 kg","The color of Alder is green"},2);
+    check(c,"Write an integrated report from these notes in exactly 1 word: Alder's mass is 2 kg. Alder's color is green.","Incomplete",false);
+    md_chat_close(c);
+}
 static void public_clause_acceptance(void){
     Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
     bool event=false;
@@ -1178,6 +1205,7 @@ static void japanese_public_graph_acceptance(void){
 }
 int main(void){
     japanese_public_graph_acceptance();
+    joint_prose_acceptance();
     public_clause_acceptance();
     productive_rewrite_acceptance();
     clause_group_acceptance();

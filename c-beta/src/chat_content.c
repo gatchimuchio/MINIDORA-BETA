@@ -322,7 +322,7 @@ static bool bind_link(const Knowledge *k,Unit *u){
         if(f->right&&f->left&&(f->relation==CV_REASON||f->relation==CV_CONDITION||f->relation==CV_PURPOSE||f->relation==CV_CONTRAST||f->relation==CV_SEQUENCE||f->relation==CV_PRIORITY||f->relation==CV_DISTINCTION)){
             u->linked=u->recognized=true;u->link=f->relation;u->negative=f->negative;
             u->left=chat_dup(f->left);u->right=chat_dup(f->right);ok=u->left&&u->right;
-        }else if(f->relation==CV_REPORT||f->relation==CV_NORM||f->relation==CV_SCOPE||f->relation==CV_ATTITUDE||f->relation==CV_PREFERENCE||f->relation==CV_INTENTION)u->recognized=true;
+        }else if(f->relation==CV_REPORT||f->relation==CV_NORM||f->relation==CV_SCOPE||f->relation==CV_ATTITUDE||f->relation==CV_PREFERENCE||f->relation==CV_INTENTION) {u->recognized=true;u->link=f->relation;}
     }
     conv_free(&p);return ok;
 }
@@ -611,13 +611,29 @@ static bool matrix_render(const Corpus *c,Matrix *m,const ContentRequest *p,Chat
         for(size_t j=0;j<m->ns&&ok;j++){
             size_t n=0;for(size_t a=0;a<m->na;a++)if(cell(m,a,j)->count)n++;
             if(!n)continue;
-            ok=cb_fmt(b,en?"\n\n%s is described by the following recorded attributes: ":"\n\n%sについて、資料が記録する属性は",m->subjects[j].label);
-            size_t seen=0;
+            ok=cb_add(b,"\n\n");
+            bool first_property=true;
             for(size_t a=0;a<m->na&&ok;a++)if(cell(m,a,j)->count){
-                if(seen++)ok=cb_add(b,en?"; ":"、");
-                if(ok)ok=cb_fmt(b,en?"%s: ":"%sが",m->axes[a].label)&&cell_values(b,c,m,a,j);
+                const Cell *coordinate=cell(m,a,j);
+                if(!first_property)ok=cb_add(b,en?" ":"");
+                first_property=false;
+                if(coordinate->conflict){
+                    if(ok)ok=cb_fmt(b,en?"The sources give competing descriptions of the %s of %s: ":"%sの%sについては資料間で記述が競合している：",en?m->axes[a].label:m->subjects[j].label,en?m->subjects[j].label:m->axes[a].label)&&cell_values(b,c,m,a,j)&&cb_add(b,en?".":"。");
+                    out->conflict=true;
+                }else{
+                    const Unit *u=&c->u[coordinate->representative];
+                    if(ok)ok=cb_fmt(b,en?"The recorded %s of %s is %s%s.":"資料では%sの%sは%s%sと記録されている。",
+                        en?m->axes[a].label:m->subjects[j].label,en?m->subjects[j].label:m->axes[a].label,
+                        en?(u->negative?"not ":""):u->value,en?u->value:(u->negative?"ではない":""))&&cite_unit(b,u);
+                    /* Preserve distinct reported quantities/wording and every
+                       origin even when the comparison treats values as equal. */
+                    for(size_t i=0;i<c->n&&ok;i++){
+                        const Unit *v=&c->u[i];if(i==coordinate->representative||!v->property||!same(v->subject,u->subject)||!same(v->relation,u->relation))continue;
+                        if(strcmp(v->value,u->value))ok=cb_fmt(b,en?" The equivalent recorded value is %s%s.":" 同じ座標には%s%sと記録されている。",en?(v->negative?"not ":""):v->value,en?v->value:(v->negative?"ではない":""));
+                        if(ok)ok=cite_unit(b,v);
+                    }
+                }
             }
-            if(ok)ok=cb_add(b,en?".":"である。");
             if(n>1){out->derived++;*usable=true;}
         }
     }
@@ -806,6 +822,59 @@ static bool scoped_result_render(const Corpus *c,ChatBuf *b,ContentOutput *out){
     }
     return ok;
 }
+/* Recognized discourse acts are not silently relegated to an appendix.
+ * Preserve the statement and its modality rather than elevating a report,
+ * intention, norm or preference to an observed world fact. */
+static bool rhetoric_render(const Corpus *c,ChatBuf *b,ContentOutput *out){
+    bool ok=true,started=false;
+    for(size_t i=0;i<c->n&&ok;i++){
+        const Unit *u=&c->u[i];
+        if(!u->recognized||u->property||u->linked||u->event_key||u->scoped_result)continue;
+        const char *label=NULL;
+        switch(u->link){
+            case CV_REPORT: label=c->english?"Reported statement":"報告された記述";break;
+            case CV_NORM: label=c->english?"Stated norm":"提示された規範";break;
+            case CV_SCOPE: label=c->english?"Stated scope":"提示された適用範囲";break;
+            case CV_ATTITUDE: label=c->english?"Stated position":"提示された立場";break;
+            case CV_PREFERENCE: label=c->english?"Stated preference":"提示された選好";break;
+            case CV_INTENTION: label=c->english?"Stated intention":"提示された意向";break;
+            default: break;
+        }
+        if(!label){out->uninterpreted++;continue;}
+        if(!started){started=true;ok=cb_add(b,c->english?"\n\n## Positions and scope":"\n\n## 立場・意向・適用範囲");}
+        if(ok)ok=cb_fmt(b,c->english?"\n\n%s: %s":"\n\n%s：%s",label,u->raw)&&cite_unit(b,u);
+        out->derived++;
+    }
+    return ok;
+}
+/* Joint realization is permitted for purely supplied text. External
+ * evidence, selected versions, or calculated/accepted coordinates always
+ * keep their visible proof register. The full original corpus survives
+ * a compact realization in ContentMaterial. */
+static bool compact_render(const Knowledge *k,const Corpus *c,const ContentRequest *p,const ContentSource *sources,size_t count,ContentOutput *out){
+    const OutContract *f=p->format;
+    if(count!=1||!p->document||p->mode!=CONTENT_SYNTHESIZE||p->target_count||p->layout==R_TABLE||!f||!f->handled||!c->n||c->n>SURFACE_UNITS||
+        f->uppercase||f->lowercase||f->no_comma||f->json||f->quoted||f->prefix||f->suffix)return true;
+    for(size_t i=0;i<count;i++)if(sources[i].result||sources[i].material)return true;
+    SurfacePlan plan={0};char *owned[SURFACE_UNITS]={0};bool ok=true;
+    for(size_t i=0;i<c->n&&ok;i++){
+        const Unit *u=&c->u[i];SurfaceUnit *v=&plan.units[plan.n++];
+        v->join=i?" ":"";v->alt[v->count++]=u->raw;
+        if(u->property&&chat_is_english(u->raw)==c->english){
+            const char *subject=kb_label(k,"entity",u->subject,c->english),*relation=kb_label(k,"relation",u->relation,c->english);
+            ChatBuf b={0};ok=cb_fmt(&b,c->english?"The %s of %s is %s%s.":"%sの%sは%s%s。",c->english?relation:subject,c->english?subject:relation,c->english?(u->negative?"not ":""):u->value,c->english?u->value:(u->negative?"ではない":"である"));
+            if(ok){owned[i]=cb_take(&b);ok=owned[i]!=NULL;if(ok)v->alt[v->count++]=owned[i];}free(b.s);
+        }else if(u->event_alt&&!u->event_contextual&&!u->event_qualified&&chat_is_english(u->raw)==c->english)v->alt[v->count++]=u->event_alt;
+    }
+    char *base=NULL,*text=NULL,*observation=NULL;bool satisfied=false;
+    if(ok)ok=contract_compose(f,&plan,&base,&text,&satisfied,&observation);
+    if(ok&&satisfied){
+        free(out->text);out->text=text;text=NULL;out->base=base;base=NULL;
+    }
+    free(base);free(text);free(observation);
+    for(size_t i=0;i<c->n;i++)free(owned[i]);
+    return ok;
+}
 static bool source_register(const Corpus *c,const ContentSource *sources,size_t count,ChatBuf *b,ChatBuf *proof){
     bool ok=cb_add(b,c->english?"\n\n## Source statements":"\n\n## 根拠となる資料記述");
     for(size_t s=0;s<count&&ok;s++){
@@ -819,7 +888,7 @@ static bool source_register(const Corpus *c,const ContentSource *sources,size_t 
     }
     return ok;
 }
-void content_output_free(ContentOutput *out){free(out->text);free(out->provenance);content_material_free(out->material);*out=(ContentOutput){0};}
+void content_output_free(ContentOutput *out){free(out->text);free(out->provenance);free(out->base);content_material_free(out->material);*out=(ContentOutput){0};}
 bool content_compose(const Knowledge *k,const ContentRequest *p,const ContentSource *sources,size_t count,ContentOutput *out){
     *out=(ContentOutput){0};Corpus c={0};Matrix m={0};
     bool ok=corpus_build(k,sources,count,p->english,&c)&&matrix_build(k,p,&c,&m);ChatBuf b={0},proof={0};
@@ -837,6 +906,7 @@ bool content_compose(const Knowledge *k,const ContentRequest *p,const ContentSou
         if(ok)ok=relationship_render(k,&c,&b,out);
         if(ok)ok=event_render(&c,&b,out,&usable);
         if(ok)ok=scoped_result_render(&c,&b,out);
+        if(ok)ok=rhetoric_render(&c,&b,out);
         if(ok)ok=answer_conflicts(&c,&b,out);
         if(ok&&out->uninterpreted)ok=cb_fmt(&b,en?"\n\n%zu source unit(s) could not be integrated semantically; their literal wording is retained below.":"\n\n%zu件の記述は意味関係を統合できていないため、以下に原文を保持する。",out->uninterpreted);
         if(ok&&out->limited)ok=cb_add(&b,en?"\n\nThe source or composition exceeded the current interpretation bounds.":"\n\n資料または内容構成が現在の処理上限を超えている。");
@@ -847,6 +917,7 @@ bool content_compose(const Knowledge *k,const ContentRequest *p,const ContentSou
             out->text=cb_take(&b);out->provenance=cb_take(&proof);ok=out->text&&out->provenance;
         }else if(ok)out->limited=true;
     }
+    if(ok&&out->text&&out->complete)ok=compact_render(k,&c,p,sources,count,out);
     if(ok&&out->text&&out->complete){
         out->material=calloc(1,sizeof(*out->material));if(!out->material)ok=false;
         else{out->material->c=c;c=(Corpus){0};}

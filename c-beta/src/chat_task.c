@@ -752,8 +752,8 @@ static bool reform_document(const Knowledge *k,const char *source,const OutContr
     free(plans);free(parts);
     if(!ok){free(*candidate);*candidate=NULL;}return ok;
 }
-bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material,const OutContract *contract){
-    *material=NULL;*candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
+bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *source,char **candidate,size_t *changed,size_t *units,const ContentMaterial *source_material,ContentMaterial **material,const OutContract *contract,bool *semantic_complete){
+    *semantic_complete=true;*material=NULL;*candidate=NULL;*changed=0;*units=0;if(!source||!*source)return true;
     if(p->op==ART_REPHRASE){
         bool ok=reform_document(k,source,contract,candidate,changed,units);
         bool additions=contract&&(contract->prefix||contract->suffix);
@@ -768,11 +768,16 @@ bool artifact_realize(const Knowledge *k,const ArtifactPlan *p,const char *sourc
        and explicit rhetoric retain their specialized roles. */
     if(p->op==ART_WRITE&&(p->owner==ART_INLINE||p->owner==ART_REFERENCE||p->owner==ART_DRAFT)&&p->genre&&
        !find(p->genre,"email")&&!find(p->genre,"letter")&&!find(p->genre,"e-mail")&&!find(p->genre,"メール")&&!discourse_anchor(source)){
-        ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=p->english;request.genre=p->genre;request.layout=p->layout;
+        ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=p->english;request.genre=p->genre;request.layout=p->layout;request.document=true;request.format=contract;
         ContentSource body={p->english?"Supplied material":"提示資料",source,source_material,NULL};ContentOutput generated={0};
         if(!content_compose(k,&request,&body,1,&generated))return false;
-        if(generated.complete&&generated.derived&&generated.units>1&&!generated.conflict){
-            *candidate=generated.text;generated.text=NULL;*material=generated.material;generated.material=NULL;*units=generated.units;*changed=generated.derived;content_output_free(&generated);return true;
+        if(generated.conflict||generated.limited){
+            *semantic_complete=false;*candidate=generated.text;generated.text=NULL;
+            *units=generated.units;*changed=generated.derived;content_output_free(&generated);return true;
+        }
+        if(generated.complete&&(generated.base||(generated.derived&&generated.units>1))){
+            if(generated.base){*candidate=generated.base;generated.base=NULL;}
+            else {*candidate=generated.text;generated.text=NULL;}*material=generated.material;generated.material=NULL;*units=generated.units;*changed=generated.derived;content_output_free(&generated);return true;
         }
         content_output_free(&generated);
     }

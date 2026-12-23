@@ -1246,7 +1246,7 @@ static bool artifact_turn(MdChat *c,const char *input,const char *original,const
             if(ok&&complete){c->pending_material=generated.material;generated.material=NULL;}
             changed=generated.derived;units=generated.units;
             content_output_free(&generated);
-        }else ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,selected_snapshot,&c->pending_material,&contract);
+        }else ok=artifact_realize(&c->knowledge,&p,source,&candidate,&changed,&units,selected_snapshot,&c->pending_material,&contract,&complete);
         if(p.op==ART_REPHRASE){
             failure=tr(p.english,"意味関係を保持して言い換えられる構造を確認できません。","No meaning-preserving alternative expression could be established.");
             complete=changed==units&&changed>0;
@@ -1383,9 +1383,10 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     const char *const strict[]={"exactly ","at least ","at most ","no more than ","must include","without using","do not use","文字以内","文字で","語で","必ず","禁止"};
     bool constrained=false;for(size_t i=0;i<sizeof(strict)/sizeof(*strict);i++)if(chat_contains(p.control,strict[i]))constrained=true;
     if(constrained&&!contract.handled){valid=false;failure=tr(p.english,"追加の出力条件を解釈できません。","The additional output conditions could not be interpreted.");}
+    p.format=contract.handled?&contract:NULL;
     if(ok&&valid)ok=content_compose(&c->knowledge,&p,sources,count,&content);
     char *observation=NULL;
-    if(ok&&content.text&&contract.handled){
+    if(ok&&content.text&&contract.handled&&!content.base){
         char *formatted=NULL;bool fulfilled=false;
         ok=contract_realize(&contract,content.text,&formatted,&fulfilled,&observation);
         /* Case conversion, regrouping or truncating evidence would alter
@@ -1401,7 +1402,7 @@ static bool content_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
         if(reply->resolved){
             reply->text=content.text;content.text=NULL;
-            c->document_candidate=p.document;if(p.document){c->pending_material=content.material;content.material=NULL;}
+            c->document_candidate=p.document;if(p.document){c->pending_material=content.material;content.material=NULL;if(content.base)ok=form_snapshot_set(&c->pending_form,content.base,&contract);}
             /* An accepted analysis stays scoped to its original sources. */
             if(!p.document&&content.provenance){
                 ok=result_add(&c->pending_result,RESULT_ANALYSIS,"supplied material","source-bound synthesis",reply->text,content.provenance,true);

@@ -14,6 +14,7 @@ typedef struct {
     char *control,*genre;const char *literal;
     bool handled,valid,english,document;
     RequestLayout layout;
+    const OutContract *format; /* optional joint composition constraint */
 } ContentRequest;
 typedef struct {
     const char *label,*text;
@@ -21,7 +22,7 @@ typedef struct {
     const ResultSet *result; /* authoritative only within its original scope */
 } ContentSource;
 typedef struct {
-    char *text,*provenance;
+    char *text,*provenance,*base; /* base only for a compact verified realization */
     ContentMaterial *material;
     size_t units,derived,uninterpreted;
     bool complete,conflict,limited;
