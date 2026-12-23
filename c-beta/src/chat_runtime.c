@@ -1690,13 +1690,13 @@ static const char *reading_question_core(const char *input){
         bool changed=false;
         for(size_t i=0;i<sizeof discourse/sizeof *discourse;i++){
             size_t n=strlen(discourse[i]);bool match=true;
-            for(size_t j=0;j<n;j++)if(!s[j]||tolower((unsigned char)s[j])!=discourse[i][j])match=false;
+            for(size_t j=0;j<n;j++){if(!s[j]){match=false;break;}if(tolower((unsigned char)s[j])!=discourse[i][j]){match=false;break;}}
             if(match){s+=n;while(isspace((unsigned char)*s))s++;changed=true;break;}
         }
         if(changed)continue;
         for(size_t i=0;i<sizeof request/sizeof *request;i++){
             size_t n=strlen(request[i]);bool match=true;
-            for(size_t j=0;j<n;j++)if(!s[j]||tolower((unsigned char)s[j])!=request[i][j])match=false;
+            for(size_t j=0;j<n;j++){if(!s[j]){match=false;break;}if(tolower((unsigned char)s[j])!=request[i][j]){match=false;break;}}
             if(match){s+=n;while(isspace((unsigned char)*s)||*s==',')s++;changed=true;break;}
         }
         if(!changed)break;
