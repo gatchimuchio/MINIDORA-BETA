@@ -696,7 +696,7 @@ const ContentMaterial *named_draft_material(const NamedDraft *d,size_t revision)
     return d->materials[revision?revision-(d->revision-d->n)-1:d->n-1];
 }
 static bool nd_push(NamedDraft *d,const char *text,const ContentMaterial *material){
-    if(d->n&&!strcmp(d->versions[d->n-1],text))return true;
+    if(d->n&&!strcmp(d->versions[d->n-1],text)&&form_snapshot_equal(content_material_form(d->materials[d->n-1]),content_material_form(material)))return true;
     if(d->revision==SIZE_MAX)return false;
     char *copy=chat_dup(text);ContentMaterial *snapshot=NULL;
     if(!copy||!content_material_clone(material,&snapshot)){free(copy);return false;}

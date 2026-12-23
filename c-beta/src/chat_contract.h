@@ -29,6 +29,7 @@ bool contract_update(OutContract *c,const OutContract *change);
  * result. The snapshot never stores an unaccepted diagnostic surface. */
 typedef struct {char *base;OutContract format;} FormSnapshot;
 void form_snapshot_free(FormSnapshot *s);
+bool form_snapshot_equal(const FormSnapshot *a,const FormSnapshot *b);
 bool form_snapshot_set(FormSnapshot *s,const char *base,const OutContract *format);
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation);
 /* Independent pure verification; realization can compare multiple

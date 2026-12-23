@@ -47,7 +47,12 @@ static const ViewRequest *view_request(const char *input){
     }
     return NULL;
 }
-bool revision_recognize(const char *input){bool previous=false;return head(input,&previous)!=NULL||view_request(input)!=NULL;}
+RevisionScope revision_scope(const char *input,bool *previous){
+    *previous=false;if(head(input,previous))return REV_LITERAL;
+    const ViewRequest *view=view_request(input);if(!view)return REV_NONE;
+    *previous=view->previous;return view->kind==V_VIEW?REV_SHOW:REV_TRANSFORM;
+}
+bool revision_recognize(const char *input){bool previous=false;return revision_scope(input,&previous)!=REV_NONE;}
 static bool take(const char **s,const char *token){
     const char *p=spaces(*s);if(!at(p,token))return false;*s=spaces(p+strlen(token));return true;
 }

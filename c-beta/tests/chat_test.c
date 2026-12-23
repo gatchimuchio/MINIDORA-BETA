@@ -451,6 +451,22 @@ static void retained_form_acceptance(const MdChatConfig *config){
     check(d,"Calculate 12 * 7.","84",true);
     check(d,"Start with \"Computed\".","Computed",true);
     check(d,"Write a report based on the previous answer.","84",true);
+    exact_document(d,"Write a report: Result: Inspection completed.","Result: Inspection completed.\n");
+    exact_document(d,"Format the draft as JSON.","{\"answer\":\"Result: Inspection completed.\\n\"}");
+    exact_document(d,"Revise the draft: replace \"Inspection\" with \"Calibration\".","{\"answer\":\"Result: Calibration completed.\\n\"}");
+    exact_document(d,"Show the draft.","{\"answer\":\"Result: Calibration completed.\\n\"}");
+    exact_document(d,"Format the previous answer as plain text.","Result: Calibration completed.\n");
+    exact_document(d,"Show the draft.","{\"answer\":\"Result: Calibration completed.\\n\"}");
+    exact_document(d,"Format the draft as plain text.","Result: Calibration completed.\n");
+    check(d,"Save the draft as \"same visible form\".","version 1",true);
+    exact_document(d,"Format the draft in exactly 3 words.","Result: Calibration completed.\n");
+    check(d,"List named drafts.","same visible form — versions 1–2",true);
+    check(d,"Revise the draft: replace \"Calibration\" with \"Final calibration\".","retained output constraints",false);
+    exact_document(d,"Show the draft.","Result: Calibration completed.\n");
+    check(d,"Restore draft named \"same visible form\" version 1.","Result: Calibration completed.",true);
+    exact_document(d,"Revise the draft: replace \"Calibration\" with \"Final calibration\".","Result: Final calibration completed.\n");
+    check(d,"Restore draft named \"same visible form\" version 2.","Result: Calibration completed.",true);
+    check(d,"Revise the draft: replace \"Calibration\" with \"Final calibration\".","retained output constraints",false);
     md_chat_close(d);
 }
 /* Independent capability acceptance, using newly authored source material

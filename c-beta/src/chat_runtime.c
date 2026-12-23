@@ -566,21 +566,36 @@ static bool conversation_turn(MdChat *c,ConvPlan *p,const char *input,MdChatRepl
 /* Literal edits are evaluated by the same decision actor as generation.
  * The committed document remains unchanged on failure or ambiguity. */
 static bool revision_turn(MdChat *c,const char *input,MdChatReply *reply,bool record){
-    Work w={0};MdDecisionResult d={0};bool handled=false;const char *failure=NULL,*source=NULL;char *candidate=NULL,ticket[65]={0};
+    Work w={0};MdDecisionResult d={0};bool handled=false,previous=false;const char *failure=NULL,*source=NULL;char *candidate=NULL,*observation=NULL,ticket[65]={0};
+    RevisionScope scope=revision_scope(input,&previous);
+    const FormSnapshot *saved=previous?&c->answer_form:content_material_form(c->document_material);
+    const char *draft=c->last_document,*answer=c->answer_form.base;
+    if(scope!=REV_SHOW&&!previous&&saved&&saved->base)draft=saved->base;
     Evidence *e=coordinate(&w,"利用者要求","文書変更候補");
-    bool ok=e&&revision_document(input,c->last_document,c->last_answer,&handled,&failure,&candidate,&source)&&handled&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
+    bool ok=e&&scope!=REV_NONE&&revision_document(input,draft,answer,&handled,&failure,&candidate,&source)&&handled;
+    if(ok&&candidate&&scope==REV_LITERAL&&saved&&saved->base){
+        char *realized=NULL;bool fulfilled=false;
+        ok=form_snapshot_set(&c->pending_form,candidate,&saved->format)&&contract_realize(&saved->format,candidate,&realized,&fulfilled,&observation);
+        if(ok&&fulfilled&&!previous&&!strcmp(source,candidate))ok=content_material_clone(c->document_material,&c->pending_material);
+        free(candidate);candidate=realized;
+        if(ok&&!fulfilled){free(candidate);candidate=NULL;failure="constraint";}
+    }
+    if(ok&&candidate&&scope==REV_SHOW&&saved&&saved->base)ok=form_snapshot_set(&c->pending_form,saved->base,&saved->format);
+    ok=ok&&document_evidence(e,input,source,candidate,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);bool en=chat_is_english(input);const char *message=NULL;
-        if(reply->resolved){message=candidate;c->document_candidate=true;c->document_update_selected=source==c->last_document;}
+        if(reply->resolved){message=candidate;c->document_candidate=scope!=REV_SHOW;c->document_update_selected=c->document_candidate&&!previous;}
         else if(failure&&!strcmp(failure,"no-document"))message=tr(en,"対象の文書がまだありません。","There is no document to revise yet.");
         else if(failure&&!strcmp(failure,"missing"))message=tr(en,"変更対象の文字列が見つかりません。文書は変更していません。","The target text was not found. The document is unchanged.");
         else if(failure&&!strcmp(failure,"ambiguous"))message=tr(en,"変更対象が複数あります。「すべて」を指定するか対象を特定してください。文書は変更していません。","The target occurs more than once. Specify all occurrences or a unique target. The document is unchanged.");
         else if(failure&&!strcmp(failure,"size"))message=tr(en,"変更後の文書が空になるか上限を超えます。文書は変更していません。","The edited document would be empty or exceed its limit. The document is unchanged.");
+        else if(failure&&!strcmp(failure,"constraint"))message=tr(en,"変更後の内容が保持中の出力条件を満たしません。文書は変更していません。","The edited content violates the retained output constraints. The document is unchanged.");
         else message=tr(en,"修正操作を完全に解釈できません。文書は変更していません。","I could not interpret all edit operations. The document is unchanged.");
-        reply->text=chat_dup(message);ok=reply->text!=NULL;
-        if(ok&&record)history_add(c,input,reply->text);
+        if(!reply->resolved&&observation){ChatBuf b={0};cb_add(&b,message);cb_fmt(&b," %s",observation);reply->text=cb_take(&b);}
+        else reply->text=chat_dup(message);
+        ok=reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
-    free(candidate);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+    free(candidate);free(observation);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
 }
 /* Compose from supplied content and submit the whole candidate's identity
  * instead of forcing a potentially long document into scalar evidence. */

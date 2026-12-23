@@ -32,6 +32,24 @@ static bool rule_same(const OutRule *a,const OutRule *b){
     char *x=chat_uc_map(a->literal,strlen(a->literal),UC_TO_FOLD),*y=chat_uc_map(b->literal,strlen(b->literal),UC_TO_FOLD);
     bool equal=x&&y&&!strcmp(x,y);free(x);free(y);return equal;
 }
+static bool equal_range(const OutRange *a,const OutRange *b){return a->active==b->active&&(!a->active||(a->min==b->min&&a->max==b->max));}
+static bool equal_literal(const char *a,const char *b){return (!a&&!b)||(a&&b&&!strcmp(a,b));}
+bool form_snapshot_equal(const FormSnapshot *a,const FormSnapshot *b){
+    if(!a||!b)return a==b;
+    if(!equal_literal(a->base,b->base))return false;
+    const OutContract *x=&a->format,*y=&b->format;
+    if(x->handled!=y->handled||x->english!=y->english||x->json!=y->json||x->quoted!=y->quoted||
+       x->no_comma!=y->no_comma||x->bullets!=y->bullets||x->numbered!=y->numbered||
+       x->uppercase!=y->uppercase||x->lowercase!=y->lowercase||
+       x->contradictory!=y->contradictory||x->unparsed_constraint!=y->unparsed_constraint||
+       !equal_literal(x->prefix,y->prefix)||!equal_literal(x->suffix,y->suffix)||x->rule_count!=y->rule_count)return false;
+    for(int j=0;j<OUT_UNITS;j++)if(!equal_range(&x->range[j],&y->range[j]))return false;
+    for(size_t j=0;j<x->rule_count;j++){
+        bool found=false;for(size_t k=0;k<y->rule_count;k++)if(rule_same(&x->rules[j],&y->rules[k])&&equal_range(&x->rules[j].range,&y->rules[k].range)){found=true;break;}
+        if(!found)return false;
+    }
+    return true;
+}
 static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
     for(size_t i=0;i<c->rule_count;i++)if(rule_same(&c->rules[i],r)){
         OutRange *v=&c->rules[i].range;
