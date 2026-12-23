@@ -3482,7 +3482,7 @@ static bool nominal_coordinate(const SpanWord*w,size_t a,size_t z,NominalCoordin
     }
     if(gen!=SIZE_MAX&&of==SIZE_MAX&&gen+1<z){
         c->owner=span(w[a].a,w[gen].z-2);c->relation=span(w[gen+1].a,w[z-1].z);
-    }else if(gen==SIZE_MAX&&of>a&&of+1<z){
+    }else if(gen==SIZE_MAX&&of!=SIZE_MAX&&of>a&&of+1<z){
         c->relation=span(w[a].a,w[of-1].z);c->owner=span(w[of+1].a,w[z-1].z);
     }else return false;
     if(!c->owner||!c->relation||!safe_subject(c->owner)||!safe_subject(c->relation)||pronoun(c->owner)){
