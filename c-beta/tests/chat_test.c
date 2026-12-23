@@ -904,6 +904,29 @@ static void japanese_source_acceptance(const MdChatConfig *config){
     check(c,"資料：青木が鏡を磨いたので、森田が木板を削った。\n質問：なぜ森田が木板を削った？","青木が鏡を磨いた",true);
     md_chat_close(c);
 }
+static void embedded_semantics_acceptance(const MdChatConfig *config){
+    MdChat *d=md_chat_open(config);assert(d);
+    check(d,"Passage: Nadia planned to solder the connector. Emil soldered the connector.\nQuestion: What did Nadia plan to do?","to solder the connector",true);
+    check(d,"Who soldered the connector?","Emil",true);
+    check(d,"Did Nadia solder the connector?","cannot be established",false);
+    check(d,"Passage: Soren believed that the reservoir was empty. The reservoir was not empty.\nQuestion: What did Soren believe?","the reservoir was empty",true);
+    check(d,"Was the reservoir empty?","No",true);
+    check(d,"Passage: Lina asked Omar to inspect the valve.\nQuestion: What did Lina ask Omar to do?","to inspect the valve",true);
+    check(d,"Did Omar inspect the valve?","cannot be established",false);
+    check(d,"Passage: Yuri asked whether the engine was ready.\nQuestion: What did Yuri ask?","whether the engine was ready",true);
+    check(d,"Was the engine ready?","cannot be established",false);
+    check(d,"Passage: Nolan went to the workshop to repair the latch.\nQuestion: Why did Nolan go to the workshop?","to repair the latch",true);
+    check(d,"Did Nolan repair the latch?","cannot be established",false);
+    check(d,"Passage: Mira waited in order to check the pressure.\nQuestion: Why did Mira wait?","in order to check the pressure",true);
+    check(d,"Passage: In order to check the pressure, Mira waited.\nQuestion: Why did Mira wait?","In order to check the pressure",true);
+    check(d,"Passage: Lena told Max that the package had arrived.\nQuestion: What did Lena tell Max?","the package had arrived",true);
+    check(d,"Passage: Nara did not plan to leave.\nQuestion: Did Nara plan to leave?","No",true);
+    check(d,"Passage: Nara thought that Dario repaired the stand and Emil cleaned the lens.\nQuestion: Did Emil clean the lens?","cannot be established",false);
+    exact_document(d,"Paraphrase the following: Mira waited in order to check the pressure.","In order to check the pressure, Mira waited.");
+    exact_document(d,"Paraphrase the following: Nadia didn't intend to repair the connector.","Nadia did not intend to repair the connector.");
+    exact_document(d,"Paraphrase the following: Nara didn't think that Dario repaired the stand.","Nara did not think that Dario repaired the stand.");
+    md_chat_close(d);
+}
 int main(void){
     productive_rewrite_acceptance();
     source_identity_acceptance();
@@ -924,6 +947,7 @@ int main(void){
     lexical_resource_acceptance(&config);
     compositional_lexical_acceptance(&config);
     japanese_source_acceptance(&config);
+    embedded_semantics_acceptance(&config);
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     retained_form_acceptance(&config);

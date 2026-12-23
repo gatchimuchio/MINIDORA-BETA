@@ -1273,7 +1273,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok){
             DocAnswer identity={0};Evidence ie={0};
             ok=doc_graph_identity_query(&c->knowledge,index->graph,q,&ie,&identity);
-            if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used)){
+            if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 evidence_free(&ie);free(identity.focus);goto reading_decide;
