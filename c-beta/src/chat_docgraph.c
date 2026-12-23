@@ -466,8 +466,7 @@ void doc_discourse_observation_free(DocDiscourseObservation *o){
 }
 bool doc_discourse_observation(const Knowledge *k,const char *source,DocDiscourseObservation *o){
     *o=(DocDiscourseObservation){0};
-    if(!source||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
-    if(!chat_is_english(source))return ja_observation(k,source,o);
+    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
     Tokens t;tokens(source,&t);if(t.limited)return true;
     size_t z=endpunct(&t,t.n);if(!z)return true;
     DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;
@@ -1406,7 +1405,8 @@ static bool ja_observation(const Knowledge *k,const char *source,DocObservation 
 }
 bool doc_observation(const Knowledge *k,const char *source,DocObservation *o){
     *o=(DocObservation){0};
-    if(!source||!chat_is_english(source)||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
+    if(!source||strlen(source)>CHAT_TEXT_MAX||strchr(source,'?'))return true;
+    if(!chat_is_english(source))return ja_observation(k,source,o);
     Clause c={0},d={0};Pred p={0},q={0};char surface[80]={0},next[80]={0};
     bool reversible_voice=strict_clause(k,source,&c,&p,surface);size_t front=0;
     if(!reversible_voice){
