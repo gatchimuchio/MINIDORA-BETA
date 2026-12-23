@@ -343,67 +343,76 @@ static bool render_act(ChatBuf *b,const AuthorPlan *p,const AuthorAct *a,bool al
         }
     }return false;
 }
-static bool author_surface(const AuthorPlan *p,uint32_t mask,unsigned options,char **candidate,char **proof){
-    *candidate=*proof=NULL;if(!p->valid||!p->count)return true;
+/* Independent author act realizations share the creative composer.
+ * Header/footer layout and optional courtesy vary, all acts remain. */
+static bool author_parts(const AuthorPlan *p,unsigned options,SurfacePlan *parts,char *owned[SURFACE_UNITS][SURFACE_ALTS],char **proof){
     ChatBuf b={0},e={0};bool en=p->english,formal=p->tone==AU_FORMAL,brief=p->brief||p->tone==AU_BRIEF;
     bool list=p->format.bullets||p->format.numbered||(p->format.range[OUT_ITEMS].active&&p->format.range[OUT_ITEMS].min);
-    bool ok=cb_fmt(&e,"genre=%u; tone=%u; language=%s; recipient=%s; surface=%u/%u\n",(unsigned)p->genre,(unsigned)p->tone,en?"en":"ja",p->recipient?p->recipient:"(not specified)",(unsigned)mask,options);
+    bool ok=cb_fmt(&e,"genre=%u; tone=%u; language=%s; recipient=%s; layout=%u\n",(unsigned)p->genre,(unsigned)p->tone,en?"en":"ja",p->recipient?p->recipient:"(not specified)",options);
     if(p->genre==AU_EMAIL||p->genre==AU_MESSAGE){
         if(en){if(p->recipient)ok=ok&&cb_fmt(&b,formal||p->genre==AU_EMAIL?"Dear %s,\n\n":"Hi %s,\n\n",p->recipient);else if(p->genre==AU_EMAIL)ok=ok&&cb_add(&b,"Hello,\n\n");}
         else if(p->recipient)ok=ok&&cb_fmt(&b,"%s%s\n\n",p->recipient,end(p->recipient,"様")||end(p->recipient,"さん")||end(p->recipient,"先生")||end(p->recipient,"御中")?"":formal?"様":"さん");
     }else if(p->recipient)ok=ok&&cb_fmt(&b,en?"To %s\n\n":"%sへ\n\n",p->recipient);
     if(ok&&p->subject)ok=cb_fmt(&b,en?"Subject: %s\n\n":"件名：%s\n\n",p->subject);
+    if(ok&&b.n){
+        owned[0][0]=cb_take(&b);ok=owned[0][0]!=NULL;parts->units[0]=(SurfaceUnit){{owned[0][0]},1,""};parts->n=1;
+    }else{free(b.s);b=(ChatBuf){0};}
     for(size_t i=0;i<p->count&&ok;i++){
-        const AuthorAct *a=&p->acts[i];if(i)ok=cb_add(&b,list?"\n":brief||(options&2u)?" ":"\n\n");
-        if(ok&&list){if(p->format.numbered)ok=cb_fmt(&b,"%zu. ",i+1);else ok=cb_add(&b,"- ");}
-        if(ok)ok=render_act(&b,p,a,(mask&(UINT32_C(1)<<i))!=0,list)&&cb_fmt(&e,"%zu kind=%u; negated=%u; proposition=%u; content=%s",i+1,(unsigned)a->kind,(unsigned)a->negative,(unsigned)a->proposition,a->content);
+        if(parts->n>=SURFACE_UNITS){ok=false;break;}
+        const AuthorAct *a=&p->acts[i];size_t q=parts->n++;
+        SurfaceUnit *u=&parts->units[q];u->join=i?(list?"\n":brief||(options&2u)?" ":"\n\n"):"";u->count=2;
+        for(unsigned alt=0;alt<2&&ok;alt++){
+            ChatBuf act={0};if(list){if(p->format.numbered)ok=cb_fmt(&act,"%zu. ",i+1);else ok=cb_add(&act,"- ");}
+            if(ok)ok=render_act(&act,p,a,alt!=0,list);
+            if(ok){owned[q][alt]=cb_take(&act);ok=owned[q][alt]!=NULL;}else free(act.s);
+            u->alt[alt]=owned[q][alt];
+        }
+        if(ok)ok=cb_fmt(&e,"%zu kind=%u; negated=%u; proposition=%u; content=%s",i+1,(unsigned)a->kind,(unsigned)a->negative,(unsigned)a->proposition,a->content);
         if(ok&&a->reason)ok=cb_fmt(&e,"; reason=%s",a->reason);
         if(ok)ok=cb_add(&e,"\n");
     }
-    if(ok&&p->genre==AU_EMAIL&&!brief)ok=cb_add(&b,en?(formal?(options&1u?"\n\nKind regards,":"\n\nThank you for your consideration.\n\nKind regards,"):(options&1u?"\n\nRegards,":"\n\nBest regards,")):"\n\nよろしくお願いいたします。");
-    if(ok&&b.n<=CHAT_DOCUMENT_MAX&&e.n<=CHAT_DOCUMENT_MAX){
-        *candidate=cb_take(&b);*proof=cb_take(&e);ok=*candidate&&*proof;
-    }else{free(b.s);free(e.s);}
-    if(!ok){free(*candidate);free(*proof);*candidate=*proof=NULL;}return ok;
+    if(ok&&p->genre==AU_EMAIL&&!brief){
+        if(parts->n>=SURFACE_UNITS)ok=false;
+        else{
+            size_t q=parts->n++;const char *closing=en?(formal?(options&1u?"Kind regards,":"Thank you for your consideration.\n\nKind regards,"):(options&1u?"Regards,":"Best regards,")):"よろしくお願いいたします。";
+            parts->units[q]=(SurfaceUnit){{closing},1,"\n\n"};
+        }
+    }
+    if(ok&&e.n<=CHAT_DOCUMENT_MAX){*proof=cb_take(&e);ok=*proof!=NULL;}else{free(e.s);ok=false;}
+    return ok;
 }
-
-bool author_render(const AuthorPlan *p,char **candidate,char **proof){return author_surface(p,0,0,candidate,proof);}
-/* Search complete alternative realizations of one plan. Candidate variation
- * changes only communicative grammar and optional courtesy/spacing, not
- * the propositions or required acts; actual output verification is still
- * the sole acceptance condition. The bounded search is not a claim that
- * all satisfiable text constraints are decidable by these surfaces. */
+static void author_parts_free(char *owned[SURFACE_UNITS][SURFACE_ALTS]){
+    for(size_t i=0;i<SURFACE_UNITS;i++)for(size_t j=0;j<SURFACE_ALTS;j++)free(owned[i][j]);
+}
+bool author_render(const AuthorPlan *p,char **candidate,char **proof){
+    *candidate=*proof=NULL;if(!p->valid||!p->count)return true;
+    SurfacePlan parts={0};char *owned[SURFACE_UNITS][SURFACE_ALTS]={{0}};ChatBuf b={0};
+    bool ok=author_parts(p,0,&parts,owned,proof);
+    for(size_t i=0;i<parts.n&&ok;i++)ok=cb_add(&b,parts.units[i].join)&&cb_add(&b,parts.units[i].alt[0]);
+    if(ok&&b.n<=CHAT_DOCUMENT_MAX){*candidate=cb_take(&b);ok=*candidate!=NULL;}else{free(b.s);ok=false;}
+    author_parts_free(owned);if(!ok){free(*candidate);free(*proof);*candidate=*proof=NULL;}return ok;
+}
 bool author_satisfy(const AuthorPlan *p,char **candidate,char **proof,char **observation,bool *fulfilled,char **base){
     *candidate=*proof=*observation=NULL;*fulfilled=false;*base=NULL;
     if(!p->valid||!p->count)return true;
-    uint32_t all=(UINT32_C(1)<<p->count)-1u,masks[128];size_t n=0;
-    masks[n++]=0;masks[n++]=all;
-    const uint32_t patterns[]={UINT32_C(0x55555555),UINT32_C(0xaaaaaaaa)};
-    for(size_t j=0;j<2;j++)masks[n++]=all&patterns[j];
-    for(size_t j=0;j<p->count&&n+2<128;j++){uint32_t bit=UINT32_C(1)<<j;masks[n++]=bit;masks[n++]=all^bit;}
-    for(size_t j=0;j<p->count&&n<128;j++)for(size_t k=j+1;k<p->count&&n<128;k++)masks[n++]=(UINT32_C(1)<<j)|(UINT32_C(1)<<k);
-    size_t trials=0;bool ok=true;
-    for(size_t j=0;j<n&&ok&&!*fulfilled&&trials<128;j++){
-        bool duplicate=false;for(size_t k=0;k<j;k++)if(masks[k]==masks[j])duplicate=true;if(duplicate)continue;
-        unsigned variants=p->format.handled?4u:1u;
-        for(unsigned option=0;option<variants&&ok&&!*fulfilled&&trials<128;option++){
-            char *raw=NULL,*plan=NULL,*out=NULL,*obs=NULL;bool pass=false;trials++;
-            ok=author_surface(p,masks[j],option,&raw,&plan);
-            if(ok&&raw&&plan){
-                if(p->format.handled)ok=contract_realize(&p->format,raw,&out,&pass,&obs);
-                else{out=raw;raw=NULL;pass=true;}
-                if(ok&&(pass||!*candidate)){
-                    char *plain=chat_dup(raw?raw:out);
-                    if(!plain)ok=false;
-                    if(ok){free(*base);*base=plain;free(*candidate);free(*proof);free(*observation);
-                    *candidate=out;*proof=plan;*observation=obs;out=plan=obs=NULL;*fulfilled=pass;}
-                }
-            }
-            free(raw);free(plan);free(out);free(obs);
-            if(p->format.contradictory||p->format.unparsed_constraint)break;
+    if(!p->format.handled){
+        bool ok=author_render(p,candidate,proof);
+        if(ok&&*candidate){*base=chat_dup(*candidate);ok=*base!=NULL;*fulfilled=ok;}
+        if(!ok){free(*candidate);free(*proof);*candidate=*proof=NULL;}return ok;
+    }
+    bool ok=true;
+    for(unsigned option=0;option<4&&ok&&!*fulfilled;option++){
+        SurfacePlan parts={0};char *owned[SURFACE_UNITS][SURFACE_ALTS]={{0}};
+        char *raw=NULL,*out=NULL,*obs=NULL,*plan=NULL;bool pass=false;
+        ok=author_parts(p,option,&parts,owned,&plan);
+        if(ok)ok=contract_compose(&p->format,&parts,&raw,&out,&pass,&obs);
+        if(ok&&(pass||!*candidate)){
+            free(*base);free(*candidate);free(*observation);free(*proof);
+            *base=raw;*candidate=out;*observation=obs;*proof=plan;raw=out=obs=plan=NULL;*fulfilled=pass;
         }
+        free(raw);free(out);free(obs);free(plan);author_parts_free(owned);
         if(p->format.contradictory||p->format.unparsed_constraint)break;
     }
-    if(!ok){free(*base);*base=NULL;free(*candidate);free(*proof);free(*observation);*candidate=*proof=*observation=NULL;*fulfilled=false;}
+    if(!ok){free(*base);free(*candidate);free(*proof);free(*observation);*base=*candidate=*proof=*observation=NULL;*fulfilled=false;}
     return ok;
 }

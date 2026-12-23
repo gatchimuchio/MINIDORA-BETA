@@ -413,3 +413,80 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
     index_free(&i);free(surface);if(!ok)goto fail;return true;
 fail:free(*result);free(*observation);*result=*observation=NULL;return false;
 }
+
+/* Product search over complete meaning-preserving alternatives. The default
+ * is tried first; remaining paths are bounded, not asserted exhaustive when
+ * the budget expires. The independent serialized-text oracle accepts a path. */
+typedef struct {
+    const OutContract *c;const SurfacePlan *p;
+    size_t pick[SURFACE_UNITS],nodes,leaves;
+    size_t measure[SURFACE_UNITS][SURFACE_ALTS][3],lo[SURFACE_UNITS+1][3],hi[SURFACE_UNITS+1][3];
+    bool prune[3],pass;
+    char *base,*result,*obs;
+} SurfaceSearch;
+static const int surface_measures[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS};
+static bool surface_leaf(SurfaceSearch *s){
+    ChatBuf b={0};
+    for(size_t i=0;i<s->p->n;i++){
+        const SurfaceUnit *u=&s->p->units[i];
+        if(!cb_add(&b,u->join?u->join:"")||!cb_add(&b,u->alt[s->pick[i]])){free(b.s);return false;}
+    }
+    if(b.n>CHAT_DOCUMENT_MAX){free(b.s);return true;}
+    char *raw=cb_take(&b),*out=NULL,*obs=NULL;bool pass=false;if(!raw)return false;
+    bool ok=contract_realize(s->c,raw,&out,&pass,&obs);
+    if(ok&&(pass||!s->base)){free(s->base);free(s->result);free(s->obs);s->base=raw;s->result=out;s->obs=obs;s->pass=pass;raw=out=obs=NULL;}
+    free(raw);free(out);free(obs);return ok;
+}
+static bool surface_walk(SurfaceSearch *s,size_t i,const size_t total[3],bool changed){
+    if(s->pass||s->nodes>=32768||s->leaves>=2048)return true;
+    s->nodes++;
+    for(size_t k=0;k<3;k++)if(s->prune[k]){
+        const OutRange *r=&s->c->range[surface_measures[k]];
+        if(total[k]+s->hi[i][k]<r->min||total[k]+s->lo[i][k]>r->max)return true;
+    }
+    if(i==s->p->n){if(!changed)return true;s->leaves++;return surface_leaf(s);}
+    const SurfaceUnit *u=&s->p->units[i];
+    for(size_t a=0;a<u->count&&!s->pass&&s->nodes<32768&&s->leaves<2048;a++){
+        /* Identical expressions are not distinct search paths. */
+        bool duplicate=false;for(size_t b=0;b<a;b++)if(!strcmp(u->alt[a],u->alt[b]))duplicate=true;
+        if(duplicate)continue;
+        size_t next[3];for(size_t k=0;k<3;k++)next[k]=total[k]+s->measure[i][a][k];
+        s->pick[i]=a;if(!surface_walk(s,i+1,next,changed||a!=0))return false;
+    }return true;
+}
+bool contract_compose(const OutContract *c,const SurfacePlan *p,char **base,char **result,bool *satisfied,char **observation){
+    *base=*result=*observation=NULL;*satisfied=false;
+    if(!p->n||p->n>SURFACE_UNITS)return false;
+    SurfaceSearch s={0};s.c=c;s.p=p;
+    bool additive=!c->json&&!c->prefix&&!c->suffix&&!c->uppercase&&!c->lowercase&&!c->bullets&&!c->numbered;
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure==OM_PREFIX||c->rules[j].measure==OM_SUFFIX)additive=false;
+    for(size_t j=0;j<OUT_UNITS;j++)if(j!=OUT_WORDS&&j!=OUT_LETTERS&&j!=OUT_DIGITS&&c->range[j].active)additive=false;
+    /* Whitespace-separated, unprotected surfaces with no structural change
+       make these three lexical measurements additive. */
+    for(size_t i=0;i<p->n;i++){
+        const SurfaceUnit *u=&p->units[i];if(!u->count||u->count>SURFACE_ALTS)return false;
+        if(i&&(!u->join||!*u->join))additive=false;
+        if(u->join)for(const char *j=u->join;*j;j++)if(!isspace((unsigned char)*j))additive=false;
+        for(size_t a=0;a<u->count;a++){
+            if(!u->alt[a])return false;
+            if(!*u->alt[a])additive=false;
+            if(protected_surface(u->alt[a]))additive=false;
+            size_t m[OUT_UNITS]={0};bool words,letters,cs;
+            lexical_metrics((Span){u->alt[a],u->alt[a]+strlen(u->alt[a])},m,&words,&letters,&cs);
+            if(!words)additive=false;
+            for(size_t k=0;k<3;k++)s.measure[i][a][k]=m[surface_measures[k]];
+        }
+    }
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope!=OS_ALL)additive=false;
+    for(size_t k=0;k<3;k++)s.prune[k]=additive&&c->range[surface_measures[k]].active;
+    for(size_t i=p->n;i>0;i--)for(size_t k=0;k<3;k++){
+        size_t lo=SIZE_MAX,hi=0;for(size_t a=0;a<p->units[i-1].count;a++){
+            size_t v=s.measure[i-1][a][k];if(v<lo)lo=v;if(v>hi)hi=v;
+        }
+        s.lo[i-1][k]=s.lo[i][k]+lo;s.hi[i-1][k]=s.hi[i][k]+hi;
+    }
+    bool ok=surface_leaf(&s);const size_t zero[3]={0};
+    if(ok&&!s.pass&&c->handled&&!c->contradictory&&!c->unparsed_constraint)ok=surface_walk(&s,0,zero,false);
+    if(!ok||!s.base){free(s.base);free(s.result);free(s.obs);return false;}
+    *base=s.base;*result=s.result;*observation=s.obs;*satisfied=s.pass;return true;
+}

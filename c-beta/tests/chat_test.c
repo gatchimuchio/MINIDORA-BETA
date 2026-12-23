@@ -664,6 +664,36 @@ static void dimensioned_writer_acceptance(void){
     check_sequence(d,"Explain generator including input and output.",q,4);
     check(d,"Write an overview of generator covering definition and a completely undocumented facet.","Insufficient evidence",false);
     check(d,"Show the draft.","electromagnetic induction",true);
+    /* Productive generation: independently verify complete serialized text
+       and repeated topic identity on new topics, not evaluation samples. */
+    {
+        const char *queries[]={"Write a poem about a lighthouse. Use exactly 6 lines.","Write a poem about a fern. Use exactly 8 lines.","Compose a dialogue about a broken compass. Use exactly 6 lines."};
+        const char *topics[]={"lighthouse","fern","broken compass"};
+        const size_t lines[]={6,8,6};
+        for(size_t i=0;i<sizeof queries/sizeof *queries;i++){
+            MdChatReply r={0};assert(md_chat_turn(d,queries[i],&r));
+            if(!r.resolved)fprintf(stderr,"creative unresolved: %s => %s\n",queries[i],r.text);
+            assert(r.resolved&&r.text);
+            const char *hit=strstr(r.text,topics[i]);assert(hit&&strstr(hit+strlen(topics[i]),topics[i]));
+            OutContract oc={0};oc.range[OUT_LINES]=(OutRange){lines[i],lines[i],true};
+            bool pass=false;char *obs=NULL;assert(contract_verify(&oc,r.text,&pass,&obs)&&pass);
+            free(obs);md_chat_reply_free(&r);cases++;
+        }
+        /* Independent oracle must see all operands; nontrivial product
+           combinations are required to satisfy the requested total. */
+        SurfacePlan sp={0};sp.n=6;
+        const char *shorts[]={"Red pipes.","Blue valves.","Test completed.","Results recorded.","Approval pending.","Review tomorrow."};
+        const char *longs[]={"The pipes are red.","The valves are blue.","The test was completed.","The results were recorded.","The approval is pending.","The review is tomorrow."};
+        for(size_t j=0;j<sp.n;j++)sp.units[j]=(SurfaceUnit){{shorts[j],longs[j]},2,j?" ":""};
+        OutContract oc={0};oc.handled=oc.english=true;oc.range[OUT_WORDS]=(OutRange){18,18,true};
+        char *base=NULL,*out=NULL,*obs=NULL;bool pass=false;
+        assert(contract_compose(&oc,&sp,&base,&out,&pass,&obs)&&pass);
+        free(obs);obs=NULL;assert(contract_verify(&oc,out,&pass,&obs)&&pass);
+        assert(strstr(out,"pipes")&&strstr(out,"valves")&&strstr(out,"completed")&&strstr(out,"recorded")&&strstr(out,"pending")&&strstr(out,"tomorrow"));
+        free(base);free(out);free(obs);
+        oc.range[OUT_WORDS]=(OutRange){1,1,true};
+        assert(contract_compose(&oc,&sp,&base,&out,&pass,&obs)&&!pass);free(base);free(out);free(obs);
+    }
     check(d,"Write a poem about first snowfall.","first snowfall",true);
     check(d,"月明かりの詩を書いて","月明かり",true);
     check(d,"Compose a dialogue about reconciling after a disagreement.","reconciling after a disagreement",true);

@@ -1471,7 +1471,7 @@ static bool author_turn(MdChat *c,const char *input,const OutContract *parsed,Md
 /* A dimensioned request is a set of independent meaning coordinates, not
  * permission to insert generic prose for the missing dimensions. Creative
  * and proposed actions never enter the factual result set. */
-static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+static bool writer_turn(MdChat *c,const char *input,const OutContract *format,MdChatReply *reply,bool *handled){
     WritePlan p={0};if(!writeplan_parse(input,&p)){writeplan_free(&p);return false;}
     *handled=p.handled;if(!p.handled){writeplan_free(&p);return true;}
     Work w={0},accept={0};MdDecisionResult d={0},ad={0};
@@ -1528,7 +1528,7 @@ static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *han
                 }
             }
         }
-    }else if(p.valid)ok=writeplan_generate(&p,&candidate,&proof,&complete);
+    }else if(p.valid)ok=writeplan_generate(&c->knowledge,&p,format,&candidate,&proof,&complete);
     Evidence *e=ok?coordinate(&accept,"利用者要求","主題・観点・生成目的の文書候補"):NULL;
     ok=ok&&e&&document_evidence(e,input,proof.s,complete?candidate.s:NULL,ticket)&&decide(c,&accept,&ad);
     if(ok){
@@ -1591,7 +1591,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     if(!author_ok)return false;
     if(authored){c->reading_active=false;*validated=true;return true;}
     if(revision_recognize(input)){c->reading_active=false;return strlen(input)>CHAT_TEXT_MAX?revision_turn(c,input,reply,true):turn_one(c,input,reply,true);}
-    bool written=false;if(!writer_turn(c,input,reply,&written))return false;
+    bool written=false;if(!writer_turn(c,input,format,reply,&written))return false;
     if(written){c->reading_active=false;return true;}
     MeaningAnswer plan={0};bool planned_document=false;
     if(!infer_plan_query(&c->knowledge,&c->meaning,input,c->reference.text,c->last_document,&plan,&planned_document))return false;

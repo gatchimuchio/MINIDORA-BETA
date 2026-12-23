@@ -35,4 +35,11 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
 /* Independent pure verification; realization can compare multiple
    semantics-preserving surfaces against the same predicate set. */
 bool contract_verify(const OutContract *c,const char *content,bool *satisfied,char **observation);
+/* Ordered meaning units. Each alternative is authorized by the caller as
+ * a realization of the same content; the composer never drops a unit. */
+#define SURFACE_UNITS 40
+#define SURFACE_ALTS 4
+typedef struct {const char *alt[SURFACE_ALTS];size_t count;const char *join;} SurfaceUnit;
+typedef struct {SurfaceUnit units[SURFACE_UNITS];size_t n;} SurfacePlan;
+bool contract_compose(const OutContract *c,const SurfacePlan *p,char **base,char **result,bool *satisfied,char **observation);
 #endif

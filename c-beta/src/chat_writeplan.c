@@ -169,26 +169,150 @@ const char *writeplan_relation(const Knowledge *k,const char *axis){
 }
 /* Generation uses theme or action as an explicit operand. Creative scenes
  * are imaginary; they add no facts to the knowledge or conversation graph. */
-static unsigned motif(const char *s){
-    unsigned v=2166136261u;for(;*s;s++){v^=(unsigned char)*s;v*=16777619u;}return v%3u;
+/* Creative semantics are fictional scene roles, not asserted facts. A
+ * dictionary class selects a relation vocabulary, never a finished poem.
+ * An ambiguous or absent sense stays a symbolic interpretation. */
+typedef struct {
+    const char *category,*ja_category;
+    const char *en[7],*ja[7]; /* setting, sensory object, change, trace, obstacle, action, value */
+} CreativeDomain;
+static const CreativeDomain creative_domains[]={
+    {"animal","動物",{"the shelter","footsteps","a sudden movement","a track in the earth","an unfamiliar sound","watch without disturbing it","room to live"},{"隠れ場所","足音","突然の身動き","土に残る足跡","聞き慣れない音","邪魔をせず見守る","生きるための余地"}},
+    {"plant","植物",{"the garden","a new leaf","a stem turning toward the light","a seed in the soil","a dry season","make room for growth","time to take root"},{"庭","新しい葉","光へ向かう茎","土の中の種","乾いた季節","育つ場所を用意する","根を張る時間"}},
+    {"atmospheric phenomenon","気象",{"the open sky","a pale horizon","a change in the wind","a trace on the window","a gathering cloud","watch the sky change","a moment of clear light"},{"空の下","淡い地平線","風向きの変化","窓に残る痕跡","集まる雲","空の変化を見守る","ひとときの光"}},
+    {"location","場所",{"the road","a distant landmark","a path opening ahead","a mark on a map","an unfamiliar crossing","find a way through","a place to return to"},{"道の上","遠くの目印","前方に開ける道","地図の印","見知らぬ分かれ道","通れる道を探す","帰る場所"}},
+    {"artifact","人工物",{"the workshop","the grain of a surface","a change under careful hands","a mark of use","a worn part","examine how it works","a purpose worth preserving"},{"作業場","表面の手触り","手を加えるたびの変化","使われた痕跡","すり減った部品","仕組みを確かめる","守りたい役割"}},
+    {"feeling","感情",{"a quiet room","the warmth of a voice","a pause in a conversation","a word remembered later","a difficult silence","listen without interrupting","a little understanding"},{"静かな部屋","声のぬくもり","会話の間","後から思い出す言葉","気まずい沈黙","遮らず耳を傾ける","小さな理解"}},
+    {"event","出来事",{"a meeting place","voices in the distance","a change of direction","a recollection of what happened","an unexpected delay","notice what has changed","a next step"},{"待ち合わせの場所","遠くの声","向きの変化","起きたことの記憶","予期せぬ遅れ","何が変わったか確かめる","次の一歩"}},
+    {"abstraction","抽象概念",{"a table between two people","an unfinished note","a change of perspective","a phrase in the margin","an unanswered question","compare two ways of seeing it","a shared understanding"},{"二人の間の机","書きかけのメモ","見方の変化","余白の言葉","残った問い","二つの見方を比べる","共通の理解"}},
+    {NULL,NULL,{"a place left unnamed","a scrap of paper","a shift in the silence","a line in a notebook","a question without an answer","look at it from another angle","a new possibility"},{"名のない場所","一片の紙","沈黙の変化","ノートの一行","答えのない問い","別の角度から眺める","新しい可能性"}}
+};
+static size_t creative_domain(const Knowledge *k,const WritePlan *p){
+    const size_t fallback=sizeof creative_domains/sizeof *creative_domains-1;
+    if(!k->lexicon)return fallback;
+    const char *head=p->english?strrchr(p->topic,' '):NULL;
+    for(unsigned pass=0;pass<(head?2u:1u);pass++){
+        const char *term=pass?head+1:p->topic;
+        for(size_t i=0;i<fallback;i++){
+            LexClassResult r=LEX_UNOBSERVED;ChatBuf proof={0};
+            bool ok=lexicon_classify(k->lexicon,term,creative_domains[i].category,&r,&proof);free(proof.s);
+            if(ok&&r==LEX_CONFIRMED)return i;
+            if(!p->english){r=LEX_UNOBSERVED;proof=(ChatBuf){0};ok=lexicon_classify(k->lexicon,term,creative_domains[i].ja_category,&r,&proof);free(proof.s);if(ok&&r==LEX_CONFIRMED)return i;}
+        }
+    }return fallback;
 }
-static bool poem(const WritePlan *p,ChatBuf *b){
-    static const char *const en[][4]={
-        {"%s, an answer folded in the dawn,\n","the window holds a silence made of light,\n","one shadow slips across the waking floor,\n","and what was distant learns to stay in sight."},
-        {"%s, a word the evening cannot keep,\n","the rain writes little circles on the stone,\n","each circle opens slowly into space,\n","and quiet gives the nameless things a home."},
-        {"%s, a lantern at the edge of night,\n","the river takes the colors of the sky,\n","a single leaf goes turning with the flow,\n","and even stillness finds a way to fly."}
-    };
-    static const char *const ja[][4]={
-        {"%s、夜明けに折りたたんだ答え\n","窓辺の沈黙は淡い光を抱き\n","目覚める床をひとつの影が渡る\n","遠かったものが、いま目の前にある"},
-        {"%s、夕暮れがしまいきれない言葉\n","雨は石の上に小さな輪を描く\n","輪はやがて互いの境をほどき\n","名もないものに静けさが宿る"},
-        {"%s、夜のふちに灯る明かり\n","川は空の色をゆっくり運ぶ\n","一枚の葉が流れの中で回り\n","止まった心にも風が届く"}
-    };
-    unsigned i=motif(p->topic);const char *const *line=p->english?en[i]:ja[i];
-    return cb_fmt(b,line[0],p->topic)&&cb_add(b,line[1])&&cb_add(b,line[2])&&cb_add(b,line[3]);
+/* A progression keeps introduction, observed change, contrast and resolution
+ * in that order, inserting distinct semantic relations for longer requests. */
+#define CREATIVE_STEPS 12
+typedef struct {unsigned phase,left,right;} CreativeStep;
+static const CreativeStep scene_steps[CREATIVE_STEPS]={
+    {0,0,0},{1,1,0},{2,2,1},{3,3,2},{4,4,3},{5,0,4},
+    {6,4,5},{7,5,3},{8,3,1},{9,6,5},{10,6,2},{11,6,0}
+};
+/* The short form retains the four core relations. Longer forms elaborate
+ * the same imaginary scene instead of appending independent filler. */
+static unsigned scene_phase(size_t i,size_t n){
+    if(n==1)return 0;
+    if(n==2)return i?11:0;
+    if(n==3)return i==0?0:i==1?4:11;
+    if(n==4){const unsigned core[]={0,3,6,11};return core[i];}
+    return (unsigned)((i*11)/(n-1));
 }
-static bool dialogue(const WritePlan *p,ChatBuf *b){
-    if(p->english)return cb_fmt(b,"A: When you mention %s, what matters most to you?\nB: I want us to understand what we mean before deciding anything.\nA: Then let's begin with an example and see where our views differ.\nB: Good. We'll keep the points we agree on separate from those we still need to examine.",p->topic);
-    return cb_fmt(b,"A「%sのことで、一番大切にしたいのは何？」\nB「結論を出す前に、互いが何を指しているのかを確かめたい」\nA「じゃあ、具体例から始めて、見方が違うところを探そう」\nB「いいね。一致した点と、まだ考えるべき点を分けておこう」",p->topic);
+static bool creative_line(const WritePlan *p,const CreativeDomain *d,unsigned phase,unsigned alt,ChatBuf *b){
+    const CreativeStep *s=&scene_steps[phase];const char *const *v=p->english?d->en:d->ja;
+    const char *x=v[s->left],*y=v[s->right],*topic=p->topic;
+    /* Each pair expresses the same scene relation with different grammar. */
+    static const char *const pen[CREATIVE_STEPS][2]={
+        {"I carry the thought of %s into %s.","Into %s I carry the thought of %s."},
+        {"Beside %s, I notice %s.","I notice %s there beside %s."},
+        {"I watch %s and remember %s.","Remembering %s, I watch %s."},
+        {"I keep %s as a trace of %s.","As a trace of %s I keep %s."},
+        {"Beyond %s there remains %s.","There remains %s beyond %s."},
+        {"Within %s I face %s.","I face %s within %s."},
+        {"Faced with %s, I choose to %s.","I choose to %s when faced with %s."},
+        {"I try to %s and keep %s in mind.","Keeping %s in mind, I try to %s."},
+        {"I set %s beside the memory of %s.","Beside the memory of %s I set %s."},
+        {"I seek %s as I try to %s.","As I try to %s, I seek %s."},
+        {"I find %s in %s.","In %s I find %s."},
+        {"I carry the thought of %s toward %s.","Toward %s I carry the thought of %s."}
+    };
+    static const char *const pja[CREATIVE_STEPS][2]={
+        {"%sを胸に、%sへ向かう。","%sへ向かう胸に、%sがある。"},
+        {"%sの傍ら、%sに気づく。","%sに気づく、その傍らに%sがある。"},
+        {"%sを眺め、%sを思い出す。","%sを思いながら、%sを眺める。"},
+        {"%sを、%sの痕跡として残す。","%sの痕跡として残したい、%sを。"},
+        {"%sの向こうに、%sが残る。","%sが残る、%sの向こうに。"},
+        {"%sで、%sと向き合う。","%sと向き合う、その場所は%s。"},
+        {"%sの前で、%sことを選ぶ。","%sことを選ぶ、%sの前で。"},
+        {"%s。そのとき、%sを心に留める。","%sを心に留めながら、%s。"},
+        {"%sを、%sの記憶と重ねる。","%sの記憶に重ねる、%sを。"},
+        {"%sを求めて、%s。","%s。その先に求めるのは%s。"},
+        {"%sを、%sの中に見つける。","%sの中に見つける、%sを。"},
+        {"%sを胸に、%sを求める。","%sを求める胸に、%sがある。"}
+    };
+    static const char *const den[CREATIVE_STEPS][2]={
+        {"A: When we talk about %s, can we start in %s?","A: In %s, can we start talking about %s?"},
+        {"B: Near %s I noticed %s.","B: I noticed %s near %s."},
+        {"A: Did %s remind you of %s?","A: Were you reminded of %s by %s?"},
+        {"B: I kept %s as a trace of %s.","B: As a trace of %s, I kept %s."},
+        {"A: Beyond %s, are we still facing %s?","A: Are we still facing %s beyond %s?"},
+        {"B: Here in %s, we face %s.","B: We face %s here in %s."},
+        {"A: Faced with %s, could we %s?","A: Could we %s when faced with %s?"},
+        {"B: Let's try to %s and keep %s in mind.","B: Keeping %s in mind, let's try to %s."},
+        {"A: Could %s help us remember %s?","A: Can we remember %s through %s?"},
+        {"B: To find %s, we can try to %s.","B: We can try to %s in order to find %s."},
+        {"A: Can we find %s through %s?","A: Through %s, can we find %s?"},
+        {"B: Let's remember %s as we seek %s.","B: As we seek %s, let's remember %s."}
+    };
+    static const char *const dja[CREATIVE_STEPS][2]={
+        {"A「%sのこと、%sから話し始めようか？」","A「%sで、%sについて話そうか？」"},
+        {"B「%sの傍らで、%sに気づいたよ。」","B「%sに気づいたの。%sの傍らで。」"},
+        {"A「%sを見て、%sを思い出した？」","A「%sを思い出したのは、%sがきっかけ？」"},
+        {"B「%sを、%sの痕跡として残したよ。」","B「%sの痕跡として%sを残したんだ。」"},
+        {"A「%sの向こうには、まだ%sがあるのかな？」","A「まだ%sがあるのかな、%sの向こうに。」"},
+        {"B「%sで、%sと向き合っているね。」","B「%sと向き合っているね、この%sで。」"},
+        {"A「%sを前に、%sことはできるかな？」","A「%sことはできるかな、%sを前に。」"},
+        {"B「%sことを試そう。%sも忘れずに。」","B「%sを忘れずに、%sことを試そう。」"},
+        {"A「%sで、%sを思い出せるかな？」","A「%sを思い出す手がかりになるかな、%sは。」"},
+        {"B「%sを求めて、%sことから始めよう。」","B「%sことから始めよう。求めるのは%sだね。」"},
+        {"A「%sを、%sから見つけられるかな？」","A「%sから、%sを見つけられるかな？」"},
+        {"B「%sを忘れずに、%sを求めよう。」","B「%sを求めよう、%sを忘れずに。」"}
+    };
+    if(phase==0)x=topic;
+    if(phase==1){x=v[0];y=v[1];}
+    if(phase==11){x=topic;y=v[6];} /* closing connects to the original theme */
+    const char *fmt=p->english?(p->kind==WP_POEM?pen[phase][alt]:den[phase][alt]):(p->kind==WP_POEM?pja[phase][alt]:dja[phase][alt]);
+    /* Dialogue role belongs to the step, not a real speaker. Caller
+       serializes consecutive alternating speakers independently. */
+    if(p->kind==WP_DIALOGUE)fmt+=p->english?3:4; /* A: / A「 */
+    return cb_fmt(b,fmt,alt?y:x,alt?x:y);
+}
+static bool creative(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *b,ChatBuf *proof,bool *complete){
+    size_t n=4;const int choices[]={OUT_LINES,OUT_SENTENCES,OUT_ITEMS,OUT_BULLETS,OUT_NUMBERED};
+    for(size_t i=0;i<sizeof choices/sizeof *choices;i++)if(format->range[choices[i]].active){
+        const OutRange *r=&format->range[choices[i]];
+        if(r->min&&r->min<=CREATIVE_STEPS&&n<r->min)n=r->min;
+        if(r->max&&r->max<n)n=r->max;
+    }
+    if(!n)n=1;
+    size_t domain=creative_domain(k,p);
+    SurfacePlan plan={0};char *owned[CREATIVE_STEPS][2]={{0}};bool ok=true;
+    plan.n=n;
+    for(size_t i=0;i<n&&ok;i++){
+        SurfaceUnit *u=&plan.units[i];u->join=i?"\n":"";u->count=2;
+        for(unsigned a=0;a<2&&ok;a++){
+            ChatBuf line={0};
+            if(p->kind==WP_DIALOGUE)ok=cb_add(&line,p->english?(i%2?"B: ":"A: "):(i%2?"B「":"A「"));
+            if(ok)ok=creative_line(p,&creative_domains[domain],scene_phase(i,n),a,&line);
+            if(ok){owned[i][a]=cb_take(&line);ok=owned[i][a]!=NULL;}else free(line.s);
+            u->alt[a]=owned[i][a];
+        }
+    }
+    char *raw=NULL,*result=NULL,*obs=NULL;bool pass=false;
+    if(ok)ok=contract_compose(format,&plan,&raw,&result,&pass,&obs);
+    if(ok)ok=cb_add(b,raw)&&cb_fmt(proof,"; creative-domain=%s; semantic-units=%zu; format=%s",creative_domains[domain].category?creative_domains[domain].category:"symbolic",n,pass?"verified":"not established");
+    for(size_t i=0;i<n;i++)for(size_t a=0;a<2;a++)free(owned[i][a]);
+    free(raw);free(result);free(obs);*complete=ok&&pass;return ok;
 }
 static bool proposal(const WritePlan *p,ChatBuf *b,ChatBuf *proof){
     enum {SCOPE=1,BASE=2,OPTIONS=4,CHOSEN=8,TRIED=16,VERIFIED=32};
@@ -217,11 +341,11 @@ static bool proposal(const WritePlan *p,ChatBuf *b,ChatBuf *proof){
     }
     return cb_add(b,p->english?"\nThis is a proposed sequence, not evidence of execution. Dates, resources and numerical acceptance thresholds require the owner's confirmation.":"\nこの文書は計画案であり、実行結果ではない。日程・資源・数値受入基準は責任者による確定を要する。")&&cb_fmt(proof,"; state-path=%zu; terminal-mask=%llu",path.count,(unsigned long long)path.states[path.count]);
 }
-bool writeplan_generate(const WritePlan *p,ChatBuf *out,ChatBuf *proof,bool *complete){
+bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete){
     *complete=false;if(!p->valid)return true;
     if(!cb_fmt(proof,"generation-kind=%d; scoped-topic=%s",(int)p->kind,p->topic))return false;
     bool ok=false;
-    switch(p->kind){case WP_POEM:ok=poem(p,out);break;case WP_DIALOGUE:ok=dialogue(p,out);break;
+    switch(p->kind){case WP_POEM:case WP_DIALOGUE:return creative(k,p,format,out,proof,complete);
         case WP_PLAN:ok=proposal(p,out,proof);break;default:return true;}
     *complete=ok;return ok;
 }

@@ -14,5 +14,5 @@ bool writeplan_parse(const char *input,WritePlan *p);
 void writeplan_free(WritePlan *p);
 /* The relation name is normalized, but the original requested axis survives. */
 const char *writeplan_relation(const Knowledge *k,const char *axis);
-bool writeplan_generate(const WritePlan *p,ChatBuf *out,ChatBuf *proof,bool *complete);
+bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete);
 #endif
