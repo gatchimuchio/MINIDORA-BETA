@@ -944,7 +944,7 @@ static bool long_document_turn(MdChat *c,const char *input,MdChatReply *reply){
  * Resolve once through the existing content-addressed HDS boundary. */
 static bool section_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *candidate=NULL;const char *source=NULL,*failure=NULL;
-    bool ok=section_compose(input,c->reference.text,handled,&candidate,&source,&failure);
+    bool ok=section_compose(&c->knowledge,input,c->reference.text,handled,&candidate,&source,&failure);
     if(ok&&*handled){
         Work w={0};MdDecisionResult d={0};char ticket[65]={0};
         Evidence *e=coordinate(&w,"利用者要求","任意構成文書");

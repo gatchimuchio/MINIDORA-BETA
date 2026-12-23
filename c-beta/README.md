@@ -735,6 +735,57 @@ capabilities, not unrestricted semantic rewriting, inference of
 unlabeled sections or creative generation. No source or draft is sent
 to WebRun by these operations.
 
+## Semantic document planning from unlabelled material
+
+The source-only document planner can infer section boundaries from
+explicit discourse relations (condition, reason, purpose, requirement,
+contrast, definition, position), subject-property bindings and parsed
+action/event roles. Section subjects come from the source, including
+unfamiliar names, rather than a closed list of topics. It reuses the
+language, conversation relation and event parsers; the planning pass
+does not read persistent facts or amend memory.
+
+When the user delegates structure selection, the planner creates
+headings for contiguous source spans, keeping source order and
+possible reference-dependent continuations together. For example:
+
+```text
+Prepare a structured feasibility memo from these notes:
+Vessel Q's height is 3 m.
+If rainfall increases, delay the survey.
+The team must review access.
+The team chose the route because travel time was shorter.
+```
+
+```text
+次のメモを整理して検討書にして：
+支柱Aの高さは3mです。
+降雨が続くなら、作業を延期する。
+安全確認が必要です。
+費用が増えたので、日程を見直した。
+```
+
+A retained source can be used with `Draft a structured record from the
+reference.` Unlabelled material also works with explicitly requested
+section names. The parser first tries exact observed subject identity,
+then an unambiguous rhetorical category match (for example, Conditions
+or Requirements). It rejects missing or ambiguous assignments. If
+possible backward references are present, it does not allow inferred
+section assignment to reorder the source groups. Explicit source
+headings still retain their previous authority.
+
+These operations keep literal source assertions, questions, modal
+and negative expressions, and unclassified passages. The automatic
+planner does not invent a structural classification when no meaningful
+relation can be recognized; it leaves the operation unresolved.
+Headings are descriptions of source roles, not independent verification
+of the source's truth. A bounded writing/organization request and a
+source boundary or retained reference are required. The output remains
+source-preserving rather than unrestricted semantic paraphrasing or
+new content synthesis; reference detection and grammatical coverage
+are limited. The existing document digest is passed to HDS for the
+ordinary adoption/stop decision. No material is sent to WebRun.
+
 ## Session reference documents
 
 Reference material and the latest generated draft now have independent

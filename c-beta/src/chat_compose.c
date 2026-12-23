@@ -330,12 +330,74 @@ static bool section_bind(OpenSection sections[SECTION_MAX],size_t count,const ch
     }
     *valid=true;return true;
 }
-bool section_compose(const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure){
-    *handled=false;*candidate=NULL;*used_source=NULL;*failure=NULL;
-    const char *end=line_end(input);
+/* A structured writing request may delegate selection of section names.
+ * Only the bounded control header is interpreted; the source is literal. */
+static bool auto_compose(const Knowledge *k,const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure){
+    const char *end=input;
+    while(*end&&*end!='\n'&&*end!=':'&&!starts(end,"："))end++;
     if((size_t)(end-input)>CHAT_TEXT_MAX)return true;
     char *head=line_trim(input,end);if(!head)return false;
-    if(!writing_command(head)){free(head);return true;}
+    bool en=chat_is_english(head);
+    const char *const en_structure[]={"structured ","structure ","organize ","organise ","organize the ","organise the ","organize these ","organise these ","organize this ","organise this "};
+    const char *const en_source[]={"from these notes","from the following notes","from this material","from the following material","from the source","from the reference","from the provided notes","the following notes","these notes","this material","the reference"};
+    const char *const ja_structure[]={"構成","整理","構造化"};
+    const char *const ja_source[]={"メモ","素材","資料","記述"};
+    bool structure=false,material=false;
+    const char *const *ss=en?en_structure:ja_structure,*const *ms=en?en_source:ja_source;
+    size_t ns=en?sizeof(en_structure)/sizeof(*en_structure):sizeof(ja_structure)/sizeof(*ja_structure);
+    size_t nm=en?sizeof(en_source)/sizeof(*en_source):sizeof(ja_source)/sizeof(*ja_source);
+    for(size_t i=0;i<ns;i++)if(chat_contains(head,ss[i]))structure=true;
+    for(size_t i=0;i<nm;i++)if(chat_contains(head,ms[i]))material=true;
+    bool positive=writing_command(head)||starts(head,"organize ")||starts(head,"organise ")||starts(head,"structure ")||
+        starts(head,"please organize ")||starts(head,"please organise ")||starts(head,"please structure ");
+    if(!positive||!structure||!material){free(head);return true;}
+    *handled=true;
+    *failure=en?"Provide source material to organize, or retain a reference first.":"構成する素材を提示するか、先に参照資料を保持してください。";
+    OutContract c={0};bool ok=contract_parse(head,&c);
+    bool constrained=c.handled||c.unparsed_constraint;contract_free(&c);
+    const char *const strict[]={"exactly ","at least ","at most ","without ","must include","do not ","in bullet points","as json","as a table","word limit","文字以内","文字で","語で","必ず","禁止","表形式","箇条書き","含めて"};
+    for(size_t i=0;i<sizeof(strict)/sizeof(*strict);i++)if(chat_contains(head,strict[i]))constrained=true;
+    if(!ok){free(head);return false;}
+    if(constrained){*failure=en?"Additional output constraints on automatic document structure are not supported yet.":"自動構成と追加出力条件の組み合わせにはまだ対応していません。";free(head);return true;}
+    bool from_ref=chat_contains(head,"from the reference")||chat_contains(head,"organize the reference")||
+        chat_contains(head,"organise the reference")||chat_contains(head,"参照資料");
+    free(head);
+    if(*end){const char *raw=end+(*end=='\n'||*end==':'?1:3);while(isspace((unsigned char)*raw)||starts(raw,"　"))raw+=starts(raw,"　")?3:1;
+        const char *marked=section_source(raw);
+        if(marked)raw=marked;
+        if(*raw){
+            if(from_ref){*failure=en?"Select either new source material or the retained reference, not both.":"新しい素材と保持済み参照資料のどちらかを指定してください。";return true;}
+            *used_source=raw;
+        }
+    }
+    if(from_ref)*used_source=reference;
+    if(!*used_source||!**used_source)return true;
+    *failure=en?"No reliable structure could be inferred from the source; provide section names or clearer relationships.":"素材から確実な構成を抽出できません。見出し、または資料内の関係を明示してください。";
+    return docplan_auto(k,*used_source,en,candidate);
+}
+/* If source headings are explicitly present, their scope is authoritative.
+ * Otherwise use the semantic plan, requiring a unique association for every
+ * span and rejecting incomplete or ambiguous section coverage. */
+static bool has_explicit_sections(const OpenSection sections[SECTION_MAX],size_t count,const char *source,bool *explicit_source){
+    *explicit_source=false;
+    for(const char *p=source;*p;){
+        const char *end=line_end(p);char *line=line_trim(p,end);if(!line)return false;
+        if(starts(line,"## "))*explicit_source=true;
+        for(size_t i=0;i<count&&!*explicit_source;i++)if(starts(line,sections[i].name)){
+            const char *tail=line+strlen(sections[i].name);
+            while(*tail==' '||*tail=='\t')tail++;
+            if(*tail==':'||starts(tail,"："))*explicit_source=true;
+        }
+        free(line);if(*explicit_source)break;p=line_next(end);
+    }
+    return true;
+}
+bool section_compose(const Knowledge *k,const char *input,const char *reference,bool *handled,char **candidate,const char **used_source,const char **failure){
+    *handled=false;*candidate=NULL;*used_source=NULL;*failure=NULL;
+    const char *end=line_end(input);
+    if((size_t)(end-input)>CHAT_TEXT_MAX)return auto_compose(k,input,reference,handled,candidate,used_source,failure);
+    char *head=line_trim(input,end);if(!head)return false;
+    if(!writing_command(head)){free(head);return auto_compose(k,input,reference,handled,candidate,used_source,failure);}
     const char *marker=NULL,*names=section_marker(head,&marker),*body=line_next(end);
     char *second=NULL;
     if(!names&&*end){
@@ -347,7 +409,7 @@ bool section_compose(const char *input,const char *reference,bool *handled,char 
             if(names)body=line_next(e2);
         }
     }
-    if(!names){free(second);free(head);return true;}
+    if(!names){free(second);free(head);return auto_compose(k,input,reference,handled,candidate,used_source,failure);}
     *handled=true;bool en=chat_is_english(head),ok=true,valid=false;
     *failure=en?"Specify distinct section names and source material for every section.":"重複しない構成項目と、それぞれに対応する資料を指定してください。";
     OpenSection sections[SECTION_MAX]={0};size_t count=0;
@@ -375,7 +437,17 @@ bool section_compose(const char *input,const char *reference,bool *handled,char 
         *used_source=reference;
         if(!reference){*failure=en?"No reference has been provided.":"参照資料がまだありません。";goto done;}
     }
-    if(!(ok=section_bind(sections,count,*used_source,&valid))||!valid)goto done;
+    bool explicit_source=false;
+    if(!(ok=has_explicit_sections(sections,count,*used_source,&explicit_source)))goto done;
+    if(explicit_source)ok=section_bind(sections,count,*used_source,&valid);
+    else {
+        const char *names[SECTION_MAX]={0};ChatBuf bodies[SECTION_MAX]={0};
+        for(size_t i=0;i<count;i++)names[i]=sections[i].name;
+        ok=docplan_bind(k,*used_source,names,count,bodies,en,&valid);
+        for(size_t i=0;i<count;i++)sections[i].body=bodies[i];
+        if(!valid)*failure=en?"Specify distinct section names and source material for every section. Unlabelled spans must map uniquely without breaking references.":"重複しない構成項目とそれぞれに対応する資料を指定してください。未分類の記述は参照関係を保ったまま一意に割り当てる必要があります。";
+    }
+    if(!ok||!valid)goto done;
     ChatBuf out={0};
     for(size_t i=0;i<count;i++){
         if(i)cb_add(&out,"\n\n");
