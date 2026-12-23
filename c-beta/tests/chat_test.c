@@ -2646,6 +2646,19 @@ int main(void){
     evidence_free(&ev);f.subject="地域Z";
     assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"都市Q"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
+    /* Independent synthetic requests: literal lexical punctuation, exact
+       proposition inversion and four cumulative response constraints. */
+    MdChat *extended=md_chat_open(&config);assert(extended);
+    check(extended,"Generate a paragraph with exactly 3 sentences, with sentences having the last word to be 'U.S', 'café', '3.14', respectively.","3.14!",true);
+    check(extended,"Define generator. Your response must contain a title wrapped in double angular brackets.","<<",true);
+    const char *rich[]={"<<",">>","*machine*","*converting*","Evidence:"};
+    check_sequence(extended,"Also highlight at least 2 sections in Markdown.",rich,5);
+    check(extended,"Also finish your response with this exact phrase All checks complete. No other words should follow this phrase.","All checks complete",true);
+    const char *retained[]={"<<",">>","*machine*","*converting*","All checks complete"};
+    check_sequence(extended,"Also answer with less than 80 words.",retained,5);
+    check(extended,"Passage: The volunteer finally discovered a rare shell.\nQuestion: Did the volunteer finally discover a rare shell?","Yes",true);
+    check(extended,"Passage: A guide crossed a wooden bridge.\nQuestion: Did the guide cross a stone bridge?","cannot be established",false);
+    md_chat_close(extended);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;

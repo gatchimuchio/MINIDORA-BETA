@@ -744,6 +744,58 @@ static char *span_clean(const char *a,const char *z){
     while(z>a&&(isspace((unsigned char)z[-1])||strchr(".,;:!?",z[-1])))z--;
     return z>a?span(a,z):NULL;
 }
+/* A closed polar proposition must align every subject, predicate,
+ * argument and preposition. Only the syntactic transformation from
+ * auxiliary inversion to a declarative is licensed; no token-subset
+ * inference, purpose-to-action promotion or argument dropping. */
+static bool span_raw_equal(const SpanWord *a,const SpanWord *b){
+    size_t n=(size_t)(a->z-a->a);
+    if(n!=(size_t)(b->z-b->a))return false;
+    for(size_t j=0;j<n;j++)if(tolower((unsigned char)a->a[j])!=tolower((unsigned char)b->a[j]))return false;
+    return true;
+}
+static bool span_raw_is(const SpanWord *a,const char *s){
+    return (size_t)(a->z-a->a)==strlen(s)&&at(a->a,s);
+}
+static bool span_past(const Knowledge *k,const SpanWord *actual,const SpanWord *base){
+    if(!span_eq(actual,base)||span_raw_equal(actual,base))return false;
+    char *word=span(actual->a,actual->z);if(!word)return false;
+    LexVerbs v={0};bool ok=lexical_verbs(k,word,&v);free(word);
+    if(ok)for(size_t j=0;j<v.count;j++)if(v.candidates[j].known&&(v.candidates[j].forms&LX_PAST))return true;
+    return false;
+}
+bool reading_polar_exact(const Knowledge *k,const char *body,const char *question,Evidence *e){
+    bool past=at(question,"did "),state=at(question,"is ")||at(question,"are ")||at(question,"was ")||at(question,"were ");
+    if((!past&&!state)||!chat_is_english(question)||find(question," not ")||find(question,"n't"))return true;
+    SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t j=0;j<ns&&ok;j++){
+        const char *s=parts[j];if(!safe_clause(s)||strpbrk(s,",;:")||find(s," and ")||find(s," or ")||find(s," but ")||find(s," because "))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<2||nw==256||pronoun(w[0].stem))continue;
+        for(size_t split=1;split<nq-1&&split<nw;split++){
+            bool match=true;for(size_t i=0;i<split;i++)if(!span_raw_equal(q+i+1,w+i)){match=false;break;}
+            if(!match)break;
+            size_t a=split,b=split+1;bool neg=false;
+            if(state){
+                if(!span_raw_equal(q,w+a))continue;
+                a++;if(a<nw&&span_raw_is(w+a,"not")){neg=true;a++;}
+            }else if(a+2<nw&&span_raw_is(w+a,"did")&&span_raw_is(w+a+1,"not")){
+                neg=true;a+=2;
+            }else{
+                if(!span_past(k,w+a,q+b))continue;
+                a++;b++;
+            }
+            if(nw-a!=nq-b)continue;
+            while(a<nw&&span_raw_equal(w+a,q+b)){a++;b++;}
+            if(a!=nw)continue;
+            char *subject=span(s,w[split].a);bool safe=safe_subject(subject);free(subject);if(!safe)continue;
+            ok=evidence_add(e,neg?"反証":"一致","提示資料（命題の完全対応）",s,"reading-polar-exact-v1");break;
+        }
+    }
+    for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);return ok;
+}
 bool reading_span_query(const char *body,const char *question,Evidence *e){
     if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
     enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC } kind;
@@ -823,7 +875,8 @@ bool reading_span_query(const char *body,const char *question,Evidence *e){
     if(ok&&best&&!conflict){
         ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
     }
-    free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);free(parts);return ok;
+    free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);
+    free(parts);return ok;
 }
 char *reading_resolve_question(const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal

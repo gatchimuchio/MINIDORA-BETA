@@ -379,6 +379,51 @@ static bool verify(const CgPlan*p,const char*s){
     for(size_t j=total[CG_WORDS];j<CG_MAX;j++)if(*p->position[j])return false;
     return seen==((UINT32_C(1)<<p->ni)-1);
 }
+/* Literal terminal tokens may be names, abbreviations, numerical
+ * expressions or Unicode words. Treat internal punctuation as a lexical
+ * boundary only if it is not between alphanumeric code points. This
+ * alternate realization has no implicit lexical or topical requirements. */
+static bool terminal_token(const char *w){
+    if(!*w)return false;
+    for(const unsigned char *a=(const unsigned char*)w;*a;a++){
+        if(isalnum(*a)||*a>=128)continue;
+        if(a==(const unsigned char*)w||!a[1]||!strchr(".',/-_",*a))return false;
+        if(!(isalnum(a[-1])||a[-1]>=128)||!(isalnum(a[1])||a[1]>=128))return false;
+    }
+    return true;
+}
+static bool terminal_sequence_plan(const CgPlan *p){
+    if(p->level!=CG_PARAGRAPH||!p->nt||p->end_paragraph||p->ni||p->ne||
+       *p->begin||p->per_sentence.set||p->per_word.set||p->per_paragraph.set||
+       p->whole[CG_WORDS].set||p->whole[CG_CHARS].set||p->whole[CG_LETTERS].set||p->whole[CG_PARAGRAPHS].set)return false;
+    for(size_t j=0;j<CG_MAX;j++)if(*p->position[j]||*p->sentence_position[j])return false;
+    for(size_t i=0;i<p->nt;i++)if(!terminal_token(p->end[i]))return false;
+    return in(p->whole[CG_SENTENCES],p->nt);
+}
+static bool verify_terminal_sequence(const CgPlan *p,const char *s){
+    if(!terminal_sequence_plan(p))return false;
+    const char *start=s;
+    for(size_t i=0;i<p->nt;i++){
+        const char *end=strchr(start,'!');
+        if(!end)return false;
+        size_t len=strlen(p->end[i]);
+        if((size_t)(end-start)<=len||*(end-len-1)!=' '||memcmp(end-len,p->end[i],len))return false;
+        for(const char *q=start;q<end-len;q++)if(*q=='!'||*q=='?'||*q=='.'||*q=='\n')return false;
+        start=end+1;
+        if(i+1<p->nt){if(*start!=' ')return false;start++;}
+    }
+    return !*start;
+}
+static bool terminal_sequence(const CgPlan *p,ChatBuf *b){
+    if(!terminal_sequence_plan(p))return false;
+    const char *const lead[]={"We found a note with the word ","The message mentioned ","The next entry contained ","A document referred to ","The label read "};
+    bool ok=true;
+    for(size_t i=0;i<p->nt&&ok;i++){
+        if(i)ok=cb_add(b," ");
+        if(ok)ok=cb_fmt(b,"%s%s!",lead[i%(sizeof lead/sizeof *lead)],p->end[i]);
+    }
+    return ok&&verify_terminal_sequence(p,b->s);
+}
 /* When the request delegates the topic and only requires mentioning
  * literal words, a metalinguistic sentence can contain even unfamiliar
  * terms without making an unsupported assertion about their meanings.
@@ -429,6 +474,7 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
             }
             if(!made)ok=false;
         }if(ok&&b.s&&verify(p,b.s))*result=cb_take(&b);}
+        if(!*result&&p->nt){ChatBuf terminal={0};if(terminal_sequence(p,&terminal))*result=cb_take(&terminal);free(terminal.s);}
         if(!*result&&p->ni){ChatBuf mentions={0};if(mention_sentence(p,&mentions))*result=cb_take(&mentions);free(mentions.s);}
         /* Search exhaustion is an unresolved request, not an API failure. */
         ok=true;
