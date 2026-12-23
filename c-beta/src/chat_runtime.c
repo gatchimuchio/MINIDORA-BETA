@@ -1984,6 +1984,33 @@ static bool writer_turn(MdChat *c,const char *input,const OutContract *format,Md
                 }
                 if(ok&&supp.n)ok=cb_add(&candidate,supp.s);
                 if(ok)ok=cb_fmt(&proof,"scope=%s; requested-axes=%zu; decision-closed=%d",p.topic,p.count,(int)complete);
+                /* The original labelled report remains a candidate; if
+                 * it cannot realize the requested form, attempt a fresh
+                 * surface from all adopted semantic coordinates rather
+                 * than trim the rendered text. Retrieved provenance
+                 * cannot disappear to satisfy a word or sentence limit. */
+                if(ok&&complete&&format->handled&&!supp.n){
+                    bool pass=false;char *observed=NULL,*realized=NULL;
+                    ok=contract_realize(format,candidate.s,&realized,&pass,&observed);
+                    free(realized);free(observed);
+                    if(ok&&!pass){
+                        WriteFact facts[WRITE_AXES]={0};char *origins[WRITE_AXES]={0};bool visible=c->web_searches>0||
+                            chat_contains(input,"evidence")||chat_contains(input,"source")||chat_contains(input,"citation")||
+                            chat_contains(input,"根拠")||chat_contains(input,"出典");
+                        for(size_t i=0;i<d.count&&ok;i++){
+                            const MdDecisionItem *it=&d.items[i];ChatBuf origin={0};
+                            for(size_t j=0;j<it->origin_count&&ok;j++){if(j)ok=cb_add(&origin,"; ");if(ok)ok=cb_add(&origin,it->origins[j]);}
+                            if(ok){origins[i]=cb_take(&origin);ok=origins[i]!=NULL;}else free(origin.s);
+                            const char *value=!strcmp(w.relations[i],"is_a")?kb_label(&c->knowledge,"entity",it->values[0],p.english):it->values[0];
+                            facts[i]=(WriteFact){p.axes[i],w.relations[i],value,origins[i]};
+                            if(ok)ok=cb_fmt(&proof,"; axis[%zu]=%s; value=%s; origin=%s",i,p.axes[i],value,origins[i]);
+                        }
+                        char *base=NULL;bool built=false;
+                        if(ok)ok=writeplan_fact_surface(&p,facts,d.count,format,visible,&base,&built,&proof);
+                        if(ok&&built){free(candidate.s);candidate=(ChatBuf){0};ok=cb_add(&candidate,base);}
+                        free(base);for(size_t i=0;i<WRITE_AXES;i++)free(origins[i]);
+                    }
+                }
                 if(ok&&complete)ok=capture_results(c,&w,&d,c->web_searches?RESULT_SOURCE:RESULT_FACT,p.english,false);
                 if(ok){
                     const char *subjects[]={subject};sem_focus_set(&c->focus,subjects,1,NULL);

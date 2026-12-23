@@ -321,29 +321,47 @@ bool contract_intersect(OutContract *c,const OutContract *other){
     bool ok=contract_merge(c,&delta);c->unparsed_constraint|=other->unparsed_constraint;
     contract_free(&delta);return ok;
 }
-static bool clauses(OutContract *c,const char *raw,unsigned depth){
-    if(depth>12)return false;
+/* Shared outer-scope scanner. A single quote inside a word is an
+ * apostrophe, and a quoted literal owns its enclosed punctuation. */
+static size_t control_quote(const char *base,const char *p,const char **close){
+    if(*p=='"'){*close="\"";return 1;}
+    if(at(p,"“")){*close="”";return 3;}
+    if(at(p,"「")){*close="」";return 3;}
+    if(at(p,"『")){*close="』";return 3;}
+    if(*p=='\''&&(p==base||!isalnum((unsigned char)p[-1]))&&strchr(p+1,'\'')){*close="'";return 1;}
+    return 0;
+}
+static size_t control_separator(const char *p){
+    if(at(p," and "))return 5;
+    if(at(p,", and "))return 6;
+    if(at(p,"; ")||at(p,", "))return 2;
+    if(at(p,"、")||at(p,"；"))return 3;
+    if(*p=='\n'||*p==';')return 1;
+    return 0;
+}
+static bool clauses_impl(OutContract *c,const char *raw,unsigned depth,unsigned *budget){
+    if(depth>12||!*budget||strlen(raw)>CHAT_TEXT_MAX)return false;
+    --*budget;
     OutContract temp={0};
     if(parse_clause(&temp,raw)){bool ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
     contract_free(&temp);
     const char *quote=NULL;
-    for(const char *p=raw;*p;){
-        if(quote&&at(p,quote)){p+=strlen(quote);quote=NULL;continue;}
-        if(!quote){
-            if(*p=='"'){quote="\"";p++;continue;}
-            if(at(p,"“")){quote="”";p+=3;continue;}
-            if(at(p,"「")){quote="」";p+=3;continue;}
-            size_t n=at(p," and ")?5:at(p,"; ")?2:0;
-            if(n&&p>raw&&p[n]){
-                char *left=chat_slice(raw,(size_t)(p-raw));
-                bool ok=left&&clauses(&temp,left,depth+1)&&clauses(&temp,p+n,depth+1);free(left);
-                if(ok){ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
-                contract_free(&temp);
-            }
+    for(const char *p=raw;*p&&*budget;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        size_t w=control_quote(raw,p,&quote);if(w){p+=w;continue;}
+        size_t n=control_separator(p);
+        if(n&&p>raw&&p[n]){
+            char *left=chat_slice(raw,(size_t)(p-raw));
+            bool ok=left&&clauses_impl(&temp,left,depth+1,budget)&&clauses_impl(&temp,p+n,depth+1,budget);free(left);
+            if(ok){ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
+            contract_free(&temp);
         }
         p++;
     }
     return false;
+}
+static bool clauses(OutContract *c,const char *raw,unsigned depth){
+    unsigned budget=256;return clauses_impl(c,raw,depth,&budget);
 }
 bool contract_controls(const char *input,OutContract *c){
     *c=(OutContract){0};c->english=chat_is_english(input);
@@ -396,21 +414,107 @@ static bool outer_colon(const char *s){
     const char *quote=NULL;
     for(const char *p=s;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
-        if(*p=='"'){quote="\"";p++;continue;}if(at(p,"“")){quote="”";p+=3;continue;}
-        if(at(p,"「")){quote="」";p+=3;continue;}
+        size_t w=control_quote(s,p,&quote);if(w){p+=w;continue;}
         if(*p==':'||at(p,"："))return true;
         p++;
     }return false;
 }
-static bool eligible(const char *input){
+static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
-    if(outer_colon(input)||at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし"))return false;
+    if(at(input,"覚えて")||at(input,"忘れて")||at(input,"記憶")||at(input,"remember ")||at(input,"forget ")||at(input,"if ")||at(input,"もし")||at(input,"send ")||at(input,"delete "))return false;
     const char *const head[]={"write ","draft ","create ","generate ","compose ","prepare ","paraphrase ","rephrase ","rewrite ","turn ","format ","tell me ","tell ","give me ","please ","could you ","can you ","calculate ","compute ","convert ","what ","which ","who ","why ","how ","where ","when ","is ","are ","was ","were ","did ","does ","do ","explain ","describe ","summarize ","make the draft ","make the message ","revise the draft ","address the draft ","change the draft recipient ","show ","list "};
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
     return false;
+}
+static bool eligible(const char *input){
+    return !outer_colon(input)&&request_head(input);
+}
+/* Peel complete, independently meaningful prefix controls. Nothing
+ * downstream is scanned until the prefix is recognized. A prefix
+ * before a source-bearing command cannot turn payload text into a
+ * directive: the remaining request is passed to the ownership parser. */
+static size_t prefix_separator(const char *p){
+    if(*p==','||*p==';'||*p==':'||*p=='\n')return 1;
+    if((*p=='.'||*p=='!'||*p=='?')&&isspace((unsigned char)p[1]))return 1;
+    if(at(p,"、")||at(p,"。")||at(p,"；")||at(p,"："))return 3;
+    if(at(p," and "))return 5;
+    return 0;
+}
+static bool prefix_controls(const char *input,OutContract *c,const char **body){
+    *body=input;const char *a=input;
+    for(unsigned pass=0;pass<16;pass++){
+        const char *quote=NULL;bool found=false;
+        for(const char *p=a;*p&&(size_t)(p-a)<=CHAT_QUERY_MAX;){
+            if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+            size_t w=control_quote(a,p,&quote);if(w){p+=w;continue;}
+            size_t n=prefix_separator(p);
+            if(n&&p>a){
+                const char *z=p+n;while(isspace((unsigned char)*z))z++;
+                if(*z){
+                    char *left=chat_slice(a,(size_t)(p-a));if(!left)return false;
+                    OutContract tmp={0};bool parsed=clauses(&tmp,left,0);free(left);
+                    if(parsed){bool ok=contract_merge(c,&tmp);contract_free(&tmp);if(!ok)return false;a=z;found=true;break;}
+                    contract_free(&tmp);
+                }
+                /* Do not cross a source separator when the preceding
+                   phrase is not a complete control. */
+                if(*p==':'||at(p,"："))break;
+            }
+            p++;
+        }
+        if(!found)break;
+    }
+    if(c->handled&&request_head(a))*body=a;
+    else contract_free(c);
+    return true;
+}
+/* Detach an entirely parsed suffix, not just the earliest keyword.
+ * Suffix candidates are quoted-span safe and require a complete
+ * predicate conjunction. Embedded subject/genre modifiers are handled
+ * separately rather than changing the meaning of the payload. */
+static bool suffix_control(OutContract *c,char *s){
+    const char *quote=NULL;
+    for(char *p=s;*p;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        size_t w=control_quote(s,p,&quote);if(w){p+=w;continue;}
+        const char *tail=NULL;
+        if(at(p," in ")||at(p," as "))tail=p+1;
+        else if(at(p," with "))tail=p+6;
+        else if(at(p," and "))tail=p+5;
+        else if(at(p,", ")||at(p,"; "))tail=p+2;
+        else if(at(p,"、"))tail=p+3;
+        if(tail&&p>s&&*tail&&strlen(tail)<=CHAT_QUERY_MAX){
+            OutContract tmp={0};bool parsed=clauses(&tmp,tail,0);
+            if(parsed){
+                bool ok=contract_merge(c,&tmp);contract_free(&tmp);if(!ok)return false;
+                *p=0;clean(s);return true;
+            }
+            contract_free(&tmp);
+        }
+        p++;
+    }
+    return true;
+}
+/* A count adjective belongs to the document form, not the theme. The
+ * recognized unit must be followed by a supported artifact noun. */
+static bool artifact_modifier(OutContract *c,char *s){
+    const char *a=s;const char *const heads[]={"write ","draft ","compose ","prepare ","create ","generate ","produce "};
+    bool head=false;
+    if(at(a,"please "))a+=7;
+    for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(a,heads[i])){a+=strlen(heads[i]);head=true;break;}
+    if(!head)return true;
+    if(at(a,"a "))a+=2;else if(at(a,"an "))a+=3;
+    const char *b=a;size_t n=0;if(!quantity(&b,&n)||*b!='-')return true;b++;
+    static const struct{const char *name;int unit;} units[]={{"line ",OUT_LINES},{"sentence ",OUT_SENTENCES},{"paragraph ",OUT_PARAGRAPHS},{"word ",OUT_WORDS},{"character ",OUT_CHARACTERS}};
+    for(size_t i=0;i<sizeof units/sizeof *units;i++)if(at(b,units[i].name)){
+        const char *genre=b+strlen(units[i].name);const char *const genres[]={"poem ","dialogue ","conversation ","story ","article ","report ","overview ","explanation ","guide ","essay ","message ","email ","plan ","proposal "};
+        bool licensed=false;for(size_t j=0;j<sizeof genres/sizeof *genres;j++)if(at(genre,genres[j]))licensed=true;
+        if(licensed){range_add(c,units[i].unit,n,n);memmove((char*)a,genre,strlen(genre)+1);}break;
+    }
+    return true;
 }
 static bool contract_parse_plain(const char *input,OutContract *c){
     *c=(OutContract){0};c->english=chat_is_english(input);
@@ -432,32 +536,44 @@ static bool contract_parse_plain(const char *input,OutContract *c){
             }
             if(unknown){c->unparsed_constraint=true;c->handled=true;free(parts[i]);continue;}
         }
-        char *s=parts[i];const char *const seps[]={" in exactly "," in at least "," in at most "," in no more than "," in fewer than "," in bullet points"," as JSON","、"," in uppercase"," in lowercase"," in all caps"," in upper case"," in lower case"," in capital letters"," in between "," in a numbered list"," as a numbered list"," in no less than "," in more than "};
-        const char *match=NULL;size_t width=0;
-        for(size_t j=0;j<sizeof(seps)/sizeof(*seps);j++){
-            const char *x=find(s,seps[j]);if(x&&x>s&&(!match||x<match)){match=x;width=j==7?3:1;}
-        }
-        if(match&&clauses(c,match+width,0)){
-            size_t len=(size_t)(match-s);s[len]=0;clean(s);
-        }
+        char *s=parts[i];
+        if(!artifact_modifier(c,s)||!suffix_control(c,s))ok=false;
         if(*s){if(kept++)cb_add(&b,c->english?" ":"");cb_add(&b,s);}
         free(s);
     }
-    if(c->handled&&kept){c->request=cb_take(&b);ok=c->request&&*c->request;}
+    if(c->handled&&kept){c->request=cb_take(&b);ok=ok&&c->request&&*c->request;}
     else{free(b.s);contract_free(c);}
     if(!ok)contract_free(c);
     return ok;
 }
+/* Compose outer controls with one explicitly scoped content parser. A
+ * source question uses the plain parser, not recursive source ownership. */
+static bool parse_with_prefix(const char *input,OutContract *c,
+                              bool (*parse)(const char *,OutContract *)){
+    *c=(OutContract){0};c->english=chat_is_english(input);
+    const char *body=input;OutContract prefix={0};
+    if(!prefix_controls(input,&prefix,&body)){contract_free(&prefix);return false;}
+    if(body==input)return parse(input,c);
+    OutContract parsed={0};
+    if(!parse(body,&parsed)){contract_free(&prefix);return false;}
+    if(parsed.owner){contract_free(&prefix);contract_free(&parsed);return parse(input,c);}
+    bool ok=contract_merge(&prefix,&parsed);prefix.unparsed_constraint|=parsed.unparsed_constraint;
+    prefix.english=chat_is_english(body);
+    if(ok){prefix.request=parsed.request?parsed.request:chat_dup(body);parsed.request=NULL;ok=prefix.request!=NULL;}
+    contract_free(&parsed);
+    if(!ok){contract_free(&prefix);return false;}
+    *c=prefix;return true;
+}
 static bool question_contract(const char *input,const char *question,OutContract *c){
     char *q=chat_trim(question);if(!q)return false;
-    OutContract h={0};bool ok=contract_parse_plain(q,&h);free(q);
+    OutContract h={0};bool ok=parse_with_prefix(q,&h,contract_parse_plain);free(q);
     if(!ok)return false;
     if(!h.handled||!h.request||h.owner){contract_free(&h);*c=(OutContract){0};return true;}
     ChatBuf b={0};cb_addn(&b,input,(size_t)(question-input));cb_add(&b,h.english?" ":"");cb_add(&b,h.request);
     char *joined=cb_take(&b);if(!joined){contract_free(&h);return false;}
     free(h.request);h.request=joined;*c=h;return true;
 }
-bool contract_parse(const char *input,OutContract *c){
+static bool contract_parse_body(const char *input,OutContract *c){
     /* The multi-source question is an opaque operand, not a standalone
        output instruction. Standing formatting is evaluated on the final
        result by the aggregate reader. */
@@ -471,11 +587,12 @@ bool contract_parse(const char *input,OutContract *c){
     bool write=false;for(size_t i=0;i<sizeof(source_writes)/sizeof(*source_writes);i++)if(at(a,source_writes[i])){write=true;break;}
     if(write){
         const char *stop=NULL,*quote=NULL;
-        for(const char *p=input;*p;p++){
-            if(quote){if(at(p,quote)){p+=strlen(quote)-1;quote=NULL;}continue;}
-            if(*p=='"'){quote="\"";continue;}if(at(p,"「")){quote="」";p+=2;continue;}if(at(p,"“")){quote="”";p+=2;continue;}
+        for(const char *p=input;*p;){
+            if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+            size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
             if((*p==':'&&(!p[1]||isspace((unsigned char)p[1])))||at(p,"：")){stop=p;break;}
             if(*p=='\n')break;
+            p++;
         }
         if(stop&&stop>input){
             char *head=chat_slice(input,(size_t)(stop-input));if(!head)return false;
@@ -489,6 +606,10 @@ bool contract_parse(const char *input,OutContract *c){
         }
     }
     return contract_parse_plain(input,c);
+}
+
+bool contract_parse(const char *input,OutContract *c){
+    return parse_with_prefix(input,c,contract_parse_body);
 }
 
 /* Direct session control is distinct from a request about prior output.

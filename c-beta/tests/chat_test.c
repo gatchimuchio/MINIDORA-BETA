@@ -769,6 +769,64 @@ static void dimensioned_writer_acceptance(void){
 }
 
 
+/* Composition of independently specified content and form. All checks
+ * use the normal session entry, never benchmark examples or labels. */
+static void request_composition_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat *c=md_chat_open(&config);assert(c);
+    const struct {const char *request,*topic;size_t lines;bool upper,lower;} poems[]={
+        {"In exactly 6 lines, write a poem about a lighthouse.","lighthouse",6,false,false},
+        {"Write a 6-line poem about a fern.","fern",6,false,false},
+        {"Write a poem about a lighthouse, exactly 6 lines, in uppercase.","LIGHTHOUSE",6,true,false},
+        {"Write a poem about a fern in exactly 5 lines and use lowercase.","fern",5,false,true},
+        {"Use exactly 6 lines; Compose a dialogue about a compass.","compass",6,false,false}
+    };
+    for(size_t i=0;i<sizeof poems/sizeof *poems;i++){
+        MdChatReply r={0};assert(md_chat_turn(c,poems[i].request,&r));
+        OutContract oc={0};oc.range[OUT_LINES]=(OutRange){poems[i].lines,poems[i].lines,true};
+        oc.uppercase=poems[i].upper;oc.lowercase=poems[i].lower;
+        bool pass=false;char *obs=NULL;
+        if(!r.resolved)fprintf(stderr,"composed creative: %s => %s\n",poems[i].request,r.text);
+        assert(r.resolved&&r.text&&strstr(r.text,poems[i].topic));
+        assert(contract_verify(&oc,r.text,&pass,&obs)&&pass);
+        free(obs);md_chat_reply_free(&r);cases++;
+    }
+    const struct {const char *request;size_t sentences;bool ja;bool no_comma;} reports[]={
+        {"Use exactly 2 sentences; Write an article about generator covering input and output.",2,false,false},
+        {"Write an article about generator covering input and output in exactly 1 sentence.",1,false,false},
+        {"In exactly 2 sentences, write an article about generator covering input and output.",2,false,false},
+        {"Write an article about generator covering input and output in exactly 2 sentences, no commas.",2,false,true},
+        {"Explain generator including input and output in exactly 1 sentence.",1,false,false},
+        {"発電機について、入力と出力を含めて説明して、1文で",1,true,false}
+    };
+    for(size_t i=0;i<sizeof reports/sizeof *reports;i++){
+        MdChatReply r={0};assert(md_chat_turn(c,reports[i].request,&r));
+        if(!r.resolved)fprintf(stderr,"composed exposition: %s => %s\n",reports[i].request,r.text);
+        assert(r.resolved&&r.text&&strstr(r.text,reports[i].ja?"機械エネルギー":"mechanical energy")&&strstr(r.text,reports[i].ja?"電気エネルギー":"electrical energy"));
+        OutContract oc={0};oc.range[OUT_SENTENCES]=(OutRange){reports[i].sentences,reports[i].sentences,true};
+        bool pass=false;char *obs=NULL;assert(contract_verify(&oc,r.text,&pass,&obs)&&pass);
+        assert(!reports[i].no_comma||!strchr(r.text,','));
+        free(obs);md_chat_reply_free(&r);cases++;
+    }
+    check(c,"Answer in uppercase. What is the capital of France?","FRANCE / CAPITAL: PARIS",true);
+    const char *energy[]={"mechanical energy","electrical energy"};
+    check_sequence(c,"Explain generator including input and output in exactly 1 sentence. Include the word 'energy' twice.",energy,2);
+    check_sequence(c,"Write an article about generator covering input and output in exactly 2 sentences. Include the word 'generator' exactly twice.",energy,2);
+    check(c,"Write an article about generator covering input and undocumented topic in exactly 1 sentence.","Insufficient evidence",false);
+    check(c,"Write a 6-line poem about a fern. Use exactly 4 lines.","Incomplete",false);
+    const char *events[]={"lens","Mara","stand","Noah"};
+    check_sequence(c,"In exactly 2 sentences, paraphrase the following: Mara inspected the lens. Noah cleaned the stand.",events,4);
+    /* Quoted instructions belong to the payload; neither their punctuation
+       nor their text can turn into outer response predicates. */
+    OutContract parsed={0};assert(contract_parse("Write a report in exactly 2 sentences: Result: The note says 'Use uppercase; now'. Next: Review.",&parsed));
+    assert(parsed.handled&&parsed.range[OUT_SENTENCES].active&&parsed.range[OUT_SENTENCES].min==2&&!parsed.uppercase&&parsed.request&&strstr(parsed.request,"'Use uppercase; now'"));
+    contract_free(&parsed);cases++;
+    assert(contract_parse("In exactly 5 words, write a report: Result: Use uppercase.",&parsed));
+    assert(parsed.handled&&parsed.range[OUT_WORDS].min==5&&!parsed.uppercase&&parsed.request&&strstr(parsed.request,"Result: Use uppercase."));
+    contract_free(&parsed);cases++;
+    md_chat_close(c);
+}
+
 static void coordinated_reading_acceptance(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
@@ -1544,6 +1602,7 @@ int main(void){
     compositional_request_acceptance();
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();
+    request_composition_acceptance();
     integrated_content_acceptance();
     goal_and_document_acceptance();
     integrated_request_acceptance();

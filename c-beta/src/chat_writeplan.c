@@ -341,6 +341,89 @@ static bool proposal(const WritePlan *p,ChatBuf *b,ChatBuf *proof){
     }
     return cb_add(b,p->english?"\nThis is a proposed sequence, not evidence of execution. Dates, resources and numerical acceptance thresholds require the owner's confirmation.":"\nこの文書は計画案であり、実行結果ではない。日程・資源・数値受入基準は責任者による確定を要する。")&&cb_fmt(proof,"; state-path=%zu; terminal-mask=%llu",path.count,(unsigned long long)path.states[path.count]);
 }
+/* Compact exposition is derived from selected meaning, not from the
+ * source's old headings. Every alternate retains its requested axis,
+ * exact value and topic binding. Origin may be retained in the typed
+ * result for local knowledge; externally retrieved or explicitly
+ * requested provenance remains visible in every alternate. */
+static bool fact_period(const char *s,bool en){
+    return en?(ends(s,".")||ends(s,"!")||ends(s,"?")):(ends(s,"。")||ends(s,"！")||ends(s,"？"));
+}
+static bool fact_fragment(const char *s,bool en){
+    (void)en;char *parts[3]={0};size_t n=lang_sentences(s,parts,3);
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    /* Question/exclamation marks and multiline assertions cannot be
+       folded into a compound sentence as if they were noun phrases. */
+    return n==1&&!strpbrk(s,"\r\n!?")&&!chat_contains(s,"？")&&!chat_contains(s,"！");
+}
+static bool fact_variant(const WritePlan *p,const WriteFact *f,size_t index,unsigned variant,bool visible_origin,bool last,ChatBuf *b){
+    const char *topic=p->topic,*axis=f->axis,*value=f->value;
+    size_t len=strlen(value);bool punct=fact_period(value,p->english);
+    /* Keep all original qualifications and internal punctuation. Only
+       the final ordinary terminator is relocated, never a question or
+       exclamation that would change the assertion's force. */
+    bool plain_stop=p->english?ends(value,"."):ends(value,"。");
+    if(plain_stop)len-=p->english?1u:3u;
+    if(p->english){
+        if(variant==0)cb_fmt(b,"%s — %s: ",topic,axis);
+        else if(variant==1)cb_fmt(b,"%s of %s: ",axis,topic);
+        else if(variant==2){if(index)cb_fmt(b,"Its %s: ",axis);else cb_fmt(b,"%s / %s: ",topic,axis);}
+        else cb_fmt(b,"For %s, the %s is: ",topic,axis);
+    }else{
+        if(variant==0)cb_fmt(b,"%sの%s：",topic,axis);
+        else if(variant==1)cb_fmt(b,"%sについて、%sは",topic,axis);
+        else if(variant==2){if(index)cb_fmt(b,"その%s：",axis);else cb_fmt(b,"%sの%s：",topic,axis);}
+        else cb_fmt(b,"%sにおける%s：",topic,axis);
+    }
+    if(!cb_addn(b,value,len))return false;
+    if(visible_origin&&f->origin&&*f->origin)if(!cb_fmt(b,p->english?" (Source: %s)":"（根拠：%s）",f->origin))return false;
+    if(last){
+        if(!punct||plain_stop||visible_origin)return cb_add(b,p->english?".":"。");
+        return !b->failed;
+    }
+    return cb_add(b,p->english?";":"；");
+}
+bool writeplan_fact_surface(const WritePlan *p,const WriteFact *facts,size_t n,const OutContract *format,bool visible_origin,char **base,bool *fulfilled,ChatBuf *proof){
+    *base=NULL;*fulfilled=false;
+    if(!n||n>WRITE_AXES)return true;
+    bool fold=true;
+    for(size_t i=0;i<n;i++){
+        if(!facts[i].value||!facts[i].axis||!*facts[i].value)return true;
+        if(!fact_fragment(facts[i].value,p->english))fold=false;
+    }
+    /* A group boundary is independent of the choice of surface at
+       each coordinate. Search balanced groupings without reordering or
+       dropping a fact. For non-atomic payloads, keep original boundaries. */
+    bool ok=true;
+    size_t min=n,max=n;
+    if(fold){min=1;max=n;}
+    if(format->range[OUT_SENTENCES].active&&fold){
+        const OutRange *r=&format->range[OUT_SENTENCES];if(r->min>min)min=r->min;if(r->max<max)max=r->max;
+        if(min>max)return true;
+    }
+    for(size_t groups=max;groups>=min&&groups&&ok&&!*fulfilled;groups--){
+        SurfacePlan plan={0};char *owned[WRITE_AXES][SURFACE_ALTS]={{0}};bool group_start[WRITE_AXES]={0};
+        plan.n=n;
+        for(size_t g=0;g<groups;g++)group_start[g*n/groups]=true;
+        for(size_t i=0;i<n&&ok;i++){
+            SurfaceUnit *u=&plan.units[i];u->count=SURFACE_ALTS;
+            u->join=!i?"":group_start[i]?(p->document?"\n\n":" "):p->english?" ":"";
+            bool last=i+1==n||group_start[i+1];
+            for(unsigned a=0;a<SURFACE_ALTS&&ok;a++){
+                ChatBuf b={0};ok=fact_variant(p,&facts[i],i,a,visible_origin,last,&b);
+                if(ok){owned[i][a]=cb_take(&b);ok=owned[i][a]!=NULL;}else free(b.s);
+                u->alt[a]=owned[i][a];
+            }
+        }
+        char *raw=NULL,*out=NULL,*observation=NULL;bool pass=false;
+        if(ok)ok=contract_compose(format,&plan,&raw,&out,&pass,&observation);
+        if(ok&&pass){*base=raw;raw=NULL;*fulfilled=true;ok=cb_fmt(proof,"; composed-fact-coordinates=%zu; groups=%zu; verified=%s",n,groups,observation?observation:"yes");}
+        for(size_t i=0;i<n;i++)for(size_t j=0;j<SURFACE_ALTS;j++)free(owned[i][j]);
+        free(raw);free(out);free(observation);
+    }
+    if(!ok){free(*base);*base=NULL;*fulfilled=false;}
+    return ok;
+}
 bool writeplan_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete){
     *complete=false;if(!p->valid)return true;
     if(!cb_fmt(proof,"generation-kind=%d; scoped-topic=%s",(int)p->kind,p->topic))return false;
