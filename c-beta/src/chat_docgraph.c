@@ -158,7 +158,9 @@ static size_t infinitive_start(const Knowledge*k,const Tokens*t,size_t i,size_t 
     if(in(t,i,"in|so")&&i+3<z&&((eq(t,i,"in")&&eq(t,i+1,"order"))||(eq(t,i,"so")&&eq(t,i+1,"as")))&&eq(t,i+2,"to"))j+=2;
     if(!eq(t,j,"to")||j+1>=z)return 0;
     size_t v=j+1;if(eq(t,v,"not"))v++;
-    LexVerb x={0};if(v>=z||t->t[v].quote||isupper((unsigned char)*t->t[v].a)||!verb(k,t,v,LX_BASE,&x))return 0;
+    LexVerb x={0};if(v>=z||t->t[v].quote||isupper((unsigned char)*t->t[v].a)||
+       in(t,v,"the|a|an|this|that|these|those|my|your|his|her|its|our|their|some|any|every|each|no|all|both|one|two|three|me|you|him|them|us|it|and|or|of|in|on|at|from|with|by|for|as|if|whether")||
+       !verb(k,t,v,LX_BASE,&x))return 0;
     /* A bare ambiguous nominal at a motion destination is not enough
        to establish purpose. Explicit governing/control frames and
        'in order to' disambiguate the infinitive. */
@@ -710,10 +712,6 @@ static bool described_class(const DocGraph *g,const Clause *c,const char *value,
     return false;
 }
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    if(q->ask==CAUSE){
-        fprintf(stderr,"DG-CAUSE query %s tense=%u actor=%s dest=%s comp=%u\n",q->c.lemma,q->c.tense,q->c.role[ACTOR]?q->c.role[ACTOR]:"-",q->c.role[DEST]?q->c.role[DEST]:"-",q->c.complement);
-        for(size_t d=0;d<g->n;d++){const Clause*x=&g->v[d];fprintf(stderr,"DG-CAUSE source %s tense=%u scope=%u actor=%s dest=%s purpose=%s theme=%s\n",x->lemma,x->tense,x->scope,x->role[ACTOR]?x->role[ACTOR]:"-",x->role[DEST]?x->role[DEST]:"-",x->role[PURPOSE]?x->role[PURPOSE]:"-",x->role[THEME]?x->role[THEME]:"-");}
-    }
     bool possible=false,exact=false;
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
