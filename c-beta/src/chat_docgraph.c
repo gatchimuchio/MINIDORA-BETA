@@ -2187,6 +2187,185 @@ static bool reading_name_question(const DocGraph *g,const char *question,Evidenc
     }
     free(desc);return ok;
 }
+/* Source-event retrieval without requiring a single full inversion
+ * parse. The observed frame still supplies every answer role. Compile
+ * the question into an interrogative gap, explicit participant span,
+ * predicate and remaining role operands, and match the latter in order
+ * within actual source roles. No nearest-sentence answer fabrication. */
+typedef struct {int role;size_t aux,head;bool subject_gap,person,count;Measure measure;char *classification;} SlotRequest;
+static bool slot_request(const Tokens*t,size_t z,SlotRequest*r){
+    *r=(SlotRequest){.role=THEME,.aux=z,.head=1};
+    if(z<3||t->limited)return false;
+    if(eq(t,0,"where"))r->role=PLACE;
+    else if(eq(t,0,"when"))r->role=TIME;
+    else if(eq(t,0,"why"))r->role=CAUSE;
+    else if(eq(t,0,"how")){
+        r->role=MANNER;
+        if(eq(t,1,"many")){r->count=true;r->role=THEME;r->head=2;}
+        else if(eq(t,1,"old")){r->measure=MEASURE_AGE;r->head=2;}
+        else if(eq(t,1,"long")){r->measure=MEASURE_EXTENT;r->head=2;}
+        else if(eq(t,1,"much")){r->measure=MEASURE_AMOUNT;r->head=2;}
+        else if(eq(t,1,"far")){r->measure=MEASURE_DISTANCE;r->head=2;}
+        else if(in(t,1,"high|tall")){r->measure=MEASURE_HEIGHT;r->head=2;}
+        else if(eq(t,1,"fast")){r->measure=MEASURE_SPEED;r->head=2;}
+        else if(in(t,1,"wide|heavy")){r->measure=eq(t,1,"wide")?MEASURE_WIDTH:MEASURE_WEIGHT;r->head=2;}
+    }else if(in(t,0,"who|whom"))r->person=true;
+    else if(!in(t,0,"what|which"))return false;
+    for(size_t i=r->head;i<z;i++)if(aux(t->t[i].word)){r->aux=i;break;}
+    if(r->aux==z){
+        if(!in(t,0,"who|what|which"))return false;
+        r->subject_gap=true;r->role=ACTOR;r->aux=r->head;
+    }else if(r->aux>r->head){
+        if(!r->count&&!in(t,0,"what|which"))return false;
+        r->classification=slice(t,r->head,r->aux);
+        if(!r->classification)return false;
+        if(one(r->classification,"year|date|time|day|month|century"))r->role=TIME;
+        else if(one(r->classification,"place|location|city|country|town|village|region"))r->role=PLACE;
+        else if(one(r->classification,"person|man|woman|people"))r->person=true;
+    }
+    return true;
+}
+static bool slot_token_equal(const DocGraph*g,const char*a,const char*b){
+    return chat_equal(a,b)||lexical_noun_equal(a,b)||lexicon_equivalent(g->lexicon,a,b,LEX_EN,LEX_NOUN);
+}
+static bool slot_skip(const char *w){return one(w,"the|a|an");}
+static bool slot_role_contains(const DocGraph*g,const char*text,const Tokens*q,size_t a,size_t z,bool subject){
+    if(!text||a>=z)return false;
+    char *target=slice(q,a,z);if(!target)return false;
+    if(same(text,target)){free(target);return true;}
+    if(subject&&explicit_name_fragment(g,text,target,NULL)==IDREF_MATCH){free(target);return true;}
+    if(named(text)||named(target)){free(target);return false;}
+    if(subject&&class_role_alignment(g,text,target)){free(target);return true;}
+    free(target);
+    Tokens s;tokens(bare(text),&s);if(!s.n||s.limited)return false;
+    while(a<z&&slot_skip(q->t[a].word))a++;
+    if(a==z)return false;
+    size_t si=0;
+    for(size_t j=a;j<z;j++){
+        if(slot_skip(q->t[j].word))continue;
+        while(si<s.n&&!slot_token_equal(g,s.t[si].word,q->t[j].word))si++;
+        if(si>=s.n)return false;
+        si++;
+    }
+    /* A participant cannot be reduced to a non-head nominal modifier.
+       Extra source modifiers must be licensed adjectives. */
+    {
+        if(si!=s.n)return false;
+        for(size_t i=0;i<s.n-1;i++){
+            bool matched=false;for(size_t j=a;j<z;j++)if(slot_token_equal(g,s.t[i].word,q->t[j].word))matched=true;
+            if(!matched){
+                if(!subject&&i==0&&one(s.t[i].word,"in|on|at|near|inside|outside|under|over|from|to|with|using|by|during|before|after|since|until|because"))continue;
+                LexSenses adj={0};
+                if(one(s.t[i].word,"fake|toy|former|alleged|not|no|possible")||!lexicon_senses(g->lexicon,s.t[i].word,LEX_EN,LEX_ADJ,&adj)||!adj.n||adj.limited)return false;
+            }
+        }
+    }
+    return true;
+}
+static bool slot_predicate(const Knowledge*k,const DocGraph*g,const Clause*c,const DT*w,unsigned form,bool *exact){
+    LexVerbs v={0};*exact=false;
+    if(!lexical_verbs(k,w->word,&v)||v.limited)return false;
+    for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&form)&&chat_equal(v.candidates[i].lemma,c->lemma)){*exact=true;return true;}
+    size_t compatible=0;
+    for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&form)&&shared_verb_sense(g,v.candidates[i].lemma,c->lemma))compatible++;
+    return compatible==1;
+}
+/* Bind each suffix constituent to one actual non-answer role. A
+ * preposition explicitly chooses a role; do not exchange locations,
+ * recipients or instruments because their words happen to overlap. */
+static bool slot_suffix(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int answer,bool *anchored){
+    *anchored=false;
+    while(a<z){
+        if(punct(q,a))return false;
+        int selected=-1;
+        if(in(q,a,"in|on|at|near|inside|outside|under|over"))selected=PLACE;
+        else if(eq(q,a,"from"))selected=ORIGIN;
+        else if(eq(q,a,"to"))selected=recipient_verb(c->lemma)?RECIP:DEST;
+        else if(in(q,a,"with|using|by"))selected=eq(q,a,"by")&&(c->aspect&A_PASSIVE)?ACTOR:TOOL;
+        else if(in(q,a,"during|before|after|since|until"))selected=TIME;
+        else if(eq(q,a,"because"))selected=CAUSE;
+        size_t start=a;
+        if(selected>=0){
+            a++;
+            if(a==z)return selected==answer||(answer==PLACE&&(selected==DEST||selected==ORIGIN));
+        }
+        size_t end=a+1;
+        while(end<z&&!in(q,end,"in|on|at|near|inside|outside|under|over|from|to|with|using|by|during|before|after|since|until|because"))end++;
+        bool match=false;
+        if(selected>=0&&selected!=answer){
+            if(slot_role_contains(g,c->role[selected],q,start,end,false)||slot_role_contains(g,c->role[selected],q,a,end,false))match=true;
+        }else if(selected<0){
+            /* A bare object is a theme or recipient, not an arbitrary
+               word in the clause text. */
+            if(answer!=THEME&&slot_role_contains(g,c->role[THEME],q,a,end,true))match=true;
+            if(!match&&answer!=RECIP&&slot_role_contains(g,c->role[RECIP],q,a,end,true))match=true;
+        }
+        if(!match)return false;
+        *anchored=true;a=end;
+    }
+    return true;
+}
+static const char *slot_value(const DocGraph*g,const Clause*c,const SlotRequest*r,int role,char **owned){
+    *owned=NULL;
+    DQuery q={0};q.ask=role;q.count=r->count;q.measure=r->measure;q.person=r->person;q.class_name=r->classification;
+    memcpy(q.c.lemma,c->lemma,sizeof(q.c.lemma));
+    if(r->measure){*owned=measure_value(c,r->measure);return *owned;}
+    const char *value=answer_role(c,&q);
+    if(!value||!*value||pron(value)||object_pronoun(value))return NULL;
+    if(r->person&&!possible_person(g,value))return NULL;
+    if(r->count){IdentityProof proof={0};*owned=quantity(g,value,r->classification,&proof);return *owned;}
+    if(r->classification&&role!=PLACE&&role!=TIME&&!r->person&&!class_matches(g,value,r->classification,NULL))return NULL;
+    if(r->classification&&role==PLACE&&one(r->classification,"city|country|town|village|region")){
+        /* A location role is not itself proof of the finer requested
+           category; named places require source classification. */
+        if(!described_class(g,c,value,r->classification,NULL))return NULL;
+    }
+    return role==THEME?bare(value):value;
+}
+static bool source_slot_search(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e,DocAnswer*r){
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
+    for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether")){free(req.classification);return true;}
+    bool ok=true;unsigned best=0;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=g->v+i;if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->predicate_qualifier||opposed(g,c))continue;
+        size_t first=req.aux,limit=z;unsigned form=LX_BASE|LX_PAST|LX_THIRD;
+        if(!req.subject_gap){
+            if(!in(&q,req.aux,"did|does|do"))continue;
+            if(c->tense!=tense(q.t[req.aux].word)||(c->aspect&(A_PROGRESS|A_PERFECT|A_PASSIVE)))continue;
+            first=req.aux+2;form=LX_BASE;
+        }else{limit=first+1;if(c->aspect&(A_PROGRESS|A_PERFECT|A_PASSIVE))continue;}
+        for(size_t v=first;v<limit&&v<z&&ok;v++){
+            bool exact=false;if(!slot_predicate(k,g,c,q.t+v,form,&exact))continue;
+            if(req.subject_gap){
+                if(c->tense==T_PAST&&!lexical_verb_known(k,q.t[v].word,LX_PAST))continue;
+                if(c->tense==T_PRESENT&&!lexical_verb_known(k,q.t[v].word,LX_BASE|LX_THIRD))continue;
+            }else if(!slot_role_contains(g,c->role[ACTOR],&q,req.aux+1,v,true))continue;
+            int role=req.role;
+            if(!req.subject_gap&&req.person)role=recipient_verb(c->lemma)&&c->role[RECIP]?RECIP:THEME;
+            if(v+1<z&&in(&q,z-1,"from|to|with|by")){
+                if(req.role==PLACE)role=eq(&q,z-1,"from")?ORIGIN:DEST;
+                else if(req.person&&eq(&q,z-1,"to"))role=RECIP;
+                else if(eq(&q,z-1,"with"))role=TOOL;
+            }
+            bool suffix_anchor=false;if(!slot_suffix(g,c,&q,v+1,z,role,&suffix_anchor))continue;
+            if(req.subject_gap&&!suffix_anchor)continue;
+            char *owned=NULL;const char*answer=slot_value(g,c,&req,role,&owned);
+            if(!answer){free(owned);continue;}
+            unsigned score=exact?2:1;
+            if(score>=best){
+                if(score>best){evidence_free(e);free(r->focus);r->focus=NULL;best=score;}
+                if(e->n==CHAT_EVIDENCE_MAX){r->blocked=true;evidence_free(e);free(owned);goto done;}
+                ok=evidence_add(e,answer,"提示資料（質問スロットと根拠節の照合）",c->source,"reading-slot-retrieval-v1");
+                if(ok)ok=set_focus(r,c->role[ACTOR]);
+                r->handled=r->lexical_used=ok;
+            }
+            free(owned);
+        }
+    }
+done:
+    free(req.classification);return ok;
+}
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
     if(!g||g->observed||!question||!chat_is_english(question))return true;
@@ -2196,6 +2375,10 @@ bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char 
     DocGraph view=*g;view.reading_paraphrase=true;
     ok=query_run(k,&view,question,e,r,NULL);
     if(ok&&(!r->lexical_used||r->conflict||r->blocked||r->polar))evidence_free(e);
+    if(ok&&!e->n&&!r->conflict&&!r->blocked){
+        free(r->focus);*r=(DocAnswer){0};ok=source_slot_search(k,g,question,e,r);
+        if(r->blocked)evidence_free(e);
+    }
     return ok;
 }
 bool doc_question_event(const Knowledge *k,const char *question,bool *recognized){
