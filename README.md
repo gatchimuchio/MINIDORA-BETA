@@ -6,12 +6,12 @@
 
 ### Latest verified C BETA build
 
-Implementation commit [a634aea](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a634aeac9d57d86142fb527b974391862c7fe9d8) integrates [source-bound query cursors, answer archives and modifier boundaries](c-beta/README.md#source-bound-query-cursors-answer-archives-and-modifier-boundaries). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [a50fab0](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a50fab022badaa9ec09860f0a692342b123d0858) integrates [session-scoped response contracts and finite-lifetime overrides](c-beta/README.md#session-scoped-response-contracts-and-finite-lifetime-overrides). The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323443439/artifacts/17658841574) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323443487): 1,418 requirement/regression turns; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323443439): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--source-bound-query-cursors-answer-archives-and-modifier-boundaries-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51323870752](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323870752). Benchmarks are verification gates, not development purposes.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462841/artifacts/17662415616) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462861): 1,468 requirement/regression turns; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462841): all jobs passed.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--session-scoped-response-contracts-and-finite-lifetime-overrides-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0116%, COLLIE 4.9038% (unchanged). Maximum attainable scores remain unmet. [Independent fixed-oracle CI 51330590342](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330590342). Benchmarks are verification gates, not development purposes.
 
 ### Broader source capability inventory
 

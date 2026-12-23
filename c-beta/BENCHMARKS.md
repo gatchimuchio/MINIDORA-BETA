@@ -884,3 +884,19 @@ All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport er
 All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). Scores are unchanged from main. Internal closures: CoQA 109/7,983 (previously 110), Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. Maximum attainable scores are unmet. The broader pronoun-resolution candidates (`f0bcc0c`, `a71ff2ac`) passed their native tests but measured CoQA EM 0.4% / F1 0.8%, below the verified main 0.5% / 0.9%; other official scores remained unchanged. They remain on separate verification branches, not released. The new cursor/archive and modifier grammar were independently integrated on main, retaining the hypothesis-isolation correction but not the broader pronoun-resolution change. Aggregate evidence for the rejected candidates is preserved; no individual benchmark input or output was consulted.
 
 [Aggregate released evidence](evidence/oracle-observation-20261223-source-cursors-stable), [previous hypothesis candidate](evidence/oracle-observation-20261223-source-hypotheses), [broader combined candidate](evidence/oracle-observation-20261223-source-cursors-candidate). No benchmark item or checker adaptations. BETA_COMPLETE=false.
+
+
+## Follow-up — Session-scoped response contracts and finite-lifetime overrides (2026-12-23 JST)
+
+[a50fab0](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a50fab022badaa9ec09860f0a692342b123d0858) passed the independent functional/regression trial. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462861): 1,468 independent requirement/regression turns; Linux, Windows, ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462841) passed. [Independent fixed-oracle CI 51330590342](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330590342) succeeded. Same fixed official datasets, checker code, seed, ordinary API, WEB=0 and verified lexical digest.
+
+| Official evaluation | Previous main | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). All scores remain unchanged from the verified main. Internal closures: CoQA 109/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080 (unchanged); internal closure is not correctness. Maximum attainable scores remain unmet. The earlier session-format integration `b5d916b` also returned all 23,510 input turns with unchanged scores. The independently developed finite-boundary/nominal grammar candidate [161cfad](https://github.com/gatchimuchio/MINIDORA-BETA/commit/161cfada6fe3631b986482a1644a6bfb036caf8f) passed 1,428 native requirement/regression turns and actual WebRun, but CoQA EM decreased to 0.4% (F1 0.9%, other scores unchanged). It remains on its separate verification branch. Its aggregate evidence is preserved in [finite grammar candidate](evidence/oracle-observation-20261223-finite-grammar-candidate). The session-scoped response contract implementation was developed from the verified main, not by adopting that candidate.
+
+[Aggregate evidence](evidence/oracle-observation-20261223-standing-format). Only aggregate evaluations consulted; no benchmark item or checker adaptations. BETA_COMPLETE=false.

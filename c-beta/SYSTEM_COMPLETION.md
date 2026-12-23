@@ -716,3 +716,34 @@ The broader pronoun-resolution candidates (`f0bcc0c`, `a71ff2ac`) passed their n
 All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). Scores are unchanged from main. Internal closures: CoQA 109/7,983 (previously 110), Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. Maximum attainable scores are unmet. See [BENCHMARKS](BENCHMARKS.md).
 
 Remaining: general unresolved anaphora and coreference, multi-event and cross-source discourse representation, open predicate and phrase parsing, unrestricted multilingual response and long document planning, and nested/elliptical request compilation. The cursor is a bounded single-source, single-event context; at most 32 accepted answer coordinates within the archive budget, with explicit incomplete state on overflow; English participant substitution and limited Japanese role-only follow-ups are supported, not arbitrary conversational reference resolution. All R01–R13 remain OPEN; BETA_COMPLETE=false.
+
+
+### Session-scoped response contracts and finite-lifetime overrides
+
+Implementation [a50fab0](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a50fab022badaa9ec09860f0a692342b123d0858) adds session-owned response predicates as a separate HDS-adopted control state, not a prior answer, knowledge fact, source instruction or document. Explicit English/Japanese duration shells use the same existing parsed output predicates and independent realization/verification. A normal change replaces selected axes; an additive change intersects; an explicit replacement clears the base; a selected predicate/axis can be removed without erasing unrelated requirements. A single finite-lifetime overlay either replaces selected axes or intersects the base (or explicitly bypasses it); its duration counts accepted top-level content answers only. Failed answers, policy acknowledgements, explicit one-answer exceptions and internal workflow steps do not consume the counter. Expiration restores the unchanged base. A new temporary overlay replaces the previous overlay; it is not an unbounded stack. Explicit clear and cancellation are supported. Policy update and status acknowledgements preserve the prior content owner, reading context, prior result and selected draft; quoted/source material does not acquire instruction authority. Each session has its own state; no persistence across sessions or network export. A known conflict between inherited and explicit current constraints blocks dispatch rather than choosing one without authorization. Inherited conditions apply to the ordinary public answer or aggregate workflow surface, not independently to each internal step. Artifact snapshots retain the conditions used when they were accepted. Policy acknowledgements and unresolved diagnostics are not claimed to be compliant content answers.
+
+Examples (ordinary entry):
+
+```text
+From now on, use uppercase.
+For the next two answers, use lowercase.
+For this answer only: What is the capital of France?
+Show the standing response format.
+Add to the standing response format: no commas.
+Remove from the standing response format: uppercase.
+Remove from the standing response format: word count.
+Cancel the temporary response format.
+Clear the standing response format.
+今後は、箇条書きで答えて。
+次の2回の回答は、英字を大文字で。
+継続出力条件から削除：箇条書きで
+継続出力条件を解除
+```
+
+This is explicit response-format lifecycle control, not arbitrary natural-language standing instructions, unrestricted translation or a guarantee of satisfying every orthographic/content combination. The independent workflow fixture was corrected to accept equivalent headings while requiring its complete step/result order. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462861): 1,468 independent requirement/regression turns; Linux, Windows, ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330462841) passed. [Independent fixed-oracle CI 51330590342](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51330590342) succeeded.
+
+The independently developed finite-boundary/nominal grammar candidate [161cfad](https://github.com/gatchimuchio/MINIDORA-BETA/commit/161cfada6fe3631b986482a1644a6bfb036caf8f) passed 1,428 native requirement/regression turns and actual WebRun, but CoQA EM decreased to 0.4% (F1 0.9%, other scores unchanged). It remains on its separate verification branch. Its aggregate evidence is preserved in [finite grammar candidate](evidence/oracle-observation-20261223-finite-grammar-candidate). The session-scoped response contract implementation was developed from the verified main, not by adopting that candidate.
+
+All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). All scores remain unchanged from the verified main. Internal closures: CoQA 109/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080 (unchanged); internal closure is not correctness. Maximum attainable scores remain unmet. See [BENCHMARKS](BENCHMARKS.md).
+
+R01–R13 remain OPEN; BETA_COMPLETE=false. Remaining major domains include open request/meaning acquisition and disambiguation, versioned multiple-reference ownership and cross-source discourse, productive reasoning and long-form document/creative planning, arbitrary semantic edits and multilingual realization. Current standing state covers existing parsed response-format predicates only; broader semantic standing instructions and more granular scoped lifetimes remain open.
