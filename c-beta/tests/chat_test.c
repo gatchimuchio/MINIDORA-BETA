@@ -741,6 +741,27 @@ static void form_case(const char *request,const char *source,const char *expecte
     free(output);free(observation);contract_free(&c);
 }
 static void form_acceptance(const MdChatConfig *config){
+    {const char *const controls[]={
+        "The whole output should be surrounded by double quotation marks.",
+        "Veuillez encadrer toute la réponse de guillemets doubles.",
+        "Coloque la respuesta completa entre comillas dobles.",
+        "La risposta deve essere avvolta tra virgolette doppie.",
+        "Envolva todo o texto em aspas duplas.",
+        "Ответ должен быть окружен двойными кавычками.",
+        "请把整个回复用双引号包裹。",
+        "अपने पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें।"
+    };
+    for(size_t j=0;j<sizeof controls/sizeof *controls;j++){
+        OutContract c={0};char *output=NULL,*obs=NULL;bool pass=false;
+        assert(contract_parse(controls[j],&c)&&c.quoted&&contract_realize(&c,"Check the switch.",&output,&pass,&obs)&&pass&&!strcmp(output,"\"Check the switch.\""));
+        free(output);free(obs);contract_free(&c);
+    }
+    OutContract c={0};
+    assert(contract_parse("Explain why the output is enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("The answer should not be enclosed in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    assert(contract_parse("Please describe how to wrap the answer in double quotes.",&c)&&!c.quoted);contract_free(&c);
+    }
+
     {OutContract c={0};char *obs=NULL;bool pass=true;
      assert(contract_parse("Write a note. Use exactly three words. Do not use commas.",&c)&&c.no_comma);
      assert(contract_verify(&c,"Check, please.",&pass,&obs)&&!pass&&obs&&!strchr(obs,',')&&strstr(obs,"[3..3]"));
