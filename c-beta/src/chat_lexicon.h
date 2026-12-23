@@ -2,7 +2,7 @@
 #ifndef MD_CHAT_LEXICON_H
 #define MD_CHAT_LEXICON_H
 typedef struct Lexicon Lexicon;
-enum {LEX_EN,LEX_JA};
+enum {LEX_EN,LEX_JA,LEX_FR,LEX_IT,LEX_PT,LEX_ES,LEX_RU,LEX_HI,LEX_ZH,LEX_LANG_COUNT};
 enum {LEX_ANY,LEX_NOUN,LEX_VERB,LEX_ADJ,LEX_ADV};
 #define LEX_SENSE_MAX 64
 typedef struct {uint32_t id[LEX_SENSE_MAX];size_t n;bool limited;} LexSenses;

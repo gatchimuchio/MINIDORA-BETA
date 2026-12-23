@@ -2249,7 +2249,7 @@ static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool 
     if(!*handled)return true;
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};
     Evidence *e=coordinate(&w,"利用者要求","語義・対応語");
-    bool ok=e&&document_evidence(e,input,"WordNet 3.0 / Japanese WordNet OMW 1.4",candidate,ticket)&&decide(c,&w,&d);
+    bool ok=e&&document_evidence(e,input,"WordNet 3.0 / Open Multilingual WordNet (locally installed lexical resources)",candidate,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->resolved=document_selected(&d,ticket);reply->decision_actions=d.actions;
         if(reply->resolved){reply->text=candidate;candidate=NULL;}
@@ -2262,6 +2262,13 @@ static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool 
     return ok;
 }
 
+static bool source_interrogative(const char *input){
+    const char *a=input;while(isspace((unsigned char)*a))a++;
+    char first[16]={0};size_t n=0;while(isalpha((unsigned char)*a)&&n<sizeof first-1)first[n++]=(char)tolower((unsigned char)*a++);
+    static const char *const heads[]={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","and"};
+    for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])&&!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your"))return true;
+    return false;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
@@ -2282,6 +2289,12 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     if(nr.kind!=NR_NONE){c->reading_active=false;return named_reference_turn(c,input,&nr,reply);}
     ReferenceRequest reference=reference_parse(input);
     if(reference.kind!=REF_NONE){c->reading_active=false;return reference_turn(c,input,reference,reply);}
+    /* An active passage owns a subsequent explicit question until a
+       new task/reference takes ownership. Do not let a generic writer
+       or knowledge lookup intercept a source-bound question. */
+    if(c->reading_active&&source_interrogative(input)){
+        bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
+    }
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=false;return true;}
     bool composed=false;if(!content_turn(c,input,format,reply,&composed))return false;if(composed){c->reading_active=false;*validated=format->handled;return true;}
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections){c->reading_active=false;return true;}

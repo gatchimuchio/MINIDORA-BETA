@@ -587,7 +587,9 @@ static bool mention_sentence(const CgPlan *p,ChatBuf *b){
 }
 bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*recognized){
     *result=NULL;*recognized=false;if(strlen(input)>32768)return true;CgTokens*t=calloc(1,sizeof(*t));CgPlan*p=calloc(1,sizeof(*p));if(!t||!p){free(t);free(p);return false;}
-    bool valid=tokenise(input,t)&&parse(t,p);if(!valid&&t->n){size_t lead=eq(t->t[0].text,"please")?1:0;const char *head=lead<t->n?t->t[lead].text:"";if(eq(head,"generate")||eq(head,"write")||eq(head,"create")||eq(head,"compose")||eq(head,"produce"))valid=alternate_parse(input,t,p);}free(t);if(!valid){free(p);return true;}*recognized=true;
+    bool valid=tokenise(input,t)&&parse(t,p);
+    if(valid&&p->end_paragraph&&p->nt&&p->whole[CG_PARAGRAPHS].set&&!in(p->whole[CG_PARAGRAPHS],p->nt))valid=false;
+    if(!valid&&t->n){size_t lead=eq(t->t[0].text,"please")?1:0;const char *head=lead<t->n?t->t[lead].text:"";if(eq(head,"generate")||eq(head,"write")||eq(head,"create")||eq(head,"compose")||eq(head,"produce"))valid=alternate_parse(input,t,p);}free(t);if(!valid){free(p);return true;}*recognized=true;
     if(p->invalid){free(p);return true;}
     bool ok=true;ChatBuf b={0};
     bool opaque_include=false;for(size_t j=0;j<p->ni;j++)if(!alpha_word(p->include[j]))opaque_include=true;
@@ -617,12 +619,16 @@ bool constrained_construct(const Knowledge*k,const char*input,char**result,bool*
                 if(choices[q]<=128)made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);
                 if(!made&&!end&&!target&&!need){free(v.s);v=(ChatBuf){0};made=long_count_sentence(k,p,i,choices[q],&v);}
                 if(!made&&choices[q]>128&&choices[q]<=CG_SENT){free(v.s);v=(ChatBuf){0};made=sentence(k,p,i,choices[q],target,end,p->level==CG_SENTENCE,need,&v);}
+                if(made&&end&&terminal_sequence_plan(p)&&v.n&&v.s[v.n-1]=='.'){
+                    size_t z=strlen(end);
+                    if(z<=3||(z<=5&&isupper((unsigned char)end[0])))v.s[v.n-1]='!';
+                }
                 if(made)ok=cb_add(&b,v.s);
                 free(v.s);if(!ok)break;
             }if(step>8)break;}
             if(!made&&end&&!target&&!wr.set&&!p->per_word.set&&!p->ni&&!p->ne&&!*p->begin){
                 bool token=true;for(const unsigned char *z=(const unsigned char*)end;*z;z++)if(!isalnum(*z)&&*z!='-'&&*z!='\''&&*z<128)token=false;
-                if(token)made=cb_fmt(&b,"The final word is %s.",end);
+                if(token){size_t n=strlen(end);made=cb_fmt(&b,"The final word is %s%s",end,n<=3||(n<=5&&isupper((unsigned char)end[0]))?"!":".");}
             }
             if(!made)ok=false;
         }if(ok&&b.s&&verify(p,b.s))*result=cb_take(&b);}

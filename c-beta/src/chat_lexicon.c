@@ -3,7 +3,9 @@
 #include <limits.h>
 typedef struct {char key[128];unsigned lang,pos;LexSenses senses;} LexCache;
 #define LEX_CACHE 256u
-struct Lexicon {LexCache cache[LEX_CACHE];FILE *f,*spelling,*spelling_extended;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;};
+typedef struct {char *word;uint32_t id;} MlEntry;
+typedef struct {MlEntry *entries,**by_id;size_t n;bool attempted,valid;} MlMap;
+struct Lexicon {LexCache cache[LEX_CACHE];FILE *f,*spelling,*spelling_extended;uint32_t nw,ns,ne,nm,np;uint64_t word,syn,edge,member,pool;char *directory;MlMap ml[LEX_LANG_COUNT-2];};
 static bool bytes(Lexicon*l,uint64_t at,void *out,size_t n){
     return l&&at<=(uint64_t)LONG_MAX&&fseek(l->f,(long)at,SEEK_SET)==0&&fread(out,1,n,l->f)==n;
 }
@@ -31,6 +33,8 @@ Lexicon *lexicon_open(const char *vocabulary_path){
     cb_add(&path,"lexicon.bin");char *name=cb_take(&path);if(!name)return NULL;
     FILE*f=chat_fopen(name,"rb");free(name);if(!f)return NULL;
     Lexicon*l=calloc(1,sizeof(*l));if(!l){fclose(f);return NULL;}l->f=f;
+    l->directory=slash?chat_slice(vocabulary_path,(size_t)(slash-vocabulary_path)+1):chat_dup("");
+    if(!l->directory){lexicon_close(l);return NULL;}
     unsigned char h[28];
     if(!bytes(l,0,h,sizeof(h))||memcmp(h,"MDLEX001",8)){lexicon_close(l);return NULL;}
     l->nw=read32(h+8);l->ns=read32(h+12);l->ne=read32(h+16);l->nm=read32(h+20);l->np=read32(h+24);
@@ -46,7 +50,64 @@ Lexicon *lexicon_open(const char *vocabulary_path){
     if(ep){l->spelling_extended=chat_fopen(ep,"rb");free(ep);}
     return l;
 }
-void lexicon_close(Lexicon*l){if(l){fclose(l->f);if(l->spelling)fclose(l->spelling);if(l->spelling_extended)fclose(l->spelling_extended);free(l);}}
+static void ml_free(MlMap *m){for(size_t i=0;i<m->n;i++)free(m->entries[i].word);free(m->entries);free(m->by_id);*m=(MlMap){0};}
+void lexicon_close(Lexicon*l){if(l){fclose(l->f);if(l->spelling)fclose(l->spelling);if(l->spelling_extended)fclose(l->spelling_extended);for(size_t j=0;j<LEX_LANG_COUNT-2;j++)ml_free(l->ml+j);free(l->directory);free(l);}}
+static int ml_compare_id(const void *a,const void *b){
+    const MlEntry *x=*(MlEntry*const*)a,*y=*(MlEntry*const*)b;
+    return x->id==y->id?strcmp(x->word,y->word):x->id<y->id?-1:1;
+}
+/* Optional, locally installed indexes are loaded only for requested
+ * language coordinates. Corruption fails closed, not as a lookup miss
+ * in a different language. */
+static MlMap *ml_open(Lexicon *l,unsigned lang){
+    if(!l||lang<2||lang>=LEX_LANG_COUNT)return NULL;
+    MlMap *m=l->ml+lang-2;if(m->attempted)return m->valid?m:NULL;
+    m->attempted=true;
+    static const char *const codes[]={"fra","ita","por","spa","rus","hin","cmn"};
+    ChatBuf path={0};cb_fmt(&path,"%slexicon-%s.bin",l->directory,codes[lang-2]);char *name=cb_take(&path);
+    if(!name)return NULL;
+    FILE *f=chat_fopen(name,"rb");free(name);if(!f)return NULL;
+    unsigned char h[12];bool ok=fread(h,1,sizeof h,f)==sizeof h&&!memcmp(h,"MDMLX001",8);
+    size_t n=ok?read32(h+8):0;if(!n||n>500000)ok=false;
+    if(ok){m->entries=calloc(n,sizeof *m->entries);m->by_id=calloc(n,sizeof *m->by_id);ok=m->entries&&m->by_id;}
+    char word[513]={0};size_t previous=0;
+    for(size_t i=0;i<n&&ok;i++){
+        unsigned char row[7];if(fread(row,1,sizeof row,f)!=sizeof row){ok=false;break;}
+        size_t prefix=row[0],suffix=(size_t)row[1]|((size_t)row[2]<<8);uint32_t id=read32(row+3);
+        if(prefix>previous||prefix+suffix>512||!id||id%8<1||id%8>4||fread(word+prefix,1,suffix,f)!=suffix){ok=false;break;}
+        size_t z=prefix+suffix;word[z]=0;
+        if(!z||memchr(word,0,z)||!chat_utf8(word)){ok=false;break;}
+        if(i){int order=strcmp(m->entries[i-1].word,word);if(order>0||(!order&&m->entries[i-1].id>=id)){ok=false;break;}}
+        char *stored=chat_dup(word);if(!stored){ok=false;break;}
+        m->entries[i]=(MlEntry){stored,id};m->by_id[i]=m->entries+i;m->n++;previous=z;
+    }
+    if(ok&&(fgetc(f)!=EOF||ferror(f)))ok=false;
+    fclose(f);if(!ok){ml_free(m);m->attempted=true;return NULL;}
+    qsort(m->by_id,m->n,sizeof *m->by_id,ml_compare_id);m->valid=true;return m;
+}
+static bool ml_senses(Lexicon *l,const char *text,unsigned lang,unsigned pos,LexSenses *s){
+    MlMap *m=ml_open(l,lang);if(!m)return true;
+    char *key=chat_uc_map(text,strlen(text),UC_TO_FOLD);if(!key)return false;
+    for(char *p=key;*p;p++)if(*p=='_')*p=' ';
+    size_t a=0,z=m->n;
+    while(a<z){size_t i=a+(z-a)/2;if(strcmp(m->entries[i].word,key)<0)a=i+1;else z=i;}
+    for(size_t i=a;i<m->n&&!strcmp(m->entries[i].word,key);i++){
+        uint32_t id=m->entries[i].id;if(pos&&id%8!=pos)continue;
+        if(s->n==LEX_SENSE_MAX){s->limited=true;break;}
+        s->id[s->n++]=id;
+    }
+    free(key);return true;
+}
+static bool ml_labels(Lexicon *l,uint32_t id,unsigned lang,ChatBuf *b){
+    MlMap *m=ml_open(l,lang);if(!m)return true;size_t a=0,z=m->n,count=0;
+    while(a<z){size_t i=a+(z-a)/2;if(m->by_id[i]->id<id)a=i+1;else z=i;}
+    for(size_t i=a;i<m->n&&m->by_id[i]->id==id;i++){
+        if(count==24){cb_add(b,", …");break;}
+        if(count++)cb_add(b,", ");
+        cb_add(b,m->by_id[i]->word);
+    }
+    return !b->failed;
+}
 static bool word_row(Lexicon*l,uint32_t i,uint32_t out[4]){return i<l->nw&&row(l,l->word,i,4,out)&&out[3]<=LEX_JA&&out[0]<l->np&&out[1]<l->np;}
 static bool key_make(const char*s,char out[4096]){
     size_t n=0;bool space=false;
@@ -64,7 +125,8 @@ static bool word_order(Lexicon*l,uint32_t i,const char*key,unsigned lang,int *cm
     *cmp=strcmp(found,key);return true;
 }
 bool lexicon_senses(Lexicon*l,const char*text,unsigned lang,unsigned pos,LexSenses*s){
-    *s=(LexSenses){0};if(!l||!text||lang>LEX_JA||pos>LEX_ADV)return true;
+    *s=(LexSenses){0};if(!l||!text||lang>=LEX_LANG_COUNT||pos>LEX_ADV)return true;
+    if(lang>LEX_JA)return ml_senses(l,text,lang,pos,s);
     char key[4096];if(!key_make(text,key))return true;
     uint32_t hash=2166136261u;
     for(const unsigned char *p=(const unsigned char*)key;*p;p++)hash=(hash^*p)*16777619u;
@@ -99,6 +161,7 @@ bool lexicon_gloss(Lexicon*l,uint32_t id,char*out,size_t cap){
 }
 bool lexicon_labels(Lexicon*l,uint32_t id,unsigned lang,ChatBuf*b){
     if(!l)return false;
+    if(lang>LEX_JA)return ml_labels(l,id,lang,b);
     uint32_t a=0,z=l->nm,r[2],w[4];size_t count=0;
     while(a<z){uint32_t m=a+(z-a)/2;if(!row(l,l->member,m,2,r))return false;if(r[0]<id)a=m+1;else z=m;}
     for(uint32_t i=a;i<l->nm;i++){
@@ -357,10 +420,54 @@ static char *span(const char *s,size_t n){
     else if(n>=6&&!strncmp(t,"「",3)&&!strcmp(t+n-3,"」")){memmove(t,t+3,n-6);t[n-6]=0;}
     return t;
 }
+static const char *const ml_names[]={"English","Japanese","French","Italian","Portuguese","Spanish","Russian","Hindi","Chinese"};
+static bool ml_translation(Lexicon *l,const char *s,char **out,bool *handled){
+    const char *head="translate the word ";if(!prefix(s,head))return true;
+    s+=strlen(head);size_t n=strlen(s);while(n&&strchr(".?!",s[n-1]))n--;
+    int target=-1,source=-1;const char *end=s+n;
+    for(int lang=0;lang<LEX_LANG_COUNT;lang++){
+        size_t z=strlen(ml_names[lang]);
+        if(n>z+6&&prefix(end-z,ml_names[lang])&&prefix(end-z-6," into ")){target=lang;end-=z+6;break;}
+    }
+    if(target<0)return true;
+    for(int lang=0;lang<LEX_LANG_COUNT;lang++){
+        size_t z=strlen(ml_names[lang]);
+        if((size_t)(end-s)>z+6&&prefix(end-z,ml_names[lang])&&prefix(end-z-6," from ")){source=lang;end-=z+6;break;}
+    }
+    /* Older implicit bilingual forms retain exactly their established
+     * semantics. In a new target-language request the command language
+     * supplies the default source only when it is not specified. */
+    if(source<0&&target<=LEX_JA)return true;
+    if(source<0)source=LEX_EN;
+    if(source==target)return true;
+    char *word=span(s,(size_t)(end-s));if(!word)return false;
+    size_t z=strlen(word);if(z>=2&&word[0]=='"'&&word[z-1]=='"'){memmove(word,word+1,z-2);word[z-2]=0;}
+    if(!*word||strlen(word)>160||strpbrk(word,"\r\n;:?!")||strstr(word," and ")||strstr(word," or ")){free(word);return true;}
+    LexSenses sense={0};bool ok=lexicon_senses(l,word,(unsigned)source,LEX_ANY,&sense);
+    if(!ok||!sense.n||sense.limited){*handled=ok;free(word);return ok;}
+    ChatBuf b={0};size_t count=0;
+    for(size_t i=0;i<sense.n&&ok;i++){
+        ChatBuf labels={0};ok=lexicon_labels(l,sense.id[i],(unsigned)target,&labels);
+        if(ok&&labels.n){
+            char gloss[4096];ok=lexicon_gloss(l,sense.id[i],gloss,sizeof gloss);
+            if(ok){if(count++)ok=cb_add(&b,"\n");if(ok)ok=cb_fmt(&b,"%s — %s",labels.s,gloss);}
+        }
+        free(labels.s);
+    }
+    if(ok&&count){
+        if(count>1)ok=cb_add(&b,"\nSelect the translation that fits the intended sense.");
+        if(ok&&count<sense.n)ok=cb_add(&b,"\nSome source senses have no recorded equivalent.");
+        if(ok){*out=cb_take(&b);ok=*out!=NULL;*handled=ok;}
+    }
+    if(ok)*handled=true;
+    free(b.s);free(word);return ok;
+}
 bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
     *out=NULL;*handled=false;
     if(!input||strlen(input)>512||strpbrk(input,"\r\n;"))return true;
     const char*s=input;while(*s==' ')s++;
+    if(!ml_translation(l,s,out,handled))return false;
+    if(*handled)return true;
     const char*start=NULL,*end=NULL;bool en=chat_is_english(input);int target=-1;
     const char*defs[]={"define the word ","definition of the word ","meaning of the word ","what is the meaning of the word "};
     for(size_t i=0;i<sizeof(defs)/sizeof(*defs);i++)if(prefix(s,defs[i])){start=s+strlen(defs[i]);end=start+strlen(start);break;}
