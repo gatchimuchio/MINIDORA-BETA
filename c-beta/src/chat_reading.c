@@ -918,6 +918,89 @@ static bool reading_object_gap(const Knowledge *k,const char *body,const char *q
     if(ok&&best&&!conflict){ok=evidence_add(e,best,"提示資料（明示主体・述語・目的語）",proof,"reading-object-gap-v1");if(ok&&proper(actor)){*focus=chat_dup(actor);ok=*focus!=NULL;}}
     free(best);free(proof);free(actor);for(size_t j=0;j<ns;j++)free(parts[j]);free(parts);return ok;
 }
+/* Speech has a separate epistemic coordinate: quoted words are
+ * evidence of what was reported, never evidence that their content
+ * happened. Support both attribution orders and exact participant
+ * binding, independently of any declarative-sentence parser. */
+static bool speech_verb(const SpanWord *w){
+    static const char *const verbs[]={"say","ask","reply","answer","tell","shout","whisper","exclaim","remark","respond"};
+    for(size_t i=0;i<sizeof verbs/sizeof *verbs;i++)if(span_raw_is(w,verbs[i]))return true;
+    return false;
+}
+static bool speech_attribution(const Knowledge*k,const char*a,const char*z,const SpanWord *verb,char **actor){
+    *actor=NULL;
+    while(a<z&&(isspace((unsigned char)*a)||strchr(",.;:!?-",*a)))a++;
+    while(z>a&&(isspace((unsigned char)z[-1])||strchr(",.;:!?-",z[-1])))z--;
+    if(a==z||z-a>280)return true;
+    char *text=span(a,z);if(!text)return false;
+    SpanWord w[32];size_t n=span_words(text,w,32);bool ok=true;
+    if(n>=2&&n<32&&w[0].a==text){
+        size_t start=0,end=0;
+        if(span_past(k,w+n-1,verb)){start=0;end=n-1;}
+        else if(span_past(k,w,verb)){start=1;end=n;}
+        if(end>start&&end-start<=8){
+            char *name=span(w[start].a,w[end-1].z);
+            if(!name)ok=false;
+            else if(safe_subject(name)&&!pronoun(name)&&!find(name," not ")&&!find(name," never ")&&
+               !find(name," then ")&&!find(name," and ")){*actor=name;name=NULL;}
+            free(name);
+        }
+    }
+    free(text);return ok;
+}
+static bool reading_speech_gap(const Knowledge*k,const char*body,const char*question,Evidence*e,char**focus){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<3||n>=96)return true;
+    bool inverse=span_raw_is(q,"who"),forward=span_raw_is(q,"what")&&span_raw_is(q+1,"did");
+    /* Inverse question uses the reported verb in its inflected form.
+       Build the lemma from a unique reporting-verb surface. */
+    const char *const verbs[]={"say","ask","reply","answer","tell","shout","whisper","exclaim","remark","respond"};
+    SpanWord lemma={0};const SpanWord *verb=NULL;char *actor_query=NULL,*utterance_query=NULL;
+    if(forward&&n>=4&&speech_verb(q+n-1)){
+        verb=q+n-1;actor_query=span(q[2].a,q[n-2].z);
+        if(!actor_query)return false;
+        if(!safe_subject(actor_query)||pronoun(actor_query)){free(actor_query);return true;}
+    }else if(inverse){
+        for(size_t i=0;i<sizeof verbs/sizeof *verbs;i++){
+            SpanWord b={verbs[i],verbs[i]+strlen(verbs[i]),""};
+            if(span_past(k,q+1,&b)){if(verb){verb=NULL;break;}lemma=b;verb=&lemma;}
+        }
+        if(verb){utterance_query=span_clean(q[2].a,q[n-1].z);if(!utterance_query)return false;}
+    }
+    if(!verb){free(actor_query);free(utterance_query);return true;}
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(actor_query);free(utterance_query);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    char *best=NULL,*proof=NULL,*name_best=NULL;bool conflict=false,ok=true;
+    for(size_t i=0;i<ns&&ok;i++){
+        const char *s=parts[i],*open=strchr(s,'"');
+        if(!open)continue;
+        const char *close=strchr(open+1,'"');if(!close||strchr(close+1,'"')||close==open+1)continue;
+        char *pre=NULL,*post=NULL;
+        ok=speech_attribution(k,s,open,verb,&pre)&&speech_attribution(k,close+1,s+strlen(s),verb,&post);
+        if(!ok){free(pre);free(post);break;}
+        if(pre&&post&&!np_equal(pre,post)){free(pre);free(post);continue;}
+        const char *name=pre?pre:post;
+        if(!name){free(pre);free(post);continue;}
+        char *utterance=span_clean(open+1,close);if(!utterance){free(pre);free(post);continue;}
+        bool match=forward&&np_equal(name,actor_query);
+        if(inverse){
+            SpanWord x[96],y[96];size_t xn=span_words(utterance_query,x,96),yn=span_words(utterance,y,96);
+            match=xn&&xn==yn&&xn<96;
+            for(size_t j=0;j<xn&&match;j++)match=span_raw_equal(x+j,y+j);
+        }
+        if(match){
+            const char *value=inverse?name:utterance;
+            if(!best){best=chat_dup(value);proof=chat_dup(s);name_best=chat_dup(name);ok=best&&proof&&name_best;}
+            else if(!chat_equal(best,value)||!np_equal(name_best,name))conflict=true;
+        }
+        free(utterance);free(pre);free(post);
+    }
+    if(ok&&best&&!conflict){ok=evidence_add(e,best,"提示資料（発話主体・引用内容）",proof,"reading-speech-gap-v1");
+        if(ok&&proper(name_best)){*focus=chat_dup(name_best);ok=*focus!=NULL;}}
+    free(best);free(proof);free(name_best);free(actor_query);free(utterance_query);
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);return ok;
+}
 /* Narrative protagonist is a discourse coordinate, not an arbitrary
  * capitalized token. Require an explicit finite-action subject in
  * independent clauses and an unambiguous dominant repeated actor.
@@ -975,6 +1058,8 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
     bool narrative=false;
     if(!narrative_actor(k,body,question,e,focus,&narrative))return false;
     if(narrative)return true;
+    if(!reading_speech_gap(k,body,question,e,focus))return false;
+    if(e->n)return true;
     if(!reading_object_gap(k,body,question,e,focus))return false;
     if(e->n)return true;
     enum { SP_CAUSE,SP_TIME,SP_PLACE,SP_COUNT,SP_OBJECT,SP_PERSON,SP_DESC,SP_ACTION } kind;
@@ -1069,6 +1154,102 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
     }
     free(best);free(proof);for(size_t j=0;j<ns;j++)free(parts[j]);
     free(parts);return ok;
+}
+/* Project only explicitly asserted grammatical constituents. A
+ * conjunction is not a bag of tokens: each projected event must have
+ * an independently identifiable finite predicate and an explicit or
+ * grammatically shared subject. Quoted, conditional, subordinate and
+ * negated scopes are excluded rather than promoted to assertions. */
+static bool projection_scope(const char *s){
+    static const char *const barred[]={" or "," not "," never ","n't"," thought "," thinks "," believed "," believes "," imagined "," hoped "," wanted "," planned "," tried "," wished "," intended "," seemed "," appeared "," heard "," reported "," learned "," knew "," knows "," wondered "," asked "," that "," because "," before "," after "," while "," when "," until "," as if "," instead "," rather than "};
+    if(!safe_clause(s)||strpbrk(s,";:()"))return false;
+    for(size_t i=0;i<sizeof barred/sizeof *barred;i++)if(find(s,barred[i]))return false;
+    return true;
+}
+static bool projection_finite(const Knowledge *k,const SpanWord*w,bool shared){
+    if(span_raw_is(w,"was")||span_raw_is(w,"were")||span_raw_is(w,"is")||span_raw_is(w,"are")||span_raw_is(w,"had")||span_raw_is(w,"has"))return true;
+    char*word=span(w->a,w->z);if(!word)return false;
+    LexVerbs v={0};bool ok=lexical_verbs(k,word,&v);free(word);
+    if(ok)for(size_t i=0;i<v.count;i++)if(v.candidates[i].known&&(v.candidates[i].forms&(LX_PAST|LX_THIRD|(!shared?LX_BASE:0))))return true;
+    return false;
+}
+static char *projection_actor(const Knowledge*k,const char*s){
+    SpanWord w[96];size_t n=span_words(s,w,96);
+    if(n<2||n==96||w[0].a!=s||pronoun(w[0].stem))return NULL;
+    for(size_t i=1;i<n&&i<9;i++){
+        if(!projection_finite(k,w+i,false))continue;
+        char *a=span(s,w[i-1].z);if(!a)return NULL;
+        bool allowed=safe_subject(a)&&(proper(a)||span_article(w));
+        if(allowed)return a;
+        free(a);
+    }
+    return NULL;
+}
+static bool projection_candidate(const Knowledge*k,const char*clause,const char*source,const char*q,bool polar,Evidence*ev,char**focus){
+    Evidence local={0};char *actor=NULL;bool ok=true;
+    if(polar)ok=reading_polar_exact(k,clause,q,&local);
+    else ok=reading_object_gap(k,clause,q,&local,&actor);
+    for(size_t i=0;i<local.n&&ok;i++)ok=evidence_add(ev,local.e[i].value,"提示資料（明示節の文法的射影）",source,"reading-clause-projection-v1");
+    if(ok&&local.n&&actor&&!*focus){*focus=actor;actor=NULL;}
+    free(actor);evidence_free(&local);return ok;
+}
+bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,char**focus,bool polar){
+    *focus=NULL;
+    if(!body||!q||!chat_is_english(q))return true;
+    if(polar){if(!at(q,"did ")&&!at(q,"does ")&&!at(q,"do ")&&!at(q,"is ")&&!at(q,"are ")&&!at(q,"was ")&&!at(q,"were ")&&!at(q,"has ")&&!at(q,"have "))return true;}
+    else if(!at(q,"what ")&&!at(q,"which ")&&!at(q,"who "))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof *parts);if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t i=0;i<n&&ok;i++){
+        const char*s=parts[i];if(!projection_scope(s))continue;
+        /* A single conjunction between finite clauses. A list of
+         * objects is not a conjunction of propositions. */
+        const char *split=find(s," and ");size_t width=5;
+        const char *but=find(s," but ");if(but&&(!split||but<split)){split=but;width=5;}
+        if(split&&!find(split+width," and ")&&!find(split+width," but ")){
+            const char *end=split;while(end>s&&(isspace((unsigned char)end[-1])||end[-1]==','))end--;
+            char *left=span(s,end),*right=chat_trim(split+width);
+            if(!left||!right){free(left);free(right);ok=false;break;}
+            char *actor=projection_actor(k,left),*other=projection_actor(k,right);
+            SpanWord w[96];size_t nw=span_words(right,w,96);
+            if(actor&&nw>=2&&nw<96&&w[0].a==right){
+                if(other){
+                    ok=projection_candidate(k,left,s,q,polar,e,focus)&&projection_candidate(k,right,s,q,polar,e,focus);
+                }else if(projection_finite(k,w,true)){
+                    ChatBuf b={0};ok=cb_fmt(&b,"%s %s",actor,right);
+                    if(ok){char*verified=projection_actor(k,b.s);if(verified)ok=projection_candidate(k,left,s,q,polar,e,focus)&&projection_candidate(k,b.s,s,q,polar,e,focus);free(verified);}
+                    free(b.s);
+                }
+            }
+            free(actor);free(other);free(left);free(right);
+        }
+        /* Nonrestrictive subject-relative clauses have an exact,
+         * delimited antecedent. Keep main and relative assertions
+         * independent and never extract a clause from reported speech. */
+        const char *comma=strchr(s,',');
+        if(comma&&ok){
+            const char*rel=comma+1;while(isspace((unsigned char)*rel))rel++;
+            size_t skip=at(rel,"who ")?4:at(rel,"which ")?6:0;
+            const char *close=skip?strchr(rel+skip,','):NULL;
+            if(close&&!strchr(close+1,',')&&!split){
+                char *ante=span(s,comma);
+                if(!ante){ok=false;break;}
+                if(safe_subject(ante)&&!pronoun(ante)&&(proper(ante)||article(ante)!=ante)){
+                    ChatBuf r={0},m={0};
+                    ok=cb_fmt(&r,"%s %.*s",ante,(int)(close-rel-skip),rel+skip)&&cb_fmt(&m,"%s%s",ante,close+1);
+                    if(ok){char *ra=projection_actor(k,r.s),*ma=projection_actor(k,m.s);
+                        if(ra&&ma&&np_equal(ra,ante)&&np_equal(ma,ante))
+                            ok=projection_candidate(k,r.s,s,q,polar,e,focus)&&projection_candidate(k,m.s,s,q,polar,e,focus);
+                        free(ra);free(ma);}
+                    free(r.s);free(m.s);
+                }
+                free(ante);
+            }
+        }
+    }
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);
+    return ok;
 }
 char *reading_resolve_question(const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal

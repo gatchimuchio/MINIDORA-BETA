@@ -61,6 +61,12 @@ bool lang_quote_boundary(const char *begin,const char *close,const char *after){
     static const char *const reporting[]={"said","asked","replied","answered","whispered","shouted","exclaimed","added","remarked","responded"};
     for(size_t i=0;i<sizeof reporting/sizeof *reporting;i++)if(at(a,reporting[i])){
         const char *z=a+strlen(reporting[i]);while(isspace((unsigned char)*z))z++;
+        if(*z==','||*z==':'){
+            const char *next=z+1;while(isspace((unsigned char)*next))next++;
+            /* A second pre-attributed quotation starts a new speech
+               event after a completed preceding quoted sentence. */
+            if(*next=='"'||!strncmp(next,"“",3))return true;
+        }
         if(!*z||strchr(".,;!?",*z))return false;
     }
     return true;

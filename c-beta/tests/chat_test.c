@@ -2713,7 +2713,39 @@ int main(void){
     const char *nested[]={"Someone said \"yes\", \"no\" and \"maybe\".\n\n","Then we left.\n\n","The day ended."};
     check_sequence(extended,"Generate a passage with exactly 3 paragraphs, with paragraphs having the last sentence to be \"Someone said \"yes\", \"no\" and \"maybe\".\", \"Then we left.\", \"The day ended.\", respectively.",nested,3);
     check(extended,"What is the capital of ZzzUnknown? Answer in JSON.","{\"answer\":",false);
+    check(extended,"Que signifie chat ?","Catégorie",true);
+    check(extended,"Che cosa significa gatto?","Categoria",true);
+    check(extended,"O que significa gato?","Categoria",true);
+    check(extended,"¿Qué significa gato?","Categoría",true);
+    check(extended,"Что такое кошка?","Категория",true);
+    check(extended,"बिल्ली क्या है?","श्रेणी",true);
+    check(extended,"猫是什么？","上位概念",true);
+    check(extended,"Que signifie chat ? Répondez au format JSON.","{\"answer\":",true);
+    check(extended,"Passage: \"Leave it here,\" Mara replied.\nQuestion: What did Mara reply?","Leave it here",true);
+    check(extended,"Passage: \"I brought a compass,\" said Amina.\nQuestion: Who said I brought a compass?","Amina",true);
+    check(extended,"Passage: Mira said, \"We are ready.\" Mira said, \"I need more time.\"\nQuestion: What did Mira say?","cannot be established",false);
+    check(extended,"Passage: Mira polished the copper rail and inspected a broken compass.\nQuestion: What did Mira inspect?","broken compass",true);
+    check(extended,"Passage: A gardener, who collected roses, carried a basket.\nQuestion: What did the gardener collect?","roses",true);
+    check(extended,"Passage: Mira inspected a valve, and Dario polished a rail.\nQuestion: Did Dario polish a rail?","Yes",true);
+    check(extended,"Passage: Mira thought that Dario repaired a stand and Emil cleaned a lens.\nQuestion: Did Emil clean a lens?","cannot be established",false);
+    /* Exercise the projection independently of higher-priority graph paths. */
+    {Knowledge projected={0};assert(kb_open(&projected,config.knowledge_path,config.vocabulary_path,NULL));
+     Evidence e={0};char *focus=NULL;
+     const char *clause="Mira polished the copper rail and inspected a broken compass.";
+     assert(reading_clause_projection(&projected,clause,"What did Mira inspect?",&e,&focus,false));
+     assert(e.n==1&&strstr(e.e[0].value,"broken compass")&&!strcmp(e.e[0].document,clause));
+     evidence_free(&e);free(focus);focus=NULL;
+     assert(reading_clause_projection(&projected,"Mira thought that Dario repaired a stand and Emil cleaned a lens.","Did Emil clean a lens?",&e,&focus,true)&&!e.n);
+     evidence_free(&e);free(focus);kb_close(&projected);}
     md_chat_close(extended);
+    /* Representation regression must not depend on an uncontrolled search
+       provider returning a particular diagnostic or excerpt. */
+    MdChatConfig status_config=config;status_config.web_enabled=false;
+    MdChat *status=md_chat_open(&status_config);assert(status);
+    check(status,"What is the capital of ZzzUnknown? Do not use commas.","sufficient evidence",false);
+    check(status,"Also answer in JSON.","{\"answer\":",false);
+    check(status,"Also use no commas.","{\"answer\":",false);
+    md_chat_close(status);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;

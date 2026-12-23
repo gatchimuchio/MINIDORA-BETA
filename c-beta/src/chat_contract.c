@@ -448,6 +448,14 @@ static bool localized_clause(OutContract *c,const char *raw){
     static const char *const comma[]={"n'utilisez pas de virgules","ne mettez aucune virgule dans votre réponse","no uses comas","no utilices comas","non usare virgole","não use vírgulas","не используйте запятые","不要使用逗号","अल्पविराम का उपयोग न करें"};
     for(size_t j=0;j<sizeof json/sizeof *json&&!ok;j++)if(chat_equal(fold,json[j])){c->json=c->handled=ok=true;}
     for(size_t j=0;j<sizeof comma/sizeof *comma&&!ok;j++)if(chat_equal(fold,comma[j])){c->no_comma=c->handled=ok=true;}
+    static const char *const quote[]={
+        "entourez votre réponse de guillemets doubles","mettez toute votre réponse entre guillemets doubles","encierra toda tu respuesta entre comillas dobles","pon toda tu respuesta entre comillas dobles","racchiudi l'intera risposta tra virgolette doppie","racchiudi tutta la risposta tra virgolette doppie","coloque toda a sua resposta entre aspas duplas","coloque sua resposta inteira entre aspas duplas","将整个回答用双引号括起来","用双引号包裹整个回答","पूरे उत्तर को दोहरे उद्धरण चिह्नों में रखें"
+    };
+    for(size_t j=0;j<sizeof quote/sizeof *quote&&!ok;j++)if(chat_equal(fold,quote[j]))c->quoted=c->handled=ok=true;
+    static const char *const upper[]={"écrivez entièrement en majuscules","écrivez votre réponse en majuscules","escribe toda tu respuesta en mayúsculas","scrivi tutta la risposta in maiuscolo","escreva toda a resposta em letras maiúsculas"};
+    static const char *const lower[]={"écrivez entièrement en minuscules","écrivez votre réponse en minuscules","escribe toda tu respuesta en minúsculas","scrivi tutta la risposta in minuscolo","escreva toda a resposta em letras minúsculas"};
+    for(size_t j=0;j<sizeof upper/sizeof *upper&&!ok;j++)if(chat_equal(fold,upper[j]))c->uppercase=c->handled=ok=true;
+    for(size_t j=0;j<sizeof lower/sizeof *lower&&!ok;j++)if(chat_equal(fold,lower[j]))c->lowercase=c->handled=ok=true;
     free(fold);return ok;
 }
 static bool parse_clause(OutContract *c,const char *raw){
@@ -609,6 +617,23 @@ static bool outer_colon(const char *s){
         p++;
     }return false;
 }
+static bool localized_request_head(const char *input){
+    static const char *const heads[]={
+        "écris ","écrivez ","rédige ","rédigez ","explique ","expliquez ","décris ","décrivez ","donne ","donnez ","présente ","résume ","quel ","quelle ","quels ","quelles ","que signifie ","qu'est-ce ",
+        "escribe ","escriba ","redacta ","explica ","explique ","describe ","describa ","dame ","proporciona ","resume ","¿","qué ","cuál ","cuáles ","cómo ","por qué ",
+        "scrivi ","scriva ","redigi ","spiega ","descrivi ","fornisci ","elenca ","riassumi ","che cosa ","cosa ","quale ","quali ","come ","perché ",
+        "escreva ","escreve ","redija ","explique ","descreva ","forneça ","liste ","resuma ","o que ","qual ","quais ","como ","por que ",
+        "请","写","解释","描述","列出","总结","什么","如何","为什么","怎样","给出","介绍",
+        "कृपया ","लिखिए ","बताइए ","समझाइए ","वर्णन ","क्या ","कैसे ","क्यों "
+    };
+    char *s=chat_uc_map(input,strlen(input),UC_TO_FOLD);if(!s)return false;bool yes=false;
+    for(size_t j=0;j<sizeof heads/sizeof *heads&&!yes;j++)yes=at(s,heads[j]);
+    if(!yes&&strlen(s)>3){
+        static const char *const hindi[]={" लिखें"," बताएं"," बताइए"," समझाएं"," क्या है"," वर्णन करें"," सूची बनाएं"};
+        for(size_t j=0;j<sizeof hindi/sizeof *hindi&&!yes;j++)yes=find(s,hindi[j])!=NULL;
+    }
+    free(s);return yes;
+}
 static bool request_head(const char *input){
     /* Never reinterpret instructions in a premise, source payload, or
        external-effect command. The content parser retains those scopes. */
@@ -617,7 +642,7 @@ static bool request_head(const char *input){
     for(size_t i=0;i<sizeof(head)/sizeof(*head);i++)if(at(input,head[i]))return true;
     const char *const ja[]={"書いて","作って","生成して","説明して","教えて","計算して","換算して","答えて","比較して","観点に追加して","節を追加して","節を削除して","同じ形式で","同じように","とは","何ですか","？"};
     for(size_t i=0;i<sizeof(ja)/sizeof(*ja);i++)if(chat_contains(input,ja[i]))return true;
-    return false;
+    return localized_request_head(input);
 }
 const char *contract_continuation_body(const char *input){
     static const char *const wrappers[]={"Same format:","Use the same format:","Keep the same format:","In the same format,","Using the same format,","同じ形式で：","同じ形式で、","同じ書式で：","同じ書式で、"};

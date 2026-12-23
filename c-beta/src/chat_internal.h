@@ -123,7 +123,7 @@ struct MdChat {
     ReferenceStore references;ReferenceDoc reading;
     EventGraph reading_events;ReadIndex reading_index;bool reading_active,reference_control;
     ResultSet result,pending_result,answer_form_result;
-    FormSnapshot answer_form,pending_form;
+    FormSnapshot answer_form,pending_form,status_form;
     WriterState *answer_writer,*pending_writer;
     OutContract session_format,session_temporary;char *session_format_source,*session_temporary_source;size_t session_format_revision,session_remaining;
     bool answer_form_document,pending_form_document,writer_followup;
