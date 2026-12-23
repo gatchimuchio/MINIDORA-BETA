@@ -1249,3 +1249,16 @@ All official aggregate groups retained or improved (floating-point rounding tole
 Earlier integration candidate `6dc21f834a5a3aefcae4cfad5b183c609744f12e` failed AddressSanitizer on absent relation-marker index arithmetic and was not adopted. The corrected revision passed leak-enabled CI and independent scoring. CoQA aggregate remains near the bottom of the scale: only 152/2381 WHAT and 7/638 DID questions reached internal resolution; full meaning extraction, discourse and instruction composition remain incomplete. R01–R13 OPEN; BETA_COMPLETE=false.
 
 [Aggregate evidence](evidence/oracle-observation-20261224-semantic-extraction/aggregate.json).
+
+
+## Follow-up — integrated semantic extraction and multilingual JSON contracts (2026-12-24 JST)
+
+Adopted implementation [`189e553490cb0a70f1f57a608475c56be0ff8851`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/189e553490cb0a70f1f57a608475c56be0ff8851), merging independently verified semantic-extraction main `471bdc880695bdd3aa2241a5edd149c2683d1c0a` and multilingual contract candidate `e0bf7533a62fa0eefdbfa4ffd55ecd894f60ec11`. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51436923885), [actual WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51436923907), [fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51436962966) all passed; 2,032 native dialogue turns.
+
+| Official benchmark | Previous main | Integrated | Target |
+|---|---:|---:|---:|
+| CoQA EM / F1 | 1.9 / 2.9% | 1.9 / 2.9% | 98.4373 / 99.5703% |
+| Multi-IF pooled average | 17.2610% | **17.7034%** | 100% |
+| COLLIE | 2,080 / 2,080 | 2,080 / 2,080 | 100% |
+
+All official aggregate group metrics retained or increased; all 23,510 inputs were returned through the ordinary API. JSON format strict passes increased from 0 to 217 of 829 instructions by explicit multilingual response-format intent, serializing unresolved status without promoting it to accepted content. Source-local nominal composition, bounded quantity and ownership relations remain connected to the existing HDS decision core. CoQA internal closure changed from 398 to 397 (not a correctness metric); official EM/F1 were unchanged in every domain. No dataset, answer key, scorer, decision core, or frozen implementation changed. CoQA and Multi-IF remain substantially below target; R01–R13 OPEN, BETA_COMPLETE=false. [Aggregate evidence](evidence/oracle-observation-20261224-integrated-semantic-json/aggregate.json).
