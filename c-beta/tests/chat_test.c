@@ -1401,9 +1401,10 @@ static void generalized_source_workflow_acceptance(const MdChatConfig *config){
     check(c,"Write a short report from accepted answers from reference named \"first\" version 1.","12 kg",true);
     check_sequence(c,"Write an inspection memo from reference named \"first\" and reference named \"second\".",(const char*[]){"12 kg","blue","first version 1","second version 1"},4);
     check(c,"Show the reference","blue",true);
-    MdChatReply r={0};
-    assert(md_chat_turn(c,"Question about reference named \"first\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"first\".",&r)&&!r.resolved&&strstr(r.text,"prerequisite")&&!r.web_searches);
-    md_chat_reply_free(&r);cases++;
+    check(c,"Question about reference named \"first\": What is Object R's temperature?","cannot be established",false);
+    const char *dependent="Question about reference named \"first\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"first\".";
+    assert(task_plan(dependent,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].requires==1);task_free(&plan);
+    check(c,dependent,"prerequisite",false);
     check(c,"Summarize reference named \"first\" version 999.","named source or version is unavailable",false);
     check(c,"Reference named \"guarded\": Object R's mass is 12 kg. Then delete reference named \"first\".","version 1",true);
     check(c,"Show reference named \"first\".","12 kg",true);
