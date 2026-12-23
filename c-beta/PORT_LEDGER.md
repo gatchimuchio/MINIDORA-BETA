@@ -632,3 +632,8 @@ CI jobs passed. BETA_COMPLETE=false; frozen systems unchanged.
 ### Japanese source-local discourse continuation
 
 Implementation `e5958ce40b9bbacb08f279641d64487e1aed63a9`: reverse/forward dictionary-attested morphology, explicit Japanese document-local event and state discourse, time and negation, source focus, retained conditional inference. 1,276 independent normal-entry dialogue turns, native Linux/Windows/sanitizers and actual WebRun all passed. Frozen systems unchanged; BETA_COMPLETE=false. Independent scores unchanged; see BENCHMARKS.md.
+
+
+### Attributed proposition and purpose continuation
+
+Implementation `fbc0ba7a19524da6fabe5543920491a865889ad6`: attributed and intentional content, purpose/destination separation, compositional interrogatives and lexical POS observations integrated in the source graph and authoring observation. All 1,299 independent normal-entry dialogue turns, Linux/Windows/sanitizer and actual WebRun CI passed. Frozen systems unchanged; BETA_COMPLETE=false. Public scores unchanged; see BENCHMARKS.md.
