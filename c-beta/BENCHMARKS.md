@@ -868,3 +868,19 @@ All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport er
 | COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
 
 All 23,510 inputs returned, zero API rejection/runtime WebRun calls/transport errors. Internal closures unchanged: CoQA 110/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. The integrated request and result flow is a bounded functional improvement; aggregate external evaluation scores have not improved. Maximum attainable scores remain unmet (CoQA EM ceiling 98.4373042715771%). [Aggregate evidence](evidence/oracle-observation-20261223-source-workflows). No benchmark items or answer adaptations. BETA_COMPLETE=false.
+
+
+## Follow-up — Source-bound query cursors, answer archives and modifier boundaries (2026-12-23 JST)
+
+[a634aea](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a634aeac9d57d86142fb527b974391862c7fe9d8) passed 1,418 independent requirement/regression turns; [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323443487): 1,418 requirement/regression turns; Linux, Windows and ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323443439) passed. [Independent fixed-oracle CI 51323870752](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51323870752) succeeded. The fixed official datasets, checker code, seed, ordinary API, WEB=0 and verified lexical digest are unchanged.
+
+| Official evaluation | Previous main | Rejected broader candidate | Released integration |
+|---|---:|---:|---:|
+| CoQA EM | 0.5% | 0.4% | 0.5% |
+| CoQA F1 | 0.9% | 0.8% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.01160254990843% | 17.01160254990843% | 17.01160254990843% |
+| COLLIE | 102/2080 | 102/2080 | 102/2080 |
+
+All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). Scores are unchanged from main. Internal closures: CoQA 109/7,983 (previously 110), Multi-IF 1,235/13,447, COLLIE 0/2,080. Internal closure is not correctness. Maximum attainable scores are unmet. The broader pronoun-resolution candidates (`f0bcc0c`, `a71ff2ac`) passed their native tests but measured CoQA EM 0.4% / F1 0.8%, below the verified main 0.5% / 0.9%; other official scores remained unchanged. They remain on separate verification branches, not released. The new cursor/archive and modifier grammar were independently integrated on main, retaining the hypothesis-isolation correction but not the broader pronoun-resolution change. Aggregate evidence for the rejected candidates is preserved; no individual benchmark input or output was consulted.
+
+[Aggregate released evidence](evidence/oracle-observation-20261223-source-cursors-stable), [previous hypothesis candidate](evidence/oracle-observation-20261223-source-hypotheses), [broader combined candidate](evidence/oracle-observation-20261223-source-cursors-candidate). No benchmark item or checker adaptations. BETA_COMPLETE=false.
