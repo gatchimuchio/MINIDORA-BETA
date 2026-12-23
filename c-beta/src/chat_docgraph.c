@@ -816,8 +816,29 @@ static bool described_class(const DocGraph *g,const Clause *c,const char *value,
     }
     return false;
 }
+/* A plural class request denotes a set of observations, not mutually
+ * exclusive alternatives for a scalar coordinate. Preserve all matched
+ * role values and their proofs; do not turn unrelated scalar property
+ * assertions into a set merely because multiple candidates exist. */
+static bool plural_request(const DQuery *q){
+    if(q->polar||q->count||q->open||!q->class_name||one(q->c.lemma,"be|seem|become|remain|weigh|cost|mean|equal"))return false;
+    Tokens t;tokens(q->class_name,&t);return t.n&&!t.limited&&lexical_nominal_plural(t.t[t.n-1].word);
+}
+static bool set_evidence(Evidence *dest,const Evidence *members){
+    ChatBuf values={0},proof={0};size_t distinct=0;bool ok=true;
+    for(size_t i=0;i<members->n&&ok;i++){
+        const MdDecisionEvidence *m=&members->e[i];bool seen=false;
+        for(size_t j=0;j<i;j++)if(chat_equal(m->value,members->e[j].value))seen=true;
+        if(!seen){if(distinct++)ok=cb_add(&values,"; ");if(ok)ok=cb_add(&values,m->value);}
+        if(ok&&i)ok=cb_add(&proof,"\n");
+        if(ok)ok=cb_add(&proof,m->document);
+    }
+    if(ok&&distinct)ok=evidence_add(dest,values.s,"提示資料（複数の明示的参与者）",proof.s,"docgraph-set-v1");
+    free(values.s);free(proof.s);return ok;
+}
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false;
+    bool possible=false,exact=false,plural=plural_request(q),limited=false;
+    Evidence members={0};
     for(size_t i=0;i<g->n;i++){
         const Clause *c=&g->v[i];IdentityProof proof={0};
         RefMatch m=query_match(g,c,q,&proof);
@@ -845,18 +866,25 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         char *literal=NULL;
         if(!q->polar&&c->role[COMP]&&val==c->role[COMP]){
             if(c->complement==C_DECLARATIVE&&strlen(val)>5)shown=val+5;
-            else if(c->complement==C_QUOTATION){size_t n=strlen(val),w=quote_width(val);if(n>2*w){literal=chat_slice(val+w,n-2*w);if(!literal){free(qty);return false;}shown=literal;}}
+            else if(c->complement==C_QUOTATION){size_t n=strlen(val),w=quote_width(val);if(n>2*w){literal=chat_slice(val+w,n-2*w);if(!literal){free(qty);evidence_free(&members);return false;}shown=literal;}}
         }
         if(c->role[COMP]||c->role[PURPOSE]||c->role[TOPIC])r->semantic_used=true;
         char *document=identity_document(g,c->source,&proof);
-        bool added=document&&(r->conflict||evidence_add(e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
-        free(literal);free(document);free(qty);if(!added)return false;
+        if(plural&&members.n==CHAT_EVIDENCE_MAX)limited=true;
+        bool added=document&&(r->conflict||limited||evidence_add(plural?&members:e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
+        free(literal);free(document);free(qty);if(!added){evidence_free(&members);return false;}
         if(proof.n)r->identity_used=true;
         if(proof.predicate_a||proof.class_term||proof.category_count)r->lexical_used=true;
         const char *focus=q->ask==ACTOR?c->role[ACTOR]:q->c.role[ACTOR]?q->c.role[ACTOR]:c->role[ACTOR];
         RefTarget f=referent(g,focus,c->tense);
-        if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus))return false;
+        if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus)){evidence_free(&members);return false;}
     }
+    if(plural&&exact){
+        r->semantic_used=true;
+        if(limited||g->limited){r->blocked=true;r->handled=true;evidence_free(e);}
+        else if(!r->conflict&&!r->identity_blocked&&!set_evidence(e,&members)){evidence_free(&members);return false;}
+    }
+    evidence_free(&members);
     if(r->identity_blocked){r->handled=r->blocked=true;if(e->n)r->conflict=true;}
     if(r->conflict||r->identity_blocked){evidence_free(e);free(r->focus);r->focus=NULL;}
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
