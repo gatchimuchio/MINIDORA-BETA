@@ -2782,6 +2782,19 @@ int main(void){
     check(extended,"Passage: In April of 1987, the elderly red-haired gardener traveled to Paris.\nQuestion: What month did the red-haired gardener travel to Paris?","April",true);
     check(extended,"Passage: In April of 1987, the elderly red-haired gardener traveled to Paris.\nQuestion: What year did the red-haired gardener travel to Paris?","1987",true);
     check(extended,"Passage: The elderly red-haired gardener worked at the station.\nQuestion: Where did the red-haired gardener work?","station",true);
+    check(extended,"Passage: He bought a bicycle at the market.\nQuestion: What did he buy?","bicycle",true);
+    check(extended,"Passage: She worked at the clinic on Tuesday.\nQuestion: Where did she work?","clinic",true);
+    check(extended,"Passage: He bought a bicycle at the market.\nQuestion: Did he buy a bicycle?","Yes",true);
+    check(extended,"Passage: He bought a bicycle. He bought a compass.\nQuestion: What did he buy?","cannot be established",false);
+    check(extended,"Passage: He bought a bicycle.\nQuestion: What did she buy?","cannot be established",false);
+    check(extended,"Passage: He did not buy a bicycle.\nQuestion: Did he buy a bicycle?","No",true);
+    check(extended,"Passage: Mira said to Dario, \"Bring the blue folder.\"\nQuestion: What did Mira say to Dario?","Bring the blue folder",true);
+    check(extended,"Passage: He replied, \"Bring the blue folder.\"\nQuestion: What did he say?","Bring the blue folder",true);
+    check(extended,"Passage: Mira told Dario, \"Bring the blue folder.\"\nQuestion: What did Mira tell Dario?","Bring the blue folder",true);
+    check(extended,"Passage: Mira replied, “Bring the blue folder before noon.”\nQuestion: Who replied bring the blue folder?","Mira",true);
+    check(extended,"Passage: Mira said to Dario, \"Bring the blue folder.\"\nQuestion: What did Mira say to Rolf?","cannot be established",false);
+    check(extended,"Passage: Mira said, \"Dario broke the valve.\"\nQuestion: Did Dario break the valve?","cannot be established",false);
+    check(extended,"Passage: He bought a bicycle. He did not buy a bicycle.\nQuestion: What did he buy?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

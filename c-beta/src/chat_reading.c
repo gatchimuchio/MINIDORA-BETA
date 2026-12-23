@@ -1019,6 +1019,132 @@ static bool reading_speech_gap(const Knowledge*k,const char*body,const char*ques
     for(size_t i=0;i<ns;i++)free(parts[i]);
     free(parts);return ok;
 }
+/* Reported speech is an attributed source relation. Recover speaker,
+ * recipient and the literal utterance independently of the content's
+ * truth. Ordinary quote pairs and typographic double quotes share this
+ * path. A question may name the recipient or quote a distinctive
+ * contiguous portion of the utterance. */
+typedef struct {char *speaker,*recipient;} ReadSpeech;
+static void read_speech_free(ReadSpeech*x){free(x->speaker);free(x->recipient);*x=(ReadSpeech){0};}
+static bool read_speech_verb(const Knowledge*k,const SpanWord*w,const char*requested){
+    static const char *const verbs[]={"say","ask","reply","answer","tell","shout","whisper","exclaim","remark","respond","announce","explain","cry","call"};
+    for(size_t i=0;i<sizeof verbs/sizeof *verbs;i++){
+        if(!chat_equal(requested,"say")&&!chat_equal(requested,verbs[i]))continue;
+        SpanWord base={verbs[i],verbs[i]+strlen(verbs[i]),""};
+        if(span_past(k,w,&base)||span_inflected(k,w,&base,LX_THIRD)||span_raw_equal(w,&base))return true;
+    }
+    return false;
+}
+static bool read_speech_nominal(const char*s){
+    return s&&safe_subject(s)&&!find(s," not ")&&!find(s," never ")&&!find(s," then ")&&!find(s," and ")&&!find(s," to ")&&!find(s," or ");
+}
+static bool read_speech_roles(const Knowledge*k,const char*a,const char*z,const char*requested,ReadSpeech*out){
+    *out=(ReadSpeech){0};
+    while(a<z&&(isspace((unsigned char)*a)||strchr(",.;:!?-",*a)))a++;
+    while(z>a&&(isspace((unsigned char)z[-1])||strchr(",.;:!?-",z[-1])))z--;
+    if(a==z||z-a>260)return true;
+    char *text=span(a,z);if(!text)return false;
+    SpanWord w[48];size_t n=span_words(text,w,48);bool ok=true;
+    if(n<2||n==48||w[0].a!=text||find(text," if ")||find(text," would ")||find(text," might ")||find(text," not ")||find(text," never ")){free(text);return true;}
+    for(size_t v=0;v<n&&ok;v++){
+        if(!read_speech_verb(k,w+v,requested))continue;
+        size_t sa=0,sz=v,ra=n,rz=n;
+        if(v){
+            while(sz>1&&span_adverb(k,w+sz-1))sz--;
+            size_t tail=v+1;while(tail<n&&span_adverb(k,w+tail))tail++;
+            if(tail<n){
+                if(span_raw_is(w+tail,"to"))ra=tail+1;
+                else if(chat_equal(requested,"tell")||chat_equal(requested,"ask"))ra=tail;
+                else continue;
+                if(ra>=n)continue;
+            }
+        }else{
+            sa=1;sz=n;
+            while(sz>sa+1&&span_adverb(k,w+sz-1))sz--;
+            for(size_t j=sa+1;j<sz;j++)if(span_raw_is(w+j,"to")){ra=j+1;sz=j;break;}
+        }
+        if(sz<=sa||sz-sa>8||(ra<rz&&rz-ra>8))continue;
+        char *speaker=span(w[sa].a,w[sz-1].z),*recipient=ra<rz?span(w[ra].a,w[rz-1].z):NULL;
+        if(!speaker||(ra<rz&&!recipient)){free(speaker);free(recipient);ok=false;break;}
+        if(!read_speech_nominal(speaker)||(recipient&&!read_speech_nominal(recipient))){free(speaker);free(recipient);continue;}
+        if(out->speaker&&(!np_equal(out->speaker,speaker)||((out->recipient||recipient)&&!np_equal(out->recipient,recipient)))){
+            free(speaker);free(recipient);read_speech_free(out);break;
+        }
+        if(!out->speaker){out->speaker=speaker;out->recipient=recipient;}else{free(speaker);free(recipient);}
+    }
+    free(text);return ok;
+}
+static bool read_speech_match(const char*asked,const char*actual){
+    if(!asked||!actual)return false;
+    if(np_equal(asked,actual))return true;
+    SpanWord q[32],w[32];size_t nq=span_words(asked,q,32),nw=span_words(actual,w,32);
+    return nq<32&&nw<32&&span_subject_description(q,nq,w,nw);
+}
+static bool read_quote_fragment(const char*asked,const char*actual){
+    SpanWord q[96],w[256];size_t nq=span_words(asked,q,96),nw=span_words(actual,w,256);
+    if(!nq||nq==96||nw==256||nq>nw)return false;
+    if(nq<3&&nq!=nw)return false;
+    for(size_t i=0;i+nq<=nw;i++){
+        bool match=true;for(size_t j=0;j<nq;j++)if(!span_raw_equal(q+j,w+i+j))match=false;
+        if(match)return true;
+    }
+    return false;
+}
+static bool reading_dialogue_quote(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<3||n==96)return true;
+    bool forward=span_raw_is(q,"what")&&span_raw_is(q+1,"did"),inverse=span_raw_is(q,"who");
+    if(!forward&&!inverse)return true;
+    char *speaker=NULL,*recipient=NULL,*utterance=NULL,*verb=NULL;
+    static const char *const verbs[]={"say","ask","reply","answer","tell","shout","whisper","exclaim","remark","respond","announce","explain","cry","call"};
+    if(forward){
+        for(size_t v=3;v<n&&!verb;v++)for(size_t j=0;j<sizeof verbs/sizeof *verbs;j++){
+            if(!span_raw_is(q+v,verbs[j]))continue;
+            size_t a=v+1;if(a<n&&span_raw_is(q+a,"to"))a++;
+            else if(a<n&&!chat_equal(verbs[j],"ask")&&!chat_equal(verbs[j],"tell"))continue;
+            speaker=span(q[2].a,q[v-1].z);recipient=a<n?span(q[a].a,q[n-1].z):NULL;verb=chat_dup(verbs[j]);break;
+        }
+    }else{
+        for(size_t j=0;j<sizeof verbs/sizeof *verbs;j++){
+            SpanWord base={verbs[j],verbs[j]+strlen(verbs[j]),""};
+            if(span_past(k,q+1,&base)){if(verb){free(verb);verb=NULL;break;}verb=chat_dup(verbs[j]);}
+        }
+        if(verb)utterance=span(q[2].a,q[n-1].z);
+    }
+    if(!verb||(forward&&(!speaker||!read_speech_nominal(speaker)||(recipient&&!read_speech_nominal(recipient))))||(inverse&&!utterance)){
+        free(speaker);free(recipient);free(utterance);free(verb);return true;
+    }
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(speaker);free(recipient);free(utterance);free(verb);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<ns&&ok;i++){
+        const char *s=parts[i];const char *open=strchr(s,'"'),*curly=strstr(s,"“");size_t width=1;
+        if(curly&&(!open||curly<open)){open=curly;width=3;}
+        if(!open)continue;
+        const char *close=width==1?strchr(open+1,'"'):strstr(open+3,"”");
+        if(!close||close==open+width||strchr(close+width,'"')||strstr(close+width,"“"))continue;
+        ReadSpeech pre={0},post={0};ok=read_speech_roles(k,s,open,verb,&pre)&&read_speech_roles(k,close+width,s+strlen(s),verb,&post);
+        if(ok&&pre.speaker&&post.speaker&&!np_equal(pre.speaker,post.speaker)){read_speech_free(&pre);read_speech_free(&post);continue;}
+        ReadSpeech *x=pre.speaker?&pre:&post;
+        if(ok&&x->speaker){
+            char *quoted=span_clean(open+width,close);
+            if(quoted){
+                bool match=forward?read_speech_match(speaker,x->speaker)&&(!recipient||read_speech_match(recipient,x->recipient)):
+                    !pronoun(x->speaker)&&read_quote_fragment(utterance,quoted);
+                if(match){
+                    const char *value=forward?quoted:x->speaker;
+                    if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+                    else ok=evidence_add(e,value,"提示資料（発話主体・受け手・引用内容）",s,"reading-dialogue-quote-v1");
+                }
+                free(quoted);
+            }
+        }
+        read_speech_free(&pre);read_speech_free(&post);
+    }
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);free(speaker);free(recipient);free(utterance);free(verb);
+    if(limited)evidence_free(e);
+    return ok;
+}
 /* Narrative protagonist is a discourse coordinate, not an arbitrary
  * capitalized token. Require an explicit finite-action subject in
  * independent clauses and an unambiguous dominant repeated actor.
@@ -1652,6 +1778,74 @@ static bool read_pronoun_projection(const Knowledge *k,const char *previous,cons
     free(actor);free(clause.s);free(proof.s);return ok;
 }
 
+/* A pronoun in a question is a requested reference coordinate, not
+ * a reason to discard every source assertion with the same explicit
+ * pronoun. When the document has not licensed a named antecedent, keep
+ * the participant uninstantiated. A local internal nominal marks just
+ * that role while the existing clause reader tests the complete
+ * predicate and arguments. Only original source values are retained;
+ * the marker cannot be an answer or become a conversation focus. */
+static bool read_pronoun_coordinate(const Knowledge*k,const char*body,const char*question,Evidence*out,bool*polar){
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<3||nq==96)return true;
+    bool closed=read_aux_do(q)||read_aux_be(q);
+    bool wh=span_raw_is(q,"what")||span_raw_is(q,"where")||span_raw_is(q,"when")||
+        span_raw_is(q,"why")||span_raw_is(q,"how")||span_raw_is(q,"who")||span_raw_is(q,"which");
+    if(!closed&&!wh)return true;
+    size_t a=closed?0:1;
+    while(a<nq&&a<6&&!read_aux_do(q+a)&&!read_aux_be(q+a))a++;
+    if(a>=nq||a+2>=nq||a>=6)return true;
+    size_t p=a+1;bool possessive=span_raw_is(q+p,"his")||span_raw_is(q+p,"her")||span_raw_is(q+p,"its")||span_raw_is(q+p,"their");
+    if(!possessive&&!pronoun(q[p].stem))return true;
+    if(!possessive&&(span_raw_is(q+p,"him")||span_raw_is(q+p,"her")||span_raw_is(q+p,"them")))return true;
+    const char *marker="the referenced participant";
+    if(find(body,marker)||find(question,marker))return true;
+    /* Another third-person pronoun in the same question would add a
+       second unresolved reference coordinate. Do not conflate them. */
+    for(size_t j=p+1;j<nq;j++)if(pronoun(q[j].stem)||span_raw_is(q+j,"his")||span_raw_is(q+j,"its")||span_raw_is(q+j,"their"))return true;
+    ChatBuf bound={0};bool ok=cb_addn(&bound,question,(size_t)(q[p].a-question))&&cb_add(&bound,marker);
+    if(ok&&possessive)ok=cb_add(&bound,"'s");
+    if(ok)ok=cb_add(&bound,q[p].z);
+    if(!ok){free(bound.s);return false;}
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){free(bound.s);return false;}
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool limited=false,opposed=false;
+    for(size_t i=0;i<n&&ok;i++){
+        const char *source=parts[i];SpanWord w[256];size_t nw=span_words(source,w,256);
+        if(nw<2||nw==256||!safe_clause(source)||!span_raw_equal(q+p,w))continue;
+        if(!closed&&(find(source," not ")||find(source," never ")||find(source,"n't"))){
+            /* The same explicit pronoun and action with a negation
+               makes its affirmative reading uncertain. */
+            for(size_t x=p+1;x<nq;x++)if(span_finite_action(k,q+x,false)||span_finite_action(k,q+x,true))
+                for(size_t y=1;y<nw;y++)if(span_eq(q+x,w+y)||span_past(k,w+y,q+x))opposed=true;
+            continue;
+        }
+        ChatBuf clause={0};ok=cb_add(&clause,marker);
+        if(ok&&possessive)ok=cb_add(&clause,"'s");
+        if(ok)ok=cb_add(&clause,w[0].z);
+        Evidence local={0};char *focus=NULL,*value=NULL;
+        if(ok&&closed)ok=reading_polar_exact(k,clause.s,bound.s,&local);
+        else if(ok){
+            ok=read_role_clause(k,clause.s,bound.s,&value);
+            if(ok&&value)ok=evidence_add(&local,value,"提示資料（代名詞に明示された役割）",source,"reading-pronoun-coordinate-v1");
+            if(ok&&!local.n)ok=read_attribute_query(k,clause.s,bound.s,&local);
+            if(ok&&!local.n)ok=reading_span_query(k,clause.s,bound.s,&local,&focus);
+        }
+        for(size_t j=0;j<local.n&&ok;j++){
+            const char *answer=local.e[j].value;
+            if(!answer||find(answer,marker))continue;
+            /* An uninstantiated pronoun never proves a named identity.
+               All matching source values are exposed to HDS. */
+            if(out->n>=CHAT_EVIDENCE_MAX){limited=true;break;}
+            ok=evidence_add(out,answer,"提示資料（代名詞と述語の明示された対応）",source,"reading-pronoun-coordinate-v1");
+        }
+        free(value);free(focus);evidence_free(&local);free(clause.s);
+    }
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);free(bound.s);
+    if(limited||opposed)evidence_free(out);
+    if(ok&&out->n)*polar=closed;
+    return ok;
+}
 /* The full-text reader also supports answer spans whose requested
  * coordinate appears in a nominal construction rather than a complete
  * simple predicate clause (apposition, a cardinal measurement or an
@@ -1787,6 +1981,8 @@ bool reading_expanded_query(const Knowledge *k,const char *body,const char *ques
     }
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);if(ok&&e->n)*polar=is_polar;
+    if(ok&&!e->n&&!is_polar)ok=reading_dialogue_quote(k,body,question,e);
+    if(ok&&!e->n)ok=read_pronoun_coordinate(k,body,question,e,polar);
     return ok;
 }
 
