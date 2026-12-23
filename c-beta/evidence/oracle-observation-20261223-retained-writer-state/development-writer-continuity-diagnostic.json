@@ -1,0 +1,948 @@
+{
+  "kind": "author-created development diagnostic, not independently held-out or official",
+  "method": "fresh normal API session per group; closure status and required/forbidden substrings, nonempty line count and case where specified; no official benchmark items or answers",
+  "fixtures": [
+    [
+      {
+        "query": "Write an article about compiler covering input and output.",
+        "contains": [
+          "source program",
+          "translated program representation"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Do the same for interpreter.",
+        "contains": [
+          "program representation",
+          "result of program execution"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Make it exactly 2 sentences.",
+        "contains": [
+          "program representation",
+          "result of program execution"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Also cover definition.",
+        "contains": [
+          "program representation",
+          "result of program execution",
+          "definition"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Show the draft.",
+        "contains": [
+          "result of program execution"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "Compare CPU and GPU covering definition and use.",
+        "contains": [
+          "CPU",
+          "GPU",
+          "general-purpose instruction execution",
+          "massively parallel computations"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Make it exactly 4 sentences.",
+        "contains": [
+          "general-purpose instruction execution",
+          "massively parallel computations"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Also cover a completely unspecified property.",
+        "contains": [
+          "Insufficient evidence"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": false
+      },
+      {
+        "query": "Show the previous answer.",
+        "contains": [
+          "CPU",
+          "GPU"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "MapleInstrumentQ's mass is 12 kg.",
+        "contains": [
+          "12 kg"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "MapleInstrumentQ's color is yellow.",
+        "contains": [
+          "yellow"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Write an article about MapleInstrumentQ covering mass.",
+        "contains": [
+          "12 kg",
+          "Speaker statement"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Also cover color.",
+        "contains": [
+          "12 kg",
+          "yellow",
+          "Speaker statement"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Write a report about MapleInstrumentQ from our conversation.",
+        "contains": [
+          "12 kg",
+          "yellow"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "MapleInstrumentQ's mass is 18 kg.",
+        "contains": [
+          "18 kg"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Write a report about MapleInstrumentQ from our conversation.",
+        "contains": [
+          "12 kg",
+          "18 kg",
+          "Conflicting evidence"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": false
+      },
+      {
+        "query": "Show the draft.",
+        "contains": [
+          "12 kg",
+          "yellow"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [
+          "18 kg"
+        ],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "In uppercase, calculate 27+15.",
+        "contains": [
+          "42"
+        ],
+        "lines": null,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Same format: What is the capital of France?",
+        "contains": [
+          "PARIS"
+        ],
+        "lines": null,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Same format: Write a poem about a river in exactly 5 lines.",
+        "contains": [
+          "RIVER"
+        ],
+        "lines": 5,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Do the same for a mountain.",
+        "contains": [
+          "MOUNTAIN"
+        ],
+        "lines": 5,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Make it exactly 7 lines.",
+        "contains": [
+          "MOUNTAIN"
+        ],
+        "lines": 7,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Same format: Write a poem about an autumn leaf in exactly 4 lines.",
+        "contains": [
+          "AUTUMN LEAF"
+        ],
+        "lines": 4,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "コンパイラについて、入力と出力を含めて説明して",
+        "contains": [
+          "ソース",
+          "プログラム"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "インタプリタについても同じ形式で",
+        "contains": [
+          "インタプリタ",
+          "プログラム実行の結果"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "インタプリタについて、入力と出力を含めて説明して",
+        "contains": [
+          "プログラム実行の結果"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "コンパイラについても同じ形式で",
+        "contains": [
+          "コンパイラ",
+          "ソース"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "Write an article about transformer covering definition and principle.",
+        "contains": [
+          "electromagnetic induction"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Save the draft as \"transformer details\".",
+        "contains": [
+          "version 1"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Write an article about the Sun covering definition and principle.",
+        "contains": [
+          "nuclear fusion"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Save the draft as \"sun details\".",
+        "contains": [
+          "version 1"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Show draft named \"transformer details\" version 1.",
+        "contains": [
+          "electromagnetic induction"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [
+          "nuclear fusion"
+        ],
+        "resolved": true
+      },
+      {
+        "query": "Remove the section on principle.",
+        "contains": [
+          "Sun"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [
+          "## principle"
+        ],
+        "resolved": true
+      },
+      {
+        "query": "Show draft named \"sun details\" version 1.",
+        "contains": [
+          "nuclear fusion"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Show draft named \"transformer details\" version 1.",
+        "contains": [
+          "electromagnetic induction"
+        ],
+        "lines": null,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      }
+    ],
+    [
+      {
+        "query": "Write a poem about a rainstorm in exactly 4 lines.",
+        "contains": [
+          "rainstorm"
+        ],
+        "lines": 4,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Make it exactly 7 lines.",
+        "contains": [
+          "rainstorm"
+        ],
+        "lines": 7,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Do the same for the winter moon.",
+        "contains": [
+          "winter moon"
+        ],
+        "lines": 7,
+        "uppercase": false,
+        "exclude": [],
+        "resolved": true
+      },
+      {
+        "query": "Make it uppercase.",
+        "contains": [
+          "WINTER MOON"
+        ],
+        "lines": 7,
+        "uppercase": true,
+        "exclude": [],
+        "resolved": true
+      }
+    ]
+  ],
+  "summary": {
+    "previous": {
+      "pass": 16,
+      "total": 39
+    },
+    "current": {
+      "pass": 38,
+      "total": 39
+    }
+  },
+  "results": {
+    "previous": [
+      [
+        {
+          "query": "Write an article about compiler covering input and output.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# compiler\n\n## input\nsource program\nEvidence: 内蔵一般知識（編集版）\n\n## output\ntranslated program representation\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Do the same for interpreter.",
+          "pass_": false,
+          "resolved": true,
+          "answer": "Software interpreting and executing a program representation.\nEvidence: 内蔵一般知識（編集版）"
+        },
+        {
+          "query": "Make it exactly 2 sentences.",
+          "pass_": false,
+          "resolved": true,
+          "answer": "Software interpreting and executing a program representation.\nEvidence: 内蔵一般知識（編集版）"
+        },
+        {
+          "query": "Also cover definition.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Also cover definition. Which aspect interests you most?"
+        },
+        {
+          "query": "Show the draft.",
+          "pass_": false,
+          "resolved": true,
+          "answer": "# compiler\n\n## input\nsource program\nEvidence: 内蔵一般知識（編集版）\n\n## output\ntranslated program representation\nEvidence: 内蔵一般知識（編集版）\n\n"
+        }
+      ],
+      [
+        {
+          "query": "Compare CPU and GPU covering definition and use.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "CPU / definition: Central processing unit, which fetches, decodes and executes instructions.\nEvidence: 内蔵一般知識（編集版）\nGPU / definition: Graphics processing unit, designed for parallel computation, widely used for graphics.\nEvidence: 内蔵一般知識（編集版）\nCPU / classification: computer component\nEvidence: 内蔵一般知識（編集版）\nGPU / classification: computer component\nEvidence: 内蔵一般知識（編集版）\nCPU / use: general-purpose instruction execution\nEvidence: 内蔵一般知識（編集版）\nGPU / use: massively parallel computations\nEvidence: 内蔵一般知識（編集版）\nclassification: same\nuse: different"
+        },
+        {
+          "query": "Make it exactly 4 sentences.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "The specified prior output or formatting conditions could not be fulfilled. sentences=3 required [4,4]"
+        },
+        {
+          "query": "Also cover a completely unspecified property.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Also cover a completely unspecified property. Which aspect interests you most?"
+        },
+        {
+          "query": "Show the previous answer.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Show the previous answer. Which aspect interests you most?"
+        }
+      ],
+      [
+        {
+          "query": "MapleInstrumentQ's mass is 12 kg.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / mass is 12 kg. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "MapleInstrumentQ's color is yellow.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / color is yellow. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "Write an article about MapleInstrumentQ covering mass.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "# MapleInstrumentQ\n\n## mass\nInsufficient evidence.\n\n\n\nIncomplete: not every requested dimension is established."
+        },
+        {
+          "query": "Also cover color.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Also cover color. Which aspect interests you most?"
+        },
+        {
+          "query": "Write a report about MapleInstrumentQ from our conversation.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "Please provide the source text or specific topic."
+        },
+        {
+          "query": "MapleInstrumentQ's mass is 18 kg.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / mass is 18 kg. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "Write a report about MapleInstrumentQ from our conversation.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "Please provide the source text or specific topic."
+        },
+        {
+          "query": "Show the draft.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "There is no document to revise yet."
+        }
+      ],
+      [
+        {
+          "query": "In uppercase, calculate 27+15.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "42\nEVIDENCE: 数式評価（C計算）"
+        },
+        {
+          "query": "Same format: What is the capital of France?",
+          "pass_": false,
+          "resolved": false,
+          "answer": "France / Same format: What is the capital: I don't have sufficient evidence."
+        },
+        {
+          "query": "Same format: Write a poem about a river in exactly 5 lines.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Same format: Write a poem about a river in exactly 5 lines. Which aspect interests you most?"
+        },
+        {
+          "query": "Do the same for a mountain.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "I don't have sufficient evidence."
+        },
+        {
+          "query": "Make it exactly 7 lines.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "The specified prior output or formatting conditions could not be fulfilled."
+        },
+        {
+          "query": "Same format: Write a poem about an autumn leaf in exactly 4 lines.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Same format: Write a poem about an autumn leaf in exactly 4 lines. Which aspect interests you most?"
+        }
+      ],
+      [
+        {
+          "query": "コンパイラについて、入力と出力を含めて説明して",
+          "pass_": true,
+          "resolved": true,
+          "answer": "コンパイラについて：\n\n入力: ソースプログラム\n根拠: 内蔵一般知識（編集版）\n\n出力: 変換後のプログラム表現\n根拠: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "インタプリタについても同じ形式で",
+          "pass_": false,
+          "resolved": false,
+          "answer": "インタプリタのも同じ形式で: 確認できる根拠がありません。"
+        },
+        {
+          "query": "インタプリタについて、入力と出力を含めて説明して",
+          "pass_": true,
+          "resolved": true,
+          "answer": "インタプリタについて：\n\n入力: プログラムの記述\n根拠: 内蔵一般知識（編集版）\n\n出力: プログラム実行の結果\n根拠: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "コンパイラについても同じ形式で",
+          "pass_": false,
+          "resolved": false,
+          "answer": "コンパイラのも同じ形式で: 確認できる根拠がありません。"
+        }
+      ],
+      [
+        {
+          "query": "Write an article about transformer covering definition and principle.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Save the draft as \"transformer details\".",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Saved \"transformer details\" as version 1."
+        },
+        {
+          "query": "Write an article about the Sun covering definition and principle.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# Sun\n\n## definition\nThe star at the center of the Solar System, powered by nuclear fusion.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nnuclear fusion\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Save the draft as \"sun details\".",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Saved \"sun details\" as version 1."
+        },
+        {
+          "query": "Show draft named \"transformer details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Remove the section on principle.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "I don't have sufficient evidence."
+        },
+        {
+          "query": "Show draft named \"sun details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# Sun\n\n## definition\nThe star at the center of the Solar System, powered by nuclear fusion.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nnuclear fusion\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Show draft named \"transformer details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        }
+      ],
+      [
+        {
+          "query": "Write a poem about a rainstorm in exactly 4 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I carry the thought of a rainstorm into the open sky.\nI keep a trace on the window as a trace of a change in the wind.\nFaced with a gathering cloud, I choose to watch the sky change.\nI carry the thought of a rainstorm toward a moment of clear light."
+        },
+        {
+          "query": "Make it exactly 7 lines.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "The specified prior output or formatting conditions could not be fulfilled. lines=4 required [7,7]"
+        },
+        {
+          "query": "Do the same for the winter moon.",
+          "pass_": false,
+          "resolved": true,
+          "answer": "Earth's natural satellite, orbiting Earth and reflecting sunlight.\nEvidence: 内蔵一般知識（編集版）"
+        },
+        {
+          "query": "Make it uppercase.",
+          "pass_": false,
+          "resolved": true,
+          "answer": "EARTH'S NATURAL SATELLITE, ORBITING EARTH AND REFLECTING SUNLIGHT.\nEVIDENCE: 内蔵一般知識（編集版）"
+        }
+      ]
+    ],
+    "current": [
+      [
+        {
+          "query": "Write an article about compiler covering input and output.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# compiler\n\n## input\nsource program\nEvidence: 内蔵一般知識（編集版）\n\n## output\ntranslated program representation\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Do the same for interpreter.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# interpreter\n\n## input\nprogram representation\nEvidence: 内蔵一般知識（編集版）\n\n## output\nresult of program execution\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Make it exactly 2 sentences.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "interpreter — input: program representation.\n\ninterpreter — output: result of program execution."
+        },
+        {
+          "query": "Also cover definition.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "interpreter — input: program representation.\n\ninterpreter — output: result of program execution; interpreter — definition: Software interpreting and executing a program representation."
+        },
+        {
+          "query": "Show the draft.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "interpreter — input: program representation.\n\ninterpreter — output: result of program execution; interpreter — definition: Software interpreting and executing a program representation."
+        }
+      ],
+      [
+        {
+          "query": "Compare CPU and GPU covering definition and use.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "About CPU and GPU:\n\nCPU:\ndefinition: Central processing unit, which fetches, decodes and executes instructions.\nEvidence: 内蔵一般知識（編集版）\n\nuse: general-purpose instruction execution\nEvidence: 内蔵一般知識（編集版）\n\nGPU:\ndefinition: Graphics processing unit, designed for parallel computation, widely used for graphics.\nEvidence: 内蔵一般知識（編集版）\n\nuse: massively parallel computations\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Make it exactly 4 sentences.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "CPU — definition: Central processing unit, which fetches, decodes and executes instructions. CPU — use: general-purpose instruction execution. GPU — definition: Graphics processing unit, designed for parallel computation, widely used for graphics. GPU — use: massively parallel computations."
+        },
+        {
+          "query": "Also cover a completely unspecified property.",
+          "pass_": true,
+          "resolved": false,
+          "answer": "About CPU and GPU:\n\nCPU:\ndefinition: Central processing unit, which fetches, decodes and executes instructions.\nEvidence: 内蔵一般知識（編集版）\n\nuse: general-purpose instruction execution\nEvidence: 内蔵一般知識（編集版）\n\na completely unspecified property: Insufficient evidence.\n\nGPU:\ndefinition: Graphics processing unit, designed for parallel computation, widely used for graphics.\nEvidence: 内蔵一般知識（編集版）\n\nuse: massively parallel computations\nEvidence: 内蔵一般知識（編集版）\n\na completely unspecified property: Insufficient evidence.\n\n\n\nIncomplete: not every requested dimension or output constraint is established."
+        },
+        {
+          "query": "Show the previous answer.",
+          "pass_": false,
+          "resolved": false,
+          "answer": "We can talk about Show the previous answer. Which aspect interests you most?"
+        }
+      ],
+      [
+        {
+          "query": "MapleInstrumentQ's mass is 12 kg.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / mass is 12 kg. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "MapleInstrumentQ's color is yellow.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / color is yellow. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "Write an article about MapleInstrumentQ covering mass.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# MapleInstrumentQ\n\n## mass\nSpeaker statement: 12 kg\nEvidence: MapleInstrumentQ's mass is 12 kg.\n\n"
+        },
+        {
+          "query": "Also cover color.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# MapleInstrumentQ\n\n## mass\nSpeaker statement: 12 kg\nEvidence: MapleInstrumentQ's mass is 12 kg.\n\n## color\nSpeaker statement: yellow\nEvidence: MapleInstrumentQ's color is yellow.\n\n"
+        },
+        {
+          "query": "Write a report about MapleInstrumentQ from our conversation.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# MapleInstrumentQ\n\n## mass\nSpeaker statement: 12 kg\nEvidence: MapleInstrumentQ's mass is 12 kg.\n\n## color\nSpeaker statement: yellow\nEvidence: MapleInstrumentQ's color is yellow.\n\n"
+        },
+        {
+          "query": "MapleInstrumentQ's mass is 18 kg.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Understood. You have stated that MapleInstrumentQ / mass is 18 kg. I will use it as a stated value in this conversation."
+        },
+        {
+          "query": "Write a report about MapleInstrumentQ from our conversation.",
+          "pass_": true,
+          "resolved": false,
+          "answer": "# MapleInstrumentQ\n\n## mass\nConflicting evidence; not established.\n- 12 kg\n- 18 kg\n\n## color\nSpeaker statement: yellow\nEvidence: MapleInstrumentQ's color is yellow.\n\n\n\nIncomplete: not every requested dimension or output constraint is established."
+        },
+        {
+          "query": "Show the draft.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# MapleInstrumentQ\n\n## mass\nSpeaker statement: 12 kg\nEvidence: MapleInstrumentQ's mass is 12 kg.\n\n## color\nSpeaker statement: yellow\nEvidence: MapleInstrumentQ's color is yellow.\n\n"
+        }
+      ],
+      [
+        {
+          "query": "In uppercase, calculate 27+15.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "42\nEVIDENCE: 数式評価（C計算）"
+        },
+        {
+          "query": "Same format: What is the capital of France?",
+          "pass_": true,
+          "resolved": true,
+          "answer": "FRANCE / CAPITAL: PARIS\nEVIDENCE: 内蔵一般知識（編集版）"
+        },
+        {
+          "query": "Same format: Write a poem about a river in exactly 5 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I CARRY THE THOUGHT OF A RIVER INTO A PLACE LEFT UNNAMED.\nBESIDE A PLACE LEFT UNNAMED, I NOTICE A SCRAP OF PAPER.\nI KEEP A LINE IN A NOTEBOOK AS A TRACE OF A SHIFT IN THE SILENCE.\nFACED WITH A QUESTION WITHOUT AN ANSWER, I CHOOSE TO LOOK AT IT FROM ANOTHER ANGLE.\nI CARRY THE THOUGHT OF A RIVER TOWARD A NEW POSSIBILITY."
+        },
+        {
+          "query": "Do the same for a mountain.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I CARRY THE THOUGHT OF A MOUNTAIN INTO A PLACE LEFT UNNAMED.\nBESIDE A PLACE LEFT UNNAMED, I NOTICE A SCRAP OF PAPER.\nI KEEP A LINE IN A NOTEBOOK AS A TRACE OF A SHIFT IN THE SILENCE.\nFACED WITH A QUESTION WITHOUT AN ANSWER, I CHOOSE TO LOOK AT IT FROM ANOTHER ANGLE.\nI CARRY THE THOUGHT OF A MOUNTAIN TOWARD A NEW POSSIBILITY."
+        },
+        {
+          "query": "Make it exactly 7 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I CARRY THE THOUGHT OF A MOUNTAIN INTO A PLACE LEFT UNNAMED.\nBESIDE A PLACE LEFT UNNAMED, I NOTICE A SCRAP OF PAPER.\nI KEEP A LINE IN A NOTEBOOK AS A TRACE OF A SHIFT IN THE SILENCE.\nBEYOND A QUESTION WITHOUT AN ANSWER THERE REMAINS A LINE IN A NOTEBOOK.\nFACED WITH A QUESTION WITHOUT AN ANSWER, I CHOOSE TO LOOK AT IT FROM ANOTHER ANGLE.\nI TRY TO LOOK AT IT FROM ANOTHER ANGLE AND KEEP A LINE IN A NOTEBOOK IN MIND.\nI CARRY THE THOUGHT OF A MOUNTAIN TOWARD A NEW POSSIBILITY."
+        },
+        {
+          "query": "Same format: Write a poem about an autumn leaf in exactly 4 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I CARRY THE THOUGHT OF AN AUTUMN LEAF INTO A PLACE LEFT UNNAMED.\nI KEEP A LINE IN A NOTEBOOK AS A TRACE OF A SHIFT IN THE SILENCE.\nFACED WITH A QUESTION WITHOUT AN ANSWER, I CHOOSE TO LOOK AT IT FROM ANOTHER ANGLE.\nI CARRY THE THOUGHT OF AN AUTUMN LEAF TOWARD A NEW POSSIBILITY."
+        }
+      ],
+      [
+        {
+          "query": "コンパイラについて、入力と出力を含めて説明して",
+          "pass_": true,
+          "resolved": true,
+          "answer": "コンパイラについて：\n\n入力: ソースプログラム\n根拠: 内蔵一般知識（編集版）\n\n出力: 変換後のプログラム表現\n根拠: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "インタプリタについても同じ形式で",
+          "pass_": true,
+          "resolved": true,
+          "answer": "インタプリタについて：\n\n入力: プログラムの記述\n根拠: 内蔵一般知識（編集版）\n\n出力: プログラム実行の結果\n根拠: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "インタプリタについて、入力と出力を含めて説明して",
+          "pass_": true,
+          "resolved": true,
+          "answer": "インタプリタについて：\n\n入力: プログラムの記述\n根拠: 内蔵一般知識（編集版）\n\n出力: プログラム実行の結果\n根拠: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "コンパイラについても同じ形式で",
+          "pass_": true,
+          "resolved": true,
+          "answer": "コンパイラについて：\n\n入力: ソースプログラム\n根拠: 内蔵一般知識（編集版）\n\n出力: 変換後のプログラム表現\n根拠: 内蔵一般知識（編集版）\n\n"
+        }
+      ],
+      [
+        {
+          "query": "Write an article about transformer covering definition and principle.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Save the draft as \"transformer details\".",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Saved \"transformer details\" as version 1."
+        },
+        {
+          "query": "Write an article about the Sun covering definition and principle.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# Sun\n\n## definition\nThe star at the center of the Solar System, powered by nuclear fusion.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nnuclear fusion\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Save the draft as \"sun details\".",
+          "pass_": true,
+          "resolved": true,
+          "answer": "Saved \"sun details\" as version 1."
+        },
+        {
+          "query": "Show draft named \"transformer details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Remove the section on principle.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# Sun\n\n## definition\nThe star at the center of the Solar System, powered by nuclear fusion.\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Show draft named \"sun details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# Sun\n\n## definition\nThe star at the center of the Solar System, powered by nuclear fusion.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nnuclear fusion\nEvidence: 内蔵一般知識（編集版）\n\n"
+        },
+        {
+          "query": "Show draft named \"transformer details\" version 1.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "# transformer\n\n## definition\nAn electrical device changing AC voltage and current through electromagnetic induction.\nEvidence: 内蔵一般知識（編集版）\n\n## principle\nelectromagnetic induction\nEvidence: 内蔵一般知識（編集版）\n\n"
+        }
+      ],
+      [
+        {
+          "query": "Write a poem about a rainstorm in exactly 4 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I carry the thought of a rainstorm into the open sky.\nI keep a trace on the window as a trace of a change in the wind.\nFaced with a gathering cloud, I choose to watch the sky change.\nI carry the thought of a rainstorm toward a moment of clear light."
+        },
+        {
+          "query": "Make it exactly 7 lines.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I carry the thought of a rainstorm into the open sky.\nBeside the open sky, I notice a pale horizon.\nI keep a trace on the window as a trace of a change in the wind.\nBeyond a gathering cloud there remains a trace on the window.\nFaced with a gathering cloud, I choose to watch the sky change.\nI try to watch the sky change and keep a trace on the window in mind.\nI carry the thought of a rainstorm toward a moment of clear light."
+        },
+        {
+          "query": "Do the same for the winter moon.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I carry the thought of the winter moon into a place left unnamed.\nBeside a place left unnamed, I notice a scrap of paper.\nI keep a line in a notebook as a trace of a shift in the silence.\nBeyond a question without an answer there remains a line in a notebook.\nFaced with a question without an answer, I choose to look at it from another angle.\nI try to look at it from another angle and keep a line in a notebook in mind.\nI carry the thought of the winter moon toward a new possibility."
+        },
+        {
+          "query": "Make it uppercase.",
+          "pass_": true,
+          "resolved": true,
+          "answer": "I CARRY THE THOUGHT OF THE WINTER MOON INTO A PLACE LEFT UNNAMED.\nBESIDE A PLACE LEFT UNNAMED, I NOTICE A SCRAP OF PAPER.\nI KEEP A LINE IN A NOTEBOOK AS A TRACE OF A SHIFT IN THE SILENCE.\nBEYOND A QUESTION WITHOUT AN ANSWER THERE REMAINS A LINE IN A NOTEBOOK.\nFACED WITH A QUESTION WITHOUT AN ANSWER, I CHOOSE TO LOOK AT IT FROM ANOTHER ANGLE.\nI TRY TO LOOK AT IT FROM ANOTHER ANGLE AND KEEP A LINE IN A NOTEBOOK IN MIND.\nI CARRY THE THOUGHT OF THE WINTER MOON TOWARD A NEW POSSIBILITY."
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "1": {
+    "turns": 4501,
+    "instructions": 6255,
+    "prompt_strict": 18.040435458786934,
+    "instruction_strict": 27.162270183852915,
+    "prompt_loose": 19.084647856031992,
+    "instruction_loose": 28.457234212629896,
+    "overall": 23.186146927825433
+  },
+  "2": {
+    "turns": 4501,
+    "instructions": 10756,
+    "prompt_strict": 4.5101088646967336,
+    "instruction_strict": 29.843808107103015,
+    "prompt_loose": 4.554543434792269,
+    "instruction_loose": 29.908888062476755,
+    "overall": 17.204337117267194
+  },
+  "3": {
+    "turns": 4445,
+    "instructions": 15059,
+    "prompt_strict": 0.31496062992125984,
+    "instruction_strict": 22.929809416295903,
+    "prompt_loose": 0.31496062992125984,
+    "instruction_loose": 22.982933793744603,
+    "overall": 11.635666117470755
+  },
+  "ALL": {
+    "turns": 13447,
+    "instructions": 32070,
+    "prompt_strict": 7.652264445601249,
+    "instruction_strict": 26.074212659806673,
+    "prompt_loose": 8.01665799062988,
+    "instruction_loose": 26.37355784222014,
+    "overall": 17.029173234564485
+  }
+}
