@@ -1404,7 +1404,8 @@ static void generalized_source_workflow_acceptance(const MdChatConfig *config){
     check(c,"Question about reference named \"first\": What is Object R's temperature?","cannot be established",false);
     const char *dependent="Question about reference named \"first\": \"What is Object R's temperature?\"; Separately, write a report from accepted answers from reference named \"first\".";
     assert(task_plan(dependent,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.steps[1].requires==1);task_free(&plan);
-    check(c,dependent,"prerequisite",false);
+    check(c,dependent,"Not executed",false);
+    assert(c->tasks.n==2&&c->tasks.records[0].state==TASK_UNRESOLVED&&c->tasks.records[1].state==TASK_BLOCKED);
     check(c,"Summarize reference named \"first\" version 999.","named source or version is unavailable",false);
     check(c,"Reference named \"guarded\": Object R's mass is 12 kg. Then delete reference named \"first\".","version 1",true);
     check(c,"Show reference named \"first\".","12 kg",true);
@@ -1412,6 +1413,9 @@ static void generalized_source_workflow_acceptance(const MdChatConfig *config){
     check(c,"Show reference named \"first\".","12 kg",true);
     check(c,"名前付き参照資料を登録「点検」：部品Aの質量は12 kgです。","第1版",true);
     check(c,"参照資料「点検」第1版を要約して。","12 kg",true);
+    check_sequence(c,"Calculate 4 * 8. Then write a report: Result: Panel V reads 12 V.",(const char*[]){"32","12 V"},2);
+    check_sequence(c,"Write a report: \"Result: Panel V reads 12 V.\"; Then revise the draft: replace \"12 V\" with \"14 V\"; append \"Verified.\".",(const char*[]){"12 V","14 V","Verified."},3);
+    check_sequence(c,"Write a report: \"Result: Panel V reads 15 V.\"; 次に、下書きを保存：「点検記録」",(const char*[]){"15 V","点検記録"},2);
     assert(reference_name(&c->references,"first")&&reference_name(&c->references,"fenced"));
     md_chat_close(c);
 }

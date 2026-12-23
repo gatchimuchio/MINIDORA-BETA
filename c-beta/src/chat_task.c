@@ -72,6 +72,9 @@ static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
 }
 static RequestAction strict_action(const char *s){
     const char *a=polite(s);
+    bool previous=false;if(revision_scope(a,&previous)==REV_LITERAL)return RA_EDIT;
+    const char *const draft_controls[]={"下書きを保存：","下書きを保存:","下書きを選択：","下書きを選択:","下書きを表示：","下書きを表示:","下書きを復元：","下書きを復元:","下書きを削除：","下書きを削除:"};
+    if(head(a,draft_controls,sizeof draft_controls/sizeof *draft_controls))return RA_STATE;
     NamedReferenceRequest named=named_reference_parse(a);
     if(named.kind!=NR_NONE)return named.kind==NR_ASK||named.kind==NR_SHOW?RA_READ:RA_STATE;
     ReferenceRequest reference=reference_parse(a);
@@ -280,7 +283,14 @@ static bool source_payload_shell(const char *s,bool *local){
         (reference.kind==REF_SET||reference.kind==REF_ASK||reference.kind==REF_FIND)||
         passage_header(s)||(content.handled&&content.valid&&content.count==1&&content.sources[0].owner==CS_INLINE)||
         (art.handled&&art.valid&&art.owner==ART_INLINE);
-    artifact_free(&art);content_request_free(&content);return ok;
+    artifact_free(&art);content_request_free(&content);
+    if(ok&&!*local){
+        Knowledge empty={0};RequestPlan request={0};
+        ok=request_parse(&empty,s,&request);
+        *local=ok&&request.handled&&request.source&&*request.source&&(request.kind==R_SOURCE_SUMMARY||request.kind==R_SOURCE_REWRITE);
+        request_free(&request);
+    }
+    return ok;
 }
 /* An unbounded colon payload belongs to its original single operation.
  * Only a completely quoted payload, in an already recognized local-source
@@ -442,6 +452,16 @@ static const char *closed_payload(const char *a){
     }
     return NULL;
 }
+/* Terminal structured edits and named-draft controls have their own
+ * operand grammar. They remain one operation; the planner never
+ * unwraps a quoted edit selector or splits its internal edit sequence. */
+static bool terminal_operation(const char *input,bool *handled){
+    bool prior=false;*handled=revision_scope(input,&prior)==REV_LITERAL;
+    if(*handled)return true;
+    NamedDraftRequest draft={0};bool ok=named_draft_parse(input,&draft);
+    *handled=ok&&draft.op!=ND_NONE&&draft.valid;
+    named_draft_request_free(&draft);return ok;
+}
 static bool raw_part(char **parts,size_t *n,const char *a,const char *z){
     if(*n==TASK_MAX+1)return true;
     char *raw=chat_slice(a,(size_t)(z-a));char *s=raw?chat_trim(raw):NULL;free(raw);
@@ -481,7 +501,8 @@ static bool source_workflow_parts(const char *input,char **parts,size_t *count,b
             const char *candidate_end=cut?cut:end;
             char *candidate=chat_slice(op,(size_t)(candidate_end-op));if(!candidate){ok=false;goto reject;}
             ok=source_payload_shell(candidate,&local);free(candidate);
-            if(!ok||!local)goto reject;
+            if(!ok)goto reject;
+            bool operation=false;if(!local){ok=terminal_operation(op,&operation);if(!ok||!operation)goto reject;cut=NULL;next=NULL;}
             seen_payload=true;
             if(cut&&next){
                 if(!raw_part(parts,count,start,cut)){ok=false;goto reject;}
@@ -515,12 +536,16 @@ static bool step_add(TaskPlan *p,const char *a,const char *z,bool dependent,Task
     if(!s)return false;
     bool owned=false;char *surface=NULL;
     if(control_payload(s)){
-        if(!bounded_payload(s,&surface,&owned)){free(s);return false;}
-        if(!owned){
-            bool local=false;if(terminal_source&&!source_payload_shell(s,&local)){free(s);return false;}
-            if(!terminal_source||!local){p->valid=false;free(s);return true;}
-            owned=true;
-        }else{free(s);s=surface;}
+        bool operation=false;if(terminal_source&&!terminal_operation(s,&operation)){free(s);return false;}
+        if(operation)owned=true;
+        else{
+            if(!bounded_payload(s,&surface,&owned)){free(s);return false;}
+            if(!owned){
+                bool local=false;if(terminal_source&&!source_payload_shell(s,&local)){free(s);return false;}
+                if(!terminal_source||!local){p->valid=false;free(s);return true;}
+                owned=true;
+            }else{free(s);s=surface;}
+        }
     }
     if(!action(s)){p->valid=false;free(s);return true;}
     TaskMask requires=dependent&&p->n?(UINT32_C(1)<<(p->n-1)):0;
