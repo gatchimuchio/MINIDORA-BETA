@@ -808,7 +808,7 @@ static void request_compilation_acceptance(void){
     check_sequence(c,"What is the capital of France? Calculate 8 * 11.",(const char*[]){"## Step 1","Paris","## Step 2","88"},4);
     const char *request="Calculate 2 + 3. Calculate 8 * 9. For each step, use exactly 1 word. For the whole response, use exactly 2 lines.";
     TaskPlan plan={0};assert(task_plan(request,&plan)&&plan.handled&&plan.valid&&plan.n==2&&plan.each.handled&&plan.aggregate.handled);
-    assert(md_chat_turn(c,request,&r)&&r.resolved&&strstr(r.text,"5")&&strstr(r.text,"72"));
+    if(!md_chat_turn(c,request,&r)||!r.resolved||!strstr(r.text,"5")||!strstr(r.text,"72")){fprintf(stderr,"FAIL scoped workflow: %s => %s\n",request,r.text?r.text:"(error)");abort();}
     bool pass=false;char *obs=NULL;assert(contract_verify(&plan.aggregate,r.text,&pass,&obs)&&pass);free(obs);
     md_chat_reply_free(&r);task_free(&plan);cases++;
     check(c,"Calculate 4 + 5. Calculate 6 * 7. For the entire response, use exactly 1 word.","aggregate output constraints",false);

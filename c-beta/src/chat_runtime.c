@@ -1613,6 +1613,19 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
     if(!reply->resolved)return true;
     char *candidate=NULL,*observation=NULL;bool fulfilled=false;
     bool ok=contract_realize(contract,reply->text,&candidate,&fulfilled,&observation);
+    /* A deterministic single calculation has a complete value independent
+     * of its local evaluation trace. A requested compact surface may omit
+     * the trace from display, never from the retained typed result. Do not
+     * do this for facts, retrieved sources, or an explicit evidence request. */
+    if(ok&&!fulfilled&&c->pending_result.complete&&c->pending_result.n==1&&c->pending_result.items[0].kind==RESULT_CALC
+        &&!chat_contains(input,"evidence")&&!chat_contains(input,"source")&&!chat_contains(input,"explain")&&!chat_contains(input,"show your work")
+        &&!chat_contains(input,"根拠")&&!chat_contains(input,"途中式")&&!chat_contains(input,"説明")){
+        const char *value=c->pending_result.items[0].value;
+        char *alt=NULL,*obs=NULL;bool pass=false;
+        ok=contract_realize(contract,value,&alt,&pass,&obs);
+        if(ok&&pass){ok=form_snapshot_set(&c->pending_form,value,contract);if(ok){free(candidate);free(observation);candidate=alt;observation=obs;alt=obs=NULL;fulfilled=true;}}
+        free(alt);free(obs);
+    }
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};
     Evidence *e=ok?coordinate(&w,"利用者要求","出力制約と内容の検証"):NULL;
     if(ok)ok=e&&document_evidence(e,input,observation,fulfilled?candidate:NULL,ticket)&&decide(c,&w,&d);
