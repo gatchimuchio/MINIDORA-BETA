@@ -2778,6 +2778,10 @@ int main(void){
     check(extended,"Passage: The elderly red-haired gardener was carrying a watering can.\nQuestion: What was the red-haired gardener selling?","cannot be established",false);
     check(extended,"Passage: The elderly red-haired gardener had purchased a bicycle.\nQuestion: What was the red-haired gardener purchasing?","cannot be established",false);
     check(extended,"Passage: The old red wooden boat was built by Dario.\nQuestion: Who was the red boat built with?","cannot be established",false);
+    check(extended,"Passage: A red bicycle was parked next to the shop.\nQuestion: What was the color of the bicycle?","red",true);
+    check(extended,"Passage: In April of 1987, the elderly red-haired gardener traveled to Paris.\nQuestion: What month did the red-haired gardener travel to Paris?","April",true);
+    check(extended,"Passage: In April of 1987, the elderly red-haired gardener traveled to Paris.\nQuestion: What year did the red-haired gardener travel to Paris?","1987",true);
+    check(extended,"Passage: The elderly red-haired gardener worked at the station.\nQuestion: Where did the red-haired gardener work?","station",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

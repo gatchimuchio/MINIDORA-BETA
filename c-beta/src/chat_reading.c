@@ -1297,6 +1297,24 @@ static bool read_aligned_tail(const SpanWord *q,size_t nq,const SpanWord *w,size
  * an overlapping word. A subject question may omit the object, but the
  * verb remains a finite predicate and its stated arguments must align. */
 static bool read_duration_unit(const SpanWord *w);
+static char *read_calendar_part(char *value,const SpanWord *kind){
+    if(!value)return NULL;
+    SpanWord t[96];size_t n=span_words(value,t,96),hit=SIZE_MAX;
+    for(size_t i=0;i<n;i++){
+        size_t len=(size_t)(t[i].z-t[i].a);bool yes=false;
+        if(span_raw_is(kind,"year"))yes=len==4&&strspn(t[i].stem,"0123456789")==4;
+        if(span_raw_is(kind,"month")){
+            const char *month[]={"january","february","march","april","may","june","july","august","september","october","november","december"};
+            for(size_t j=0;j<sizeof month/sizeof *month;j++)if(span_raw_is(t+i,month[j]))yes=true;
+        }
+        if(span_raw_is(kind,"day")){
+            const char *day[]={"monday","tuesday","wednesday","thursday","friday","saturday","sunday"};
+            for(size_t j=0;j<sizeof day/sizeof *day;j++)if(span_raw_is(t+i,day[j]))yes=true;
+        }
+        if(yes){if(hit!=SIZE_MAX){free(value);return NULL;}hit=i;}
+    }
+    char *part=hit!=SIZE_MAX?span(t[hit].a,t[hit].z):NULL;free(value);return part;
+}
 static bool read_role_clause(const Knowledge *k,const char *s,const char *question,char **answer){
     *answer=NULL;
     if(!safe_clause(s)||find(s," not ")||find(s," never ")||find(s,"n't")||
@@ -1309,7 +1327,9 @@ static bool read_role_clause(const Knowledge *k,const char *s,const char *questi
     bool who=span_raw_is(q,"who"),what=span_raw_is(q,"what");
     bool when=span_raw_is(q,"when"),where=span_raw_is(q,"where");
     bool duration=nq>=5&&span_raw_is(q,"how")&&span_raw_is(q+1,"long");
-    size_t aux=duration?2:1;
+    bool calendar=nq>=5&&(what||span_raw_is(q,"which"))&&(span_raw_is(q+1,"year")||span_raw_is(q+1,"month")||span_raw_is(q+1,"day"));
+    if(calendar){when=true;what=false;}
+    size_t aux=duration||calendar?2:1;
     bool query_do=nq>=aux+3&&read_aux_do(q+aux);
     bool query_be=nq>=aux+2&&read_aux_be(q+aux);
     if(!who&&!what&&!when&&!where&&!duration)return true;
@@ -1375,11 +1395,15 @@ static bool read_role_clause(const Knowledge *k,const char *s,const char *questi
         char *subject=span(w[start].a,w[se-1].z);
         if(!subject)return false;
         bool safe=safe_subject(subject)&&!pronoun(subject);free(subject);if(!safe)continue;
-        size_t subj=aux+1,qi=subj+(se-start);
-        /* Article spelling may be absent on either side. */
-        if(span_article(w+start)&&!span_article(q+subj))qi--;
-        if(!span_article(w+start)&&span_article(q+subj))qi++;
-        if(qi>nq||!span_subject(q+subj,qi-subj,w+start,se-start))continue;
+        size_t subj=aux+1,qi=SIZE_MAX;
+        /* Enumerate the question's complete nominal coordinate.
+           The source may carry additional explicit modifiers. */
+        for(size_t split=subj+1;split<=nq;split++){
+            if(query_do&&(split==nq||!span_finite_action(k,q+split,false)))continue;
+            if(!span_subject_description(q+subj,split-subj,w+start,se-start))continue;
+            if(qi!=SIZE_MAX){qi=SIZE_MAX;break;}qi=split;
+        }
+        if(qi==SIZE_MAX)continue;
         size_t pi=v;
         if(query_do){
             if(qi>=nq||!span_finite_action(k,q+qi,false))continue;
@@ -1407,7 +1431,7 @@ static bool read_role_clause(const Knowledge *k,const char *s,const char *questi
         }
         ReadKind desired=when?RD_TIME:RD_PLACE;
         if(lead&&leading_end&&lead_type==desired){
-            *answer=span_clean(lead,strchr(s,','));return *answer!=NULL;
+            *answer=span_clean(lead,strchr(s,','));if(calendar)*answer=read_calendar_part(*answer,q+1);if(*answer)return true;
         }
         for(size_t i=pi;i<nw;i++){
             ReadKind type=RD_STATE;size_t width=0;
@@ -1426,7 +1450,7 @@ static bool read_role_clause(const Knowledge *k,const char *s,const char *questi
                 if(w[j].a>a&&adjunct(w[j].a,&t,&ww)&&ww&&t!=desired){z=w[j].a;break;}
             }
             if(z<=a||z-a>200)continue;
-            *answer=span_clean(a,z);if(*answer)return true;
+            *answer=span_clean(a,z);if(calendar)*answer=read_calendar_part(*answer,q+1);if(*answer)return true;
         }
     }
     return true;
@@ -1487,6 +1511,8 @@ static bool read_attribute_query(const Knowledge *k,const char *body,const char 
     RoleProperty kind=RPROP_NONE;char *owner=NULL;
     if(nq>=4&&span_raw_is(q,"what")&&read_aux_be(q+2)){
         kind=read_property_word(q+1);if(kind)owner=read_owner(q,3,nq,false);
+    }else if(nq>=6&&span_raw_is(q,"what")&&read_aux_be(q+1)&&span_raw_is(q+2,"the")&&span_raw_is(q+4,"of")){
+        kind=read_property_word(q+3);if(kind)owner=read_owner(q,5,nq,false);
     }else if(nq>=4&&span_raw_is(q,"what")&&read_aux_be(q+1)){
         kind=read_property_word(q+nq-1);
         if(kind)owner=read_owner(q,2,nq-1,true);
