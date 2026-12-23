@@ -1002,6 +1002,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
     return true;
 }
+static bool participant(const char *s);
 /* Context is a request transformation over an already adopted proposition,
  * never a new literal source or a guess from the last noun in a transcript. */
 static int contextual_role_query(const char *raw,size_t *replacement_start,size_t *replacement_end){
