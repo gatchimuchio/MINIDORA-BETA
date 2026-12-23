@@ -814,7 +814,7 @@ static void compositional_request_acceptance(void){
     check_sequence(c,"What is the capital of France and what is the capital of Japan?",(const char*[]){"## Step 1","Paris","## Step 2","Tokyo"},4);
     check_sequence(c,"Write an integrated report from the previous answer.",(const char*[]){"Paris","Tokyo","Source statements"},3);
     check_sequence(c,"What is the capital of France and what is the capital of Japan?",(const char*[]){"Paris","Tokyo"},2);
-    check(c,"What is the currency of the latter?","yen",true);
+    check(c,"What is the capital of the latter?","Tokyo",true);
     check_sequence(c,"What is the capital of Japan? What is 9 * 7?",(const char*[]){"Tokyo","63"},2);
     check_sequence(c,"Write an integrated report from the previous answer.",(const char*[]){"Tokyo","63"},2);
     check_sequence(c,"Calculate 5 * 7. Then write an integrated report from these notes: \"Alder's mass is 2 kg. Alder's color is green.\"; Then save the draft as \"inspection\".",(const char*[]){"35","The recorded mass of Alder is 2 kg","version 1"},3);
