@@ -807,6 +807,10 @@ static void form_acceptance(const MdChatConfig *config){
               "The relay passed inspection.",NULL,false);
     form_case("Write a report. The second paragraph must begin with the word reserve.",
               "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+    form_case("Write a report. Make sure that the first word of the second paragraph is reserve.",
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
+    form_case("Write a report. The first word in paragraph 2 must be 'reserve'.",
+              "The relay passed inspection. The spare is in storage.","The relay passed inspection.\n\nreserve: The spare is in storage.",true);
     form_case("Write a report. The 3rd paragraph should start with the word reserve.",
               "The relay passed inspection. The lamp lit. The spare is in storage.","The relay passed inspection.\n\nThe lamp lit.\n\nreserve: The spare is in storage.",true);
     form_case("Write a report. Use exactly one paragraph. The second paragraph must begin with the word reserve.",

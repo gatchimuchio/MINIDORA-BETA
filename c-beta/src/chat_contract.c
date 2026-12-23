@@ -415,24 +415,37 @@ static const char *divider_clause(const char *a, char marker[4]){
 /* An ordinal paragraph reference implies the paragraph exists.
    Interpret both number-first and unit-first syntax without prescribing
    how many other paragraphs the author should generate. */
-static bool paragraph_start_rule(OutContract *c,const char *raw){
-    const char *p=raw;if(at(p,"the "))p+=4;
-    size_t index=0;
-    if(at(p,"paragraph ")){p+=10;if(!quantity(&p,&index))return false;}
+static bool paragraph_index(const char **cursor,size_t *index){
+    const char*p=*cursor;*index=0;
+    if(at(p,"the "))p+=4;
+    if(at(p,"paragraph ")){p+=10;if(!quantity(&p,index))return false;}
     else{
         static const char *const ordinal[]={"first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"};
-        for(size_t j=0;j<sizeof ordinal/sizeof *ordinal;j++)if(at(p,ordinal[j])&&p[strlen(ordinal[j])]==' '){index=j+1;p+=strlen(ordinal[j]);break;}
-        if(!index){if(!quantity(&p,&index))return false;
-            const char *suffix=index%100>=11&&index%100<=13?"th":index%10==1?"st":index%10==2?"nd":index%10==3?"rd":"th";
+        for(size_t j=0;j<sizeof ordinal/sizeof *ordinal;j++)if(at(p,ordinal[j])&&p[strlen(ordinal[j])]==' '){*index=j+1;p+=strlen(ordinal[j]);break;}
+        if(!*index){if(!quantity(&p,index))return false;
+            const char *suffix=*index%100>=11&&*index%100<=13?"th":*index%10==1?"st":*index%10==2?"nd":*index%10==3?"rd":"th";
             if(!at(p,suffix))return false;
             p+=2;
         }
         if(!at(p," paragraph"))return false;
         p+=10;
     }
-    if(!index||index>64)return false;
-    if(at(p," must "))p+=6;else if(at(p," should "))p+=8;else if(at(p," shall "))p+=7;else return false;
-    if(at(p,"start with "))p+=11;else if(at(p,"begin with "))p+=11;else return false;
+    if(!*index||*index>64)return false;
+    *cursor=p;return true;
+}
+static bool paragraph_start_rule(OutContract *c,const char *raw){
+    const char*p=raw;size_t index=0;bool first_word=false;
+    if(at(p,"make sure that "))p+=15;
+    else if(at(p,"ensure that "))p+=12;
+    else if(at(p,"make sure "))p+=10;
+    if(at(p,"the first word of ")){p+=18;first_word=true;}
+    else if(at(p,"the first word in ")){p+=18;first_word=true;}
+    else if(at(p,"first word of ")){p+=14;first_word=true;}
+    if(!paragraph_index(&p,&index))return false;
+    if(at(p," must "))p+=6;else if(at(p," should "))p+=8;else if(at(p," shall "))p+=7;
+    else if(first_word&&at(p," is "))p+=1;else return false;
+    if(first_word){if(at(p,"be "))p+=3;else if(at(p,"is "))p+=3;else return false;}
+    else if(at(p,"start with "))p+=11;else if(at(p,"begin with "))p+=11;else return false;
     if(at(p,"the "))p+=4;
     if(at(p,"word "))p+=5;
     char *word=NULL;const char *tail=NULL;
@@ -986,7 +999,17 @@ static bool eligible(const char *input){
         if(outer_colon(input)||at(input,"remember ")||at(input,"forget ")||at(input,"send ")||at(input,"delete ")||at(input,"if ")||at(input,"覚えて")||at(input,"忘れて")||at(input,"もし"))return false;
         char *parts[64]={0};size_t n=contract_sentences(input,parts,64);bool found=false;
         for(size_t j=0;j<n;j++){
-            OutContract f={0};if(j&&json_control(&f,parts[j]))found=true;
+            OutContract f={0};
+            if(j){
+                /* An explicit response-owned clause remains a control
+                   even when the content request uses an unfamiliar
+                   verb or subject. The complete control grammar still
+                   has to accept it; never scan colon-owned payload. */
+                const char*const owners[]={"your response ","the response ","your answer ","the answer ","respond ","answer in ","format your ","wrap your ","finish your ","end your ","start your ","回答は","回答を","返答は","返答を"};
+                bool owned=false;
+                for(size_t k=0;k<sizeof owners/sizeof *owners;k++)if(at(parts[j],owners[k]))owned=true;
+                if(json_control(&f,parts[j])||(owned&&clauses(&f,parts[j],0)))found=true;
+            }
             contract_free(&f);free(parts[j]);
         }
         return found;
