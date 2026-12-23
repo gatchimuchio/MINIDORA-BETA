@@ -1482,3 +1482,29 @@ The independently developed finite-boundary/nominal grammar candidate [161cfad](
 All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). All scores remain unchanged from the verified main. Internal closures: CoQA 109/7,983, Multi-IF 1,235/13,447, COLLIE 0/2,080 (unchanged); internal closure is not correctness. Maximum attainable scores remain unmet. See [BENCHMARKS](BENCHMARKS.md).
 
 R01–R13 remain OPEN; BETA_COMPLETE=false. Remaining major domains include open request/meaning acquisition and disambiguation, versioned multiple-reference ownership and cross-source discourse, productive reasoning and long-form document/creative planning, arbitrary semantic edits and multilingual realization. Current standing state covers existing parsed response-format predicates only; broader semantic standing instructions and more granular scoped lifetimes remain open.
+
+## Versioned multiple-reference ownership and source synthesis
+
+The reference registry separates the current working reference from up to 16 named reference owners, 8 retained versions per name, 32 retained versions total, and 2 MiB of retained source text. Each version owns its text, passage facts, event graph, discourse/reading index, cursor and accepted result archive. Selection is an explicit owner/version transition; a question to a particular version does not select it. A save of the working source moves its read state; a save under another name, update, or restoration creates a new version with a fresh reading state. Old versions remain intact until explicit deletion. Capacity rejection never evicts existing material. Clearing an active named reference detaches it rather than deleting it; an independent working reference can be reselected. Named reference raw material and accepted answers are distinct sources for analysis, comparison and composition, with precise version labels and duplicate resolved-owner rejection. Conflicting source observations are reported as competing claims, not a reconciled world fact. The user must explicitly quote each colon-delimited payload inside a composite workflow; unbounded payload clauses stay data, not commands. Registry acknowledgements preserve prior accepted content and do not consume temporary format-answer counts. State is session-local, not cross-process durable storage. HDS validates requested transition and source digests before state mutation.
+
+```text
+Reference named "inspection": Object R's mass is 12 kg.
+Question about reference named "inspection": What is Object R's mass?
+Update reference named "inspection": Object R's mass is 18 kg.
+Select reference named "inspection" version 1.
+Show reference named "inspection" version 2.
+Write an integrated report from reference named "inspection" version 1 and reference named "inspection" version 2.
+Restore reference named "inspection" version 1.
+Delete reference named "inspection" version 2.
+Save reference as "working notes".
+Use working reference.
+List saved references.
+名前付き参照資料を登録「点検」：部品Aの質量は12 kgです。
+名前付き参照資料を表示「点検」第1版。
+```
+
+The new functionality is bounded by explicit selectors and existing read/synthesis semantics. Arbitrary cross-source anaphora, open paraphrases, arbitrary requests, persistent storage and unrestricted prose remain incomplete. The initial independent fixture incorrectly required closure for conflicting source values; the corrected oracle checks both values, named provenance, unresolved status, and the explicit conflict. The compound fixture uses the existing fully quoted payload boundary.
+
+Implementation `9762d4d75923047ddb631c4dc7136e933e125243`. [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51334533050): 1,502 independent requirement/regression turns, Linux, Windows, ASan/UBSan/leak checks passed. [Actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51334532943): public general-index, HTTPS and Windows-local jobs passed. [Independent fixed-oracle CI 51334653129](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51334653129) passed. Same fixed official datasets, checkers, ordinary API, WEB=0, lexical digest and seed. All 23,510 inputs returned, zero API rejections, runtime WebRun calls or transport errors. CoQA EM 0.5%, F1 0.9%; Multi-IF pooled four-metric mean 17.01160254990843%; COLLIE 102/2080 (4.903846153846154%). All scores and internal closures (109/7,983; 1,235/13,447; 0/2,080) remain unchanged; maximum attainable scores remain unmet. Internal closure is not correctness.
+
+BETA_COMPLETE=false.
