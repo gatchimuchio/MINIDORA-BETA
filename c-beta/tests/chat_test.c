@@ -629,6 +629,7 @@ static void coordinated_reading_acceptance(void){
     check(c,"Passage: The diameter of Rotor Q is 18 mm.\nQuestion: What is the diameter of Rotor Q?","18 mm",true);
     check(c,"Passage: Iona, who did not polish a lens, cleaned a mirror.\nQuestion: Did Iona polish a lens?","No",true);
     check(c,"What did Iona clean?","mirror",true);
+    check(c,"Passage: Dario painted a red and blue cabinet.\nQuestion: What did Dario paint?","red and blue cabinet",true);
     md_chat_close(c);
 }
 

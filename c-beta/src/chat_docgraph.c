@@ -168,7 +168,14 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
         for(size_t i=a+1;i<z;i++)if(eq(t,i,",")){front_role=eq(t,a,"because")?CAUSE:timephrase(t,a,i)?TIME:PLACE;front_end=i;a=i+1;break;}
     }
     size_t pi=z,subend=z;Pred p={0};
-    if(subject){size_t i=a;while(i<z&&adverb(t->t[i].word))i++;if(predicate(k,t,i,z,LX_PAST|LX_THIRD|LX_BASE,&p)){pi=i;subend=a;}}
+    if(subject){
+        size_t i=a;while(i<z&&adverb(t->t[i].word))i++;
+        unsigned forms=LX_PAST|LX_THIRD;
+        Tokens st;tokens(subject,&st);
+        bool plural=st.n&&(!named(subject)&&lexical_nominal_plural(st.t[st.n-1].word));
+        if(plural||chat_equal(subject,"I")||chat_equal(subject,"you")||chat_equal(subject,"we")||chat_equal(subject,"they")||chat_contains(subject," and "))forms|=LX_BASE;
+        if(predicate(k,t,i,z,forms,&p)){pi=i;subend=a;}
+    }
     else{
         /* Finite forms outrank uninflected homographs inside noun phrases.
            Base forms require an explicit plural/pronominal subject. */
