@@ -422,3 +422,26 @@ bool lexicon_request(Lexicon*l,const char*input,char**out,bool*handled){
     if(senses.limited)cb_add(&b,en?" Additional senses exceed the display limit.":" 表示上限を超える語義があります。");
     *out=cb_take(&b);*handled=*out!=NULL;return *handled;
 }
+/* The dictionary is independent of evaluation data. No synthesized spelling
+ * is accepted as a word. Read word records in blocks to bound I/O cost. */
+bool lexicon_spelling(Lexicon *l,size_t min,size_t max,const char *positions,char ending,char **out){
+    *out=NULL;if(!l||min>max||max>127)return true;
+    unsigned char raw[16*1024];char key[4096],word[4096];
+    for(uint32_t base=0;base<l->nw;){
+        uint32_t n=l->nw-base;if(n>1024)n=1024;
+        if(!bytes(l,l->word+(uint64_t)base*16,raw,(size_t)n*16))return false;
+        for(uint32_t i=0;i<n;i++){
+            const unsigned char *p=raw+i*16;
+            if(read32(p+12)!=LEX_EN)continue;
+            if(!string_at(l,read32(p),key,sizeof key))return false;
+            size_t z=strlen(key);if(z<min||z>max||!z||(ending&&key[z-1]!=ending))continue;
+            bool match=true;for(size_t j=0;j<z;j++)if(key[j]<'a'||key[j]>'z'||(positions[j]&&positions[j]!=key[j])){match=false;break;}
+            if(!match)continue;
+            if(!string_at(l,read32(p+4),word,sizeof word))return false;
+            if(strcmp(key,word))continue; /* avoid proper names and multiword labels */
+            *out=chat_dup(word);return *out!=NULL;
+        }
+        base+=n;
+    }
+    return true;
+}

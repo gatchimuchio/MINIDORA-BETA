@@ -28,4 +28,6 @@ bool lexicon_compare(Lexicon *l,const char *a,const char *b,bool english,char **
 bool lexicon_categories(Lexicon *l,const char *term,bool english,char **out);
 bool lexicon_definition(Lexicon *l,const char *term,bool english,char **out);
 bool lexicon_request(Lexicon *l,const char *input,char **out,bool *handled);
+/* Select a real dictionary word under explicit length/position constraints. */
+bool lexicon_spelling(Lexicon *l,size_t min,size_t max,const char *positions,char ending,char **out);
 #endif

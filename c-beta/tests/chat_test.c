@@ -35,6 +35,44 @@ static void exact_document(MdChat *c,const char *input,const char *expected){
     }
     md_chat_reply_free(&r);cases++;
 }
+/* Independently inspect emitted surfaces on deliberately novel constraints.
+ * The public oracle is separate and sees no development test fixtures. */
+static void constraint_generation_acceptance(const MdChatConfig *cfg){
+    static const struct {const char*q;size_t minw,maxw,minsent,maxsent,chars,paragraphs;const char*required,*excluded;} examples[]={
+        {"Generate a word with at least 13 letters.",1,1,0,0,0,0,NULL,NULL},
+        {"Compose a word with 7 letters, where the second letter is 'a' and letter 6 is 'e'.",1,1,0,0,7,0,NULL,NULL},
+        {"Create a word with at most 8 letters ending with 't'.",1,1,0,0,0,0,NULL,NULL},
+        {"Please write a sentence with exactly 61 characters. Include spaces in your character count.",1,80,1,1,61,1,NULL,NULL},
+        {"Generate a sentence with 8 words, where word 2 is 'saw' and word 8 is 'garden'.",8,8,1,1,0,1,"garden",NULL},
+        {"Generate a sentence with at least 16 words and each word at most five characters.",16,80,1,1,0,1,NULL,NULL},
+        {"Compose a sentence but include the words 'window', 'quiet' and 'book'.",1,80,1,1,0,1,"window",NULL},
+        {"Generate a paragraph where every sentence starts with the word 'They'.",1,100,2,24,0,1,"They",NULL},
+        {"Generate a paragraph with at least 5 sentences but do not use the words 'of', 'the' or 'and'.",1,200,5,24,0,1,NULL,"the"},
+        {"Generate a paragraph with exactly 4 sentences, each with between 11 and 14 words.",44,56,4,4,0,1,NULL,NULL},
+        {"Generate a paragraph with at least 3 sentences, each with at least 16 words.",48,240,3,24,0,1,NULL,NULL},
+        {"Generate a paragraph with 2 sentences that end in 'book' and 'tree' respectively.",1,100,2,2,0,1,"tree",NULL},
+        {"Generate a passage with 2 paragraphs, each ending in 'We returned.' and 'I smiled.' respectively.",1,150,2,24,0,2,"We returned.",NULL},
+    };
+    for(size_t j=0;j<sizeof examples/sizeof *examples;j++){
+        MdChat *c=md_chat_open(cfg);assert(c);MdChatReply r={0};size_t counts[OUT_UNITS]={0};bool words=false;
+        bool ok=md_chat_turn(c,examples[j].q,&r)&&r.resolved&&r.decision_actions&&r.text&&contract_measure(r.text,counts,&words)&&words;
+        if(ok)ok=counts[OUT_WORDS]>=examples[j].minw&&counts[OUT_WORDS]<=examples[j].maxw;
+        if(ok&&examples[j].maxsent)ok=counts[OUT_SENTENCES]>=examples[j].minsent&&counts[OUT_SENTENCES]<=examples[j].maxsent;
+        if(ok&&examples[j].chars)ok=counts[OUT_CHARACTERS]==examples[j].chars;
+        if(ok&&examples[j].paragraphs)ok=counts[OUT_PARAGRAPHS]==examples[j].paragraphs;
+        if(ok&&examples[j].required)ok=strstr(r.text,examples[j].required)!=NULL;
+        if(ok&&examples[j].excluded)ok=!chat_ascii_word_match(r.text,examples[j].excluded);
+        if(ok&&j==0)ok=strlen(r.text)>=13;
+        if(ok&&j==1)ok=r.text[1]=='a'&&r.text[5]=='e';
+        if(ok&&j==2)ok=strlen(r.text)<=8&&r.text[strlen(r.text)-1]=='t';
+        if(ok&&j==4)ok=strstr(r.text," saw ")!=NULL&&strstr(r.text,"garden.")!=NULL;
+        if(!ok){fprintf(stderr,"CONSTRAINT GENERATION FAIL %zu: %s => %s\n",j,examples[j].q,r.text?r.text:"(error)");abort();}
+        md_chat_reply_free(&r);md_chat_close(c);cases++;
+    }
+    MdChat*c=md_chat_open(cfg);assert(c);
+    MdChatReply r={0};assert(md_chat_turn(c,"Generate a word with exactly 3 letters and exactly 6 letters.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
+    md_chat_close(c);
+}
 static void document_acceptance(const MdChatConfig *config){
     MdChat *d=md_chat_open(config);assert(d);
     check(d,"Show me the draft.","no document",false);
@@ -2571,6 +2609,7 @@ int main(void){
     evidence_free(&ev);f.subject="地域Z";
     assert(retrieval_claims(&corpus,&f,&ev)&&ev.n==1&&!strcmp(ev.e[0].value,"都市Q"));
     evidence_free(&ev);retrieval_free(&corpus);search_results_free(&hits);kb_close(&vocab);
+    constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
 }

@@ -2452,7 +2452,31 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     }
     if(ok&&format.deictic&&format.owner==1&&c->answer_form_document)format.owner=2;
     const char *control=ok&&format.handled&&format.request?format.request:normalized;
-    if(ok)ok=chat_turn_unit_impl(c,control,normalized,&format,reply,&validated);
+    /* Explicit free-content constraints may use the compositional spelling /
+       grammar planner. A fully verified candidate competes at the same HDS
+       document boundary; existing content, standing format and retained
+       owners never become delegated fictional generation. */
+    char *constructed=NULL;bool recognized=false;
+    if(ok&&!inherited_body&&!standing&&(!each||!each->handled)&&!format.owner)
+        ok=constrained_construct(&c->knowledge,normalized,&constructed,&recognized);
+    if(ok&&constructed&&format.handled){
+        OutContract checked=format;checked.unparsed_constraint=false;
+        /* Independently parsed original lexical counts remain mandatory. */
+        bool pass=false;char *obs=NULL;ok=contract_verify(&checked,constructed,&pass,&obs);
+        free(obs);if(ok&&!pass){free(constructed);constructed=NULL;}
+    }
+    if(ok&&constructed){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence *e=coordinate(&w,"利用者要求","構成制約の独立検証済み候補");
+        ok=e&&document_evidence(e,input,"fully parsed spelling, lexical positions and nested cardinalities; independently verified serialized output",constructed,ticket)&&decide(c,&w,&d);
+        if(ok){reply->decision_actions=d.actions;reply->resolved=document_selected(&d,ticket);
+            if(reply->resolved){reply->text=constructed;constructed=NULL;validated=true;c->reading_active=false;c->document_candidate=false;
+                history_add(c,input,reply->text);}
+            else ok=chat_turn_unit_impl(c,control,normalized,&format,reply,&validated);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }else if(ok)ok=chat_turn_unit_impl(c,control,normalized,&format,reply,&validated);
+    free(constructed);
     if(ok)reply->decision_actions+=compilation_actions;
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);

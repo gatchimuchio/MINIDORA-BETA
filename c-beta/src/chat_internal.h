@@ -39,6 +39,7 @@ typedef struct {char *subject,*relation,*value,*origin,*document;bool user;} Fac
 typedef struct {char *kind,*alias,*canonical;} Alias;
 #include "chat_lexicon.h"
 typedef struct {Fact *facts;size_t count,capacity;Alias *aliases;size_t alias_count,alias_capacity;char *memory_path;Lexicon *lexicon;} Knowledge;
+bool constrained_construct(const Knowledge *k,const char *input,char **result,bool *recognized);
 bool kb_open(Knowledge *k,const char *facts,const char *vocab,const char *memory);
 void kb_close(Knowledge *k);
 bool kb_add(Knowledge *k,const char *s,const char *r,const char *v,bool user,const char *origin,const char *document);

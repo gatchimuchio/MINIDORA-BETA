@@ -562,11 +562,38 @@ static bool lexical_output_owner(const char *s,const char *p,bool relative){
         if(at(a,topic[j]))return false;
     return true;
 }
-static bool suffix_control(OutContract *c,char *s){
+static bool suffix_control_impl(OutContract *c,char *s,unsigned depth){
+    if(depth>=OUT_RULE_MAX){c->unparsed_constraint=true;c->handled=true;return true;}
     const char *quote=NULL;
     for(char *p=s;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
         size_t w=control_quote(s,p,&quote);if(w){p+=w;continue;}
+        /* Elliptical quantifier: "N sentences, each with ...". The
+           immediate plural unit supplies the owned scope, not the whole
+           response. Preserve both the preceding cardinality and the
+           explicitly quantified nested condition. */
+        if(at(p,", each with ")||at(p,", each having ")){
+            const char *a=p;while(a>s&&isalpha((unsigned char)a[-1]))a--;
+            const char *unit=NULL;size_t z=(size_t)(p-a);
+            if(z==9&&at(a,"sentences"))unit="sentence";
+            else if(z==10&&at(a,"paragraphs"))unit="paragraph";
+            else if(z==5&&at(a,"lines"))unit="line";
+            else if(z==5&&at(a,"items"))unit="item";
+            if(unit){
+                const char *rest=p+(at(p,", each with ")?12:14);
+                ChatBuf scoped={0};OutContract tmp={0};
+                bool built=cb_fmt(&scoped,"each %s has %s",unit,rest);
+                bool parsed=built&&clauses(&tmp,scoped.s,0);
+                free(scoped.s);
+                if(parsed){
+                    bool ok=contract_merge(c,&tmp);contract_free(&tmp);
+                    if(!ok)return false;
+                    *p=0;clean(s);
+                    return suffix_control_impl(c,s,depth+1);
+                }
+                contract_free(&tmp);
+            }
+        }
         const char *tail=NULL;
         if(at(p," in ")||at(p," as "))tail=p+1;
         else if(at(p," with ")||at(p," using ")||at(p," containing ")||at(p," including "))tail=p+1;
@@ -594,6 +621,7 @@ static bool suffix_control(OutContract *c,char *s){
     }
     return true;
 }
+static bool suffix_control(OutContract *c,char *s){return suffix_control_impl(c,s,0);}
 /* A count adjective belongs to the document form, not the theme. The
  * recognized unit must be followed by a supported artifact noun. */
 static bool artifact_modifier(OutContract *c,char *s){
