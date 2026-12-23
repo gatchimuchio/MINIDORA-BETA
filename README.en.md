@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`f76491b`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/f76491ba96868de7ff2b654d6a72fc54bc34f6dd) parses compositional output quantity requirements across seven non-English locales while retaining the [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text and legacy bilingual fact/memory contracts. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation and complete Japanese semantic unification are not established.
+Implementation commit [`18df5ba`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/18df5ba418a5e40414a985fa6656e7032f7cf9a3) extracts document-wide topics and recurrent narrative actors from supplied source evidence, and retains compatible output constraints across unresolved multi-turn requests without claiming that missing content was established. The [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), original source text, HDS core and legacy bilingual fact/memory contracts remain unchanged. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072869/artifacts/17713574617) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072855): 2,118 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465140372/artifacts/17718343330) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465140354): 2,122 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458072869): all jobs passed, including general index and local Windows WebRun.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--compositional-multilingual-quantity-grammar-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.4394%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; Multi-IF 18.2815 → 18.4394%. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51458081276). CoQA and Multi-IF targets remain substantially unmet.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--document-topic-and-compatible-output-conditions-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.5479%, COLLIE **100%** (2,080/2,080). All prior main score groups retained; Multi-IF 18.4394 → 18.5479%; CoQA raw F1 3.12688 → 3.13063% (rounded overall F1 unchanged). [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51465149480). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Quick start (Linux, local PC with network access)
 
