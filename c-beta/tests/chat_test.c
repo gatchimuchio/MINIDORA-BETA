@@ -1132,7 +1132,7 @@ static void public_clause_acceptance(void){
 }
 /* Japanese public and supplied evidence use one strict role projection.
  * These are independently authored operating cases, not checker items. */
-static void japanese_source_acceptance(void){
+static void japanese_public_graph_acceptance(void){
     Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
     bool recognized=false;
     assert(doc_question_event(&k,"計測員甲は誰に銅製羅針盤を渡したの？",&recognized)&&recognized);cases++;
@@ -1176,7 +1176,7 @@ static void japanese_source_acceptance(void){
     md_chat_close(chat);
 }
 int main(void){
-    japanese_source_acceptance();
+    japanese_public_graph_acceptance();
     public_clause_acceptance();
     productive_rewrite_acceptance();
     clause_group_acceptance();
