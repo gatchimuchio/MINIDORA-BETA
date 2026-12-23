@@ -77,6 +77,45 @@ static const char *transition(const char *s,bool *dependent){
     for(size_t i=0;i<sizeof(separate)/sizeof(*separate);i++)if(at(s,separate[i])){*dependent=false;return s+strlen(separate[i]);}
     return NULL;
 }
+/* A conditional action can depend only on an explicitly numbered,
+ * already observed workflow state. This is not a guess about an external
+ * proposition, and "otherwise" inverts the same guard, not the outcome
+ * of the guarded action. */
+static bool guard_start(const char *s){
+    return at(s,"if step ")||at(s,"otherwise, ")||at(s,"otherwise ")||at(s,"そうでなければ、")||at(s,"それ以外なら、")||(at(s,"工程")&&find(s,"が"));
+}
+static const char *guarded_transition(const char *s,const TaskPlan *p,TaskGuard *g){
+    *g=(TaskGuard){0};
+    const char *const alternatives[]={"otherwise, ","otherwise ","そうでなければ、","それ以外なら、"};
+    for(size_t i=0;i<sizeof alternatives/sizeof *alternatives;i++)if(at(s,alternatives[i])){
+        if(!p->n||!p->steps[p->n-1].guard.active||p->steps[p->n-1].guard.alternative)return NULL;
+        *g=p->steps[p->n-1].guard;g->negative=!g->negative;g->alternative=true;
+        return s+strlen(alternatives[i]);
+    }
+    bool ja=at(s,"工程");const char *a=NULL;
+    if(ja)a=s+strlen("工程");else if(at(s,"if step "))a=s+8;else return NULL;
+    unsigned n=0;const char *begin=a;
+    while(isdigit((unsigned char)*a)){if(n>TASK_MAX)return NULL;n=n*10u+(unsigned)(*a++-'0');}
+    if(a==begin||!n||n>p->n)return NULL;
+    static const struct {const char *text;TaskState state;bool negative;} en[]={
+        {" is resolved, ",TASK_DONE,false},{" succeeds, ",TASK_DONE,false},{" is completed, ",TASK_DONE,false},
+        {" is unresolved, ",TASK_UNRESOLVED,false},{" is blocked, ",TASK_BLOCKED,false},
+        {" is not resolved, ",TASK_DONE,true},{" is not applicable, ",TASK_NOT_APPLICABLE,false}
+    };
+    static const struct {const char *text;TaskState state;bool negative;} jp[]={
+        {"が確定したら、",TASK_DONE,false},{"が確定なら、",TASK_DONE,false},{"が未確定なら、",TASK_UNRESOLVED,false},
+        {"が依存関係で停止したら、",TASK_BLOCKED,false},{"が確定していなければ、",TASK_DONE,true},{"が非該当なら、",TASK_NOT_APPLICABLE,false}
+    };
+    if(ja){
+        for(size_t i=0;i<sizeof jp/sizeof *jp;i++)if(at(a,jp[i].text)){
+            *g=(TaskGuard){.index=n-1,.state=jp[i].state,.active=true,.negative=jp[i].negative};return a+strlen(jp[i].text);
+        }
+    }else for(size_t i=0;i<sizeof en/sizeof *en;i++)if(at(a,en[i].text)){
+        *g=(TaskGuard){.index=n-1,.state=en[i].state,.active=true,.negative=en[i].negative};return a+strlen(en[i].text);
+    }
+    return NULL;
+}
+
 static const char *first_action(const char *s){
     const char *const pre[]={"first, ","first ","まず、","まず","最初に、","最初に"};
     for(size_t i=0;i<sizeof pre/sizeof *pre;i++)if(at(s,pre[i]))return s+strlen(pre[i]);
@@ -124,13 +163,13 @@ static const char *inline_transition(const char *s,const char **after,bool *depe
     }
     return NULL;
 }
-static bool step_add(TaskPlan *p,const char *a,const char *z,bool dependent){
+static bool step_add(TaskPlan *p,const char *a,const char *z,bool dependent,TaskGuard guard){
     if(p->n==TASK_MAX){p->valid=false;return true;}
     char *raw=chat_slice(a,(size_t)(z-a)),*s=raw?chat_trim(raw):NULL;free(raw);
     if(!s)return false;
     if(!action(s)){p->valid=false;free(s);return true;}
     TaskMask requires=dependent&&p->n?(UINT32_C(1)<<(p->n-1)):0;
-    p->steps[p->n++]=(TaskStep){s,requires};return true;
+    p->steps[p->n++]=(TaskStep){.request=s,.requires=requires,.guard=guard};return true;
 }
 static bool step_constraint(TaskPlan *p,const char *part,bool *attached){
     *attached=false;if(!p->n)return true;
@@ -154,22 +193,23 @@ static bool bind_edges(TaskPlan *p){
         const char *control=ok&&contract.handled&&contract.request?contract.request:p->steps[i].request;
         if(ok)ok=artifact_plan(control,&a)&&content_request(control,&c);
         if(!ok){artifact_free(&a);content_request_free(&c);contract_free(&contract);return false;}
-        TaskMask mask=0;bool selected=false,prior=false;
+        TaskMask mask=0,optional=0;bool selected=false,prior=false;
         if(c.handled){
             for(size_t j=0;j<c.count;j++){
                 const ContentRef *r=&c.sources[j];
                 if(r->owner==CS_PREVIOUS)prior=true;
-                if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;}
+                if(r->owner==CS_TASK){TaskMask found=0;selected=true;if(!task_selection_mask(&r->selection,i,&found))p->valid=false;mask|=found;if(r->selection.all)optional|=found;}
             }
         }else if(a.handled&&a.owner==ART_TASK){
-            selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;
+            selected=true;if(!task_selection_mask(&a.selection,i,&mask))p->valid=false;if(a.selection.all)optional=mask;
         }else if(a.handled&&a.owner==ART_PREVIOUS)prior=true;
         const char *request=polite(p->steps[i].request);
         const char *const contextual[]={"what is its ","what was its ","what about it","what about that","その","それ","前者","後者"};
         if(!selected&&head(request,contextual,sizeof contextual/sizeof *contextual))prior=true;
-        if(selected)p->steps[i].requires=mask|(prior&&i?(UINT32_C(1)<<(i-1)):0);
-        else if(prior&&i)p->steps[i].requires|=UINT32_C(1)<<(i-1);
-        if(contract.owner==1&&i)p->steps[i].requires|=UINT32_C(1)<<(i-1);
+        TaskMask previous=prior&&i?(UINT32_C(1)<<(i-1)):0;
+        if(selected){p->steps[i].requires=mask|previous;p->steps[i].optional_requires=optional&~previous;}
+        else p->steps[i].requires|=previous;
+        if(contract.owner==1&&i){TaskMask bit=UINT32_C(1)<<(i-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;}
         artifact_free(&a);content_request_free(&c);contract_free(&contract);
     }
     return true;
@@ -185,19 +225,23 @@ bool task_plan(const char *input,TaskPlan *p){
     const char *initial=first_action(parts[0]);bool saw=false,dep=false;
     if(!action(initial))goto done;
     for(size_t i=0;i<n;i++){
-        if(i&&transition(parts[i],&dep))saw=true;
+        if(i&&(transition(parts[i],&dep)||guard_start(parts[i])))saw=true;
         const char *after=NULL;if(inline_transition(i?parts[i]:initial,&after,&dep))saw=true;
     }
     if(!saw)goto done;
     p->handled=true;
     if(n>TASK_MAX){p->valid=false;goto done;}
     for(size_t i=0;i<n&&p->valid;i++){
-        bool dependent=false;const char *a=i?transition(parts[i],&dependent):initial;
+        bool dependent=false;TaskGuard guard={0};const char *a=i?transition(parts[i],&dependent):initial;
+        if(i&&!a&&guard_start(parts[i])){
+            a=guarded_transition(parts[i],p,&guard);
+            if(!a){p->valid=false;break;}
+        }
         if(!a){bool attached=false;if(!step_constraint(p,parts[i],&attached)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}if(!attached)p->valid=false;continue;}
         for(;;){
             const char *after=NULL;bool next_dep=false;
             const char *z=inline_transition(a,&after,&next_dep);
-            if(!step_add(p,a,z?z:a+strlen(a),dependent)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
+            if(!step_add(p,a,z?z:a+strlen(a),dependent,guard)){task_free(p);for(size_t j=0;j<n;j++)free(parts[j]);return false;}
             if(!z||!p->valid)break;
             a=after;dependent=next_dep;
         }
@@ -517,8 +561,11 @@ bool task_archive_record(TaskArchive *a,TaskState state,const char *text,const R
 }
 bool task_archive_mask(const TaskArchive *a,const TaskSelection *selection,TaskMask *mask){
     if(!task_selection_mask(selection,a->n,mask))return false;
-    for(size_t i=0;i<a->n;i++)if((*mask&(UINT32_C(1)<<i))&&(a->records[i].state!=TASK_DONE||!a->records[i].available))return false;
-    return true;
+    for(size_t i=0;i<a->n;i++)if(*mask&(UINT32_C(1)<<i)){
+        if(selection->all&&a->records[i].state==TASK_NOT_APPLICABLE){*mask&=~(UINT32_C(1)<<i);continue;}
+        if(a->records[i].state!=TASK_DONE||!a->records[i].available)return false;
+    }
+    return *mask!=0;
 }
 bool task_archive_material(const TaskArchive *a,const TaskSelection *selection,bool english,char **source,const ContentMaterial **material){
     *source=NULL;*material=NULL;TaskMask mask=0;if(!task_archive_mask(a,selection,&mask))return true;

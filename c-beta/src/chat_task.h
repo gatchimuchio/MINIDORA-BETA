@@ -7,7 +7,9 @@
 #define TASK_MAX 24
 typedef uint32_t TaskMask;
 typedef struct {TaskMask mask;bool all,handled,valid;} TaskSelection;
-typedef struct {char *request;TaskMask requires;} TaskStep;
+typedef enum {TASK_DONE,TASK_UNRESOLVED,TASK_BLOCKED,TASK_NOT_APPLICABLE} TaskState;
+typedef struct {size_t index;TaskState state;bool active,negative,alternative;} TaskGuard;
+typedef struct {char *request;TaskMask requires,optional_requires;TaskGuard guard;} TaskStep;
 /* Parse an exact, explicitly owned step-result selection, never prose. */
 bool task_selection(const char *scope,TaskSelection *out);
 bool task_selection_mask(const TaskSelection *s,size_t available,TaskMask *out);
@@ -39,7 +41,6 @@ void result_free(ResultSet *r);
 bool result_add(ResultSet *r,ResultKind kind,const char *subject,const char *relation,const char *value,const char *origin,bool supplied);
 bool result_material(const ResultSet *r,bool english,char **source);
 bool result_copy(ResultSet *dest,const ResultSet *src);
-typedef enum {TASK_DONE,TASK_UNRESOLVED,TASK_BLOCKED} TaskState;
 typedef struct {
     TaskState state;bool available,document;
     char *text;

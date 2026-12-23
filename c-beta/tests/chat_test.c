@@ -678,7 +678,25 @@ static void workflow_owner_acceptance(void){
     md_chat_close(c);
 }
 
+/* Branch selection uses observed workflow state, never guessed world
+ * conditions. An inactive branch is distinct from a failed prerequisite. */
+static void workflow_guard_acceptance(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};MdChat *c=md_chat_open(&config);assert(c);MdChatReply r={0};
+    assert(md_chat_turn(c,"Calculate 4 * 5. If step 1 is resolved, write a report from step 1. Otherwise, calculate 99 * 99.",&r)&&r.resolved&&r.decision_actions&&strstr(r.text,"The calculation yields 20")&&strstr(r.text,"Not applicable")&&!strstr(r.text,"9801"));md_chat_reply_free(&r);cases++;
+    check(c,"Show the draft.","The calculation yields 20",true);
+    check(c,"Write a report from step 3.","selected step results are unavailable",false);
+    assert(md_chat_turn(c,"Calculate 3 * 8. If step 1 is unresolved, calculate 88 * 88. Otherwise, write a report from step 1. Then write a report from all results.",&r)&&r.resolved&&strstr(r.text,"## Step 4")&&strstr(r.text,"The calculation yields 24")&&!strstr(r.text,"7744"));md_chat_reply_free(&r);cases++;
+    check(c,"Show the draft.","24",true);
+    assert(md_chat_turn(c,"What is the capital of my private test unit Z? If step 1 is unresolved, calculate 2 + 3. Otherwise, calculate 9 * 9.",&r)&&!r.resolved&&strstr(r.text,"## Step 2\n5")&&strstr(r.text,"Not applicable")&&!strstr(r.text,"81"));md_chat_reply_free(&r);cases++;
+    check(c,"Write a report from step 2.","The calculation yields 5",true);
+    check(c,"Calculate 6 + 7. If step 3 is resolved, calculate 12 + 13.","action sequence could not be established",false);
+    check(c,"Write a report from step 2.","The calculation yields 5",true);
+    assert(md_chat_turn(c,"3×4を計算して。工程1が確定したら、工程1の結果を報告書にして。そうでなければ、9×9を計算して",&r)&&r.resolved&&strstr(r.text,"計算結果は12")&&strstr(r.text,"非該当")&&!strstr(r.text,"81"));md_chat_reply_free(&r);cases++;
+    md_chat_close(c);
+}
+
 int main(void){
+    workflow_guard_acceptance();
     workflow_owner_acceptance();
     coordinated_reading_acceptance();
     dimensioned_writer_acceptance();

@@ -1536,6 +1536,22 @@ static bool chat_turn_unit(MdChat *c,const char *input,MdChatReply *reply){
 /* Execute an adopted dependency plan through ordinary unit dispatch. Each
  * result retains its identity and each successful document is committed
  * independently; a failed prerequisite cannot become a content source. */
+static bool workflow_guard(MdChat *c,const TaskGuard *guard,bool *applies,size_t *actions){
+    *applies=true;if(!guard->active)return true;
+    if(guard->index>=c->tasks.n)return false;
+    TaskState observed=c->tasks.records[guard->index].state;
+    bool matches=(observed==guard->state)!=guard->negative;
+    Work w={0};MdDecisionResult d={0};ChatBuf proof={0};
+    Evidence *e=coordinate(&w,"複合工程","観測済み工程状態による条件適用");
+    bool ok=e&&cb_fmt(&proof,"step=%zu; observed-state=%d; required-state=%d; negated=%d",guard->index+1,(int)observed,(int)guard->state,(int)guard->negative)
+        &&evidence_add(e,matches?"適用":"非適用","工程状態の観測",proof.s,"workflow-guard-v1")&&decide(c,&w,&d);
+    if(ok){
+        *actions+=d.actions;ok=d.closed&&d.count==1&&d.items[0].value_count==1;
+        if(ok)*applies=chat_equal(d.items[0].values[0],"適用");
+    }
+    free(proof.s);work_free(&w);md_decision_result_free(&d);return ok;
+}
+
 static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *reply){
     if(!reply)return false;
     *reply=(MdChatReply){0};
@@ -1544,10 +1560,13 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     if(!p.handled){task_free(&p);return chat_turn_unit(c,input,reply);}
     Work w={0};MdDecisionResult d={0};ChatBuf b={0},plan={0};char ticket[65]={0};
     bool ok=true;
-    for(size_t i=0;i<p.n&&ok;i++)ok=cb_fmt(&plan,"%zu requires-mask=%lu %s\n",i+1,(unsigned long)p.steps[i].requires,p.steps[i].request);
+    for(size_t i=0;i<p.n&&ok;i++){
+        const TaskStep *s=&p.steps[i];
+        ok=cb_fmt(&plan,"%zu requires-mask=%lu optional-mask=%lu guard-active=%d guard-step=%zu state=%d negative=%d %s\n",i+1,(unsigned long)s->requires,(unsigned long)s->optional_requires,(int)s->guard.active,s->guard.index+1,(int)s->guard.state,(int)s->guard.negative,s->request);
+    }
     Evidence *e=ok?coordinate(&w,"利用者要求","複合工程の採用"):NULL;
     ok=ok&&e&&document_evidence(e,input,input,p.valid?plan.s:NULL,ticket)&&decide(c,&w,&d);
-    size_t actions=d.actions;bool resolved=p.valid&&document_selected(&d,ticket);TaskMask completed=0;
+    size_t actions=d.actions;bool resolved=p.valid&&document_selected(&d,ticket);TaskMask completed=0,not_applicable=0;
     if(ok&&!resolved)ok=cb_add(&b,tr(p.english,"工程を一意に特定できません。各操作と順序を明示してください。","The action sequence could not be established. Specify each action and its order."));
     else if(ok){
         task_archive_free(&c->tasks);
@@ -1555,7 +1574,16 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
             if(i)ok=cb_add(&b,"\n\n");
             if(ok)ok=cb_fmt(&b,tr(p.english,"## 工程 %zu\n","## Step %zu\n"),i+1);
             if(!ok)break;
-            TaskMask missing=p.steps[i].requires&~completed;
+            bool applies=false;ok=workflow_guard(c,&p.steps[i].guard,&applies,&actions);
+            if(!ok)break;
+            if(!applies){
+                const char *notice=tr(p.english,"指定条件が成立しないため、この工程は非該当です。","Not applicable: the specified step-state condition does not hold.");
+                ok=cb_add(&b,notice)&&task_archive_record(&c->tasks,TASK_NOT_APPLICABLE,NULL,NULL,NULL,false);
+                not_applicable|=UINT32_C(1)<<i;c->last_resolved=false;result_free(&c->result);
+                if(ok)history_add(c,p.steps[i].request,notice);
+                continue;
+            }
+            TaskMask missing=p.steps[i].requires&~(completed|(not_applicable&p.steps[i].optional_requires));
             if(missing){
                 const char *notice=missing==(i?UINT32_C(1)<<(i-1):0)?
                     tr(p.english,"前工程が未確定のため、この依存工程は実行していません。","Not executed: the preceding required action is unresolved."):
@@ -1586,6 +1614,7 @@ static bool chat_turn_with_contract(MdChat *c,const char *input,MdChatReply *rep
     if(ok&&resolved){
         c->result.complete=true;
         for(size_t i=0;i<c->tasks.n&&ok&&c->result.complete;i++){
+            if(c->tasks.records[i].state==TASK_NOT_APPLICABLE)continue;
             const ResultSet *r=&c->tasks.records[i].result;
             if(!r->complete||!r->n){c->result.complete=false;break;}
             for(size_t j=0;j<r->n&&ok&&c->result.complete;j++){
