@@ -32,4 +32,26 @@ bool reading_focus(ReadIndex *index,const char *subject);
 bool reading_record(ReadIndex *index,const char *question,const char *answer,const char *value,const Evidence *e);
 bool reading_record_results(ReadIndex *index,const ResultSet *result);
 char *reading_resolve_question(const ReadIndex *index,const char *question);
+/* Saved references own their immutable text and all derived read state. */
+#define REFERENCE_NAMES 16u
+#define REFERENCE_VERSIONS 8u
+#define REFERENCE_TOTAL 32u
+#define REFERENCE_BYTES (2u*1024u*1024u)
+typedef struct {ReferenceDoc doc;ReadIndex index;EventGraph events;} ReferenceState;
+typedef struct {size_t revision;ReferenceState *state;} ReferenceVersion;
+typedef struct {char name[129];size_t count,next;ReferenceVersion versions[REFERENCE_VERSIONS];} ReferenceName;
+typedef struct {ReferenceState working,vacant;ReferenceState *active;ReferenceName names[REFERENCE_NAMES];} ReferenceStore;
+typedef enum {NR_NONE,NR_SET,NR_UPDATE,NR_SAVE,NR_SELECT,NR_WORKING,NR_LIST,NR_SHOW,NR_ASK,NR_DELETE,NR_RESTORE} NamedReferenceKind;
+typedef struct {NamedReferenceKind kind;bool valid,english;char name[129];size_t revision;const char *payload;} NamedReferenceRequest;
+NamedReferenceRequest named_reference_parse(const char *input);
+bool named_reference_source(const char *input,NamedReferenceRequest *request,bool *answers);
+bool reference_state_build(const Knowledge *k,const char *body,ReferenceState *state);
+void reference_state_free(ReferenceState *state);
+void reference_store_free(ReferenceStore *store);
+ReferenceState *reference_current(ReferenceStore *store);
+ReferenceName *reference_name(ReferenceStore *store,const char *name);
+ReferenceVersion *reference_version(ReferenceName *name,size_t revision);
+ReferenceName *reference_destination(ReferenceStore *store,const char *name,const char *body);
+void reference_store_delete(ReferenceStore *store,ReferenceName *name,size_t revision);
+bool reference_store_label(const ReferenceStore *store,const ReferenceState *state,bool english,bool answers,ChatBuf *label);
 #endif

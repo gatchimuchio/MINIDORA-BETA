@@ -58,6 +58,11 @@ static bool source_item(ContentRequest *p,const char *raw,bool *recognized){
     *recognized=true;
     TaskSelection selection={0};if(!task_selection(raw,&selection))return false;
     if(selection.handled)return task_source_add(p,&selection);
+    NamedReferenceRequest nr={0};bool named_answers=false;
+    if(named_reference_source(raw,&nr,&named_answers)){
+        if(!nr.valid){p->valid=false;return true;}
+        return source_add(p,named_answers?CS_NAMED_REFERENCE_ANSWERS:CS_NAMED_REFERENCE,nr.name,nr.revision);
+    }
     unsigned answers=task_answer_sources(raw,true);
     if(answers==1)return source_add(p,CS_PASSAGE_ANSWERS,NULL,0);
     if(answers==2)return source_add(p,CS_REFERENCE_ANSWERS,NULL,0);

@@ -681,3 +681,118 @@ char *reading_resolve_question(const ReadIndex *index,const char *question){
     }
     return chat_dup(question);
 }
+
+/* Exact owner selectors. The payload starts only after the outer delimiter. */
+static const char *nr_space(const char *s){while(isspace((unsigned char)*s))s++;return s;}
+static bool nr_end(const char *s){s=nr_space(s);return !*s||!strcmp(s,".")||!strcmp(s,"。")||!strcmp(s,"!")||!strcmp(s,"！");}
+static bool nr_name(const char *s,NamedReferenceRequest *r,const char **tail){
+    const char *close=NULL;s=nr_space(s);
+    if(at(s,"\"")){s++;close="\"";}else if(at(s,"「")){s+=3;close="」";}else if(at(s,"“")){s+=3;close="”";}
+    if(!close)return false;
+    const char *z=strstr(s,close);if(!z||z==s||z-s>128||isspace((unsigned char)*s)||isspace((unsigned char)z[-1]))return false;
+    size_t n=(size_t)(z-s);memcpy(r->name,s,n);r->name[n]=0;
+    if(strpbrk(r->name,"\r\n:;\"")||strstr(r->name,"：")||strstr(r->name,"「")||strstr(r->name,"」")||strstr(r->name,"“")||strstr(r->name,"”")||!chat_utf8(r->name))return false;
+    s=nr_space(z+strlen(close));bool jp=at(s,"第"),version=jp||at(s,"version ");
+    if(version){
+        s+=jp?3:8;size_t v=0;if(!isdigit((unsigned char)*s))return false;
+        while(isdigit((unsigned char)*s)){size_t digit=(size_t)(*s++-'0');if(v>(1000000000u-digit)/10u)return false;v=v*10u+digit;}
+        if(!v)return false;
+        if(jp){if(!at(s,"版"))return false;s+=3;}
+        r->revision=v;s=nr_space(s);
+    }
+    *tail=s;return true;
+}
+NamedReferenceRequest named_reference_parse(const char *input){
+    NamedReferenceRequest r={0};const char *s=nr_space(input);
+    const char *const polite[]={"please ","could you ","can you ","would you "};
+    for(size_t i=0;i<4;i++)if(at(s,polite[i])){s+=strlen(polite[i]);break;}
+    r.english=chat_is_english(s);
+    if(at(s,"list saved references")||at(s,"保存参照資料の一覧")){
+        const char *p=s+(at(s,"list saved references")?strlen("list saved references"):strlen("保存参照資料の一覧"));
+        r.kind=NR_LIST;r.valid=nr_end(p);return r;
+    }
+    if(at(s,"use working reference")||at(s,"作業用参照資料を選択")){
+        const char *p=s+(at(s,"use working reference")?strlen("use working reference"):strlen("作業用参照資料を選択"));
+        r.kind=NR_WORKING;r.valid=nr_end(p);return r;
+    }
+    static const struct {const char *prefix;NamedReferenceKind kind;} heads[]={
+        {"question about reference named ",NR_ASK},{"register reference named ",NR_SET},{"reference named ",NR_SET},
+        {"update reference named ",NR_UPDATE},{"save reference as ",NR_SAVE},{"select reference named ",NR_SELECT},
+        {"use reference named ",NR_SELECT},{"open reference named ",NR_SELECT},{"show reference named ",NR_SHOW},
+        {"delete reference named ",NR_DELETE},{"restore reference named ",NR_RESTORE},
+        {"名前付き参照資料への質問",NR_ASK},{"名前付き参照資料を登録",NR_SET},{"名前付き参照資料を更新",NR_UPDATE},{"名前付き参照資料を保存",NR_SAVE},
+        {"名前付き参照資料を選択",NR_SELECT},{"名前付き参照資料を表示",NR_SHOW},{"名前付き参照資料を削除",NR_DELETE},{"名前付き参照資料を復元",NR_RESTORE}
+    };
+    for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(s,heads[i].prefix)){
+        r.kind=heads[i].kind;s+=strlen(heads[i].prefix);break;
+    }
+    if(r.kind==NR_NONE)return r;
+    if(!nr_name(s,&r,&s))return r;
+    if(r.kind==NR_SET||r.kind==NR_UPDATE||r.kind==NR_ASK){
+        if((*s!=':'&&!at(s,"："))||(r.kind!=NR_ASK&&r.revision))return r;
+        s+=*s==':'?1:3;r.payload=nr_space(s);r.valid=*r.payload!=0;
+    }else r.valid=nr_end(s)&&(r.kind!=NR_SAVE||!r.revision)&&(r.kind!=NR_RESTORE||r.revision);
+    return r;
+}
+bool named_reference_source(const char *input,NamedReferenceRequest *r,bool *answers){
+    *r=(NamedReferenceRequest){0};*answers=false;
+    static const struct {const char *prefix;bool answers;} heads[]={
+        {"accepted answers from reference named ",true},{"answers from reference named ",true},
+        {"reference named ",false},{"the reference named ",false},{"参照資料の採用回答",true},{"参照資料",false}};
+    for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(input,heads[i].prefix)){
+        const char *s=input+strlen(heads[i].prefix),*tail=NULL;
+        /* Bare Japanese reference remains the existing implicit owner. */
+        if(i>=4&&!at(nr_space(s),"「")&&!at(nr_space(s),"\""))return false;
+        r->kind=NR_SHOW;*answers=heads[i].answers;r->valid=nr_name(s,r,&tail)&&nr_end(tail);return true;
+    }
+    return false;
+}
+void reference_state_free(ReferenceState *s){
+    reference_free(&s->doc);reading_index_free(&s->index);event_graph_free(&s->events);*s=(ReferenceState){0};
+}
+bool reference_state_build(const Knowledge *k,const char *body,ReferenceState *s){
+    *s=(ReferenceState){0};
+    if(!reference_build(k,body,&s->doc)){reference_state_free(s);return false;}
+    if(!s->doc.text||!*s->doc.text||!reading_index_build(k,s->doc.text,&s->index,&s->events)){reference_state_free(s);return false;}
+    return true;
+}
+ReferenceState *reference_current(ReferenceStore *s){return s->active?s->active:&s->vacant;}
+ReferenceName *reference_name(ReferenceStore *s,const char *name){
+    for(size_t i=0;i<REFERENCE_NAMES;i++)if(s->names[i].name[0]&&!strcmp(s->names[i].name,name))return &s->names[i];
+    return NULL;
+}
+ReferenceVersion *reference_version(ReferenceName *name,size_t revision){
+    if(!name||!name->count)return NULL;
+    if(!revision)return &name->versions[name->count-1];
+    for(size_t i=0;i<name->count;i++)if(name->versions[i].revision==revision)return &name->versions[i];
+    return NULL;
+}
+ReferenceName *reference_destination(ReferenceStore *s,const char *name,const char *body){
+    ReferenceName *n=reference_name(s,name),*empty=NULL;size_t count=0,bytes=strlen(body);
+    for(size_t i=0;i<REFERENCE_NAMES;i++){
+        ReferenceName *x=&s->names[i];if(!x->name[0]&&!empty)empty=x;
+        count+=x->count;for(size_t j=0;j<x->count;j++){size_t add=strlen(x->versions[j].state->doc.text);if(add>REFERENCE_BYTES||bytes>REFERENCE_BYTES-add)return NULL;bytes+=add;}
+    }
+    if(bytes>REFERENCE_BYTES||count>=REFERENCE_TOTAL||(n&&(n->count>=REFERENCE_VERSIONS||n->next>1000000000u)))return NULL;
+    return n?n:empty;
+}
+void reference_store_delete(ReferenceStore *s,ReferenceName *n,size_t revision){
+    for(size_t j=0;j<n->count;){
+        ReferenceVersion *v=&n->versions[j];if(revision&&v->revision!=revision){j++;continue;}
+        if(s->active==v->state)s->active=NULL;
+        reference_state_free(v->state);free(v->state);
+        memmove(v,v+1,(n->count-j-1)*sizeof *v);n->versions[--n->count]=(ReferenceVersion){0};
+    }
+    if(!revision)*n=(ReferenceName){0};
+}
+void reference_store_free(ReferenceStore *s){
+    for(size_t i=0;i<REFERENCE_NAMES;i++)reference_store_delete(s,&s->names[i],0);
+    reference_state_free(&s->working);reference_state_free(&s->vacant);*s=(ReferenceStore){0};
+}
+bool reference_store_label(const ReferenceStore *s,const ReferenceState *state,bool english,bool answers,ChatBuf *b){
+    for(size_t i=0;i<REFERENCE_NAMES;i++)for(size_t j=0;j<s->names[i].count;j++){
+        const ReferenceVersion *v=&s->names[i].versions[j];
+        if(v->state==state)return cb_fmt(b,english?(answers?"Accepted answers from %s version %zu":"%s version %zu"):(answers?"%s 第%zu版の採用回答":"%s 第%zu版"),s->names[i].name,v->revision);
+    }
+    return cb_add(b,english?(answers?"Accepted reference answers":"Retained reference"):(answers?"参照資料の採用回答":"参照資料"));
+}

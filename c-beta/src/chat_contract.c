@@ -459,6 +459,8 @@ static bool question_contract(const char *input,const char *question,OutContract
 }
 bool contract_parse(const char *input,OutContract *c){
     const char *q=passage_question_payload(input);if(q)return question_contract(input,q,c);
+    NamedReferenceRequest nr=named_reference_parse(input);
+    if(nr.kind!=NR_NONE){if(nr.valid&&nr.kind==NR_ASK)return question_contract(input,nr.payload,c);*c=(OutContract){0};return true;}
     ReferenceRequest ref=reference_parse(input);if(ref.kind==REF_ASK)return question_contract(input,ref.payload,c);
     const char *const source_writes[]={"write ","draft ","compose ","prepare ","create ","generate ","produce ","summarize ","paraphrase ","rewrite ","turn ","以下の","次の","メモから","資料から"};
     const char *a=input;if(at(a,"please "))a+=7;

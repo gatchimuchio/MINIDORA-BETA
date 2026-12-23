@@ -72,6 +72,8 @@ static RequestAction ja_end_action(const char *s,size_t n,size_t *plain){
 }
 static RequestAction strict_action(const char *s){
     const char *a=polite(s);
+    NamedReferenceRequest named=named_reference_parse(a);
+    if(named.kind!=NR_NONE)return named.kind==NR_ASK||named.kind==NR_SHOW?RA_READ:RA_STATE;
     ReferenceRequest reference=reference_parse(a);
     if(reference.kind!=REF_NONE)return reference.kind==REF_SET||reference.kind==REF_CLEAR||reference.kind==REF_SHOW?RA_STATE:reference.kind==REF_ASK||reference.kind==REF_FIND?RA_READ:RA_EDIT;
     const ActionWord *v=english_action(a,false);
@@ -300,7 +302,8 @@ static bool bounded_payload(const char *s,char **surface,bool *owned){
     ArtifactPlan art={0};ContentRequest content={0};
     ok=artifact_plan(v,&art)&&content_request(v,&content);
     ReferenceRequest reference=reference_parse(v);
-    bool local=(reference.kind==REF_SET||reference.kind==REF_ASK||reference.kind==REF_FIND)||
+    NamedReferenceRequest named=named_reference_parse(v);
+    bool local=(named.valid&&(named.kind==NR_SET||named.kind==NR_UPDATE||named.kind==NR_ASK))||(reference.kind==REF_SET||reference.kind==REF_ASK||reference.kind==REF_FIND)||
         (content.handled&&content.valid&&content.count==1&&content.sources[0].owner==CS_INLINE)||
         (art.handled&&art.valid&&art.owner==ART_INLINE);
     artifact_free(&art);content_request_free(&content);
@@ -478,7 +481,17 @@ static bool bind_edges(TaskPlan *p){
         if(strict_action(request)==RA_EDIT&&(find(request,"the draft")||find(request,"下書き")))draft=true;
         if(reference)for(size_t j=i;j>0;j--){
             ReferenceKind kind=reference_parse(polite(p->steps[j-1].request)).kind;
-            if(kind==REF_SET||kind==REF_CLEAR){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
+            NamedReferenceKind nk=named_reference_parse(p->steps[j-1].request).kind;
+            if(kind==REF_SET||kind==REF_CLEAR||nk==NR_SET||nk==NR_UPDATE||nk==NR_SAVE||nk==NR_SELECT||nk==NR_WORKING||nk==NR_RESTORE||nk==NR_DELETE){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}
+        }
+        NamedReferenceRequest current=named_reference_parse(control);
+        for(size_t j=0;j<i;j++){
+            NamedReferenceRequest prev=named_reference_parse(p->steps[j].request);
+            bool state=prev.kind==NR_SET||prev.kind==NR_UPDATE||prev.kind==NR_SAVE||prev.kind==NR_DELETE||prev.kind==NR_RESTORE;
+            if(!state||!prev.name[0])continue;
+            bool dependency=current.name[0]&&!strcmp(prev.name,current.name);
+            for(size_t z=0;z<c.count;z++)if((c.sources[z].owner==CS_NAMED_REFERENCE||c.sources[z].owner==CS_NAMED_REFERENCE_ANSWERS)&&c.sources[z].name&&!strcmp(c.sources[z].name,prev.name))dependency=true;
+            if(dependency){TaskMask bit=UINT32_C(1)<<j;p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;}
         }
         if(passage_answers)for(size_t j=i;j>0;j--){
             if(passage_header(polite(p->steps[j-1].request))){TaskMask bit=UINT32_C(1)<<(j-1);p->steps[i].requires|=bit;p->steps[i].optional_requires&=~bit;break;}

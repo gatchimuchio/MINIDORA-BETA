@@ -119,8 +119,8 @@ struct MdChat {
     EventGraph events;
     ConvContext conversation;
     MeaningGraph meaning;
-    ReferenceDoc reference,reading;
-    EventGraph reading_events,reference_events;ReadIndex reading_index,reference_index;bool reading_active;
+    ReferenceStore references;ReferenceDoc reading;
+    EventGraph reading_events;ReadIndex reading_index;bool reading_active,reference_control;
     ResultSet result,pending_result,answer_form_result;
     FormSnapshot answer_form,pending_form;
     OutContract session_format,session_temporary;char *session_format_source,*session_temporary_source;size_t session_format_revision,session_remaining;
