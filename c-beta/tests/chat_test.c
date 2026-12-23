@@ -2915,6 +2915,15 @@ int main(void){
        runtime routes, including noninterchangeable agent and recipient. */
     {Knowledge k={0};DocGraph *g=NULL;Evidence ev={0};
      assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+     assert(doc_graph_reparse_query(&k,"The station guards carried a parcel.","What did the station guards carry?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"parcel"));
+     evidence_free(&ev);
+     assert(doc_graph_reparse_query(&k,"The station guards carried a parcel?","What did the station guards carry?",&ev)&&!ev.n);
+     evidence_free(&ev);
+     assert(doc_graph_build(&k,"Mira transported a parcel from the farm to the market.",&g));
+     assert(doc_graph_role_polar(&k,g,"Did Mira transport a parcel to the market from the farm?",&ev)&&ev.n==1&&chat_equal(ev.e[0].value,"一致"));
+     evidence_free(&ev);
+     assert(doc_graph_role_polar(&k,g,"Did Mira transport a parcel to the farm from the market?",&ev)&&!ev.n);
+     evidence_free(&ev);doc_graph_free(g);
      assert(doc_graph_build(&k,"A courier gave Dario a parcel on Tuesday.",&g));
      assert(doc_graph_anchor_query(&k,g,"When did the courier give a parcel to Dario?",&ev)&&ev.n==1&&strstr(ev.e[0].value,"Tuesday"));
      evidence_free(&ev);

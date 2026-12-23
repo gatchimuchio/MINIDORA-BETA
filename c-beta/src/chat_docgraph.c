@@ -2511,8 +2511,8 @@ static int anchor_prep_role(const Clause*c,const Tokens*q,size_t a,size_t z){
     if(eq(q,a,"for")&&timephrase(q,a+1,z))return TIME;
     return adjunct(q,a,z,c->speech,(c->aspect&A_PASSIVE)!=0);
 }
-static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int answer,unsigned used,unsigned depth,unsigned*budget){
-    if(a==z)return true;
+static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,size_t z,int answer,unsigned used,unsigned depth,unsigned*budget,unsigned *bound){
+    if(a==z){if(bound)*bound=used;return true;}
     if(a>z||depth>5||!*budget||punct(q,a))return false;
     (*budget)--;
     int role=anchor_prep_role(c,q,a,z);
@@ -2530,7 +2530,7 @@ static bool anchor_tail_search(const DocGraph*g,const Clause*c,const Tokens*q,si
             if(role<0&&r!=THEME&&r!=RECIP&&r!=COMP&&r!=TOPIC&&r!=TIME&&r!=MANNER)continue;
             if(!anchor_role_match(g,c->role[r],q,a,end)&&
                (!preposition||!anchor_role_match(g,c->role[r],q,from,end)))continue;
-            if(anchor_tail_search(g,c,q,end,z,answer,used|(1u<<r),depth+1,budget))return true;
+            if(anchor_tail_search(g,c,q,end,z,answer,used|(1u<<r),depth+1,budget,bound))return true;
         }
     }
     return false;
@@ -2572,7 +2572,7 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
             int role=anchor_answer_role(c,&req,&q,v+1,z,req.subject_gap);
             unsigned budget=128;
-            if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget))continue;
+            if(!anchor_tail_search(g,c,&q,v+1,z,open?-1:role,req.subject_gap?0u:1u<<ACTOR,0,&budget,NULL))continue;
             SlotRequest typed=req;char *class_name=NULL;
             if(req.subject_gap&&v>req.head){class_name=slice(&q,req.head,v);if(!class_name){ok=false;break;}typed.classification=class_name;}
             char *owned=NULL;const char *answer=open?c->action:slot_value(g,c,&typed,role,&owned);
@@ -2588,6 +2588,63 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
     }
 done_anchor:
     free(req.classification);return ok;
+}
+/* 肯否質問も抽出質問と同じ役割束縛で照合する。
+ * 肯定の具体的事象は要求された部分命題を支持するが、否定は
+ * 追加条件のない同じ事象を限定した場合だけ反証として使う。 */
+bool doc_graph_role_polar(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e){
+    if(!g||g->observed)return true;
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    bool copula=in(&q,0,"is|are|was|were");
+    if(q.limited||z<3||(!copula&&!in(&q,0,"did|does|do")))return true;
+    for(size_t i=1;i<z;i++)if(q.t[i].quote||in(&q,i,"never|or|if|unless|whether|all|every|any|none|only|always|ever"))return true;
+    const char *actor=NULL;bool ambiguous=false,ok=true;
+    for(size_t v=2;v<z&&ok;v++){
+        bool neg=eq(&q,v-1,"not");size_t end=neg?v-1:v;
+        if(end<=1)continue;
+        bool valid=true;
+        for(size_t j=1;j<z;j++)if(eq(&q,j,"not")&&(!neg||j!=v-1))valid=false;
+        if(!valid)continue;
+        const char *unique=NULL;bool competing=false;
+        for(size_t i=0;i<g->n;i++){
+            const Clause *c=g->v+i;
+            if(c->scope!=S_ASSERT||!c->role[ACTOR]||pron(c->role[ACTOR])||!anchor_actor_match(g,c,&q,1,end,ACTOR))continue;
+            if(unique&&!same(unique,c->role[ACTOR]))competing=true;
+            else unique=c->role[ACTOR];
+        }
+        if(!unique||competing)continue;
+        for(size_t i=0;i<g->n&&ok;i++){
+            const Clause*c=g->v+i;
+            if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->predicate_qualifier||
+               c->tense!=tense(q.t[0].word)||!c->role[ACTOR]||pron(c->role[ACTOR])||!anchor_actor_match(g,c,&q,1,end,ACTOR))continue;
+            if(copula){if(strcmp(c->lemma,"be"))continue;}
+            else{
+                bool exact=false;
+                if(!slot_predicate(k,g,c,q.t+v,LX_BASE,&exact))continue;
+                if(!exact){
+                    LexVerbs verbs={0};bool synonymous=false;
+                    if(lexical_verbs(k,q.t[v].word,&verbs)&&!verbs.limited)
+                        for(size_t j=0;j<verbs.count;j++)if((verbs.candidates[j].forms&LX_BASE)&&
+                            lexicon_equivalent(g->lexicon,verbs.candidates[j].lemma,c->lemma,LEX_EN,LEX_VERB))synonymous=true;
+                    if(!synonymous)continue;
+                }
+            }
+            unsigned used=1u<<ACTOR,budget=128;
+            if(!anchor_tail_search(g,c,&q,v+(copula?0:1),z,-1,used,0,&budget,&used))continue;
+            if(c->negative||neg){
+                bool missing=false;
+                for(unsigned j=0;j<ROLE_N;j++)if(c->role[j]&&!(used&(1u<<j)))missing=true;
+                if(missing)continue;
+            }
+            if(opposed(g,c)){ambiguous=true;continue;}
+            if(actor&&!same(actor,c->role[ACTOR]))ambiguous=true;
+            else actor=c->role[ACTOR];
+            if(e->n==CHAT_EVIDENCE_MAX){ambiguous=true;break;}
+            ok=evidence_add(e,c->negative==neg?"一致":"反証","提示資料（肯否と全要求役割の照合）",c->source,"reading-polar-roles-v2");
+        }
+    }
+    if(ambiguous)evidence_free(e);
+    return ok;
 }
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
@@ -2681,6 +2738,79 @@ static bool finite_agreement(const Knowledge *k,const Tokens *t,const Pred *p,co
     if(in(t,p->head,"are|aren't"))return person==2;
     if(in(t,p->head,"have|haven't|do|don't"))return person!=3;
     LexVerb check={0};return verb(k,t,p->head,person==3?LX_THIRD:LX_BASE,&check);
+}
+/* 文の述語境界を一度で決定できなかった場合の質問指向の再解析。
+ * 動詞兼名詞の語を名詞句として保持した別解を、同じ役割構文で観測する。
+ * 元のグラフや採用済み状態、外部観測の契約は変更しない。 */
+bool doc_graph_reparse_query(const Knowledge *k,const char *body,const char *question,Evidence *out){
+    Tokens ask;tokens(question,&ask);size_t az=endpunct(&ask,ask.n);
+    SlotRequest req={0};if(!slot_request(&ask,az,&req)){free(req.classification);return true;}
+    for(size_t i=0;i<az;i++)if(ask.t[i].quote||in(&ask,i,"not|never|or|if|unless|whether|might|would|could|should|may")){
+        free(req.classification);return true;
+    }
+    free(req.classification);
+    DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;
+    char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){doc_graph_free(g);return false;}
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    const char *scan=body;
+    for(size_t i=0;i<ns&&ok;i++){
+        const char *source=parts[i];const char *original=strstr(scan,source);
+        if(!original)continue;
+        scan=original+strlen(source);
+        const char *end=scan;while(isspace((unsigned char)*end))end++;
+        if(strchr(source,'?')||*end=='?'||!strncmp(end,"？",3))continue;
+        Tokens t;tokens(source,&t);size_t z=endpunct(&t,t.n);
+        if(z<3||t.limited)continue;
+        /* 条件・発話・否定・従属節を別の主体に付け替えない。 */
+        bool unsuitable=false;
+        for(size_t j=0;j<z;j++)if(t.t[j].quote||in(&t,j,"if|unless|whether|although|who|which|that|or|but|not|never|probably|possibly|perhaps|maybe|allegedly|reportedly"))unsuitable=true;
+        if(unsuitable)continue;
+        size_t start=0;
+        for(size_t v=1;v<z&&v<24&&ok;v++){
+            if(punct(&t,v)||!np(&t,start,v))continue;
+            Pred pred={0};if(!predicate(k,&t,v,z,LX_PAST|LX_THIRD|LX_BASE,&pred)||pred.scope!=S_ASSERT||pred.negative||speechverb(pred.lemma))continue;
+            bool lexical=false;
+            for(size_t q=req.subject_gap?req.head:req.aux+1;q<az;q++){
+                LexVerbs verbs={0};if(!lexical_verbs(k,ask.t[q].word,&verbs)||verbs.limited)continue;
+                for(size_t m=0;m<verbs.count;m++)if(verbs.candidates[m].known&&
+                    (chat_equal(verbs.candidates[m].lemma,pred.lemma)||shared_verb_sense(g,verbs.candidates[m].lemma,pred.lemma)))lexical=true;
+            }
+            if(!lexical)continue;
+            /* 主体内部に名詞・形容詞で説明できない述語があるなら、
+               後続の動詞は同じ節の主要述語ではない。 */
+            bool valid=true;
+            for(size_t j=start+1;j<v;j++){
+                Pred earlier={0};
+                if(!predicate(k,&t,j,z,LX_PAST|LX_THIRD,&earlier))continue;
+                LexSenses adj={0};
+                if(aux(t.t[j].word)||(!nominal_inflected(k,t.t[j].word)&&
+                   !(lexicon_senses(k->lexicon,t.t[j].word,LEX_EN,LEX_ADJ,&adj)&&adj.n)))valid=false;
+            }
+            if(!valid)continue;
+            char *sub=slice(&t,start,v);if(!sub){ok=false;break;}
+            if(!participant(sub)||!finite_agreement(k,&t,&pred,sub)){free(sub);continue;}
+            Clause c={0};bool parsed=clause(k,&t,v,z,sub,source,&c);
+            free(sub);
+            if(!parsed)continue;
+            if(c.scope!=S_ASSERT||c.speech||c.negative||c.predicate_qualifier||c.role[COMP]||c.role[PURPOSE]){
+                clause_free(&c);continue;
+            }
+            /* 残余の有限節を客体とみなさない。名詞と動詞の両義語は
+               名詞句を構成できる場合だけ残す。 */
+            for(size_t j=pred.end;j<z;j++){
+                if(t.t[j].quote||in(&t,j,"and|;|:")||aux(t.t[j].word)){valid=false;break;}
+                Pred embedded={0};LexSenses adj={0};
+                if(predicate(k,&t,j,z,LX_PAST|LX_THIRD,&embedded)&&!nominal_inflected(k,t.t[j].word)&&
+                   !(lexicon_senses(k->lexicon,t.t[j].word,LEX_EN,LEX_ADJ,&adj)&&adj.n)){valid=false;break;}
+            }
+            if(valid)ok=append(g,&c);
+            clause_free(&c);if(g->limited)break;
+        }
+    }
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);
+    if(ok&&!g->limited&&g->n)ok=identity_build(g)&&doc_graph_anchor_query(k,g,question,out);
+    doc_graph_free(g);return ok;
 }
 static bool strict_role_match(const Tokens *t,size_t a,size_t z,const char *value,size_t *next){
     Tokens v;tokens(value,&v);if(v.limited||!v.n||a+v.n>z)return false;
