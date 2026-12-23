@@ -62,6 +62,11 @@ static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
     c->rule_count++;c->handled=true;c->contradictory|=r->range.min>r->range.max;return true;
 }
 static bool contract_merge(OutContract *c,OutContract *v);
+static bool contract_predicates(const OutContract *c){
+    if(c->json||c->quoted||c->no_comma||c->bullets||c->numbered||c->uppercase||c->lowercase||c->prefix||c->suffix||c->rule_count)return true;
+    for(size_t j=0;j<OUT_UNITS;j++)if(c->range[j].active)return true;
+    return false;
+}
 bool contract_update(OutContract *c,const OutContract *change){
     OutContract next={0};if(!change->reset&&!contract_clone(c,&next))return false;
     if(change->additive){
@@ -71,7 +76,7 @@ bool contract_update(OutContract *c,const OutContract *change){
         goto adopted;
     }
     for(size_t i=0;i<OUT_UNITS;i++)if(change->range[i].active)next.range[i]=change->range[i];
-    next.handled|=change->handled&&!change->reset;next.english=change->english;
+    next.handled|=change->handled&&(!change->reset||contract_predicates(change));next.english=change->english;
     next.json|=change->json;next.quoted|=change->quoted;next.no_comma|=change->no_comma;if(change->bullets&&!change->numbered){
         if(next.numbered&&next.range[OUT_NUMBERED].active&&!change->range[OUT_BULLETS].active)next.range[OUT_BULLETS]=next.range[OUT_NUMBERED];
         next.numbered=false;next.range[OUT_NUMBERED]=(OutRange){0};
@@ -455,4 +460,67 @@ bool contract_parse(const char *input,OutContract *c){
         }
     }
     return contract_parse_plain(input,c);
+}
+
+/* Direct session control is distinct from a request about prior output.
+ * The governed body must be an entire parsed constraint, never a
+ * substring of supplied material. Session policy and one-shot override
+ * are recognized at the outer request boundary only. */
+void standing_request_free(StandingRequest *r){contract_free(&r->change);free(r->request);*r=(StandingRequest){0};}
+bool standing_request(const char *input,StandingRequest *r){
+    *r=(StandingRequest){0};r->english=chat_is_english(input);
+    char *raw=chat_trim(input);if(!raw)return false;
+    const char *a=raw;if(at(a,"please "))a+=7;
+    const char *const once[]={"for this answer only:","for this answer only,","for this response only:","for this response only,","今回の回答だけ：","今回だけ：","今回だけ、"};
+    for(size_t j=0;j<sizeof(once)/sizeof(*once);j++)if(at(a,once[j])){
+        r->request=chat_trim(a+strlen(once[j]));free(raw);
+        if(!r->request)return false;
+        r->kind=*r->request?STANDING_ONCE:STANDING_INVALID;return true;
+    }
+    clean(raw);
+    if(chat_equal(a,"clear the standing response format")||chat_equal(a,"clear standing response format")||chat_equal(a,"reset the standing response format")||chat_equal(a,"継続出力条件を解除")||chat_equal(a,"継続出力条件を解除して")){r->kind=STANDING_CLEAR;free(raw);return true;}
+    if(chat_equal(a,"what standing response format is active")||chat_equal(a,"show the standing response format")||chat_equal(a,"継続出力条件を確認")||chat_equal(a,"継続出力条件を表示して")){r->kind=STANDING_STATUS;free(raw);return true;}
+    const char *const replace[]={"replace the standing response format with ","継続出力条件をこれに変更：","継続出力条件を変更："};
+    const char *const add[]={"add to the standing response format:","継続出力条件に追加："};
+    const char *const scope[]={"from now on,","from now on:","for this conversation,","for this conversation:","for all future answers,","for all future responses,","今後は、","今後は","以降は、","以降は","この会話では、","この会話では"};
+    bool explicit_control=false,additive=false;const char *body=NULL;
+    for(size_t j=0;j<sizeof(replace)/sizeof(*replace);j++)if(at(a,replace[j])){body=a+strlen(replace[j]);r->kind=STANDING_REPLACE;explicit_control=true;break;}
+    if(!body)for(size_t j=0;j<sizeof(add)/sizeof(*add);j++)if(at(a,add[j])){body=a+strlen(add[j]);r->kind=STANDING_CHANGE;explicit_control=additive=true;break;}
+    if(!body)for(size_t j=0;j<sizeof(scope)/sizeof(*scope);j++)if(at(a,scope[j])){body=a+strlen(scope[j]);r->kind=STANDING_CHANGE;break;}
+    if(!body){free(raw);return true;}
+    while(isspace((unsigned char)*body))body++;
+    if(at(body,"also ")){additive=true;body+=5;}else if(at(body,"additionally ")){additive=true;body+=13;}
+    if(reset_surface(body)||chat_equal(body,"書式なしで答えて")||chat_equal(body,"answer without formatting")){r->kind=STANDING_CLEAR;free(raw);return true;}
+    bool ok=contract_controls(body,&r->change);
+    if(ok&&(r->change.unparsed_constraint||!contract_predicates(&r->change))){
+        /* A future-time statement is not necessarily a response
+         * instruction. Only explicit control syntax is intercepted. */
+        const char *const leads[]={"respond ","answer ","use ","write your ","format ","include ","avoid ","do not use ","wrap your ","start with ","end with ","your response ","your answer ","each ","every ","回答は","応答は","回答を","箇条書き","番号付き","JSON","英字を","英字は","読点を","冒頭を","末尾を"};
+        for(size_t j=0;j<sizeof(leads)/sizeof(*leads);j++)if(at(body,leads[j]))explicit_control=true;
+        contract_free(&r->change);r->kind=explicit_control?STANDING_INVALID:STANDING_NONE;
+    }else if(ok)r->change.additive=additive;
+    free(raw);if(!ok)standing_request_free(r);return ok;
+}
+static bool describe_range(ChatBuf*b,const OutRange*r){
+    if(r->min==r->max)return cb_fmt(b,"=%zu",r->min);
+    if(r->max==SIZE_MAX)return cb_fmt(b,">=%zu",r->min);
+    return cb_fmt(b,"%zu..%zu",r->min,r->max);
+}
+bool contract_description(const OutContract*c,ChatBuf*b,bool english){
+    static const char *const en_units[]={"sentences","paragraphs","words","characters","bullets","lines","numbered items","items","uppercase words","lowercase words","letters","digits"};
+    static const char *const jp_units[]={"文数","段落数","語数","文字数","箇条書き数","行数","番号付き項目数","項目数","大文字語数","小文字語数","英字数","数字数"};
+    bool ok=cb_add(b,english?"Response predicates:":"応答条件：");
+    if(ok&&!contract_predicates(c))return cb_add(b,english?" none":" なし");
+    for(size_t j=0;j<OUT_UNITS&&ok;j++)if(c->range[j].active)ok=cb_fmt(b,"\n%s ",english?en_units[j]:jp_units[j])&&describe_range(b,&c->range[j]);
+    const struct{bool active;const char *en,*ja;} flags[]={{c->json,"JSON","JSON形式"},{c->quoted,"double quotation boundary","二重引用符境界"},{c->no_comma,"no commas","読点なし"},{c->bullets,"bullet points","箇条書き"},{c->numbered,"numbered list","番号付きリスト"},{c->uppercase,"uppercase","大文字"},{c->lowercase,"lowercase","小文字"}};
+    for(size_t j=0;j<sizeof(flags)/sizeof(*flags)&&ok;j++)if(flags[j].active)ok=cb_fmt(b,"\n%s",english?flags[j].en:flags[j].ja);
+    if(ok&&c->prefix)ok=cb_fmt(b,english?"\nstart [%zu bytes]: %s":"\n冒頭 [%zu bytes]：%s",strlen(c->prefix),c->prefix);
+    if(ok&&c->suffix)ok=cb_fmt(b,english?"\nend [%zu bytes]: %s":"\n末尾 [%zu bytes]：%s",strlen(c->suffix),c->suffix);
+    static const char *const scope[]={"all","sentence","paragraph","line","item"};
+    static const char *const measure[]={"unit","word","text","character","prefix","suffix"};
+    for(size_t j=0;j<c->rule_count&&ok;j++){
+        const OutRule*r=&c->rules[j];if((unsigned)r->scope>=sizeof(scope)/sizeof(*scope)||(unsigned)r->measure>=sizeof(measure)/sizeof(*measure))return false;
+        ok=cb_fmt(b,"\n%s/%s/%d [%zu bytes]: %s ",scope[r->scope],measure[r->measure],r->unit,r->literal?strlen(r->literal):0,r->literal?r->literal:"")&&describe_range(b,&r->range);
+    }
+    return ok;
 }

@@ -1274,6 +1274,37 @@ static void japanese_public_graph_acceptance(void){
     assert(md_chat_turn(chat,"計測員甲は誰に銀製地図を渡した？",&reply)&&!reply.resolved&&reply.web_searches==0);md_chat_reply_free(&reply);cases++;
     md_chat_close(chat);
 }
+static void standing_format_acceptance(const MdChatConfig *config){
+    MdChat*d=md_chat_open(config);assert(d);
+    check(d,"From now on, use JSON.","Standing response format updated",true);
+    MdChatReply p={0};
+    assert(md_chat_turn(d,"What is the capital of France?",&p)&&p.resolved&&p.text[0]=='{'&&strstr(p.text,"Paris")&&!p.web_searches);md_chat_reply_free(&p);cases++;
+    check(d,"Show the standing response format.","JSON",true);
+    /* A policy acknowledgement must not overwrite the prior content. */
+    check(d,"Format the previous answer as JSON.","Paris",true);
+    check(d,"Add to the standing response format: use uppercase and use lowercase.","unchanged",false);
+    assert(md_chat_turn(d,"What is the capital of Japan?",&p)&&p.resolved&&p.text[0]=='{'&&strstr(p.text,"Tokyo"));md_chat_reply_free(&p);cases++;
+    check(d,"From now on, answer in bullet points.","updated",true);
+    check(d,"What is the capital of France? Respond in a numbered list.","incompatible",false);
+    check(d,"For this answer only: What is the capital of France?","Paris",true);
+    check(d,"Replace the standing response format with uppercase.","uppercase",true);
+    check(d,"What is the capital of France?","PARIS",true);
+    check(d,"For this answer only: What is the capital of France?","Paris",true);
+    check(d,"What is the capital of Japan?","TOKYO",true);
+    check(d,"Clear the standing response format.","none",true);
+    check(d,"What is the capital of France?","Paris",true);
+    check(d,"今後は、箇条書きで答えて。","継続出力条件を更新",true);
+    check(d,"日本の首都は何？","- ",true);
+    check(d,"継続出力条件を解除","なし",true);
+    check(d,"Passage: Rina inspected the lens in the laboratory. Question: What did Rina inspect?","lens",true);
+    check(d,"From now on, use uppercase.","updated",true);
+    check(d,"Where?","IN THE LABORATORY",true);
+    check(d,"Clear the standing response format.","none",true);
+    check(d,"Write a report: Result: From now on, use uppercase.","From now on",true);
+    check(d,"What standing response format is active?","none",true);
+    md_chat_close(d);
+    d=md_chat_open(config);assert(d);check(d,"What standing response format is active?","none",true);md_chat_close(d);
+}
 int main(void){
     japanese_public_graph_acceptance();
     joint_prose_acceptance();
@@ -1304,6 +1335,7 @@ int main(void){
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     retained_form_acceptance(&config);
+    standing_format_acceptance(&config);
     integrated_author_reading(&config);
     form_acceptance(&config);
     check(c,"日本の首都は何？","東京",true);
