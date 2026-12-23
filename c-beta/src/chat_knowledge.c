@@ -56,12 +56,12 @@ static bool load_aliases(Knowledge *k,const char *path){
 bool kb_open(Knowledge *k,const char *facts,const char *vocab,const char *memory){
     *k=(Knowledge){0};
     k->memory_path=chat_dup(memory);
-    if((memory&&!k->memory_path)||!load_facts(k,facts,false,false)||!load_aliases(k,vocab)||!load_facts(k,memory,true,true)){kb_close(k);return false;}return true;
+    if((memory&&!k->memory_path)||!load_facts(k,facts,false,false)||!load_aliases(k,vocab)||!load_facts(k,memory,true,true)){kb_close(k);return false;}k->lexicon=lexicon_open(vocab);return true;
 }
 void kb_close(Knowledge *k){
     for(size_t i=0;i<k->count;i++)fact_free(&k->facts[i]);
     for(size_t i=0;i<k->alias_count;i++){free(k->aliases[i].kind);free(k->aliases[i].alias);free(k->aliases[i].canonical);}
-    free(k->facts);free(k->aliases);free(k->memory_path);*k=(Knowledge){0};
+    free(k->facts);free(k->aliases);free(k->memory_path);lexicon_close(k->lexicon);*k=(Knowledge){0};
 }
 const char *kb_alias(const Knowledge *k,const char *kind,const char *text){
     for(size_t i=0;i<k->alias_count;i++)if((!strcmp(k->aliases[i].kind,kind)||(!strncmp(k->aliases[i].kind,kind,strlen(kind))&&k->aliases[i].kind[strlen(kind)]=='-'))&&chat_equal(k->aliases[i].alias,text))return k->aliases[i].canonical;

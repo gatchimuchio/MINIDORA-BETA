@@ -26,7 +26,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn;bool limited;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn;bool limited;Lexicon *lexicon;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -485,7 +485,7 @@ static bool identity_build(DocGraph *g){
     return true;
 }
 bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){
-    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;
+    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;
     const char *a=body,*p=body;bool quote=false,ok=true;
     while(*p&&ok){
         if(quote_at(p)){quote=!quote;p+=quote_width(p);continue;}
@@ -507,7 +507,7 @@ static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(
  * facts. Descriptions with an independent indefinite introduction do not
  * license a unique person merely because one named member is known. */
 typedef enum {IDREF_NONE,IDREF_MATCH,IDREF_AMBIGUOUS} RefMatch;
-typedef struct {const char *docs[2*ROLE_N+2];size_t n;} IdentityProof;
+typedef struct {const char *docs[2*ROLE_N+2];size_t n;const char *predicate_a,*predicate_b;} IdentityProof;
 typedef struct {const char *name,*source;bool ambiguous;} RefTarget;
 static void identity_proof(IdentityProof *p,const char *source){
     if(!p||!source)return;
@@ -551,7 +551,16 @@ static char *identity_document(const char *source,const IdentityProof *proof){
     for(size_t i=0;i<proof->n;i++)if(!chat_equal(source,proof->docs[i])){
         cb_add(&b,"\nIdentity evidence (same document): ");cb_add(&b,proof->docs[i]);
     }
+    if(proof->predicate_a&&proof->predicate_b)cb_fmt(&b,"\nWordNet 3.0 predicate sense: %s = %s (unique shared verb sense)",proof->predicate_a,proof->predicate_b);
     return cb_take(&b);
+}
+static bool predicate_match(const DocGraph*g,const char*a,const char*b,IdentityProof*proof){
+    if(chat_equal(a,b))return true;
+    LexSenses x,y;
+    if(!lexicon_senses(g->lexicon,a,LEX_EN,LEX_VERB,&x)||!lexicon_senses(g->lexicon,b,LEX_EN,LEX_VERB,&y)||
+       x.limited||y.limited||x.n!=1||y.n!=1||x.id[0]!=y.id[0])return false;
+    if(proof){proof->predicate_a=a;proof->predicate_b=b;}
+    return true;
 }
 static bool participant_role(size_t role){return role==ACTOR||role==THEME||role==RECIP||role==DEST||role==ORIGIN||role==TOOL||role==PLACE;}
 static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const char *b,unsigned t,IdentityProof *proof){
@@ -559,7 +568,7 @@ static RefMatch role_match(const DocGraph *g,size_t role,const char *a,const cha
 }
 static RefMatch query_match(const DocGraph *g,const Clause *c,const DQuery *q,IdentityProof *proof){
     const Clause *x=&q->c;
-    if(!q->open&&!chat_equal(c->lemma,x->lemma))return IDREF_NONE;
+    if(!q->open&&!predicate_match(g,c->lemma,x->lemma,proof))return IDREF_NONE;
     if(x->tense!=T_ANY&&c->tense!=x->tense)return IDREF_NONE;
     if((x->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     if(q->passive&&!(c->aspect&A_PASSIVE))return IDREF_NONE;
@@ -589,7 +598,7 @@ static bool set_focus(DocAnswer *a,const char *s){
     if(!a->focus){a->focus=chat_dup(s);return a->focus!=NULL;}return true;
 }
 static bool same_fact(const DocGraph *g,const Clause *a,const Clause *b){
-    if(!chat_equal(a->lemma,b->lemma)||a->tense!=b->tense||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
+    if(!predicate_match(g,a->lemma,b->lemma,NULL)||a->tense!=b->tense||(a->aspect&(A_PROGRESS|A_PERFECT))!=(b->aspect&(A_PROGRESS|A_PERFECT)))return false;
     for(size_t i=0;i<ROLE_N;i++)if((a->role[i]||b->role[i])&&role_match(g,i,a->role[i],b->role[i],a->tense,NULL)!=IDREF_MATCH)return false;
     return true;
 }
@@ -652,7 +661,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         char *document=identity_document(c->source,&proof);
         bool added=document&&(r->conflict||evidence_add(e,shown,"提示資料（節・参与者）",document,"docgraph-v2"));
         free(document);free(qty);if(!added)return false;
-        if(proof.n)r->identity_used=true;
+        if(proof.n||proof.predicate_a)r->identity_used=true;
         const char *focus=q->ask==ACTOR?c->role[ACTOR]:q->c.role[ACTOR]?q->c.role[ACTOR]:c->role[ACTOR];
         RefTarget f=referent(g,focus,c->tense);
         if(!set_focus(r,f.name&&!f.ambiguous?f.name:focus))return false;
@@ -666,7 +675,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
  * Missing constraints do not manufacture an ordering; contradictory source
  * propositions block the result. No transitive causation is assumed. */
 static RefMatch edge_anchor_match(const DocGraph *g,const Clause *c,const Clause *q,IdentityProof *proof){
-    if(c->scope!=S_ASSERT||c->negative!=q->negative||(q->tense!=T_ANY&&c->tense!=q->tense)||!chat_equal(c->lemma,q->lemma)||
+    if(c->scope!=S_ASSERT||c->negative!=q->negative||(q->tense!=T_ANY&&c->tense!=q->tense)||!predicate_match(g,c->lemma,q->lemma,proof)||
        (c->aspect&(A_PROGRESS|A_PERFECT))!=(q->aspect&(A_PROGRESS|A_PERFECT)))return IDREF_NONE;
     bool ambiguity=false;
     for(size_t i=0;i<ROLE_N;i++)if(q->role[i]){
@@ -679,7 +688,7 @@ static RefMatch edge_anchor_match(const DocGraph *g,const Clause *c,const Clause
 static bool opposed(const DocGraph *g,const Clause *c){
     for(size_t i=0;i<g->n;i++){
         const Clause *p=&g->v[i];
-        if(p->scope!=S_ASSERT||p->negative==c->negative||p->tense!=c->tense||!chat_equal(p->lemma,c->lemma)||
+        if(p->scope!=S_ASSERT||p->negative==c->negative||p->tense!=c->tense||!predicate_match(g,p->lemma,c->lemma,NULL)||
            (p->aspect&(A_PROGRESS|A_PERFECT))!=(c->aspect&(A_PROGRESS|A_PERFECT)))continue;
         bool equal=true;
         for(size_t j=0;j<ROLE_N;j++)if(j!=CAUSE&&j!=TIME&&((p->role[j]||c->role[j])&&role_match(g,j,p->role[j],c->role[j],c->tense,NULL)!=IDREF_MATCH))equal=false;

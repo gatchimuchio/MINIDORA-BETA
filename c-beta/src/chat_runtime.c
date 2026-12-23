@@ -1509,6 +1509,25 @@ static bool writer_turn(MdChat *c,const char *input,MdChatReply *reply,bool *han
     return ok;
 }
 
+static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
+    char *candidate=NULL;
+    if(!lexicon_request(c->knowledge.lexicon,input,&candidate,handled))return false;
+    if(!*handled)return true;
+    Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=coordinate(&w,"利用者要求","語義・対応語");
+    bool ok=e&&document_evidence(e,input,"WordNet 3.0 / Japanese WordNet OMW 1.4",candidate,ticket)&&decide(c,&w,&d);
+    if(ok){
+        reply->resolved=document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=candidate;candidate=NULL;}
+        else reply->text=chat_dup(tr(chat_is_english(input),"辞書の語義を採用できません。","The dictionary senses could not be adopted."));
+        ok=reply->text!=NULL;
+        if(ok)history_add(c,input,reply->text);
+    }
+    free(candidate);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
+
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
@@ -1547,6 +1566,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     bool artifact=false;if(!artifact_turn(c,input,original,format,reply,&artifact))return false;
     if(artifact){c->reading_active=false;*validated=format->handled;return true;}
     bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
+    bool dictionary=false;if(!dictionary_turn(c,input,reply,&dictionary))return false;if(dictionary)return true;
     if(strlen(input)>CHAT_TEXT_MAX)return long_document_turn(c,input,reply);
     return chat_turn_core(c,input,reply);
 }

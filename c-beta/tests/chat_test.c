@@ -833,6 +833,28 @@ static void productive_rewrite_acceptance(void){
     check(d,"Paraphrase the following in exactly 100 words: Neri slept yesterday.","Incomplete",false);
     md_chat_close(d);
 }
+static void lexical_resource_acceptance(const MdChatConfig *config){
+    Knowledge k={0};assert(kb_open(&k,config->knowledge_path,config->vocabulary_path,NULL));assert(k.lexicon);
+    LexSenses x={0},y={0};
+    assert(lexicon_senses(k.lexicon,"SODIUM_CHLORIDE",LEX_EN,LEX_NOUN,&x)&&x.n==1);
+    assert(lexicon_senses(k.lexicon,"common salt",LEX_EN,LEX_NOUN,&y)&&y.n==1&&x.id[0]==y.id[0]);
+    assert(lexicon_equivalent(k.lexicon,"sodium chloride","common salt",LEX_EN,LEX_NOUN));
+    assert(!lexicon_equivalent(k.lexicon,"car","automobile",LEX_EN,LEX_NOUN));
+    assert(lexicon_senses(k.lexicon,"銀行",LEX_JA,LEX_NOUN,&y)&&y.n);
+    assert(lexicon_senses(k.lexicon,"zqxunknownlexeme",LEX_EN,LEX_ANY,&y)&&!y.n);
+    char gloss[4096];assert(lexicon_gloss(k.lexicon,x.id[0],gloss,sizeof(gloss))&&*gloss);
+    ChatBuf labels={0},parents={0};assert(lexicon_labels(k.lexicon,x.id[0],LEX_EN,&labels)&&strstr(labels.s,"common salt"));
+    assert(lexicon_parents(k.lexicon,x.id[0],LEX_EN,&parents)&&parents.s&&*parents.s);
+    free(labels.s);free(parents.s);kb_close(&k);
+    MdChat *c=md_chat_open(config);assert(c);
+    check(c,"Define the word sodium chloride.","WordNet 3.0",true);
+    check(c,"What does bank mean?","depends on context",true);
+    check(c,"Translate the word cat into Japanese.","猫",true);
+    check(c,"銀行という単語の意味を教えて","WordNet 3.0",true);
+    check(c,"「猫」という単語を英語に翻訳して","cat",true);
+    md_chat_close(c);
+}
+
 int main(void){
     productive_rewrite_acceptance();
     source_identity_acceptance();
@@ -850,6 +872,7 @@ int main(void){
     reference_acceptance();
     long_document_acceptance();
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    lexical_resource_acceptance(&config);
     MdChat *c=md_chat_open(&config);assert(c);
     document_acceptance(&config);
     retained_form_acceptance(&config);
