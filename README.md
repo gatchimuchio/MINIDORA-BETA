@@ -11,7 +11,7 @@ Implementation commit [`1a665cdf`](https://github.com/gatchimuchio/MINIDORA-BETA
 - [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273/artifacts/17633669284) (GitHub sign-in may be required).
 - [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252266): 1,253 dialogue turns; all jobs passed.
 - [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266252273): all jobs passed.
-- [Previous code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--retained-output-and-versioned-document-contracts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038%. The same public evaluations on this new implementation are [running independently](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984). Maximum attainable public scores remain an additional verification gate, not the development purpose. CoQA EM's theoretical ceiling is below 100%.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--curated-bilingual-lexical-concepts-2026-12-23-jst): 23,510 input turns; CoQA EM 0.5%, F1 0.9%, Multi-IF pooled average 17.0010%, COLLIE 4.9038% (unchanged). All [independent checker jobs](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984) passed; maximum scores remain unmet. Maximum attainable public scores remain an additional verification gate, not the development purpose. CoQA EM's theoretical ceiling is below 100%.
 
 ### Broader source capability inventory
 

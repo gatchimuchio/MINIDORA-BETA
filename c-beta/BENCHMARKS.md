@@ -684,6 +684,14 @@ No benchmark-specific input or reference answers were used in development.
 Implementation [1a665cdf](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1a665cdf3a5127d730169f296963728227d813e9) passed native and actual WebRun CI (1,253 ordinary independent
 requirements/regression dialogue turns). [Fixed independent checker run
 51266668984](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984)
-is in progress. The prior scores remain historical observations; the
-new product score is not yet established. No benchmark question, answer,
+completed all three jobs.
+
+| Official evaluation | Previous | Current |
+|---|---:|---:|
+| CoQA EM | 0.5% | 0.5% |
+| CoQA F1 | 0.9% | 0.9% |
+| Multi-IF pooled four-metric mean | 17.00104776796519% | 17.00104776796519% |
+| COLLIE | 102/2080 (4.9038%) | 102/2080 (4.9038%) |
+
+All 23,510 turns returned; 0 API rejections, runtime WebRun calls or transport errors. Internal closures 102/7,983, 1,233/13,447 and 0/2,080 remained unchanged. [Aggregate evidence](evidence/oracle-observation-20261223-lexical-concepts). Maximum attainable public scores remain unmet (CoQA EM ceiling 98.4373042715771%). No benchmark question, answer,
 checker rule or individual response was used in this construction.

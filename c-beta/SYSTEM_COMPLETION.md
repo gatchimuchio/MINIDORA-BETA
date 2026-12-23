@@ -614,5 +614,5 @@ polysemous senses, general predicate/participant recognition and typed
 relations across sentence boundaries, Japanese document semantics, and
 semantically productive writing with grounded content. The dictionary
 is only the substrate, not a complete language understanding system.
-The independent benchmarks are [running](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984).
+The [independent checker run](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51266668984) completed all 23,510 input turns, with unchanged scores and internal closures. The maximum-score gate is unmet. The next stage must use lexical senses compositionally in ordinary input interpretation, contextual sense narrowing and role-preserving output, rather than increasing the number of explicit dictionary request patterns.
 BETA_COMPLETE=false; frozen implementations unchanged.
