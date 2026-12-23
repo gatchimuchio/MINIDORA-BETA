@@ -214,7 +214,7 @@ typedef struct {
     DocEdgeKind discourse;
     long double number;
     bool property,numeric,linked,recognized,negative,supplied,event_qualified,event_contextual;
-    unsigned scoped_result; /* 0: not a scoped result; 1: calculation; 2: analysis */
+    unsigned scoped_result; /* 0: none; 1: calculation; 2: analysis; 3: qualified coordinate */
 } Unit;
 typedef struct {Unit *u;size_t n;bool limited,english;} Corpus;
 static void unit_free(Unit *u){free(u->raw);free(u->subject);free(u->relation);free(u->value);free(u->q_unit);free(u->left);free(u->right);free(u->origin);free(u->event_key);free(u->event_actor);free(u->event_alt);free(u->source_question);free(u->source_answer);}
@@ -368,7 +368,12 @@ static bool result_unit(const Knowledge *k,Corpus *c,const ResultItem *r,size_t 
         Unit *u=&c->u[c->n++];u->source=source;u->ordinal=ordinal;u->origin=chat_dup(r->origin);if(r->origin&&!u->origin)return false;u->supplied=r->supplied;
         ChatBuf b={0};cb_fmt(&b,c->english?"%s / %s: %s":"%s / %s：%s",r->subject,r->relation,r->value);u->raw=cb_take(&b);
         if(!u->raw)return false;
-        if(unsafe_term(r->subject)||unsafe_term(r->relation)||unsafe_term(r->value)||source_bound(r->subject)||source_bound(r->value))return true;
+        if(unsafe_term(r->subject)||unsafe_term(r->relation)||unsafe_term(r->value)||source_bound(r->subject)||source_bound(r->value)){
+            /* An adopted coordinate may contain a complex description.
+               Retain it verbatim and scoped; never treat its qualifiers
+               as a comparable scalar or attempt an unsupported inference. */
+            u->scoped_result=3;u->recognized=true;return true;
+        }
         u->subject=chat_dup(kb_alias(k,"entity",r->subject));u->relation=chat_dup(kb_alias(k,"relation",r->relation));u->value=chat_dup(r->value);
         u->property=u->recognized=true;u->numeric=quantity_read(u->value,&u->number,&u->q_unit);
         return u->subject&&u->relation&&u->value;
@@ -795,8 +800,8 @@ static bool scoped_result_render(const Corpus *c,ChatBuf *b,ContentOutput *out){
     bool ok=true,started=false;
     for(size_t i=0;i<c->n&&ok;i++){
         const Unit *u=&c->u[i];if(!u->scoped_result)continue;
-        if(!started){started=true;ok=cb_add(b,c->english?"\n\n## Calculations and premise-bound findings":"\n\n## 計算結果と前提内の分析");}
-        if(ok)ok=cb_fmt(b,u->scoped_result==1?(c->english?"\n\nThe calculation yields %s":"\n\n計算結果は%s"):(c->english?"\n\nAnalysis within the supplied premises: %s":"\n\n提示前提の範囲での分析：%s"),u->raw)&&cite_unit(b,u);
+        if(!started){started=true;ok=cb_add(b,c->english?"\n\n## Other scoped findings":"\n\n## その他の範囲限定記述");}
+        if(ok)ok=cb_fmt(b,u->scoped_result==1?(c->english?"\n\nThe calculation yields %s":"\n\n計算結果は%s"):u->scoped_result==2?(c->english?"\n\nAnalysis within the supplied premises: %s":"\n\n提示前提の範囲での分析：%s"):(c->english?"\n\nRecorded description: %s":"\n\n記録された記述：%s"),u->raw)&&cite_unit(b,u);
         out->derived++;
     }
     return ok;

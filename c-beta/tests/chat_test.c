@@ -1107,11 +1107,12 @@ static void public_clause_acceptance(void){
     assert(result_add_source_answer(&evidence,"To whom did Iona give a brass lantern?","Dario","https://example.org/lantern/a","Iona gave Dario a brass lantern."));
     assert(result_add_source_answer(&evidence,"To whom did Iona give a brass lantern?","Dario","https://example.org/lantern/b","Iona gave a brass lantern to Dario."));
     assert(result_add(&calculated,RESULT_CALC,"arithmetic","value","147","7 * 21",false));
+    assert(result_add(&calculated,RESULT_FACT,"relay","description","May close if power is restored; not tested.","engineering note",true));
     ContentSource sources[2]={{"Field observations",NULL,NULL,&evidence},{"Calculation",NULL,NULL,&calculated}};
     ContentRequest request={0};request.mode=CONTENT_SYNTHESIZE;request.english=true;request.genre="Field report";request.layout=R_PARAGRAPHS;
     ContentOutput generated={0};
     assert(content_compose(&k,&request,sources,2,&generated)&&generated.complete&&generated.material&&generated.text);
-    assert(strstr(generated.text,"[S1.1] [S1.2]")&&strstr(generated.text,"The calculation yields 147")&&strstr(generated.provenance,"/lantern/a")&&strstr(generated.provenance,"/lantern/b"));
+    assert(strstr(generated.text,"[S1.1] [S1.2]")&&strstr(generated.text,"The calculation yields 147")&&strstr(generated.text,"May close if power is restored; not tested.")&&strstr(generated.provenance,"/lantern/a")&&strstr(generated.provenance,"/lantern/b"));
     const char *body=strstr(generated.text,"## Recorded events and actions"),*proof=strstr(generated.text,"## Source statements");
     assert(body&&proof&&body<proof);const char *lamp=strstr(body,"brass lantern");
     assert(lamp&&lamp<proof);const char *repeat=strstr(lamp+strlen("brass lantern"),"brass lantern");assert(repeat&&repeat>=proof);
