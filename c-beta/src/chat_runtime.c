@@ -2914,7 +2914,7 @@ static bool continuation_contract(MdChat *c,const char *input,const char *body,O
     if(ok&&*accepted){
         *actions+=d.actions;contract_free(change);*change=adopted;adopted=(OutContract){0};change->request=request;request=NULL;
     }else if(ok){
-        reply->decision_actions=d.actions;reply->text=chat_dup(tr(chat_is_english(input),"継承できる直前の応答形式がないか、条件が両立しません。","There is no compatible prior response format to inherit."));
+        reply->decision_actions=d.actions;reply->text=chat_dup(tr(chat_is_english(input),"継承できる直前の応答形式がないか、条件が両立しません。","There is no compatible accepted prior answer or retained response format to inherit."));
         ok=reply->text!=NULL;c->conversation_used=true;c->events.used=true;
     }
     free(request);free(proof.s);contract_free(&adopted);work_free(&w);md_decision_result_free(&d);return ok;
