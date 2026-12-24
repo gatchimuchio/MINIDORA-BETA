@@ -859,5 +859,25 @@
         }
       }
     }
+  },
+  "exact_remote_coqa_comparison": {
+    "run": 51509703402,
+    "turns": 7983,
+    "previous": {
+      "em": 2.185895026932231,
+      "f1": 3.2153329869007923
+    },
+    "current": {
+      "em": 2.1984216459977453,
+      "f1": 3.237933095464824
+    },
+    "changed_predictions": 3,
+    "improved": 3,
+    "regressed": 0
+  },
+  "main_post_push_ci": {
+    "native_run": 51508861864,
+    "web_run": 51508861886,
+    "web_retry": "All jobs passed after retry of transient external HTTP 403."
   }
 }

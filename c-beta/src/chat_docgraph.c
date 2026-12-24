@@ -3223,9 +3223,71 @@ static bool anchor_aux_gap(const Knowledge*k,const DocGraph*g,const Tokens*q,siz
     return ok;
 }
 
+/* A disjunctive question asks which stated alternative has support,
+ * not whether a proposition containing the token "or" is true.
+ * Bind the common subject and finite predicate, then independently
+ * compare the two alternative operands to the same source role.
+ * An absent alternative is not asserted false; competing supported
+ * alternatives remain separate evidence for the central decision. */
+static bool choice_role_matches(const DocGraph*g,const Clause*c,int role,const Tokens*q,size_t a,size_t z){
+    if(role<0||role>=ROLE_N||!c->role[role]||a>=z)return false;
+    if(anchor_role_match(g,c->role[role],q,a,z))return true;
+    if(a+1<z&&anchor_prep_role(c,q,a,z)==role)
+        return anchor_role_match(g,c->role[role],q,a+1,z);
+    if(c->role[role]&&g->reading_semantic){
+        char*target=slice(q,a,z);if(!target)return false;
+        bool ok=identity_match(g,c->role[role],target,c->tense,NULL)==IDREF_MATCH;free(target);return ok;
+    }
+    return false;
+}
+static bool anchor_choice_query(const Knowledge*k,const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
+    if(z<5||!in(q,0,"is|are|was|were|did|does|do"))return true;
+    size_t sep=z;
+    for(size_t i=1;i<z;i++){
+        if(q->t[i].quote||punct(q,i)||in(q,i,"not|never|neither|either|if|unless|whether|and|but|always|ever|only"))return true;
+        if(eq(q,i,"or")){if(sep!=z)return true;sep=i;}
+    }
+    if(sep<3||sep+1>=z)return true;
+    bool copula=in(q,0,"is|are|was|were"),ok=true;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=g->v+i;
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->aspect||c->predicate_qualifier||opposed(g,c)||c->tense!=tense(q->t[0].word)||!c->role[ACTOR])continue;
+        for(size_t v=2;v<sep&&ok;v++){
+            if(!np(q,1,v)||!anchor_actor_match(g,c,q,1,v,ACTOR))continue;
+            if(copula){if(strcmp(c->lemma,"be"))continue;}
+            else{bool exact=false;if(!slot_predicate(k,g,c,q->t+v,LX_BASE,&exact)||!exact)continue;}
+            size_t left=v+(copula?0u:1u),right=sep+1;
+            if(left>=sep||!np(q,left,sep)||!np(q,right,z))continue;
+            int lp=anchor_prep_role(c,q,left,sep),rp=anchor_prep_role(c,q,right,z);
+            const unsigned simple[]={THEME,RECIP,COMP,MANNER,PLACE,TIME,DEST,ORIGIN,TOOL};
+            for(size_t j=0;j<sizeof simple/sizeof *simple&&ok;j++){
+                unsigned role=simple[j];
+                if(lp>=0&&(int)role!=lp)continue;
+                if(rp>=0&&(int)role!=rp)continue;
+                if(lp<0&&rp<0&&role!=THEME&&role!=RECIP&&role!=COMP&&role!=MANNER)continue;
+                bool chosen[2]={choice_role_matches(g,c,(int)role,q,left,sep),choice_role_matches(g,c,(int)role,q,right,z)};
+                /* A shared preposition may be omitted before the second
+                 * alternative. Keep it as the role selector above. */
+                for(unsigned a=0;a<2&&ok;a++)if(chosen[a]){
+                    size_t begin=a?right:left,end=a?z:sep;
+                    if(anchor_prep_role(c,q,begin,end)==(int)role&&begin+1<end)begin++;
+                    char*answer=slice(q,begin,end);if(!answer)return false;
+                    bool duplicate=false;for(size_t n=0;n<e->n;n++)if(chat_equal(e->e[n].value,answer)&&chat_equal(e->e[n].document,c->source))duplicate=true;
+                    if(!duplicate){
+                        if(e->n==CHAT_EVIDENCE_MAX){free(answer);evidence_free(e);return true;}
+                        ok=evidence_add(e,answer,"提示資料（選択肢の同一役割照合）",c->source,"reading-alternative-role-v1");
+                    }
+                    free(answer);
+                }
+            }
+        }
+    }
+    return ok;
+}
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
     if(!g||g->observed||!question||!chat_is_english(question))return true;
     Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(!q.limited&&z&&aux(q.t[0].word))return anchor_choice_query(k,g,&q,z,e);
     SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
     for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){free(req.classification);return true;}
     if(!req.subject_gap&&!in(&q,req.aux,"did|does|do")){
