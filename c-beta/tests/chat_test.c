@@ -3418,6 +3418,9 @@ int main(void){
     check(extended,"Passage: Mina was the supervisor. Taro was the mechanic.\nQuestion: Who was the supervisor?","Mina",true);
     check(extended,"Passage: The chief engineer repaired the valve. Mina was the chief engineer.\nQuestion: Who was the chief engineer?","Mina",true);
     check(extended,"Passage: Mina was not the supervisor.\nQuestion: Who was the supervisor?","cannot be established",false);
+    check(extended,"Passage: Mina was a mechanic. Taro was a teacher.\nQuestion: Was Mina a teacher or a mechanic?","mechanic",true);
+    check(extended,"Passage: Mina bought a gauge.\nQuestion: Did Mina buy a valve or a gauge?","gauge",true);
+    check(extended,"Passage: Mina did not buy a valve.\nQuestion: Did Mina buy a valve or a gauge?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
