@@ -3037,6 +3037,9 @@ int main(void){
     check(extended,"Passage: The rain flooded the tunnel, so Mira took the bridge.\nQuestion: Why did Mira take the bridge?","The rain flooded the tunnel",true);
     check(extended,"Passage: The rain flooded the tunnel, so Mira took the bridge.\nQuestion: Why did Omar take the bridge?","cannot be established",false);
     check(extended,"Passage: Mira was worried, so she decided to leave.\nQuestion: Why did Mira leave?","cannot be established",false);
+    check(extended,"Passage: Mira left the station because the train was late.\nQuestion: Why did Mira leave the station?","the train was late",true);
+    check(extended,"Passage: Because the road flooded, Mira left the station.\nQuestion: Why did Mira leave the station?","the road flooded",true);
+    check(extended,"Passage: Omar left the station because the train was late.\nQuestion: Why did Mira leave the station?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

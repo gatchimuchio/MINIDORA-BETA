@@ -880,6 +880,10 @@ static bool span_subject_description(const SpanWord *q,size_t n,const SpanWord *
     }
     return i==n;
 }
+static bool span_subject_reference(const SpanWord*q,size_t n,const SpanWord*w,size_t m){
+    if(span_subject_description(q,n,w,m))return true;
+    return n==1&&m==1&&pronoun(q->stem)&&span_raw_equal(q,w);
+}
 static bool span_finite_action(const Knowledge *k,const SpanWord *w,bool past){
     char *word=span(w->a,w->z);if(!word)return false;
     LexVerbs v={0};bool ok=lexical_verbs(k,word,&v);free(word);
@@ -909,10 +913,20 @@ static bool span_query_action_match(const Knowledge*k,const SpanWord*query,const
     if(!span_finite_action(k,source,past))return false;
     return local_predicate_align(k,query,source);
 }
-/* A result clause introduced by ", so" can state why the following
- * explicit event occurred. Require the queried finite predicate and its
- * complete explicit subject in that result clause. */
-static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,size_t start){
+static bool span_query_tail_match(const SpanWord*q,size_t from,size_t nq,const SpanWord*w,size_t start,size_t end){
+    size_t at=start;
+    for(size_t i=from;i<nq;i++){
+        if(span_article(q+i))continue;
+        if(span_stop(q[i].stem)&&!span_preposition(q+i))continue;
+        bool found=false;
+        for(size_t j=at;j<end;j++)if(span_raw_equal(q+i,w+j)){
+            found=true;at=j+1;break;
+        }
+        if(!found)return false;
+    }
+    return true;
+}
+static bool span_why_event_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t start,size_t end){
     size_t aux=1;
     while(aux<nq&&!span_raw_is(q+aux,"did")&&!span_raw_is(q+aux,"does")&&!span_raw_is(q+aux,"do"))aux++;
     if(aux>=nq||aux+2>=nq)return false;
@@ -920,15 +934,21 @@ static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,c
     for(size_t v=aux+2;v<nq;v++){
         if(!span_finite_action(k,q+v,false))continue;
         size_t subject_n=v-aux-1;
-        if(!subject_n)continue;
-        for(size_t sv=start+1;sv<nw;sv++){
+        for(size_t sv=start+1;sv<end;sv++){
             size_t subject_z=sv;
             while(subject_z>start+1&&span_adverb(k,w+subject_z-1))subject_z--;
-            if(!span_subject_description(q+aux+1,subject_n,w+start,subject_z-start))continue;
-            if(span_query_action_match(k,q+v,w+sv,past))return true;
+            if(!span_subject_reference(q+aux+1,subject_n,w+start,subject_z-start))continue;
+            if(!span_query_action_match(k,q+v,w+sv,past))continue;
+            if(span_query_tail_match(q,v+1,nq,w,sv+1,end))return true;
         }
     }
     return false;
+}
+/* A result clause introduced by ", so" can state why the following
+ * explicit event occurred. Require the queried finite predicate and its
+ * complete explicit subject in that result clause. */
+static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,size_t start){
+    return span_why_event_match(k,q,nq,w,start,nw);
 }
 static bool span_preposition(const SpanWord *w){
     static const char *const words[]={"in","on","at","to","from","by","with","for","into","onto","through","during","before","after","because","while","when","and","or","but"};
@@ -1311,20 +1331,18 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
         for(size_t i=0;i<nw&&ok;i++){
             const char *a=NULL,*z=NULL;size_t anchors=0;
             if(kind==SP_CAUSE){
-                if(i>0&&(at(w[i].a,"because ")||at(w[i].a,"due to "))){
-                    if(!span_all(q,nq,w,nw,i,&anchors))continue;
-                    a=w[i].a+(at(w[i].a,"because ")?8:7);z=s+strlen(s);
+                if(i>0&&(span_raw_is(w+i,"because")||at(w[i].a,"due to "))){
+                    if(!span_why_event_match(k,q,nq,w,0,i))continue;
+                    a=w[i].a+(span_raw_is(w+i,"because")?8:7);z=s+strlen(s);
                 }
-                else if(i==0&&at(w[i].a,"because ")){
+                else if(i==0&&span_raw_is(w+i,"because")){
                     const char *comma=strchr(s,',');if(!comma)continue;
-                    size_t k=0;while(k<nw&&w[k].a<comma)k++;
-                    if(k<nw&&span_all(q,nq,w+k,nw-k,nw-k,&anchors)){a=s+8;z=comma;}
+                    size_t clause=0;while(clause<nw&&w[clause].a<comma)clause++;
+                    if(clause<nw&&span_why_event_match(k,q,nq,w,clause,nw)){a=w[i].z;z=comma;}
                 }
                 else if(i>0&&span_raw_is(w+i,"so")&&i+1<nw){
                     const char *comma=NULL;for(const char*p=s;p<w[i].a;p++)if(*p==',')comma=p;
-                    size_t remaining=nw-i-1;
-                    if(comma&&span_all(q,nq,w+i+1,remaining,remaining,&anchors)&&
-                       span_why_effect_match(k,q,nq,w,nw,i+1)){a=s;z=comma;}
+                    if(comma&&span_why_effect_match(k,q,nq,w,nw,i+1)){a=s;z=comma;}
                 }
             }else if(kind==SP_COUNT){
                 size_t n=0;const char *tail=NULL;char *quantity=NULL;
