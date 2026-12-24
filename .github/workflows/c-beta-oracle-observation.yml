@@ -1,0 +1,213 @@
+name: C beta independent fixed-oracle observation
+on:
+  push:
+    branches:
+      - c-beta-verify-oracle-attribute-cause-c211
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [coqa, multi-if, collie]
+    env:
+      PYTHONHASHSEED: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0dedd935be830451269e10fd554066e32efd1699
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile the fixed product revision
+        run: |
+          printf '%s\n' 'fbf26b05deade1ffde45f6e05a56a595026be7fc65e8a5f610221c6e78b9eb68  c-beta/data/lexicon.bin' | sha256sum -c
+          printf '%s\n' '844a71905ff23c8d2ff38e9185e4fbbde50821585619fb6f099a6ca0fb0dc738  c-beta/data/spelling-enable.bin' '082cb15fcfe75ac2e55ef383026e460645fd77cfa9e84152ea1f96efc8e924e6  c-beta/data/spelling-yawl.bin' | sha256sum -c
+          printf '%s\n' '917e6211f59e55fd387c6341df521bca2e199cf09471d34be3f10d3d4e4979be  c-beta/data/lexicon-cmn.bin' '6794bc027dad795bee6210570ae9da42306b66e31ad9b3e28b3c0a49617ba98d  c-beta/data/lexicon-fra.bin' '590218072584cef0e043e93a5f802299d9554b2f10e6266cf35c90f3f03118db  c-beta/data/lexicon-hin.bin' 'ac1d03ce6026ef172b2fa6b9a7a0e3b6b854f99d4f796c847ba800b3199319da  c-beta/data/lexicon-ita.bin' '097d1ad32635d758fff121151fae421c126c684addf35e5f7c901f48f24d5f19  c-beta/data/lexicon-por.bin' '73156d1e2890301b91be381bf275cc47e6e2bab69accf4222bc8c62056492808  c-beta/data/lexicon-rus.bin' 'ccd102b26692e64cbef9ab3ffbd51077bfc0664f74e84713930a29fd445a602f  c-beta/data/lexicon-spa.bin' | sha256sum -c
+          make -C c-beta WEB=0 -j2
+          cc -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror -Ic-beta/include c-beta/tests/benchmark_driver.c c-beta/build/libminidora-chat.a c-beta/build/libminidora-decision.a -lm -o "$RUNNER_TEMP/minidora-bench"
+      - name: Acquire fixed independent checker and dataset
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/external"
+          mkdir -p "$d"
+          case "$KIND" in
+            coqa)
+              curl -fsSL --retry 3 https://downloads.cs.stanford.edu/nlp/data/coqa/coqa-dev-v1.0.json -o "$d/data.json"
+              curl -fsSL --retry 3 https://downloads.cs.stanford.edu/nlp/data/coqa/evaluate-v1.0.py -o "$d/evaluate-v1.0.py"
+              (cd "$d"; printf '%s\n' 'dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a  data.json' 'd42f70d686abc724a9169947a487f4509087ee69804277cc73950682cb700b4d  evaluate-v1.0.py' | sha256sum -c)
+              echo "DATAFILE=$d/data.json" >> "$GITHUB_ENV"
+              ;;
+            multi-if)
+              git init "$d/checker"
+              git -C "$d/checker" remote add origin https://github.com/facebookresearch/Multi-IF.git
+              git -C "$d/checker" fetch --depth=1 origin 1cdb53ed18499ad729e0766e5d3099dd5344406f
+              git -C "$d/checker" checkout --detach FETCH_HEAD
+              curl -fsSL --retry 3 https://huggingface.co/datasets/facebook/Multi-IF/resolve/main/multiIF_20241018.csv -o "$d/data.csv"
+              (cd "$d"; printf '%s\n' '6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018  data.csv' | sha256sum -c)
+              python -m pip install nltk==3.9.1 langdetect==1.0.9 pythainlp==5.1.2 emoji==2.14.1 numpy scipy pandas rich==13.9.4 absl-py
+              metrics="$(find "$d/checker" -name metrics.py -print -quit)"
+              test -n "$metrics"
+              echo "PYTHONPATH=$(dirname "$metrics"):$d/checker" >> "$GITHUB_ENV"
+              echo "DATAFILE=$d/data.csv" >> "$GITHUB_ENV"
+              ;;
+            collie)
+              git init "$d/checker"
+              git -C "$d/checker" remote add origin https://github.com/princeton-nlp/Collie.git
+              git -C "$d/checker" fetch --depth=1 origin efce1c882e995cca65e1244545167a95dba72df9
+              git -C "$d/checker" checkout --detach FETCH_HEAD
+              (cd "$d/checker"; printf '%s\n' 'd8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009  data/all_data.dill' | sha256sum -c)
+              python -m pip install dill==0.3.8 rich==13.9.4 nltk==3.9.1 numpy scipy pandas
+              echo "PYTHONPATH=$d/checker:$d/checker/src" >> "$GITHUB_ENV"
+              echo "DATAFILE=$d/checker/data/all_data.dill" >> "$GITHUB_ENV"
+              ;;
+          esac
+          if [ "$KIND" != coqa ]; then
+            python -m nltk.downloader -q -d "$RUNNER_TEMP/nltk" punkt punkt_tab
+            echo "NLTK_DATA=$RUNNER_TEMP/nltk" >> "$GITHUB_ENV"
+          fi
+      - name: Observe exact ordinary-entry responses
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          python c-beta/tests/oracle_benchmark_execute.py --kind "$KIND" --data "$DATAFILE" --driver "$RUNNER_TEMP/minidora-bench" --knowledge c-beta/data/knowledge.tsv --vocabulary c-beta/data/vocabulary.tsv --out "$RUNNER_TEMP/observation" --revision "$(git rev-parse HEAD)" --workers 4
+      - name: Score unmodified responses with public checker
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/observation"
+          if [ "$KIND" = coqa ]; then
+            python c-beta/tests/oracle_coqa_predictions.py --responses "$out/responses.jsonl" --out "$out/predictions.json"
+            python "$RUNNER_TEMP/external/evaluate-v1.0.py" --data-file "$DATAFILE" --pred-file "$out/predictions.json" | tee "$out/score.json"
+          else
+            python c-beta/tests/oracle_benchmark_score.py --kind "$KIND" --data "$DATAFILE" --responses "$out/responses.jsonl" --out "$out/score.json"
+          fi
+          python -m json.tool "$out/score.json" >/dev/null
+      - name: Report existing aggregate groups for capability diagnosis
+        shell: bash
+        run: |
+          python -c 'import json, pathlib, os; r=json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"observation"/"score.json").read_text()); print(json.dumps({"aggregate_groups":r.get("groups",r)}))'
+      - name: Aggregate capability diagnostic without changing scores
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          python - <<'PY'
+          import collections,contextlib,csv,io,json,os,pathlib,random
+          kind=os.environ["KIND"]
+          records=[json.loads(s) for s in (pathlib.Path(os.environ["RUNNER_TEMP"])/"observation"/"responses.jsonl").read_text().splitlines()]
+          out=collections.defaultdict(collections.Counter)
+          if kind=="multi-if":
+              import langdetect,metrics
+              langdetect.DetectorFactory.seed=0
+              random.seed(0)
+              rows=list(csv.DictReader(open(os.environ["DATAFILE"],newline="",encoding="utf-8")))
+              for r in records:
+                  row=rows[r["id"]]
+                  for j,t in enumerate(r["replies"],1):
+                      ids=json.loads(row[f"turn_{j}_instruction_id_list"])
+                      kwargs=[json.loads(x) for x in json.loads(row[f"turn_{j}_kwargs"])]
+                      with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+                          result=metrics.gen_acc_strict(dict(response=t["answer"],instruction_id_list=ids,kwargs=kwargs))
+                      for i,passed in zip(ids,result["follow_instruction_list"]):
+                          out[i]["total"]+=1
+                          out[i]["strict_pass"]+=int(passed)
+          elif kind=="collie":
+              import dill,string,nltk
+              from collie.constraints import TargetLevel
+              data=dill.load(open(os.environ["DATAFILE"],"rb"))
+              byid={f"{cat}:{i}":row for cat,rows in data.items() for i,row in enumerate(rows)}
+              def leaves(x):
+                  if isinstance(x,str):yield x
+                  elif isinstance(x,(list,tuple)):
+                      for a in x:yield from leaves(a)
+              for r in records:
+                  row=byid[r["id"]]
+                  a=r["replies"][0]["answer"]
+                  with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+                      passed=row["constraint"].check(a,row["targets"]) if a else False
+                  if passed:continue
+                  cat=r["category"].split("_")[1]
+                  b=out[cat];b["failures"]+=1;b["runtime_resolved"]+=int(r["replies"][0]["resolved"])
+                  for x in leaves(row["targets"]):
+                      b["operand"]+=1;b["contains_ascii_apostrophe"]+=int("'" in x)
+                      b["contains_double_quote"]+=int('"' in x)
+                      b["contains_smart_quote"]+=int(any(q in x for q in '“”‘’'))
+                      b["contains_non_ascii"]+=int(not x.isascii())
+                      b["starts_non_alnum"]+=int(bool(x) and not x[0].isalnum())
+                      b["ends_non_alnum"]+=int(bool(x) and not x[-1].isalnum())
+                      b["internal_period"]+=int("." in x[:-1])
+                      b["contains_hyphen"]+=int("-" in x)
+                      b["contains_newline"]+=int("\n" in x)
+                      b["operand_over_256"]+=int(len(x)>256)
+                  if r["replies"][0]["resolved"]:
+                      if cat=="c14":
+                          paragraphs=TargetLevel("paragraph")(a)
+                          wanted=list(leaves(row["targets"]))
+                          b["actual_paragraphs"]+=len(paragraphs)
+                          b["expected_paragraphs"]+=len(wanted)
+                          for target,paragraph in zip(wanted,paragraphs):
+                              sentences=TargetLevel("sentence")(paragraph)
+                              b["paragraphs_under_two_sentences"]+=int(len(sentences)<2)
+                              normal=target.strip().strip(".")
+                              actual=sentences[-1] if sentences else ""
+                              b["literal_paragraph_suffix_match"]+=int(paragraph.strip().strip(".").endswith(normal))
+                              b["exact_last_sentence_match"]+=int(actual==normal)
+                              b["last_sentence_is_target_suffix"]+=int(bool(actual) and normal.endswith(actual))
+                              b["target_is_last_sentence_suffix"]+=int(bool(normal) and actual.endswith(normal))
+                              b["last_sentence_quote_count_diff"]+=int(actual.count('"')!=normal.count('"'))
+                      if cat=="c12":
+                          sentences=TargetLevel("sentence")(a)
+                          b["sentence_count"]+=len(sentences)
+                          actual=[TargetLevel("word")(s)[-1] for s in sentences if TargetLevel("word")(s)]
+                          wanted=list(leaves(row["targets"]))
+                          b["terminal_count_mismatch"]+=int(len(actual)!=len(wanted))
+                          for target,got in zip(wanted,actual):
+                              if target==got:continue
+                              b["terminal_mismatch"]+=1
+                              b["mismatch_target_has_apostrophe"]+=int("'" in target)
+                              b["mismatch_target_has_period"]+=int("." in target)
+                              b["mismatch_target_has_dash"]+=int("-" in target)
+                              b["mismatch_target_contains_non_ascii"]+=int(not target.isascii())
+                              b["mismatch_actual_has_punct"]+=int(any(c in string.punctuation for c in got))
+                              b["mismatch_target_suffix_of_actual"]+=int(got.endswith(target))
+                              b["mismatch_actual_suffix_of_target"]+=int(target.endswith(got))
+                              b["mismatch_only_case"]+=int(target.lower()==got.lower())
+                  else:
+                      p=row["prompt"];b["input_has_double_quote"]+=int('"' in p);b["input_has_smart_quote"]+=int(any(q in p for q in '“”‘’'))
+          elif kind=="coqa":
+              data=json.load(open(os.environ["DATAFILE"],encoding="utf-8"))
+              byid={x["id"]:x for x in data["data"]}
+              for r in records:
+                  row=byid[r["id"]]
+                  for ordinal,(q,t) in enumerate(zip(row["questions"],r["replies"]),1):
+                      b=out["ordinal_"+("1" if ordinal==1 else "2" if ordinal==2 else "3-5" if ordinal<=5 else "6+")]
+                      b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
+                      b["passage_diagnostic"]+=int("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower())
+                      b["other_unresolved"]+=int(not t["resolved"] and not ("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower()))
+                      w=q["input_text"].lower().strip().split()
+                      if not w:continue
+                      head=w[0] if w[0] in ("who","what","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and") else "other"
+                      b=out[head];b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
+                  b=out["source_structure"];b["passages"]+=1;b["contains_double_quote"]+=int('"' in row["story"]);b["contains_smart_quote"]+=int(any(q in row["story"] for q in '“”‘’'));b["odd_ascii_quotes"]+=int(row["story"].count('"')%2)
+          print(json.dumps({"capability_diagnostics":out},ensure_ascii=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oracle-${{ matrix.kind }}
+          path: |
+            ${{ runner.temp }}/observation/execution.json
+            ${{ runner.temp }}/observation/score.json
+          if-no-files-found: error
