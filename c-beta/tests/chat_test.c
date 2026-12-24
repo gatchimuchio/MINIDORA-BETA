@@ -587,7 +587,8 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Inez entered the room and opened the window. Question: What did Inez open?","window");
     exact_document(d,"Passage: Inez repaired a radio. She recorded the reading. Question: Who recorded the reading?","Inez");
     exact_document(d,"What did she repair?","radio");
-    exact_document(d,"Passage: Lina went to the market. She bought a scarf there. Question: Where did Lina buy the scarf?","market");
+    exact_document(d,"Passage: Lina went to the market. She bought a scarf there. Question: What did Lina buy?","scarf");
+    exact_document(d,"Where did she buy it?","market");
     exact_document(d,"Passage: You carried a lantern to the station. Question: What did you carry?","lantern");
     exact_document(d,"Passage: Clara met Dr. Lee. Question: Who did Clara meet?","Dr. Lee");
     exact_document(d,"Passage: Clara handed the book to Mr. Smith. Question: Who did Clara hand the book to?","Mr. Smith");
