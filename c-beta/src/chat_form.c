@@ -158,7 +158,7 @@ static void metrics(Span s,const FormIndex *i,size_t v[OUT_UNITS],bool *words_ok
 static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
 static const char *const names[OUT_UNITS]={"sentences","paragraphs","words","characters","bullets","lines","numbered-items","items","uppercase-words","lowercase-words","letters","digits","titles","highlighted-sections","placeholders"};
 static const char *const scopes[]={"whole text","each sentence","each paragraph","each line","each item"};
-static const char *const matches[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider"};
+static const char *const matches[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider","response language"};
 static bool word_cp(uint32_t c){return (chat_uc_flags(c)&(UC_LETTER|UC_NUMBER|UC_MARK))||c=='_'||c=='\''||c==0x2019;}
 static bool word_before(Span s,const char *p){
     if(p==s.a)return false;
@@ -202,6 +202,61 @@ static size_t section_count(Span s,const char *marker){
     }
     return body?n:0;
 }
+/* A language predicate verifies visible lexical/script evidence, not
+ * a generator's claim about its locale. Language-neutral numbers and
+ * names do not prove any particular language. Script families and
+ * independent function-word inventories resolve lexical evidence. */
+static bool language_member(const char*list,const char*word){
+    size_t n=strlen(word);
+    for(const char*p=list;*p;){const char*z=strchr(p,'|');if(!z)z=p+strlen(p);
+        if((size_t)(z-p)==n&&!memcmp(p,word,n))return true;
+        p=*z?z+1:z;
+    }
+    return false;
+}
+static bool language_test(Span s,unsigned target,bool*pass){
+    static const char*const words[LEX_LANG_COUNT]={
+      "the|and|with|that|this|from|about|have|has|there|for|which|who|their|they|you|your|not|was|were|will|would|can|could|should|are|is|of|to|in|an|a|on|i|my|our|we",
+      "", "les|des|une|dans|avec|pour|sur|qui|que|leur|leurs|nous|vous|est|sont|cette|ce|ces|mais|elle|elles|ils|aussi|pas|du|au|et|je",
+      "gli|della|delle|dello|dei|degli|nel|nella|nelle|nello|questo|questa|sono|anche|come|non|con|per|dove|quale|che|una|uno|loro|sua|suo",
+      "uma|das|dos|nos|nas|pelo|pela|pelos|pelas|com|não|são|também|essa|esse|esta|este|isso|aquele|aquela|sobre|para|por|seu|sua|entre|foi|estão|você",
+      "los|las|del|una|unos|unas|para|por|con|sobre|como|donde|cuando|usted|ellos|ellas|tiene|tienen|somos|están|este|esta|esto|estos|estas|pero|también|porque|muy|sus|que|hacia",
+      "и|в|на|с|это|как|что|который|для|так|по|не|от|из|его|ее|она|они|мы|вы|будет|можно|был|были|при",
+      "और|यह|वह|के|की|का|में|से|पर|है|हैं|था|थे|को|लिए|नहीं|एक|भी",
+      ""
+    };
+    *pass=false;if(!target||target>LEX_LANG_COUNT)return true;
+    const char*end=s.z;size_t scripts[5]={0};unsigned count[LEX_LANG_COUNT]={0};
+    for(const char*p=s.a;p<end;){
+        const char*a=p;uint32_t cp=chat_uc_next(&p,end);
+        if((cp>=0x3040&&cp<=0x30ff)||(cp>=0x31f0&&cp<=0x31ff))scripts[0]++;
+        else if((cp>=0x3400&&cp<=0x9fff)||(cp>=0x20000&&cp<=0x2fa1f))scripts[1]++;
+        else if(cp>=0x0400&&cp<=0x052f)scripts[2]++;
+        else if(cp>=0x0900&&cp<=0x097f)scripts[3]++;
+        else if((cp<=0x024f)&&(chat_uc_flags(cp)&UC_LETTER))scripts[4]++;
+        if(!(chat_uc_flags(cp)&UC_LETTER))continue;
+        if(cp>0x024f&&!(cp>=0x0400&&cp<=0x052f)&&!(cp>=0x0900&&cp<=0x097f))continue;
+        const char*z=p;
+        while(z<end){const char*r=z;uint32_t next=chat_uc_next(&r,end);
+            if(!(chat_uc_flags(next)&(UC_LETTER|UC_MARK)))break;
+            if(next>0x024f&&!(next>=0x0400&&next<=0x052f)&&!(next>=0x0900&&next<=0x097f))break;
+            if(next>=0x0400&&next<=0x052f)scripts[2]++;
+            else if(next>=0x0900&&next<=0x097f)scripts[3]++;
+            else scripts[4]++;
+            z=r;
+        }
+        p=z;char*w=chat_uc_map(a,(size_t)(z-a),UC_TO_FOLD);if(!w)return false;
+        for(unsigned j=0;j<LEX_LANG_COUNT;j++)if(language_member(words[j],w)&&count[j]<100000u)count[j]++;
+        free(w);
+    }
+    unsigned lang=target-1;
+    if(lang==LEX_JA){*pass=scripts[0]>=2&&scripts[0]+scripts[1]>scripts[2]+scripts[3];return true;}
+    if(lang==LEX_ZH){*pass=scripts[1]>=4&&!scripts[0]&&scripts[1]>scripts[2]+scripts[3];return true;}
+    if(lang==LEX_RU||lang==LEX_HI){unsigned script=lang==LEX_RU?2:3;*pass=scripts[script]>=4&&count[lang]>=1;return true;}
+    if(!scripts[4]||scripts[0]+scripts[1]+scripts[2]+scripts[3]>scripts[4])return true;
+    unsigned other=0;for(unsigned j=0;j<LEX_LANG_COUNT;j++)if(j!=lang&&count[j]>other)other=count[j];
+    *pass=count[lang]>=2&&count[lang]>other;return true;
+}
 static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
 
     *supported=true;*actual=0;
@@ -209,7 +264,8 @@ static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
         FormIndex i={0};if(!index_build(s,&i))return false;
         size_t v[OUT_UNITS];bool words_ok,letters_ok,case_ok;metrics(s,&i,v,&words_ok,&letters_ok,&case_ok);
         *actual=v[r->unit];*supported=!i.limited&&metric_valid(r->unit,words_ok,letters_ok,case_ok);index_free(&i);
-    }else if(r->measure==OM_PREFIX)*actual=starts(s,r->literal);
+    }else if(r->measure==OM_LANGUAGE){bool pass=false;if(!language_test(s,(unsigned)r->unit,&pass))return false;*actual=pass;}
+    else if(r->measure==OM_PREFIX)*actual=starts(s,r->literal);
     else if(r->measure==OM_SUFFIX)*actual=ends(s,r->literal);
     else if(r->measure==OM_SECTION)*actual=section_count(s,r->literal);
     else if(r->measure==OM_PARA_DIVIDER){
@@ -493,7 +549,7 @@ static char *rich_surface(const OutContract *c,const char *surface){
 static char *structural_surface(const OutContract *c,const char *surface){
     char *v=chat_dup(surface);if(!v||protected_surface(surface))return v;
     for(size_t j=0;j<c->rule_count;j++){
-        const OutRule *r=&c->rules[j];if(r->measure<OM_SECTION)continue;
+        const OutRule *r=&c->rules[j];if(r->measure<OM_SECTION||r->measure==OM_LANGUAGE)continue;
         Span full={v,v+strlen(v)};size_t actual=0;bool supported=true;
         if(!rule_test(r,full,&actual,&supported)){free(v);return NULL;}
         if(supported&&in_range(&r->range,actual))continue;

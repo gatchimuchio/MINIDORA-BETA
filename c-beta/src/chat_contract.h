@@ -10,7 +10,7 @@ typedef struct {size_t min,max;bool active;} OutRange;
  * Text and character matches preserve case; words match ASCII case
  * insensitively at token boundaries. No rule invents domain content. */
 typedef enum { OS_ALL,OS_SENTENCE,OS_PARAGRAPH,OS_LINE,OS_ITEM } OutScope;
-typedef enum { OM_UNIT,OM_WORD,OM_TEXT,OM_CHAR,OM_PREFIX,OM_SUFFIX,OM_SECTION,OM_POSTSCRIPT,OM_PARA_START,OM_PARA_DIVIDER } OutMeasure;
+typedef enum { OM_UNIT,OM_WORD,OM_TEXT,OM_CHAR,OM_PREFIX,OM_SUFFIX,OM_SECTION,OM_POSTSCRIPT,OM_PARA_START,OM_PARA_DIVIDER,OM_LANGUAGE } OutMeasure;
 typedef struct {OutScope scope;OutMeasure measure;int unit;char *literal;OutRange range;} OutRule;
 #define OUT_RULE_MAX 48
 typedef struct {
@@ -22,6 +22,8 @@ typedef struct {
     unsigned owner; /* 0 new answer, 1 previous response, 2 draft */
 } OutContract;
 bool contract_parse(const char *input,OutContract *c);
+/* Zero means no explicit language. Nonzero is the lexical language ID + 1. */
+unsigned contract_locale(const OutContract *c);
 /* An explicit continuation wrapper owns only the new request body. */
 const char *contract_continuation_body(const char *input);
 /* Explicitly scoped output controls only; no prior-answer ownership. */

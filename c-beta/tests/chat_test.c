@@ -3473,6 +3473,16 @@ int main(void){
      assert(contract_surface_relation(&f,base,out,&no_loss,&gain)&&no_loss&&gain);
      assert(contract_surface_relation(&f,out,"* Inspect, the motor.\n* Close the valve.",&no_loss,&gain)&&!no_loss&&!gain);
      free(out);free(obs);contract_free(&f);}
+    {OutContract f={0};bool pass=false;char*obs=NULL;
+     assert(contract_parse("Write three sentences. Answer in French.",&f)&&f.handled&&contract_locale(&f)==LEX_FR+1&&f.request&&!strstr(f.request,"French"));
+     assert(contract_verify(&f,"Je prends des notes sur le jardin. Je lis un texte sur la lumière.",&pass,&obs)&&pass);free(obs);obs=NULL;
+     assert(contract_verify(&f,"I wrote a note about the garden.",&pass,&obs)&&!pass);free(obs);contract_free(&f);
+     assert(contract_controls("Responde en español.",&f)&&contract_locale(&f)==LEX_ES+1);contract_free(&f);
+     assert(contract_controls("请用中文回答。",&f)&&contract_locale(&f)==LEX_ZH+1);contract_free(&f);
+     MdChat *languages=md_chat_open(&config);assert(languages);
+     check(languages,"Write three sentences. Answer in French.","sur",true);
+     check(languages,"Write three sentences. Answer in Chinese.","我",true);
+     md_chat_close(languages);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;

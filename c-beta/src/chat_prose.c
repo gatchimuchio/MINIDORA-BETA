@@ -493,7 +493,7 @@ static bool layout(const OutContract *c,const WritePlan *p,size_t n,size_t group
     }
     return true;
 }
-bool prose_generate(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete){
+static bool prose_generate_locale(const Knowledge *k,const WritePlan *p,const OutContract *format,ChatBuf *out,ChatBuf *proof,bool *complete){
     *complete=false;if(format->contradictory||format->unparsed_constraint)return true;
     bool list=format->bullets||format->numbered||(format->range[OUT_ITEMS].active&&format->range[OUT_ITEMS].min)||
         (format->range[OUT_BULLETS].active&&format->range[OUT_BULLETS].min)||(format->range[OUT_NUMBERED].active&&format->range[OUT_NUMBERED].min);
@@ -525,4 +525,33 @@ bool prose_generate(const Knowledge *k,const WritePlan *p,const OutContract *for
         }
     }
     return ok&&cb_fmt(proof,"; original fictional examples; planned layouts=%zu; candidate search nodes=%zu; whole-text checks=%zu; complete=%d",layouts,total_nodes,total_tries,(int)*complete);
+}
+
+/* Language selection changes the realization grammar. Translating a
+ * topic requires a single source noun sense with a recorded target
+ * lexical equivalent. Ambiguous concepts are not silently replaced. */
+bool prose_generate(const Knowledge*k,const WritePlan*p,const OutContract*format,ChatBuf*out,ChatBuf*proof,bool*complete){
+    unsigned requested=contract_locale(format);if(!requested)return prose_generate_locale(k,p,format,out,proof,complete);
+    *complete=false;
+    static const unsigned lang[]={LEX_FR,LEX_ES,LEX_IT,LEX_PT,LEX_RU,LEX_ZH,LEX_HI};
+    unsigned source=p->prose_locale?lang[p->prose_locale-1]:p->english?LEX_EN:LEX_JA;
+    unsigned target=requested-1;if(target==source)return prose_generate_locale(k,p,format,out,proof,complete);
+    WritePlan local=*p;local.english=target==LEX_EN;local.prose_locale=0;
+    for(size_t j=0;j<sizeof lang/sizeof *lang;j++)if(lang[j]==target)local.prose_locale=(unsigned)j+1;
+    char*topic=NULL;
+    if(p->topic&&*p->topic){
+        LexSenses senses={0};ChatBuf labels={0};
+        bool ok=lexicon_nominal_senses(k->lexicon,p->topic,source,&senses);
+        if(!ok)return false;
+        if(senses.n!=1||senses.limited)return true;
+        ok=lexicon_labels(k->lexicon,senses.id[0],target,&labels);
+        if(!ok){free(labels.s);return false;}
+        if(!labels.n){free(labels.s);return true;}
+        /* All labels are operands of the same source concept. Use one
+           lexical realization, not a list of competing meanings. */
+        char*end=strstr(labels.s,", ");if(end)*end=0;
+        topic=chat_dup(labels.s);free(labels.s);if(!topic)return false;
+        local.topic=topic;
+    }
+    bool ok=prose_generate_locale(k,&local,format,out,proof,complete);free(topic);return ok;
 }

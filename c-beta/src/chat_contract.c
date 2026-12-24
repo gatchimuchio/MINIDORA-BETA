@@ -51,7 +51,7 @@ bool form_snapshot_equal(const FormSnapshot *a,const FormSnapshot *b){
     return true;
 }
 static bool rule_insert(OutContract *c,const OutRule *r,bool replace){
-    for(size_t i=0;i<c->rule_count;i++)if(r->measure==OM_PARA_DIVIDER&&c->rules[i].measure==OM_PARA_DIVIDER&&!rule_same(&c->rules[i],r)){
+    for(size_t i=0;i<c->rule_count;i++)if((r->measure==OM_PARA_DIVIDER||r->measure==OM_LANGUAGE)&&c->rules[i].measure==r->measure&&!rule_same(&c->rules[i],r)){
         if(!replace){c->contradictory=c->handled=true;return true;}
         char *value=chat_dup(r->literal);if(!value)return false;
         free(c->rules[i].literal);c->rules[i]=*r;c->rules[i].literal=value;c->handled=true;return true;
@@ -1188,6 +1188,41 @@ static bool flex_title_control(OutContract*c,const char*s){
     }
     return false;
 }
+/* Explicit response-language selection is distinct from response
+ * typography and from the language of the command itself. Names are
+ * accepted only inside a complete response-owned instruction. */
+unsigned contract_locale(const OutContract*c){
+    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope==OS_ALL&&c->rules[j].measure==OM_LANGUAGE)return (unsigned)c->rules[j].unit;
+    return 0;
+}
+static bool response_language(OutContract*c,const char*s){
+    static const char*const names[][14]={
+        {"english","anglais","inglés","inglese","inglês","английском","английский","英语","英文","英語","अंग्रेज़ी","अंग्रेजी",NULL},
+        {"japanese","japonais","japonés","giapponese","japonês","японском","японский","日语","日文","日本語","जापानी",NULL},
+        {"french","français","francés","francese","francês","французском","французский","法语","法文","フランス語","फ़्रेंच","फ्रेंच",NULL},
+        {"italian","italien","italiano","итальянском","итальянский","意大利语","意大利文","イタリア語","इतालवी",NULL},
+        {"portuguese","portugais","portugués","portoghese","português","португальском","португальский","葡萄牙语","葡萄牙文","ポルトガル語","पुर्तगाली",NULL},
+        {"spanish","espagnol","español","spagnolo","espanhol","испанском","испанский","西班牙语","西班牙文","スペイン語","स्पेनिश",NULL},
+        {"russian","russe","ruso","russo","русском","русский","俄语","俄文","ロシア語","रूसी",NULL},
+        {"hindi","हिंदी","हिन्दी","хинди","印地语","ヒンディー語",NULL},
+        {"chinese","chinois","chino","cinese","chinês","китайском","китайский","中文","汉语","中国語","चीनी",NULL}
+    };
+    static const char*const heads[]={"answer in ","respond in ","reply in ","write your answer in ","write your response in ","write the response in ","write the answer in ","your response must be in ","your answer must be in ","your response should be in ","your answer should be in ","the response must be in ","the answer must be in ","answer only in ","respond only in ","réponds en ","répondez en ","répondez uniquement en ","la réponse doit être en ","votre réponse doit être en ","responde en ","responda en ","responde solo en ","tu respuesta debe estar en ","la respuesta debe ser en ","rispondi in ","risponda in ","la risposta deve essere in ","responda em ","responde em ","a resposta deve estar em ","ответьте на ","ответ должен быть на ","ответь на ","请用","请使用","用","使用","回答必须使用","请以","請用","請使用"};
+    for(unsigned l=0;l<LEX_LANG_COUNT;l++)for(size_t j=0;j<14&&names[l][j];j++){
+        const char*name=names[l][j];bool match=false;
+        for(size_t i=0;i<sizeof heads/sizeof *heads&&!match;i++)if(at(s,heads[i])){
+            const char*v=s+strlen(heads[i]);if(at(v,name)){
+                const char*z=v+strlen(name);match=!*z||chat_equal(z," language")||chat_equal(z," языке")||chat_equal(z,"回答")||chat_equal(z,"回复")||chat_equal(z,"回覆");
+            }
+        }
+        size_t n=strlen(name);
+        if(!match&&at(s,name)){
+            const char*z=s+n;match=chat_equal(z,"で答えて")||chat_equal(z,"で回答して")||chat_equal(z," में उत्तर दें")||chat_equal(z," में जवाब दें")||chat_equal(z," भाषा में उत्तर दें");
+        }
+        if(match){OutRule r={OS_ALL,OM_LANGUAGE,(int)l+1,(char*)names[l][0],{1,1,true}};return rule_insert(c,&r,false);}
+    }
+    return false;
+}
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -1209,7 +1244,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=response_language(c,fold)||title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
@@ -2245,7 +2280,7 @@ bool contract_description(const OutContract*c,ChatBuf*b,bool english){
     if(ok&&c->prefix)ok=cb_fmt(b,english?"\nstart [%zu bytes]: %s":"\n冒頭 [%zu bytes]：%s",strlen(c->prefix),c->prefix);
     if(ok&&c->suffix)ok=cb_fmt(b,english?"\nend [%zu bytes]: %s":"\n末尾 [%zu bytes]：%s",strlen(c->suffix),c->suffix);
     static const char *const scope[]={"all","sentence","paragraph","line","item"};
-    static const char *const measure[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider"};
+    static const char *const measure[]={"unit","word","text","character","prefix","suffix","section","postscript","indexed paragraph start","paragraph divider","response language"};
     for(size_t j=0;j<c->rule_count&&ok;j++){
         const OutRule*r=&c->rules[j];if((unsigned)r->scope>=sizeof(scope)/sizeof(*scope)||(unsigned)r->measure>=sizeof(measure)/sizeof(*measure))return false;
         ok=cb_fmt(b,"\n%s/%s/%d [%zu bytes]: %s ",scope[r->scope],measure[r->measure],r->unit,r->literal?strlen(r->literal):0,r->literal?r->literal:"")&&describe_range(b,&r->range);
