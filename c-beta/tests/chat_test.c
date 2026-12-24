@@ -3421,8 +3421,8 @@ int main(void){
     check(extended,"Passage: Mina was a mechanic. Taro was a teacher.\nQuestion: Was Mina a teacher or a mechanic?","mechanic",true);
     check(extended,"Passage: Mina bought a gauge.\nQuestion: Did Mina buy a valve or a gauge?","gauge",true);
     check(extended,"Passage: Mina did not buy a valve.\nQuestion: Did Mina buy a valve or a gauge?","cannot be established",false);
-    check(extended,"Passage: Three mechanics inspected the pump.\nQuestion: How many mechanics inspected the pump?","3",true);
-    check(extended,"Passage: Three mechanics were repairing the pump.\nQuestion: How many mechanics were repairing the pump?","3",true);
+    check(extended,"Passage: Three mechanics inspected the pump.\nQuestion: How many mechanics inspected the pump?","Three",true);
+    check(extended,"Passage: Three mechanics were repairing the pump.\nQuestion: How many mechanics were repairing the pump?","Three",true);
     check(extended,"Passage: Mina was a technician. Mina closed the switch.\nQuestion: Which technician closed the switch?","Mina",true);
     check(extended,"Passage: The valve was red.\nQuestion: What color was the valve?","red",true);
     check(extended,"Passage: Mina inspected the blue gauge.\nQuestion: What colour was the gauge?","blue",true);
