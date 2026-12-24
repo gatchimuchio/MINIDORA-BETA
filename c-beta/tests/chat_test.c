@@ -3427,6 +3427,11 @@ int main(void){
     check(extended,"Passage: The valve was red.\nQuestion: What color was the valve?","red",true);
     check(extended,"Passage: Mina inspected the blue gauge.\nQuestion: What colour was the gauge?","blue",true);
     check(extended,"Passage: Mina closed the hatch because Taro sounded the alarm.\nQuestion: Why did Mina close the hatch?","Taro sounded the alarm",true);
+    {OutContract f={0};assert(contract_parse("Il doit y avoir 2 paragraphes. Séparez les paragraphes à l'aide du séparateur Markdown : ***",&f));assert(f.handled&&f.owner==1&&f.range[OUT_PARAGRAPHS].active&&f.rule_count&&f.rules[0].measure==OM_PARA_DIVIDER);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("Your response should not contain any commas.",&f));assert(f.handled&&!f.unparsed_constraint&&f.no_comma);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("Votre réponse ne doit contenir aucune virgule.",&f));assert(f.handled&&!f.unparsed_constraint&&f.no_comma);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("Tu respuesta no debe contener las palabras \"motor\" y \"válvula\".",&f));assert(f.handled&&!f.unparsed_constraint&&f.rule_count==2&&f.rules[0].range.max==0);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("The number of words in all capital letters in your response must be at least 3.",&f));assert(f.handled&&!f.unparsed_constraint&&f.range[OUT_UPPER_WORDS].active&&f.range[OUT_UPPER_WORDS].min==3);contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

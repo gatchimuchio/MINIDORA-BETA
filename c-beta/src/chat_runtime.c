@@ -2069,6 +2069,20 @@ static bool retry_form_set(MdChat *c,const char *base,const OutContract *format,
    preserve the original status and compatible representations. The
    entire requested contract is retained separately, including failures.
    No partially formatted diagnostic becomes an accepted answer. */
+/* A conflicting envelope does not invalidate every unrelated formatting
+ * requirement. Retry individual compatible operators against the same
+ * unchanged status text; every selected surface is still verified.
+ * The failed full contract is retained by the caller. */
+static bool status_envelope_delta(OutContract*p,const OutContract*delta,const char*source,char**surface,char**proof){
+    OutContract trial={0};bool ok=contract_clone(p,&trial)&&contract_update(&trial,delta);
+    char*x=NULL,*y=NULL;bool pass=false;
+    if(ok)ok=contract_realize(&trial,source,&x,&pass,&y);
+    if(ok&&pass){
+        contract_free(p);*p=trial;trial=(OutContract){0};
+        free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;
+    }
+    contract_free(&trial);free(x);free(y);return ok;
+}
 static bool status_projection_one(const OutContract*requested,const char*source,
                               const char*alternate,char**surface,char**proof,bool*selected){
     *surface=*proof=NULL;*selected=false;
@@ -2092,6 +2106,17 @@ static bool status_projection_one(const OutContract*requested,const char*source,
         free(*surface);free(*proof);*surface=*proof=NULL;
         contract_free(&p);p.handled=true;p.english=chat_is_english(source);p.json=requested->json;
         ok=contract_realize(&p,base.s,surface,selected,proof);
+        if(ok&&*selected){
+            for(unsigned j=0;j<5&&ok;j++){
+                OutContract delta={0};delta.handled=delta.additive=true;delta.english=p.english;
+                if(j==0){if(!requested->no_comma)continue;delta.no_comma=true;}
+                if(j==1){if(!requested->quoted)continue;delta.quoted=true;}
+                if(j==2){if(!requested->uppercase&&!requested->lowercase)continue;delta.uppercase=requested->uppercase;delta.lowercase=requested->lowercase;}
+                if(j==3){if(!requested->prefix)continue;delta.prefix=requested->prefix;}
+                if(j==4){if(!requested->suffix)continue;delta.suffix=requested->suffix;}
+                ok=status_envelope_delta(&p,&delta,base.s,surface,proof);
+            }
+        }
     }
     if(ok&&*selected){
         for(size_t j=0;j<OUT_UNITS;j++){
