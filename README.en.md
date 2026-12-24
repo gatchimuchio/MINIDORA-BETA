@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`8e19293`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8e19293c56b4ab2ee63eb13751343c63b9f0ad8f) binds multilingual paragraph, emphasis, divider and paragraph-initial literal predicates, including coordinated independent controls. The [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), HDS core and frozen implementations remain unchanged. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`23cdf14`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/23cdf14b039317cd7d1a428dfca1942b7f8a145a) reanalyzes abbreviated names against the original document while keeping answer adoption separate from canonical discourse-coordinate binding. The [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), HDS core and frozen implementations remain unchanged. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51474526982/artifacts/17722857231) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51474526994): 2,133 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51474526982): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--multilingual-layout-coordination-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.1%, Multi-IF pooled average 18.5917%, COLLIE **100%** (2,080/2,080). All prior aggregate score groups retained; Multi-IF improved from 18.5644%; CoQA predictions unchanged. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51474540368). CoQA and Multi-IF targets remain substantially unmet.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51479535449/artifacts/17724722034) (GitHub sign-in may be required).
+- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51479524306): 2,144 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51479535449): all jobs passed; an earlier same-commit live-source availability failure is retained in the evidence ledger.
+- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--abbreviation-context-binding-2026-12-24-jst): 23,510 inputs; CoQA EM 2.1%, F1 3.2% (unrounded 2.1483%, 3.1694%); Multi-IF pooled average 18.5917%, COLLIE **100%** (2,080/2,080). Three CoQA turns improved, none regressed; all prior aggregate score groups retained. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51479531164). CoQA and Multi-IF targets remain substantially unmet.
 
 ### Quick start (Linux, local PC with network access)
 
