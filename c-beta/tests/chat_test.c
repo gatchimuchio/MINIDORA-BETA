@@ -3087,6 +3087,8 @@ int main(void){
     check(extended,"Passage: Mira carried a basket. She opened the cabinet. She repaired the latch.\nQuestion: What did Mira repair?","latch",true);
     check(extended,"Passage: Mira carried a basket. She met Dario. She repaired the latch.\nQuestion: What did Mira repair?","cannot be established",false);
     check(extended,"Passage: Mira carried a basket. The basket was blue. She repaired the latch.\nQuestion: Did Mira repair the latch?","Yes",true);
+    check(extended,"Passage: The pilot repaired a radio. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","Yes",true);
+    check(extended,"Passage: The pilot met the mechanic. The radio was heavy. He carried it into the plane.\nQuestion: Did the pilot carry the radio into the plane?","cannot be established",false);
     check(extended,"Passage: Mira did not repair the stand. The stand was blue.\nQuestion: Did she repair the stand?","No",true);
     check(extended,"Passage: Mira repaired the stand. The stand was blue.\nQuestion: Did she repair the stand?","Yes",true);
     check(extended,"Passage: Dario Mercer repaired a copper valve.\nQuestion: What did Dario repair?","copper valve",true);

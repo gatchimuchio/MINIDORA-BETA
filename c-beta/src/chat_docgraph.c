@@ -451,9 +451,12 @@ static bool possible_person(const DocGraph *g,const char *s){
     if(t.n&&lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED)return true;
     return false;
 }
+static bool human_candidate(const DocGraph *g,const char *s);
 static bool person_antecedent(const DocGraph *g,const Clause *p){
-    return named(p->role[ACTOR])&&!possible_person(g,p->role[RECIP])&&!possible_person(g,p->role[DEST])&&
-        !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
+    const char *actor=p->role[ACTOR];
+    return human_candidate(g,actor)&&!human_candidate(g,p->role[RECIP])&&
+        !human_candidate(g,p->role[DEST])&&!human_candidate(g,p->role[THEME])&&
+        !human_candidate(g,p->role[TOOL]);
 }
 static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
     ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
@@ -499,6 +502,15 @@ static bool plural_ref(const char *s){
     if(!s)return false;
     Tokens t;tokens(s,&t);return t.n&&(lexical_nominal_plural(t.t[t.n-1].word)||strstr(s," and "));
 }
+static bool human_candidate(const DocGraph *g,const char *s){
+    if(!s)return false;
+    Tokens t;tokens(s,&t);
+    if(t.n>1&&in(&t,0,"the|a|an")){
+        LexClassResult r=LEX_UNOBSERVED;
+        return lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED;
+    }
+    return possible_person(g,s);
+}
 /* Resolve human reference by compatible nominal senses rather than
  * treating every human participant as interchangeable. Unknown gender
  * remains compatible with both and therefore blocks a competing candidate.
@@ -526,9 +538,10 @@ static const char *human_reference_from_clause(const DocGraph *g,const Clause *p
     unsigned want=(chat_equal(pronoun,"he")||chat_equal(pronoun,"him")||chat_equal(pronoun,"his"))?1u:2u;
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,DEST,TOOL};
     for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
+        if(roles[j]==THEME&&one(p->lemma,"be"))continue;
         const char *candidate=p->role[roles[j]];
         if(!candidate||pron(candidate)||object_pronoun(candidate)||plural_ref(candidate)||
-           (exclude&&same(candidate,exclude))||!possible_person(g,candidate))continue;
+           (exclude&&same(candidate,exclude))||!human_candidate(g,candidate))continue;
         unsigned gender=human_gender(g,candidate);
         if(gender&&gender!=want)continue;
         if(unique&&!same(unique,candidate)){if(ambiguous)*ambiguous=true;return NULL;}
