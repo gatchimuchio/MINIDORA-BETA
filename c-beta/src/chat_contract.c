@@ -1419,6 +1419,54 @@ bool contract_controls(const char *input,OutContract *c){
 static bool reset_surface(const char *s){
     return chat_equal(s,"plain text")||chat_equal(s,"as plain text")||chat_equal(s,"in plain text")||chat_equal(s,"without formatting")||chat_equal(s,"書式なし")||chat_equal(s,"プレーンテキスト");
 }
+/* A revision operator binds a named prior artefact before any
+ * constraint is interpreted. The subordinate clause retains its exact
+ * literals; only an independently recognized count predicate is
+ * normalized to the existing output-control grammar. */
+static bool revision_contract(const char*raw,OutContract*c,bool additive){
+    typedef struct{const char*polite,*verb,*prior,*draft,*link,*count,*canonical;bool joined;} G;
+    static const G g[]={
+        {"please|now|could you|can you","revise|modify|update|adjust|rewrite|reformat|edit|change","your previous response|your previous answer|the previous response|the previous answer|your last response|your last answer|the last response|the last answer|your earlier answer|your earlier response|the earlier response|the earlier answer","the previous draft|your draft|the draft","so that|in order to|such that|to|with|as follows","it contains|it includes|it has|it consists of|it should contain|it must contain|it should include|it must include|contains|includes|consists of|has","use ",false},
+        {"veuillez|s'il vous plaît|maintenant","modifiez|modifie|révisez|révise|réécrivez|réécris|ajustez|ajuste|reformatez|reformulez|corrigez","votre réponse précédente|ta réponse précédente|la réponse précédente|votre dernière réponse|ta dernière réponse|la dernière réponse|votre réponse antérieure","le brouillon précédent|votre brouillon|le brouillon","pour qu'elle|afin qu'elle|de façon à ce qu'elle|de manière à ce qu'elle|pour que|afin de|pour|avec|comme suit","contienne|comporte|comprenne|inclue|contient|comporte|inclure|contenir|comprendre","votre réponse doit contenir ",false},
+        {"por favor|ahora","modifica|modifique|revisa|revise|reescribe|reescriba|ajusta|ajuste|reformula|reformule|edita|edite|cambia|cambie","tu respuesta anterior|su respuesta anterior|la respuesta anterior|tu última respuesta|su última respuesta|la última respuesta|tu respuesta previa|la respuesta previa","el borrador anterior|tu borrador|el borrador","para que|de modo que|de manera que|a fin de que|para|con|como sigue","contenga|incluya|tenga|conste de|contiene|incluye|tener|contener|incluir","tu respuesta debe contener ",false},
+        {"per favore|ora","modifica|modifichi|rivedi|riveda|riscrivi|riscriva|aggiorna|adatta|riformatta|correggi","la tua risposta precedente|la risposta precedente|la tua ultima risposta|l'ultima risposta|la risposta anteriore","la bozza precedente|la tua bozza|la bozza","in modo che|affinché|così che|per|con|come segue","contenga|includa|abbia|contiene|includere|contenere|avere","la tua risposta deve contenere ",false},
+        {"por favor|agora","modifique|modifica|revise|revisa|reescreva|reescreve|ajuste|atualize|reformule|edite|altere","sua resposta anterior|a sua resposta anterior|a resposta anterior|sua última resposta|a sua última resposta|a última resposta|sua resposta precedente","o rascunho anterior|seu rascunho|o rascunho","para que|de modo que|de forma que|a fim de que|para|com|como segue","contenha|inclua|tenha|consista em|contém|conter|incluir|ter","sua resposta deve conter ",false},
+        {"пожалуйста|теперь","измените|изменить|перепишите|перепиши|отредактируйте|уточните|обновите|переформатируйте|исправьте","ваш предыдущий ответ|предыдущий ответ|свой предыдущий ответ|ваш последний ответ|последний ответ|ваш прежний ответ|прежний ответ","предыдущий черновик|ваш черновик|черновик","так чтобы|так, чтобы|чтобы|следующим образом|с","он содержал|он включал|он состоял из|содержал|включал|состоял из|содержать|включать","ваш ответ должен содержать ",false},
+        {"请|請|现在|現在","修改|调整|調整|重写|重寫|改写|改寫|更新|编辑|編輯|重新格式化","你之前的回答|您之前的回答|你之前的回复|您之前的回复|上一个回答|上一個回答|上一条回复|上一條回覆|之前的回答|之前的回复|先前的回答|先前的回复|上次的回答|上次的回复","之前的草稿|上一个草稿|上一個草稿|草稿","使其|让它|讓它|使得|以便|改为|改為|为|為|如下","包含|包括|含有|具有|由","你的回答应包含",true},
+        {"कृपया|अब","संशोधित करें|बदलें|दोबारा लिखें|फिर से लिखें|सुधारें|संपादित करें","अपने पिछले उत्तर को|अपने पिछले जवाब को|पिछले उत्तर को|पिछले जवाब को|अपने पहले उत्तर को|पिछली प्रतिक्रिया को","पिछले मसौदे को|मसौदे को","ताकि|जिससे|इस प्रकार कि|इस तरह कि|इस रूप में","उसमें|इसमें|उत्तर में","आपके उत्तर में ",false}
+    };
+    if(strlen(raw)>4000)return false;
+    char*fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    bool yes=false;
+    for(size_t i=0;i<sizeof g/sizeof *g&&!yes;i++){
+        const G*x=g+i;const char*p=fold,*q=NULL;
+        for(unsigned n=0;n<2;n++){q=flex_take(p,x->polite,x->joined);if(!q)break;p=locale_space(q);if(*p==',')p=locale_space(p+1);else if(at(p,"，"))p=locale_space(p+3);}
+        q=flex_take(p,x->verb,x->joined);if(!q)continue;p=locale_space(q);
+        unsigned owner=1;q=flex_take(p,x->prior,x->joined);
+        if(!q){q=flex_take(p,x->draft,x->joined);owner=2;}if(!q)continue;
+        p=locale_space(q);if(*p==',')p=locale_space(p+1);else if(at(p,"，"))p=locale_space(p+3);
+        q=flex_take(p,x->link,x->joined);if(!q)continue;
+        p=locale_space(q);if(*p==':')p=locale_space(p+1);else if(at(p,"："))p=locale_space(p+3);
+        if(!*p)continue;
+        const char*body=locale_raw_cursor(raw,fold,p);if(!body)continue;
+        OutContract tmp={0};char*cleanbody=chat_trim(body);if(!cleanbody){free(fold);return false;}
+        clean(cleanbody);
+        bool reset=reset_surface(cleanbody),ok=reset||clauses(&tmp,cleanbody,0);
+        free(cleanbody);
+        if(!ok){
+            contract_free(&tmp);q=flex_take(p,x->count,x->joined);
+            if(q){
+                const char*tail=locale_raw_cursor(raw,fold,locale_space(q));
+                ChatBuf b={0};if(tail&&cb_add(&b,x->canonical)&&cb_add(&b,tail))ok=clauses(&tmp,b.s,0);free(b.s);
+            }
+        }
+        if(ok&&(reset||tmp.handled)){
+            tmp.english=c->english;tmp.handled=true;tmp.owner=owner;tmp.additive=additive;tmp.reset=reset;*c=tmp;yes=true;
+        }else contract_free(&tmp);
+    }
+    free(fold);return yes;
+}
+
 static bool previous_contract(const char *input,OutContract *c){
     const char *a=input;if(at(a,"please "))a+=7;
     if(at(a,"now "))a+=4;
@@ -1447,6 +1495,7 @@ static bool previous_contract(const char *input,OutContract *c){
         if(ok){tmp.english=c->english;tmp.handled=true;tmp.owner=forms[i].owner;tmp.additive=additive;tmp.reset=reset;tmp.deictic=tmp.owner==1&&(find(forms[i].head," it")||at(forms[i].head,"keep it"));*c=tmp;return true;}
         contract_free(&tmp);
     }
+    if(revision_contract(a,c,additive))return true;
     /* An otherwise complete standalone response-control clause does not
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */

@@ -3415,6 +3415,9 @@ int main(void){
     {OutContract f={0};assert(contract_parse("Describe a motor. Finish your response with this exact phrase Done. Next step!. No other words should follow this phrase.",&f));assert(f.handled&&f.suffix&&!strcmp(f.suffix,"Done. Next step!")&&f.request&&!strstr(f.request,"Next step"));contract_free(&f);}
     {OutContract f={0};assert(contract_parse("Ensure that your answer includes a heading enclosed within double angle brackets, for example <<Motor inspection>>.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_TITLES].active);contract_free(&f);}
     {OutContract f={0};assert(contract_parse("Assurez-vous que votre réponse comporte un titre entouré de doubles chevrons, par exemple <<Inspection>>.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_TITLES].active);contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Modify your previous response so that it contains exactly 4 sentences.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_SENTENCES].active&&f.range[OUT_SENTENCES].min==4);contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Modifiez votre réponse précédente pour qu'elle contienne exactement 3 phrases.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_SENTENCES].active&&f.range[OUT_SENTENCES].min==3);contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Modifica tu respuesta anterior para que contenga exactamente 2 oraciones.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_SENTENCES].active&&f.range[OUT_SENTENCES].min==2);contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
