@@ -3454,6 +3454,10 @@ int main(void){
      assert(md_chat_turn(status,"Also use no commas.",&next)&&!next.resolved&&next.text&&!strchr(next.text,','));
      md_chat_reply_free(&first);md_chat_reply_free(&next);cases+=2;
     }
+    check(status,"What is the capital of ZzzUnknown? Answer in uppercase.","EVIDENCE",false);
+    check(status,"Keeping all previous instructions, what is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    assert(contract_continuation_body("While following the previous instructions, explain the principle."));
+    assert(contract_continuation_body("En gardant les mêmes exigences, décrivez un moteur."));
     md_chat_close(status);
     {OutContract f={0};char *out=NULL,*obs=NULL;bool pass=false,no_loss=false,gain=false;
      f.english=true;f.bullets=true;f.range[OUT_BULLETS]=(OutRange){2,2,true};

@@ -2895,21 +2895,26 @@ static bool standing_conflict(MdChat*c,const char*input,const OutContract*contra
 }
 static bool continuation_contract(MdChat *c,const char *input,const char *body,OutContract *change,MdChatReply *reply,size_t *actions,bool *accepted){
     OutContract adopted={0};ChatBuf proof={0};Work w={0};MdDecisionResult d={0};char ticket[65]={0};
-    bool valid=c->answer_form.base!=NULL&&!change->owner;
+    /* The requested format exists independently of whether content was
+       established. Explicit continuity can inherit the previous turn's
+       constraints from a failed attempt, but never its unaccepted facts. */
+    const FormSnapshot *prior=c->last_resolved?&c->answer_form:
+        c->retry_form.base?&c->retry_form:&c->status_form;
+    bool valid=prior->base!=NULL&&!change->owner;
     char *request=change->request?chat_dup(change->request):NULL;
     bool ok=!change->request||request!=NULL;
-    if(ok&&valid)ok=contract_clone(&c->answer_form.format,&adopted)&&contract_update(&adopted,change)&&
-        contract_description(&c->answer_form.format,&proof,true)&&cb_add(&proof,"\nNew body: ")&&cb_add(&proof,body)&&
+    if(ok&&valid)ok=contract_clone(&prior->format,&adopted)&&contract_update(&adopted,change)&&
+        contract_description(&prior->format,&proof,true)&&cb_add(&proof,"\nNew body: ")&&cb_add(&proof,body)&&
         cb_add(&proof,"\nAdopted format: ")&&contract_description(&adopted,&proof,true);
     adopted.english=chat_is_english(body);
     valid=valid&&ok&&!adopted.contradictory&&!adopted.unparsed_constraint;
-    Evidence *e=ok?coordinate(&w,"利用者要求","直前の成立回答からの形式継承"):NULL;
-    ok=ok&&e&&document_evidence(e,input,c->answer_form.base,valid?proof.s:NULL,ticket)&&decide(c,&w,&d);
+    Evidence *e=ok?coordinate(&w,"利用者要求","直前の応答要求からの形式継承"):NULL;
+    ok=ok&&e&&document_evidence(e,input,prior->base,valid?proof.s:NULL,ticket)&&decide(c,&w,&d);
     *accepted=ok&&document_selected(&d,ticket);
     if(ok&&*accepted){
         *actions+=d.actions;contract_free(change);*change=adopted;adopted=(OutContract){0};change->request=request;request=NULL;
     }else if(ok){
-        reply->decision_actions=d.actions;reply->text=chat_dup(tr(chat_is_english(input),"継承できる直前の成立回答の形式がないか、条件が両立しません。","There is no compatible accepted prior answer format to inherit."));
+        reply->decision_actions=d.actions;reply->text=chat_dup(tr(chat_is_english(input),"継承できる直前の応答形式がないか、条件が両立しません。","There is no compatible prior response format to inherit."));
         ok=reply->text!=NULL;c->conversation_used=true;c->events.used=true;
     }
     free(request);free(proof.s);contract_free(&adopted);work_free(&w);md_decision_result_free(&d);return ok;

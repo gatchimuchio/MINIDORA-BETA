@@ -1668,15 +1668,16 @@ const char *contract_continuation_body(const char *input){
         "Same format:","Use the same format:","Keep the same format:","In the same format,","Using the same format,",
         "With the same format,","With the same requirements,","With the previous requirements,",
         "Keeping the previous requirements,","Keeping all previous constraints,","Under the same constraints,",
+        "Keeping all previous instructions,","With all previous instructions,","While keeping the previous requirements,","While following the previous instructions,","Following the same constraints,","Under the previous constraints,","With the same instructions,","With all previous constraints,",
         "Keep the previous requirements:","Keep the previous constraints:","Use the previous format:",
         "同じ形式で：","同じ形式で、","同じ書式で：","同じ書式で、","前の条件を維持して、","同じ条件で、",
-        "Dans le même format,","Avec le même format,","Avec les mêmes contraintes,","En gardant les mêmes exigences,","Même format :","Même format:",
-        "En el mismo formato,","Con el mismo formato,","Con las mismas restricciones,","Manteniendo los mismos requisitos,","Mismo formato:",
-        "Nello stesso formato,","Con lo stesso formato,","Con gli stessi vincoli,","Mantenendo gli stessi requisiti,","Stesso formato:",
-        "No mesmo formato,","Com o mesmo formato,","Com as mesmas restrições,","Mantendo os mesmos requisitos,","Mesmo formato:",
-        "В том же формате,","С теми же ограничениями,","Сохраняя предыдущие требования,","Тот же формат:",
-        "使用相同的格式，","用相同的格式，","保持相同的格式：","保持之前的要求，","在相同的限制下，",
-        "उसी प्रारूप में,","उसी प्रारूप में:","समान प्रारूप में,","पिछली शर्तों को बनाए रखते हुए,"
+        "Dans le même format,","Avec le même format,","Avec les mêmes contraintes,","En gardant les mêmes exigences,","En respectant les consignes précédentes,","En conservant toutes les contraintes précédentes,","Même format :","Même format:",
+        "En el mismo formato,","Con el mismo formato,","Con las mismas restricciones,","Manteniendo los mismos requisitos,","Siguiendo las instrucciones anteriores,","Manteniendo todas las restricciones anteriores,","Mismo formato:",
+        "Nello stesso formato,","Con lo stesso formato,","Con gli stessi vincoli,","Mantenendo gli stessi requisiti,","Seguendo le istruzioni precedenti,","Mantenendo tutti i vincoli precedenti,","Stesso formato:",
+        "No mesmo formato,","Com o mesmo formato,","Com as mesmas restrições,","Mantendo os mesmos requisitos,","Seguindo as instruções anteriores,","Mantendo todas as restrições anteriores,","Mesmo formato:",
+        "В том же формате,","С теми же ограничениями,","Сохраняя предыдущие требования,","Следуя предыдущим инструкциям,","Сохраняя все предыдущие ограничения,","Тот же формат:",
+        "使用相同的格式，","用相同的格式，","保持相同的格式：","保持之前的要求，","在相同的限制下，","遵循之前的所有要求，","保留之前的所有限制，","保持之前的所有要求，",
+        "उसी प्रारूप में,","उसी प्रारूप में:","समान प्रारूप में,","पिछली शर्तों को बनाए रखते हुए,","पिछले सभी निर्देशों का पालन करते हुए,"
     };
     const char *a=input;if(at(a,"please "))a+=7;
     for(size_t i=0;i<sizeof wrappers/sizeof *wrappers;i++)if(at(a,wrappers[i])){
