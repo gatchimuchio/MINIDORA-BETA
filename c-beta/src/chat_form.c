@@ -149,11 +149,51 @@ static size_t marked_spans(Span s,const char *open,const char *close){
         if(z<s.z&&*z!='\n'){Span t=trim((Span){a,z});if(t.a<t.z)count++;p=z+zn;}else p=a;
     }return count;
 }
+/* Structural Markdown markers and inline emphasis are distinct
+ * surface operators. A list bullet and a horizontal rule must not
+ * open an emphasis span or suppress emphasis on the text beside it. */
+static Span emphasis_body(Span line){
+    line=trim(line);if(divider_line(line))return (Span){line.z,line.z};
+    const char *body=NULL;if(item_kind(line,&body))line.a=body;
+    return line;
+}
+static size_t emphasis_count(Span full){
+    size_t count=0;
+    for(const char*a=full.a;a<full.z;){
+        const char*z=memchr(a,'\n',(size_t)(full.z-a));if(!z)z=full.z;
+        Span line=emphasis_body((Span){a,z});
+        for(const char*p=line.a;p<line.z;){
+            if(*p!='*'||(p>line.a&&p[-1]=='\\')){p++;continue;}
+            const char*start=p;while(p<line.z&&*p=='*')p++;
+            size_t width=(size_t)(p-start);
+            if(width>2||p==line.z||isspace((unsigned char)*p))continue;
+            const char*body=p;
+            while(p<line.z){
+                if(*p!='*'||(p>body&&p[-1]=='\\')){p++;continue;}
+                const char*close=p;while(p<line.z&&*p=='*')p++;
+                if((size_t)(p-close)==width&&close>body&&!isspace((unsigned char)close[-1])){
+                    count++;break;
+                }
+            }
+        }
+        a=z<full.z?z+1:z;
+    }
+    return count;
+}
+static bool only_structural_asterisks(Span full){
+    for(const char*a=full.a;a<full.z;){
+        const char*z=memchr(a,'\n',(size_t)(full.z-a));if(!z)z=full.z;
+        Span content=emphasis_body((Span){a,z});
+        if(memchr(content.a,'*',(size_t)(content.z-content.a)))return false;
+        a=z<full.z?z+1:z;
+    }
+    return true;
+}
 static void metrics(Span s,const FormIndex *i,size_t v[OUT_UNITS],bool *words_ok,bool *letters_ok,bool *case_ok){
     memset(v,0,OUT_UNITS*sizeof(*v));lexical_metrics(s,v,words_ok,letters_ok,case_ok);
     v[OUT_SENTENCES]=i->scope[OS_SENTENCE].n;v[OUT_PARAGRAPHS]=i->scope[OS_PARAGRAPH].n;
     v[OUT_LINES]=i->scope[OS_LINE].n;v[OUT_BULLETS]=i->bullets;v[OUT_NUMBERED]=i->numbered;v[OUT_ITEMS]=i->scope[OS_ITEM].n;
-    v[OUT_TITLES]=marked_spans(s,"<<",">>");v[OUT_HIGHLIGHTS]=marked_spans(s,"*","*")+marked_spans(s,"**","**");v[OUT_PLACEHOLDERS]=marked_spans(s,"[","]");
+    v[OUT_TITLES]=marked_spans(s,"<<",">>");v[OUT_HIGHLIGHTS]=emphasis_count(s);v[OUT_PLACEHOLDERS]=marked_spans(s,"[","]");
 }
 static bool in_range(const OutRange *r,size_t value){return !r->active||(value>=r->min&&value<=r->max);}
 static const char *const names[OUT_UNITS]={"sentences","paragraphs","words","characters","bullets","lines","numbered-items","items","uppercase-words","lowercase-words","letters","digits","titles","highlighted-sections","placeholders"};
@@ -472,8 +512,8 @@ static char *rich_surface(const OutContract *c,const char *surface){
         Span title=trim((Span){a,z});if(title.a<title.z)cb_fmt(&b,"<<%.*s>>\n",(int)(title.z-title.a),title.a);
     }
     size_t wanted=c->range[OUT_HIGHLIGHTS].active?c->range[OUT_HIGHLIGHTS].min:0;
-    size_t existing=marked_spans(full,"*","*")+marked_spans(full,"**","**");
-    if(wanted<=existing||protected_surface(surface)||strchr(surface,'*'))cb_add(&b,surface);
+    size_t existing=emphasis_count(full);
+    if(wanted<=existing||protected_surface(surface)||!only_structural_asterisks(full))cb_add(&b,surface);
     else{
         size_t remain=wanted-existing;const char *p=surface;
         while(p<full.z){
