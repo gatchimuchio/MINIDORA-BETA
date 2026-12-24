@@ -769,6 +769,7 @@ static bool span_past(const Knowledge *k,const SpanWord *actual,const SpanWord *
     return span_inflected(k,actual,base,LX_PAST);
 }
 static bool span_subject(const SpanWord *q,size_t n,const SpanWord *w,size_t m);
+static bool local_predicate_align(const Knowledge*k,const SpanWord*query,const SpanWord*source);
 static bool span_article(const SpanWord *w);
 static bool span_negated_aux(const SpanWord *w,const SpanWord *aux){
     const char *pairs[][2]={{"didn't","did"},{"doesn't","does"},{"don't","do"},{"isn't","is"},{"aren't","are"},{"wasn't","was"},{"weren't","were"},{"hasn't","has"},{"haven't","have"},{"hadn't","had"},{"can't","can"},{"couldn't","could"},{"won't","will"},{"wouldn't","would"},{"shouldn't","should"},{"mustn't","must"}};
@@ -893,6 +894,23 @@ static bool span_adverb(const Knowledge *k,const SpanWord *w){
 static bool span_present_action(const Knowledge*k,const SpanWord*actual,const SpanWord*base){
     return span_inflected(k,actual,base,LX_BASE)||span_inflected(k,actual,base,LX_THIRD);
 }
+static bool span_actual_form(const Knowledge*k,const SpanWord*actual,unsigned form){
+    char *surface=span(actual->a,actual->z);if(!surface)return false;
+    LexVerbs verbs={0};bool found=lexical_verbs(k,surface,&verbs)&&!verbs.limited,match=false;
+    if(found)for(size_t i=0;i<verbs.count;i++)if(verbs.candidates[i].known){
+        LexVerb selected={0};
+        if(lexical_select(&verbs,form,verbs.candidates[i].lemma,&selected)&&selected.known){match=true;break;}
+    }
+    free(surface);return match;
+}
+static bool span_query_action_match(const Knowledge*k,const SpanWord*query,const SpanWord*source,bool past){
+    if(!span_actual_form(k,query,LX_BASE))return false;
+    bool source_form=past?span_actual_form(k,source,LX_PAST):
+        (span_actual_form(k,source,LX_BASE)||span_actual_form(k,source,LX_THIRD));
+    if(!source_form)return false;
+    if(past?span_past(k,source,query):span_present_action(k,source,query))return true;
+    return local_predicate_align(k,query,source);
+}
 /* A result clause introduced by ", so" can state why the following
  * explicit event occurred. Require the queried finite predicate and its
  * complete explicit subject in that result clause. */
@@ -902,14 +920,14 @@ static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,c
     if(aux>=nq||aux+2>=nq)return false;
     bool past=span_raw_is(q+aux,"did");
     for(size_t v=aux+2;v<nq;v++){
-        if(!span_finite_action(k,q+v,false))continue;
+        if(!span_actual_form(k,q+v,LX_BASE))continue;
         size_t subject_n=v-aux-1;
         if(!subject_n)continue;
         for(size_t sv=start+1;sv<nw;sv++){
             size_t subject_z=sv;
             while(subject_z>start+1&&span_adverb(k,w+subject_z-1))subject_z--;
             if(!span_subject_description(q+aux+1,subject_n,w+start,subject_z-start))continue;
-            if(past?span_past(k,w+sv,q+v):span_present_action(k,w+sv,q+v))return true;
+            if(span_query_action_match(k,q+v,w+sv,past))return true;
         }
     }
     return false;
@@ -943,8 +961,7 @@ static bool reading_object_gap(const Knowledge *k,const char *body,const char *q
         for(size_t v=1;v+1<nw&&ok;v++){
             size_t subject=v;while(subject>1&&span_adverb(k,w+subject-1))subject--;
             for(size_t x=aux+2;x<nq&&ok;x++){
-                if(!span_subject_description(q+aux+1,x-aux-1,w,subject)||!span_finite_action(k,q+x,false))continue;
-                if(past?!span_past(k,w+v,q+x):!span_eq(w+v,q+x))continue;
+                if(!span_subject_description(q+aux+1,x-aux-1,w,subject)||!span_query_action_match(k,q+x,w+v,past))continue;
                 const char *sa=w[0].a,*sz=w[subject-1].z;
                 char *owner=span(sa,sz);if(!owner){ok=false;break;}
                 bool safe=safe_subject(owner);if(!safe){free(owner);continue;}
@@ -1286,6 +1303,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
     else return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);
     if(nq<3||nq==96)return true;
+    bool past_action=at(question,"what did ")||at(question,"who did ");
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
     size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char *best=NULL,*proof=NULL;bool conflict=false,ok=true;
     for(size_t j=0;j<ns&&ok;j++){
@@ -1342,7 +1360,8 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 bool past=at(question,"what was ")||at(question,"what were ")||at(question,"who was ");
                 if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
                 if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
-            }else if(kind==SP_OBJECT&&i>0&&span_eq(q+nq-1,w+i)&&(span_all(q,nq,w,nw,i+1,&anchors)||(nq>3&&span_subject_description(q+2,nq-3,w,i)))&&
+            }else if(kind==SP_OBJECT&&i>0&&span_query_action_match(k,q+nq-1,w+i,past_action)&&
+                     (span_all(q,nq,w,nw,i+1,&anchors)||(nq>3&&span_subject_description(q+2,nq-3,w,i)))&&
                      (nq<=3||read_actor_scope_compatible(q+2,nq-3,w,i))){
                 /* Final question predicate aligned to the source verb;
                  * the answer is the following explicit noun phrase. */

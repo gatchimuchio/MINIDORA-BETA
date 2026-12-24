@@ -3031,6 +3031,9 @@ int main(void){
     check(extended,"Passage: Lina walked into the station.\nQuestion: Did Lina enter the station?","Yes",true);
     check(extended,"Passage: Lina walked to the station.\nQuestion: Did Lina enter the station?","cannot be established",false);
     check(extended,"Passage: Lina placed a book on the shelf.\nQuestion: What did Lina put on the shelf?","book",true);
+    check(extended,"Passage: Lina repaired a copper pipe.\nQuestion: What did Lina fix?","copper pipe",true);
+    check(extended,"Passage: Lina bought a telescope.\nQuestion: What did Lina purchase?","telescope",true);
+    check(extended,"Passage: Lina will repair a copper pipe tomorrow.\nQuestion: What did Lina repair?","cannot be established",false);
     check(extended,"Passage: The rain flooded the tunnel, so Mira took the bridge.\nQuestion: Why did Mira take the bridge?","The rain flooded the tunnel",true);
     check(extended,"Passage: The rain flooded the tunnel, so Mira took the bridge.\nQuestion: Why did Omar take the bridge?","cannot be established",false);
     check(extended,"Passage: Mira was worried, so she decided to leave.\nQuestion: Why did Mira leave?","cannot be established",false);
