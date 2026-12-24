@@ -34,6 +34,17 @@ static bool one(const char *s,const char *list){
 static bool eq(const Tokens *t,size_t i,const char *s){return i<t->n&&!strcmp(t->t[i].word,s);}
 static bool in(const Tokens *t,size_t i,const char *s){return i<t->n&&one(t->t[i].word,s);}
 static bool wordbyte(unsigned char c){return isalnum(c)||c>=128||c=='_'||c=='-'||c=='\'';}
+static bool abbreviation_dot(const char *start,const char *dot){
+    const char *a=start;while(a<dot&&isalpha((unsigned char)*a))a++;
+    if(a!=dot)return false;
+    static const char *const titles[]={"Mr","Mrs","Ms","Mx","Dr","Prof","Rev","Fr","Sr","Jr","St","Mt","Gen","Rep","Sen","Gov","Pres","Capt","Sgt","Lt","Col","Maj","Cmdr","Adm","Hon","Messrs","Mme","Mlle"};
+    size_t n=(size_t)(dot-start);
+    for(size_t i=0;i<sizeof titles/sizeof *titles;i++)if(strlen(titles[i])==n){
+        bool match=true;for(size_t j=0;j<n;j++)if(tolower((unsigned char)start[j])!=tolower((unsigned char)titles[i][j]))match=false;
+        if(match)return true;
+    }
+    return false;
+}
 static bool quote_at(const char *p){return *p=='"'||!strncmp(p,"“",3)||!strncmp(p,"”",3);}
 static size_t quote_width(const char *p){return *p=='"'?1:3;}
 static void tokens(const char *s,Tokens *t){
@@ -41,7 +52,7 @@ static void tokens(const char *s,Tokens *t){
     while(*s){if(isspace((unsigned char)*s)){s++;continue;}if(t->n==DG_TOKENS){t->limited=true;break;}
         DT *x=&t->t[t->n++];x->a=s;
         if(quote_at(s)){s+=quote_width(s);x->quote=true;quoted=!quoted;strcpy(x->word,"\"");}
-        else {if(wordbyte((unsigned char)*s)){while(*s&&wordbyte((unsigned char)*s)&&!quote_at(s))s++;}else s++;
+        else {if(wordbyte((unsigned char)*s)){const char *start=s;while(*s&&(wordbyte((unsigned char)*s)||(*s=='.'&&abbreviation_dot(start,s)))&&!quote_at(s))s++;}else s++;
             size_t n=(size_t)(s-x->a);if(n>=sizeof(x->word)){t->limited=true;n=sizeof(x->word)-1;}
             for(size_t i=0;i<n;i++)x->word[i]=(char)tolower((unsigned char)x->a[i]);
             x->word[n]=0;x->quote=quoted;
@@ -451,12 +462,9 @@ static bool possible_person(const DocGraph *g,const char *s){
     if(t.n&&lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED)return true;
     return false;
 }
-static bool human_candidate(const DocGraph *g,const char *s);
 static bool person_antecedent(const DocGraph *g,const Clause *p){
-    const char *actor=p->role[ACTOR];
-    return human_candidate(g,actor)&&!human_candidate(g,p->role[RECIP])&&
-        !human_candidate(g,p->role[DEST])&&!human_candidate(g,p->role[THEME])&&
-        !human_candidate(g,p->role[TOOL]);
+    return named(p->role[ACTOR])&&!possible_person(g,p->role[RECIP])&&!possible_person(g,p->role[DEST])&&
+        !possible_person(g,p->role[THEME])&&!possible_person(g,p->role[TOOL]);
 }
 static bool replace_role(Clause *c,unsigned role,const char *prefix,const char *suffix){
     ChatBuf b={0};if(!cb_add(&b,prefix)||(suffix&&!cb_add(&b,suffix))){free(b.s);return false;}
@@ -502,15 +510,6 @@ static bool plural_ref(const char *s){
     if(!s)return false;
     Tokens t;tokens(s,&t);return t.n&&(lexical_nominal_plural(t.t[t.n-1].word)||strstr(s," and "));
 }
-static bool human_candidate(const DocGraph *g,const char *s){
-    if(!s)return false;
-    Tokens t;tokens(s,&t);
-    if(t.n>1&&in(&t,0,"the|a|an")){
-        LexClassResult r=LEX_UNOBSERVED;
-        return lexicon_classify(g->lexicon,t.t[t.n-1].word,"person",&r,NULL)&&r!=LEX_UNOBSERVED;
-    }
-    return possible_person(g,s);
-}
 /* Resolve human reference by compatible nominal senses rather than
  * treating every human participant as interchangeable. Unknown gender
  * remains compatible with both and therefore blocks a competing candidate.
@@ -538,10 +537,9 @@ static const char *human_reference_from_clause(const DocGraph *g,const Clause *p
     unsigned want=(chat_equal(pronoun,"he")||chat_equal(pronoun,"him")||chat_equal(pronoun,"his"))?1u:2u;
     const char *unique=NULL;unsigned roles[]={ACTOR,THEME,RECIP,DEST,TOOL};
     for(size_t j=0;j<sizeof roles/sizeof *roles;j++){
-        if(roles[j]==THEME&&one(p->lemma,"be"))continue;
         const char *candidate=p->role[roles[j]];
         if(!candidate||pron(candidate)||object_pronoun(candidate)||plural_ref(candidate)||
-           (exclude&&same(candidate,exclude))||!human_candidate(g,candidate))continue;
+           (exclude&&same(candidate,exclude))||!possible_person(g,candidate))continue;
         unsigned gender=human_gender(g,candidate);
         if(gender&&gender!=want)continue;
         if(unique&&!same(unique,candidate)){if(ambiguous)*ambiguous=true;return NULL;}
@@ -1303,7 +1301,9 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
             continue;
         }
         bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
-        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
+        bool terminal=!p[1]||isspace((unsigned char)p[1]);
+        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||
+            (((*p=='!'||*p=='?')&&terminal)||(*p=='.'&&terminal&&!lang_abbreviation_period(a,p))));
         if(boundary){
             char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
             bool interrogative=*p=='?'||!strncmp(p,"？",3);
