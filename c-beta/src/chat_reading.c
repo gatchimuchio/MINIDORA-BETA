@@ -978,6 +978,11 @@ static bool span_preposition(const SpanWord *w){
     for(size_t j=0;j<sizeof words/sizeof *words;j++)if(span_raw_is(w,words[j]))return true;
     return false;
 }
+static bool span_causal_connector(const SpanWord*w){
+    static const char*const words[]={"because","due","so","since","therefore","thus"};
+    for(size_t j=0;j<sizeof words/sizeof *words;j++)if(span_raw_is(w,words[j]))return true;
+    return false;
+}
 static bool span_particle(const SpanWord *w){
     static const char *const words[]={"up","down","off","on","out","in","over","back","away","through","around","along","apart","together"};
     for(size_t j=0;j<sizeof words/sizeof *words;j++)if(span_raw_is(w,words[j]))return true;
@@ -1408,7 +1413,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 /* Final question predicate aligned to the source verb;
                  * the answer is the following explicit noun phrase. */
                 if(i+1<nw){
-                    if(span_preposition(w+i+1))continue;
+                    if(span_causal_connector(w+i+1))continue;
                     a=w[i+1].a;z=s+strlen(s);
                     for(const char *p=a;*p;p++)if(*p==','||*p==';'||at(p," because ")||at(p," while ")||at(p," when ")||at(p," after ")||at(p," before ")){z=p;break;}
                     if(at(a,"it")&&span_boundary(a+2))a=NULL;
