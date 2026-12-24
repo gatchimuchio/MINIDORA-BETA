@@ -1704,20 +1704,11 @@ static const char *reading_question_core(const char *input){
     return s;
 }
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
-    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false,reference_expanded=false;
+    Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
     const char *surface=reading_question_core(question),*q=surface;
     bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
-    if(ok&&en){
-        char *referenced=reading_question_reference(&c->knowledge,index,surface);
-        if(referenced&&!chat_equal(referenced,q)){
-            if(chat_ascii_word_match(surface,"it")&&!chat_ascii_word_match(referenced,"it")){
-                free(resolved_q);resolved_q=referenced;q=resolved_q;referenced=NULL;reference_expanded=true;
-            }
-        }
-        free(referenced);
-    }
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
         DocAnswer context={0};ok=doc_graph_context_query(index->graph,surface,e,&context);
@@ -1747,14 +1738,6 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             goto reading_decide;
         }
         free(discourse.focus);
-        if(ok&&reference_expanded){
-            ok=event_plan(&c->knowledge,q,events,&ep);
-            if(ok&&ep.handled&&!ep.ambiguous&&ep.count==1){
-                ok=event_query(&c->knowledge,events,&ep.frames[0],e);
-                if(ok&&e->n){use_event=true;polar=ep.frames[0].ask==-1;typed_read=true;goto reading_decide;}
-            }
-            event_plan_free(&ep);
-        }
         /* Explicit source-local identity bindings can reconcile all
            participant coordinates, unlike a literal slot lookup. Only
            an actual identity or lexical relation proof, or identity ambiguity, overrides legacy paths. */
