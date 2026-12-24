@@ -2682,7 +2682,7 @@ static bool slot_request(const Tokens*t,size_t z,SlotRequest*r){
     else if(!in(t,0,"what|which"))return false;
     for(size_t i=r->head;i<z;i++)if(aux(t->t[i].word)){r->aux=i;break;}
     if(r->aux==z){
-        if(!in(t,0,"who|what|which"))return false;
+        if(!r->count&&!in(t,0,"who|what|which"))return false;
         r->subject_gap=true;r->role=ACTOR;r->aux=r->head;
     }else if(r->aux>r->head){
         if(!r->count&&!in(t,0,"what|which"))return false;
@@ -2788,7 +2788,7 @@ static const char *slot_value(const DocGraph*g,const Clause*c,const SlotRequest*
     if(!value||!*value||pron(value)||object_pronoun(value))return NULL;
     if(r->person&&!possible_person(g,value))return NULL;
     if(r->count){IdentityProof proof={0};*owned=quantity(g,value,r->classification,&proof);return *owned;}
-    if(r->classification&&role!=PLACE&&role!=TIME&&!r->person&&!class_matches(g,value,r->classification,NULL))return NULL;
+    if(r->classification&&role!=PLACE&&role!=TIME&&!r->person&&!described_class(g,c,value,r->classification,NULL))return NULL;
     if(r->classification&&role==TIME&&one(r->classification,"year|month|day")){
         Tokens t;tokens(value,&t);size_t match=SIZE_MAX;
         for(size_t i=0;i<t.n;i++){
@@ -3187,7 +3187,7 @@ static bool anchor_aux_gap(const Knowledge*k,const DocGraph*g,const Tokens*q,siz
     bool ok=true;
     for(size_t split=r->aux+1;split<=z&&ok;split++){
         bool gap=split==r->aux+1;
-        if(gap&&!in(q,0,"who|what|which"))continue;
+        if(gap&&!r->count&&!in(q,0,"who|what|which"))continue;
         if(!gap&&!np(q,r->aux+1,split))continue;
         ChatBuf b={0};ok=cb_add(&b,q->t[r->aux].word);
         if(ok&&split<z){char*s=slice(q,split,z);ok=s&&cb_add(&b," ")&&cb_add(&b,s);free(s);}
@@ -3243,7 +3243,8 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
         }else if(c->aspect&~A_PASSIVE)continue;
         if((c->aspect&A_PASSIVE)&&!c->role[ACTOR])continue;
         for(size_t v=first;v<z&&ok;v++){
-            if(req.subject_gap&&v>req.head&&!in(&q,0,"what|which"))break;
+            if(req.subject_gap&&v>req.head&&!req.count&&!in(&q,0,"what|which"))break;
+            if(req.subject_gap&&req.count&&v==req.head)continue;
             bool exact=false,open=false;
             if(!req.subject_gap&&eq(&q,0,"what")&&eq(&q,v,"do")&&!req.classification)open=true;
             if(!open&&!slot_predicate(k,g,c,q.t+v,req.subject_gap?LX_PAST|LX_THIRD:LX_BASE,&exact))continue;
@@ -3251,7 +3252,7 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
                 if(c->tense==T_PAST&&!lexical_verb_known(k,q.t[v].word,LX_PAST))continue;
                 if(c->tense==T_PRESENT&&!lexical_verb_known(k,q.t[v].word,LX_THIRD|LX_BASE))continue;
                 if(v>req.head&&!np(&q,req.head,v))continue;
-                if(v+1==z&&!in(&q,0,"who|what"))continue;
+                if(v+1==z&&!req.count&&!in(&q,0,"who|what"))continue;
             }else if(!anchor_actor_match(g,c,&q,req.aux+1,v,ACTOR))continue;
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
             int role=anchor_answer_role(g,c,&req,&q,v+1,z,req.subject_gap);
