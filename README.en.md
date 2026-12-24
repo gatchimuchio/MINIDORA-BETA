@@ -12,11 +12,11 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation [a48c88f](https://github.com/gatchimuchio/MINIDORA-BETA/commit/a48c88fd46783726cc5578fa2c8d15dbbedb82c5) adds explicit temporal event-role projection, count-question ellipsis, source-local nominal and pronominal chains including nonhuman/plural subjects and negation, and multilingual literal placement, numbered sections, title wrappers, layout illustrations and verbatim request reproduction. The HDS decision core, official checkers and frozen implementations remain unchanged.
+Implementation [00b00a6](https://github.com/gatchimuchio/MINIDORA-BETA/commit/00b00a6fddbfcf86f8a9f0eef0719f03730f762c) adds source-grounded causal pronoun projection, manner adverbs, feeling states, ownership and empty/nonempty container relations. The HDS decision core, official checkers and frozen implementations remain unchanged.
 
-- Native 2,218 dialogue turns passed locally; [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51495625890), [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51495625846), and [fixed official oracles](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51495635944) all passed.
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51495625846/artifacts/17730987071) (GitHub sign-in may be required).
-- [Aggregate evidence](c-beta/evidence/oracle-observation-20261224-multilingual-format/aggregate.json): CoQA EM 2.2%, F1 3.2% (unrounded 2.173368407866717%, 3.1944552884582684%; identical predictions); Multi-IF pooled **20.763621673410043% → 21.061849974060003%**; COLLIE **100%** (2,080/2,080). All 23,510 turns returned. No aggregate score group declined. CoQA and Multi-IF targets remain substantially unmet; BETA_COMPLETE=false.
+- Native 2,230 dialogue turns passed locally; [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51496431340), [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51496431313), and [fixed official oracles](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51496442189) all passed.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51496431313/artifacts/17732370034) (GitHub sign-in may be required).
+- [Aggregate evidence](c-beta/evidence/oracle-observation-20261224-causal-state-ownership/aggregate.json): CoQA EM 2.2%, F1 3.2% (unrounded 2.173368407866717% → 2.185895026932231%, 3.1944552884582684% → 3.206981907523783%; one improved turn, zero regressed); Multi-IF pooled **21.061849974060003%**; COLLIE **100%** (2,080/2,080). All 23,510 turns returned. No aggregate score group declined. CoQA and Multi-IF targets remain substantially unmet; BETA_COMPLETE=false.
 - [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md) and [system completion ledger](c-beta/SYSTEM_COMPLETION.md).
 
 
