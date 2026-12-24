@@ -21,7 +21,7 @@ void form_snapshot_free(FormSnapshot *s){free(s->base);contract_free(&s->format)
 bool form_snapshot_set(FormSnapshot *s,const char *base,const OutContract *format){
     FormSnapshot v={0};v.base=chat_dup(base);
     if(!v.base||(format&&!contract_clone(format,&v.format))){form_snapshot_free(&v);return false;}
-    free(v.format.request);v.format.request=NULL;v.format.owner=0;v.format.additive=v.format.reset=v.format.deictic=false;
+    free(v.format.request);v.format.request=NULL;v.format.owner=0;v.format.additive=v.format.reset=v.format.deictic=v.format.status_owner=false;
     v.format.english=chat_is_english(base);
     form_snapshot_free(s);*s=v;return true;
 }
@@ -98,7 +98,7 @@ bool contract_update(OutContract *c,const OutContract *change){
     for(size_t i=0;i<change->rule_count;i++)if(!rule_insert(&next,&change->rules[i],true))goto fail;
 #undef REPLACE
     adopted:
-    free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=next.deictic=false;contract_free(c);*c=next;return true;
+    free(next.request);next.request=NULL;next.owner=0;next.reset=next.additive=next.deictic=next.status_owner=false;contract_free(c);*c=next;return true;
 fail:contract_free(&next);return false;
 }
 bool contract_remove(OutContract*c,const OutContract*axes){
@@ -344,18 +344,20 @@ static bool response_boundary(OutContract*c,const char*raw){
     static const struct {const char*lead;bool prefix;} heads[]={
         {"finish your response with ",false},{"finish your answer with ",false},{"end your response with ",false},{"end your answer with ",false},{"your response must end with ",false},{"your answer must end with ",false},{"the response should end with ",false},{"the answer should end with ",false},
         {"begin your response with ",true},{"begin your answer with ",true},{"start your response with ",true},{"start your answer with ",true},{"your response must begin with ",true},{"your answer must start with ",true},
-        {"termina tu respuesta con ",false},{"termine su respuesta con ",false},{"finaliza tu respuesta con ",false},{"tu respuesta debe terminar con ",false},{"la respuesta debe terminar con ",false},
+        {"terminez votre réponse par ",false},{"termine ta réponse par ",false},{"finissez votre réponse par ",false},{"concluez votre réponse par ",false},{"votre réponse doit se terminer par ",false},{"la réponse doit se terminer par ",false},
+        {"commencez votre réponse par ",true},{"commence ta réponse par ",true},{"votre réponse doit commencer par ",true},
+        {"termina tu respuesta con ",false},{"termine su respuesta con ",false},{"finaliza tu respuesta con ",false},{"concluye tu respuesta con ",false},{"finalice su respuesta con ",false},{"tu respuesta debe finalizar con ",false},{"tu respuesta debe terminar con ",false},{"la respuesta debe terminar con ",false},
         {"comienza tu respuesta con ",true},{"tu respuesta debe comenzar con ",true},
-        {"termina la tua risposta con ",false},{"concludi la tua risposta con ",false},{"la tua risposta deve terminare con ",false},{"la risposta deve finire con ",false},
+        {"termina la tua risposta con ",false},{"concludi la tua risposta con ",false},{"concludi la risposta con ",false},{"la tua risposta deve concludersi con ",false},{"la tua risposta deve terminare con ",false},{"la risposta deve finire con ",false},
         {"inizia la tua risposta con ",true},{"la tua risposta deve iniziare con ",true},
-        {"termine sua resposta com ",false},{"finalize sua resposta com ",false},{"a sua resposta deve terminar com ",false},{"sua resposta deve terminar com ",false},{"a resposta deve terminar com ",false},
+        {"termine sua resposta com ",false},{"finalize sua resposta com ",false},{"conclua sua resposta com ",false},{"a resposta deve finalizar com ",false},{"a sua resposta deve terminar com ",false},{"sua resposta deve terminar com ",false},{"a resposta deve terminar com ",false},
         {"comece sua resposta com ",true},{"sua resposta deve começar com ",true},
-        {"закончите свой ответ ",false},{"завершите свой ответ ",false},{"завершите ответ ",false},{"ваш ответ должен заканчиваться ",false},{"ответ должен заканчиваться ",false},
+        {"закончите свой ответ ",false},{"завершите свой ответ ",false},{"завершите ответ ",false},{"закончите ответ ",false},{"закончите свой ответ словами ",false},{"ваш ответ должен завершаться ",false},{"ваш ответ должен заканчиваться ",false},{"ответ должен заканчиваться ",false},
         {"начните свой ответ ",true},{"ваш ответ должен начинаться ",true},
         {"请用以下短语结束回答",false},{"用以下短语结束你的回答",false},{"回答必须以以下短语结尾",false},
         {"अपना उत्तर इस वाक्यांश से समाप्त करें",false},{"अपने उत्तर को इस वाक्यांश के साथ समाप्त करें",false},{"उत्तर का अंत इस वाक्यांश से करें",false}
     };
-    static const char*const exact[]={"this exact phrase","the exact phrase","the following phrase","this phrase","the following words","the exact words","the phrase","the words","the word","cette phrase exacte","la phrase exacte","la phrase suivante","les mots suivants","cette phrase","esta frase exacta","la frase exacta","la siguiente frase","esta frase","questa frase esatta","la frase esatta","la seguente frase","questa frase","esta frase exata","a frase exata","a seguinte frase","esta frase","следующей фразой","точной фразой","этой фразой","следующими словами","以下短语","以下文字"};
+    static const char*const exact[]={"this exact phrase","the exact phrase","the following phrase","this phrase","the following words","the exact words","the phrase","the words","the word","cette phrase exacte","la phrase exacte","la phrase suivante","les mots exacts","les mots suivants","cette expression exacte","l’expression suivante","cette phrase","esta frase exacta","la frase exacta","la siguiente frase","las siguientes palabras","estas palabras exactas","esta frase","questa frase esatta","la frase esatta","la seguente frase","le seguenti parole","queste parole esatte","questa frase","esta frase exata","a frase exata","a seguinte frase","as seguintes palavras","estas palavras exatas","esta frase","следующей точной фразой","этой точной фразой","следующей фразой","точной фразой","этой фразой","следующими словами","以下短语","以下文字"};
     char*fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     /* The byte offset of a folded prefix is valid only if its original
        prefix folds to the same string with the same byte length. */
@@ -761,6 +763,83 @@ static bool locale_output_count(OutContract*c,const char*s){
     return false;
 }
 
+/* 数量条件を表層文型ではなく所有者・操作・比較・数量・単位の
+ * 構成として解く。各語句は入力の辞書項目で、条件の実現は従来と
+ * 同じ OutContract に集約する。未知の主題語を削除しない。 */
+typedef struct {
+    const char *owner,*imperative,*modal,*verb,*glue,*highlight,*bullet,*section;
+} FlexCountLex;
+static const FlexCountLex flex_count_lex[]={
+    {"dans votre réponse|dans la réponse|votre réponse|ta réponse|la réponse|le texte|votre texte|la sortie","veuillez|utilisez|utilise|rédigez|écrivez|répondez|respectez|faites","doit|doivent|devrait|devra|il faut","contenir|comporter|comprendre|inclure|avoir|consister|se composer|constituer","en tout|au total|un total de|au format markdown|en markdown|dans le texte|en|de|des|du|d'|avec|être|est|au|le|la|les","mettez en évidence|surlignez|soulignez","points de liste à puces|éléments de liste à puces|puces markdown|points à puces","sections mises en évidence|sections surlignées|sections"},
+    {"en tu respuesta|en su respuesta|en la respuesta|tu respuesta|su respuesta|la respuesta|el texto|la salida","por favor|utiliza|utilice|usa|use|escribe|escriba|responde|responda|redacta","debe|debería|deberá|tiene que|ha de|deben","contener|incluir|tener|consistir|constar|estar compuesta|estar compuesto","en total|un total de|en formato markdown|en markdown|en el texto|en|de|del|con|ser|el|la|los|las","resalta|resalte|destaca|destaque","puntos de lista con viñetas|elementos con viñetas|viñetas markdown|puntos de viñeta","secciones resaltadas|secciones destacadas|secciones"},
+    {"nella tua risposta|nella risposta|la tua risposta|la risposta|il testo|il risultato|l'output","per favore|usa|utilizza|scrivi|scriva|rispondi|redigi","deve|devono|dovrebbe|dovrà","contenere|includere|avere|consistere|essere composta|essere composto","in totale|un totale di|in formato markdown|in markdown|nel testo|in|di|da|con|essere|il|la|i|le","evidenzia|evidenziare|metti in evidenza","punti elenco puntati|elementi di elenco puntato|punti elenco markdown|punti elenco","sezioni evidenziate|sezioni"},
+    {"em sua resposta|na sua resposta|na resposta|sua resposta|a sua resposta|a resposta|o texto|a saída","por favor|use|utilize|escreva|redija|responda","deve|devem|deverá|deveria|precisa","conter|incluir|ter|consistir|ser composta|ser composto","ao todo|no total|um total de|em formato markdown|em markdown|no texto|em|de|por|com|ser|o|a|os|as","destaque|realce|destacar","itens de lista com marcadores|pontos com marcadores|marcadores markdown|pontos de marcadores","seções destacadas|seções realçadas|seções"},
+    {"в вашем ответе|в ответе|ваш ответ|ответ|текст|результат","пожалуйста|используйте|напишите|сделайте|ответьте|включите","должен|должна|должно|должны|следует|нужно","содержать|включать|состоять|иметь","всего|в общей сложности|в формате markdown|в markdown|в тексте|из|в|с|быть","выделите|выделять|подчеркните","маркированных пунктов|маркированных пункта|пунктов маркированного списка|маркированный пункт","выделенных разделов|выделенных раздела|разделов|раздела"},
+    {"你的回答中|您的回答中|回答中|回复中|在回答中|在回复中|你的回答|您的回答|回答|回复|输出|文本","请|请写|请用|请确保|使用|写出|写","必须|应当|应该|应|需要|须","包含|包括|采用|使用|有|组成","总共|一共|总计|共|用markdown格式|以markdown格式|用markdown|以markdown|格式|中|内|由","突出显示|高亮|强调|标记","个项目符号|个项目列表项|个项目符号列表项|个要点|条项目符号","个高亮部分|个突出显示的部分|个部分|个章节|个段落"},
+    {"आपके उत्तर में|अपने उत्तर में|उत्तर में|आपका उत्तर|उत्तर|जवाब|आपके जवाब में|जवाब में","कृपया|लिखिए|लिखें|दीजिए|दें|करें|कीजिए|सुनिश्चित करें","होने चाहिए|होना चाहिए|होनी चाहिए|चाहिए|होने चाहिये","शामिल करें|शामिल हों|रखें|शामिल|लिखें|हो","कुल मिलाकर|कुल|मार्कडाउन प्रारूप में|मार्कडाउन में|में|से|के|की|का|और","हाइलाइट करें|हाइलाइट|उजागर करें","बुलेट पॉइंट्स|बुलेट पॉइंट|बुलेट बिंदु|बुलेट बिंदुओं","हाइलाइट किए गए अनुभाग|खंड|अनुभाग"},
+    {"in your entire response|in your response|in your answer|in the response|in the answer|your entire response|your whole response|your response|your answer|the response|the answer|the output|your output|the text|your text","please|ensure|make sure|use|write|format|answer|respond|provide|include|contain|there should be|there must be|there shall be","must|should|shall|needs to|need to|has to|required to","contain|include|consist of|have|comprise|composed of|be|using","a total of|in total|in all|overall|in markdown format|using markdown|with markdown|markdown format|in markdown|with markdown syntax|long|in|as|with|of|a|an|the|and","highlight|emphasize|mark as emphasized","markdown bullet points|bullet list items|bulleted list items|bullet points|bullet point|bullets|bullet","highlighted sections|emphasized sections|sections|section"}
+};
+static const char* flex_take(const char*s,const char*options,bool joined){
+    if(!options)return NULL;
+    size_t longest=0;
+    for(const char*p=options;*p;){
+        const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        while(n&&isspace((unsigned char)p[n-1]))n--;
+        if(n>longest&&!strncmp(s,p,n)){
+            unsigned char next=(unsigned char)s[n];
+            if(joined||!next||isspace(next)||next==','||next=='.'||next==';'||next==':'||next=='!'||next=='?')longest=n;
+        }
+        if(!z)break;
+        p=z+1;
+    }
+    return longest?s+longest:NULL;
+}
+static bool flex_output_count(OutContract*c,const char*s){
+    static const char*const english_ops[]={"exactly|precisely","at least|no less than|a minimum of","at most|no more than|a maximum of","less than|fewer than","more than"};
+    static const char*const english_units[]={"sentences|sentence","paragraphs|paragraph","words|word","characters|character","bullet points|bullet point|bullets|bullet","lines|line","numbered list items|numbered list item|numbered items|numbered item","letters|letter","sections|section","titles|title"};
+    static const int ids[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,OUT_LINES,OUT_NUMBERED,OUT_LETTERS,OUT_HIGHLIGHTS,OUT_TITLES};
+    if(strlen(s)>500||strpbrk(s,"\"?:;!\r\n")||find(s,"“")||find(s,"”")||find(s,"「")||find(s,"："))return false;
+    for(size_t l=0;l<sizeof flex_count_lex/sizeof *flex_count_lex;l++){
+        bool joined=l==5,english=l==7;const FlexCountLex*g=flex_count_lex+l;
+        /* 英語は既存の専用文法が処理する。異なる文法による同一
+           条件の二重解釈を防ぎ、他言語の補完経路を分離する。 */
+        if(english)continue;
+        const LocaleCountGrammar*local=english?NULL:locale_counts+l;
+        const char*ops[5];for(int i=0;i<5;i++)ops[i]=english?english_ops[i]:i==0?local->exact:i==1?local->min:i==2?local->max:i==3?local->less:local->more;
+        const char*p=s;bool owner=false,action=false,imperative=false,highlight=false,number=false,comparison=false,fail=false;size_t value=0;int unit=-1,mode=0;
+        for(unsigned tokens=0;*p&&tokens<35;tokens++){
+            while(isspace((unsigned char)*p)||*p==','||at(p,"，")||at(p,"、"))p+=at(p,"，")||at(p,"、")?3:1;
+            if(!*p)break;
+            const char*q=p,*best=NULL;int role=-1,which=-1;
+#define PICK(opts,r,w) do{const char*z=flex_take(p,(opts),joined);if(z&&(!best||z>best)){best=z;role=(r);which=(w);}}while(0)
+            PICK(g->owner,0,0);PICK(g->imperative,1,0);PICK(g->modal,2,0);PICK(g->verb,3,0);PICK(g->glue,4,0);PICK(g->highlight,5,0);
+            for(int i=0;i<5;i++)PICK(ops[i],6,i);
+            for(int i=0;i<10;i++)PICK(english?english_units[i]:local->units[i],7,i);
+            PICK(g->bullet,7,4);PICK(g->section,7,8);
+            if(!english){PICK(local->owner,0,0);PICK(local->imperative,1,0);PICK(local->modal,2,0);PICK(local->verb,3,0);PICK(local->polite,4,0);PICK(local->tails,4,0);}
+            size_t v=0;bool num=english?quantity(&q,&v):locale_quantity(&q,&v,l);
+            if(num&&q>p&&(!best||q>best)&&(joined||!*q||isspace((unsigned char)*q)||*q==',')){best=q;role=8;}
+#undef PICK
+            if(!best){fail=true;break;}
+            if(role==0)owner=true;
+            if(role==1){imperative=true;action=true;}
+            if(role==2||role==3)action=true;
+            if(role==5){highlight=true;imperative=true;action=true;}
+            if(role==6){if(comparison&&mode!=which){fail=true;break;}comparison=true;mode=which;}
+            if(role==7){if(unit>=0){fail=true;break;}unit=which;}
+            if(role==8){if(number){fail=true;break;}number=true;value=v;}
+            p=best;
+        }
+        if(fail||*p||!number||value>100000||unit<0||!action||(!owner&&!imperative)||(unit==8&&!highlight)||(highlight&&unit!=8))continue;
+        size_t lo=value,hi=value;
+        if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=value?0:1;hi=value?value-1:0;}else if(mode==4){lo=value+1;hi=SIZE_MAX;}
+        if(ids[unit]==OUT_BULLETS&&lo)c->bullets=true;
+        if(ids[unit]==OUT_NUMBERED&&lo)c->numbered=true;
+        return range_add(c,ids[unit],lo,hi);
+    }
+    return false;
+}
+
 /* Localized prohibitions of comma punctuation share one output
  * predicate. Owner, operator and punctuation noun are independent.
  * A complete directive is required; quoted examples remain content. */
@@ -932,7 +1011,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
+    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
@@ -1003,7 +1082,17 @@ static bool json_control(OutContract*c,const char*raw){
     free(fold);return yes;
 }
 static bool parse_clause(OutContract *c,const char *raw){
-    char *s=chat_trim(raw);if(!s)return false;clean(s);
+    char *s=chat_trim(raw);if(!s)return false;
+    size_t rawlen=strlen(s);
+    if(rawlen>=2&&s[rawlen-1]=='.'&&(s[rawlen-2]=='!'||s[rawlen-2]=='?'||s[rawlen-2]=='.')){
+        s[rawlen-1]=0;const char*a=s;if(at(a,"please "))a+=7;
+        OutContract boundary={0};
+        if(response_boundary(&boundary,a)&&boundary.suffix){
+            bool ok=contract_merge(c,&boundary);contract_free(&boundary);free(s);return ok;
+        }
+        contract_free(&boundary);s[rawlen-1]='.';
+    }
+    clean(s);
     const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
     if(at(a,"at the end of your response, please explicitly add a postscript starting with ")||at(a,"add a postscript starting with ")||at(a,"include a postscript starting with ")){
         char *original=chat_trim(raw);if(!original){free(s);return false;}
@@ -1157,13 +1246,13 @@ static bool previous_contract(const char *input,OutContract *c){
             locale_take(p,locale_layouts[i].para)||locale_take(p,locale_layouts[i].highlight)||locale_take(p,locale_layouts[i].divider_subject);
     }free(fold);}
     if((local_owner&&clauses(&localized,a,0))||json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
-        localized.english=c->english;localized.owner=1;localized.deictic=true;localized.additive=additive;*c=localized;return true;
+        localized.english=c->english;localized.owner=1;localized.deictic=true;localized.status_owner=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);
     bool eligible=additive;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
-        OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;tmp.deictic=true;*c=tmp;return true;}contract_free(&tmp);
+        OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;tmp.deictic=true;tmp.status_owner=!at(a,"it must ")&&!at(a,"it should ");*c=tmp;return true;}contract_free(&tmp);
     }
     return false;
 }
@@ -1502,6 +1591,23 @@ static bool contract_spaced_script(const char *input){
     }
     return false;
 }
+static bool boundary_terminal_clause(const char*raw){
+    static const char*const whole[]={
+        "no other words should follow this phrase","no words should follow this phrase","no text should follow this phrase","do not add any text after this phrase","do not write anything after this phrase","nothing should follow this phrase",
+        "aucun autre mot ne doit suivre cette phrase","aucun mot ne doit suivre cette phrase","n'ajoutez aucun texte après cette phrase","ne mettez rien après cette phrase","rien ne doit suivre cette phrase",
+        "no debe haber más palabras después de esta frase","ninguna otra palabra debe seguir a esta frase","no añadas nada después de esta frase","no agregues ningún texto después de esta frase",
+        "nessun'altra parola deve seguire questa frase","nessuna altra parola deve seguire questa frase","non aggiungere nulla dopo questa frase","non aggiungere testo dopo questa frase",
+        "nenhuma outra palavra deve seguir esta frase","não deve haver outras palavras após esta frase","não adicione nada depois desta frase","não escreva nada após esta frase",
+        "после этой фразы не должно быть других слов","никакие другие слова не должны следовать за этой фразой","не добавляйте ничего после этой фразы",
+        "此短语后不得有其他文字","这句话之后不应有其他文字","不要在此短语之后添加任何内容","请勿在此短语后添加任何文字",
+        "इस वाक्यांश के बाद कोई अन्य शब्द नहीं होना चाहिए","इस वाक्यांश के बाद कुछ भी न लिखें","इस वाक्यांश के बाद कोई शब्द न जोड़ें",
+        "この語句の後に他の語を続けないでください","この語句の後に何も追加しないでください"
+    };
+    char*fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    clean(fold);bool yes=false;
+    for(size_t j=0;j<sizeof whole/sizeof *whole&&!yes;j++)yes=chat_equal(fold,whole[j]);
+    free(fold);return yes;
+}
 static bool contract_parse_plain(const char *input,OutContract *c){
 
     *c=(OutContract){0};c->english=chat_is_english(input);
@@ -1510,9 +1616,9 @@ static bool contract_parse_plain(const char *input,OutContract *c){
     if(left){
         ChatBuf rest={0};cb_addn(&rest,input,(size_t)(left-input));cb_add(&rest,right);
         char *remaining=chat_trim(rest.s?rest.s:"");free(rest.s);if(!remaining){contract_free(c);return false;}
-        if(!*remaining){free(remaining);c->owner=1;c->deictic=true;return true;}
+        if(!*remaining){free(remaining);c->owner=1;c->deictic=true;c->status_owner=true;return true;}
         OutContract more={0};bool ok=contract_parse_plain(remaining,&more);
-        if(ok&&more.owner){c->owner=more.owner;c->deictic=more.deictic;c->additive=more.additive;}
+        if(ok&&more.owner){c->owner=more.owner;c->deictic=more.deictic;c->status_owner=more.status_owner;c->additive=more.additive;}
         if(ok)ok=contract_merge(c,&more);
         c->unparsed_constraint|=more.unparsed_constraint;
         if(ok&&!c->owner){c->request=more.request?chat_dup(more.request):chat_dup(remaining);ok=c->request!=NULL;}
@@ -1533,7 +1639,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
            combined request was fulfilled. */
         if(i>0&&deictic&&!artifact){c->unparsed_constraint=true;c->handled=true;}
         if(i>0&&c->json&&(chat_equal(parts[i],"You can use markdown ticks such as ```.")||chat_equal(parts[i],"You can use markdown ticks such as ```"))){free(parts[i]);continue;}
-        if(i>0&&c->suffix&&(chat_equal(parts[i],"No other words should follow this phrase.")||chat_equal(parts[i],"No other words should follow this phrase"))){free(parts[i]);continue;}
+        if(i>0&&c->suffix&&boundary_terminal_clause(parts[i])){free(parts[i]);continue;}
         if(i>0&&(!deictic||artifact)&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
             const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
