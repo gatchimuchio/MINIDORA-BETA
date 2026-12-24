@@ -947,5 +947,11 @@
       "reason": "Lexical recognition and retained output constraints regress; not accepted."
     }
   ],
-  "beta_complete": false
+  "beta_complete": false,
+  "main_ci": {
+    "revision": "45e4333d7dfe79b655d1103766654520d2f91ea1",
+    "native_run": 51514160338,
+    "web_run": 51514160221,
+    "all_ci_jobs_passed": true
+  }
 }
