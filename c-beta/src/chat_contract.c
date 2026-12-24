@@ -1153,6 +1153,41 @@ static bool count_illustration(OutContract*c,const char*s){
     }
     return false;
 }
+/* Flexible heading grammar separates the response owner, title role,
+ * imperative/declarative operator and requested paired delimiter.
+ * An example is discarded only when explicitly introduced as such. */
+static bool flex_title_control(OutContract*c,const char*s){
+    typedef struct{const char*owner,*action,*title,*wrapper,*example,*glue;bool joined;} G;
+    static const G g[]={
+        {"your answer|your response|your output|the answer|the response|the output","include|includes|contain|contains|add|give|provide|use|must|should|ensure|make sure|needs to|has to|have|has","title|heading","double angular brackets|double angle brackets|double chevrons|two angle brackets|double brackets|double angle signs|double angular signs","such as|for example|e.g.|like|as in","a|an|the|please|that|with|in|within|between|wrapped|enclosed|surrounded|encased|bracketed|by|using|around|at the beginning|at the top|to|of|be|written|formatted|placed|consisting of|enclosing|wrap|enclose|surround|format|followed by|in the response|in your response|in your answer",false},
+        {"votre réponse|ta réponse|la réponse|le texte|votre texte","incluez|inclure|inclut|ajoutez|ajouter|contient|contenir|comporte|comporter|doit|devrait|assurez-vous|assure-toi|donnez|fournissez|mettre","titre|en-tête","doubles chevrons|chevrons doubles|doubles crochets angulaires|crochets angulaires doubles|deux chevrons|doubles signes angulaires","par exemple|tel que|comme|comme suit","un|une|le|la|du|de|des|en|entre|dans|avec|entouré|encadré|enveloppé|placé|écrit|formaté|par|que|bien|veuillez|soit|être|au début|en haut",false},
+        {"tu respuesta|su respuesta|la respuesta|el texto|tu texto","incluye|incluya|incluir|incluye|contener|contenga|contiene|tener|tenga|debe|debería|añade|agrega|asegúrate|asegúrese|proporciona|da|poner","título|encabezado","dobles corchetes angulares|corchetes angulares dobles|dobles signos angulares|dobles signos de menor y mayor|dos signos de menor y mayor|dobles paréntesis angulares","por ejemplo|como|tal como|como sigue","un|una|el|la|de|del|en|entre|con|encerrado|envuelto|rodeado|escrito|colocado|formateado|que|esté|estar|por favor|al inicio|al comienzo",false},
+        {"la tua risposta|la risposta|il testo|il tuo testo","includi|includa|includere|contiene|contenere|contenga|deve|dovrebbe|aggiungi|fornisci|assicurati|metti|avere","titolo|intestazione","doppie parentesi angolari|parentesi angolari doppie|due parentesi angolari|doppi segni angolari|doppie parentesi ad angolo","ad esempio|per esempio|come|come segue","un|una|il|la|di|in|tra|con|racchiuso|avvolto|circondato|scritto|formattato|posto|che|sia|essere|per favore|all'inizio",false},
+        {"sua resposta|a sua resposta|a resposta|o texto|seu texto","inclua|incluir|contém|conter|contenha|deve|deverá|adicione|acrescente|forneça|certifique-se|coloque|ter","título|cabeçalho","colchetes angulares duplos|parênteses angulares duplos|sinais de menor e maior duplos|aspas angulares duplas|sinais angulares duplos|dois colchetes angulares|colchetes duplos","por exemplo|como|como segue","um|uma|o|a|de|em|entre|com|envolvido|cercado|encerrado|escrito|formatado|colocado|que|seja|ser|por favor|no início",false},
+        {"ваш ответ|вашем ответе|вашего ответа|твой ответ|твоём ответе|ответ|ответе|ответа|текст","включите|включать|включал|включает|содержать|содержит|содержал|добавьте|добавить|должен|должно|должна|убедитесь|поместите|укажите|напишите|оформите","заголовок|заголовка","двойные угловые скобки|двойных угловых скобках|двойными угловыми скобками|двойных угловых скобок|двойных знаков","например|такой как|как в примере","в|с|из|и|что|чтобы|был|будет|быть|заключенный|заключённый|заключён|заключен|обрамленный|обрамлённый|обрамлен|помещенный|помещённый|оформленный|пожалуйста|в начале",false},
+        {"你的回答|您的回答|你的回复|您的回复|回答|回复|回覆|答案|输出|輸出","必须|必須|应该|應該|应|應|需要|请|請|确保|確保|包含|包括|添加|加入|提供|有|使用","标题|標題","双尖括号|雙尖括號|双角括号|雙角括號|两个尖括号|兩個尖括號|双重尖括号|雙重尖括號","例如|比如|如|如下|示例","一个|一個|用|以|将|將|把|在|的|中|内|內|且|并|並|和|包围|包圍|括起来|括起來|包裹|括住|框住|放在|写在|寫在|格式|形式|开头|開頭",true},
+        {"आपके उत्तर|अपने उत्तर|उत्तर|आपके जवाब|अपने जवाब|जवाब|प्रतिक्रिया","शामिल करें|शामिल होना चाहिए|शामिल हो|होना चाहिए|हो|दें|लिखें|रखें|सुनिश्चित करें|जोड़ें|उपयोग करें","शीर्षक","दोहरे कोणीय कोष्ठकों|दोहरी कोणीय कोष्ठकों|दोहरी कोण कोष्ठकों|दोहरे एंगल ब्रैकेट|दोहरे कोणीय ब्रैकेट|दो कोणीय कोष्ठकों","उदाहरण के लिए|जैसे|इस प्रकार","एक|में|को|के|का|की|से|साथ|अंदर|बीच|लिपटा|घिरा|बंद|रखा|लिखा|दिया|कृपया|जिसे|जो|और",false}
+    };
+    if(strlen(s)>900)return false;
+    for(size_t l=0;l<sizeof g/sizeof *g;l++){
+        const G*x=g+l;const char*p=s;unsigned flags=0;bool invalid=false;
+        for(unsigned n=0;*p&&n<48;n++){
+            while(isspace((unsigned char)*p)||*p==','||*p==':'||at(p,"，")||at(p,"：")||at(p,"、"))p+=at(p,"，")||at(p,"：")||at(p,"、")?3:1;
+            if(!*p)break;
+            if(at(p,"<<")){
+                if(!(flags&16u)){invalid=true;break;}
+                const char*e=find(p+2,">>");if(!e||e==p+2||e-p>256||memchr(p,'\n',(size_t)(e-p))){invalid=true;break;}
+                p=e+2;while(isspace((unsigned char)*p))p++;if(*p){invalid=true;break;}flags|=64u;break;
+            }
+            const char*best=NULL;unsigned role=0;const char*const opts[]={x->owner,x->action,x->title,x->wrapper,x->example,x->glue};
+            for(unsigned i=0;i<6;i++){const char*q=flex_take(p,opts[i],x->joined);if(q&&(!best||q>best)){best=q;role=1u<<i;}}
+            if(!best){invalid=true;break;}
+            flags|=role;p=best;
+        }
+        if(!invalid&&!*p&&(flags&14u)==14u&&(!(flags&16u)||(flags&64u)))return range_add(c,OUT_TITLES,1,SIZE_MAX);
+    }
+    return false;
+}
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -1174,7 +1209,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=title_wrapper_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
