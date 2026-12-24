@@ -2371,6 +2371,41 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
         else if(z>4&&eq(&t,2,"because")&&eq(&t,3,"of")){kind=EDGE_CAUSE;a=4;}
         else if(eq(&t,2,"because")){kind=EDGE_CAUSE;a=3;}
     }else if(z>2&&eq(&t,0,"what")&&eq(&t,1,"caused")){kind=EDGE_CAUSE;reverse=true;a=2;}
+    bool inverted=z>3&&eq(&t,0,"why")&&in(&t,1,"did|does|do|is|are|was|were|has|have|had");
+    if(inverted){
+        kind=EDGE_CAUSE;reverse=true;
+        /* Restore declarative order without changing the auxiliary. Match
+           every explicit source operand and keep all matching causes. */
+        for(size_t split=3;split<=z;split++){
+            if(!np(&t,2,split))continue;
+            char *sub=slice(&t,2,split),*tail=split<z?slice(&t,split,z):NULL;ChatBuf b={0};
+            bool ok=sub&&cb_fmt(&b,"%s %s",sub,t.t[1].word)&&(!tail||cb_fmt(&b," %s",tail));
+            free(sub);free(tail);if(!ok){free(b.s);return false;}
+            Clause anchor={0};
+            Pred p={0};size_t front=0;
+            bool parsed=full_surface_clause(k,b.s,&anchor,&p,&front);
+            if(parsed&&(front||anchor.scope!=S_ASSERT||anchor.negative||anchor.speech||anchor.role[COMP]||anchor.role[CAUSE]||anchor.role[PURPOSE]))parsed=false;
+            free(b.s);
+            if(parsed)for(size_t i=0;i<g->en;i++){
+                const DiscourseEdge *ed=&g->edges[i];if(ed->kind!=EDGE_CAUSE)continue;
+                const Clause *effect=&g->v[ed->to],*cause=&g->v[ed->from];
+                IdentityProof proof={0};RefMatch m=edge_anchor_match(g,effect,&anchor,&proof);
+                if(m==IDREF_NONE)continue;
+                if(m==IDREF_AMBIGUOUS){r->identity_blocked=r->blocked=true;continue;}
+                if(opposed(g,effect)||opposed(g,cause)){r->conflict=true;continue;}
+                if(e->n==CHAT_EVIDENCE_MAX){r->blocked=true;break;}
+                if(!evidence_add(e,ed->from_text,"提示資料（明示された原因）",effect->source,"discourse-cause-inversion-v1")||
+                   !set_focus(r,cause->role[(cause->aspect&A_PASSIVE)?THEME:ACTOR])){clause_free(&anchor);return false;}
+            }
+            clause_free(&anchor);
+        }
+        /* An older contextual answer route retains event distinction when
+           several explicit causes share the same surface predicate. */
+        if(e->n>1&&!r->blocked&&!r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;*r=(DocAnswer){0};}
+        r->handled=e->n||r->blocked||r->conflict;
+        if(r->blocked||r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;}
+        return true;
+    }
     if(!a)return true;
     Clause q={0};
     bool parsed=false;
@@ -2682,7 +2717,7 @@ static bool slot_request(const Tokens*t,size_t z,SlotRequest*r){
     else if(!in(t,0,"what|which"))return false;
     for(size_t i=r->head;i<z;i++)if(aux(t->t[i].word)){r->aux=i;break;}
     if(r->aux==z){
-        if(!in(t,0,"who|what|which"))return false;
+        if(!r->count&&!in(t,0,"who|what|which"))return false;
         r->subject_gap=true;r->role=ACTOR;r->aux=r->head;
     }else if(r->aux>r->head){
         if(!r->count&&!in(t,0,"what|which"))return false;
@@ -2779,6 +2814,21 @@ static bool slot_suffix(const DocGraph*g,const Clause*c,const Tokens*q,size_t a,
     }
     return true;
 }
+/* Scalar adjective values are a different coordinate from noun
+ * categories. Only complete explicitly attributed values qualify. */
+static bool attribute_value(const char *kind,const char *value){
+    if(!kind||!value)return false;
+    Tokens t;tokens(value,&t);
+    if(t.limited||!t.n||t.n>3)return false;
+    const char *colors="red|orange|yellow|green|blue|purple|violet|pink|brown|black|white|gray|grey|beige|turquoise|indigo|cyan|magenta|silver|gold|maroon|navy|crimson|scarlet|teal";
+    const char *shapes="round|circular|square|rectangular|triangular|oval|elliptical|spherical|cylindrical|conical|hexagonal|octagonal|flat";
+    const char *list=one(kind,"color|colour")?colors:chat_equal(kind,"shape")?shapes:NULL;
+    if(!list)return false;
+    size_t i=0;
+    if(t.n>1&&one(kind,"color|colour")&&in(&t,0,"light|dark|pale|bright|deep"))i++;
+    if(i+1==t.n&&one(t.t[i].word,list))return true;
+    return i==0&&t.n==3&&eq(&t,1,"and")&&one(t.t[0].word,list)&&one(t.t[2].word,list);
+}
 static const char *slot_value(const DocGraph*g,const Clause*c,const SlotRequest*r,int role,char **owned){
     *owned=NULL;
     DQuery q={0};q.ask=role;q.count=r->count;q.measure=r->measure;q.person=r->person;q.class_name=r->classification;
@@ -2788,7 +2838,10 @@ static const char *slot_value(const DocGraph*g,const Clause*c,const SlotRequest*
     if(!value||!*value||pron(value)||object_pronoun(value))return NULL;
     if(r->person&&!possible_person(g,value))return NULL;
     if(r->count){IdentityProof proof={0};*owned=quantity(g,value,r->classification,&proof);return *owned;}
-    if(r->classification&&role!=PLACE&&role!=TIME&&!r->person&&!class_matches(g,value,r->classification,NULL))return NULL;
+    if(r->classification&&role!=PLACE&&role!=TIME&&!r->person){
+        if(role==THEME&&one(c->lemma,"be|become|remain")&&attribute_value(r->classification,value))return value;
+        if(!described_class(g,c,value,r->classification,NULL))return NULL;
+    }
     if(r->classification&&role==TIME&&one(r->classification,"year|month|day")){
         Tokens t;tokens(value,&t);size_t match=SIZE_MAX;
         for(size_t i=0;i<t.n;i++){
@@ -3187,7 +3240,7 @@ static bool anchor_aux_gap(const Knowledge*k,const DocGraph*g,const Tokens*q,siz
     bool ok=true;
     for(size_t split=r->aux+1;split<=z&&ok;split++){
         bool gap=split==r->aux+1;
-        if(gap&&!in(q,0,"who|what|which"))continue;
+        if(gap&&!r->count&&!in(q,0,"who|what|which"))continue;
         if(!gap&&!np(q,r->aux+1,split))continue;
         ChatBuf b={0};ok=cb_add(&b,q->t[r->aux].word);
         if(ok&&split<z){char*s=slice(q,split,z);ok=s&&cb_add(&b," ")&&cb_add(&b,s);free(s);}
@@ -3240,6 +3293,32 @@ static bool choice_role_matches(const DocGraph*g,const Clause*c,int role,const T
     }
     return false;
 }
+/* For a property question, an explicit modifier of the exact nominal
+ * is evidence too. Do not treat a modifier as a new noun identity. */
+static bool anchor_nominal_attribute(const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
+    if(z<4||!in(q,0,"what|which")||!in(q,1,"color|colour|shape")||!in(q,2,"is|are|was|were")||!np(q,3,z))return true;
+    char *target=slice(q,3,z);if(!target)return false;
+    bool ok=true;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=g->v+i;
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->predicate_qualifier||c->tense!=tense(q->t[2].word)||opposed(g,c))continue;
+        for(size_t j=0;j<ROLE_N&&ok;j++){
+            if(!participant_role(j)||!c->role[j]||named(c->role[j]))continue;
+            Tokens n;tokens(bare(c->role[j]),&n);
+            if(n.limited||n.n<2)continue;
+            for(size_t a=1;a<n.n&&a<=3;a++){
+                char *attr=slice(&n,0,a),*head=slice(&n,a,n.n);
+                if(!attr||!head){free(attr);free(head);ok=false;break;}
+                if(attribute_value(q->t[1].word,attr)&&same(head,target)){
+                    if(e->n==CHAT_EVIDENCE_MAX){evidence_free(e);free(attr);free(head);free(target);return true;}
+                    ok=evidence_add(e,attr,"提示資料（明示された属性修飾）",c->source,"nominal-attribute-v1");
+                }
+                free(attr);free(head);
+            }
+        }
+    }
+    free(target);return ok;
+}
 static bool anchor_choice_query(const Knowledge*k,const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
     if(z<5||!in(q,0,"is|are|was|were|did|does|do"))return true;
     size_t sep=z;
@@ -3291,7 +3370,9 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
     SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
     for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){free(req.classification);return true;}
     if(!req.subject_gap&&!in(&q,req.aux,"did|does|do")){
-        bool result=anchor_aux_gap(k,g,&q,z,&req,e);free(req.classification);return result;
+        bool result=anchor_aux_gap(k,g,&q,z,&req,e);
+        if(result&&!e->n)result=anchor_nominal_attribute(g,&q,z,e);
+        free(req.classification);return result;
     }
     bool ok=true;unsigned best=0;
     for(size_t i=0;i<g->n&&ok;i++){
@@ -3305,15 +3386,16 @@ bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*questi
         }else if(c->aspect&~A_PASSIVE)continue;
         if((c->aspect&A_PASSIVE)&&!c->role[ACTOR])continue;
         for(size_t v=first;v<z&&ok;v++){
-            if(req.subject_gap&&v>req.head&&!in(&q,0,"what|which"))break;
+            if(req.subject_gap&&v>req.head&&!req.count&&!in(&q,0,"what|which"))break;
+            if(req.subject_gap&&req.count&&v==req.head)continue;
             bool exact=false,open=false;
             if(!req.subject_gap&&eq(&q,0,"what")&&eq(&q,v,"do")&&!req.classification)open=true;
-            if(!open&&!slot_predicate(k,g,c,q.t+v,req.subject_gap?LX_PAST|LX_THIRD:LX_BASE,&exact))continue;
+            if(!open&&!slot_predicate(k,g,c,q.t+v,req.subject_gap?(LX_PAST|LX_THIRD|(req.count?LX_BASE:0)):LX_BASE,&exact))continue;
             if(req.subject_gap){
                 if(c->tense==T_PAST&&!lexical_verb_known(k,q.t[v].word,LX_PAST))continue;
                 if(c->tense==T_PRESENT&&!lexical_verb_known(k,q.t[v].word,LX_THIRD|LX_BASE))continue;
                 if(v>req.head&&!np(&q,req.head,v))continue;
-                if(v+1==z&&!in(&q,0,"who|what"))continue;
+                if(v+1==z&&!req.count&&!in(&q,0,"who|what"))continue;
             }else if(!anchor_actor_match(g,c,&q,req.aux+1,v,ACTOR))continue;
             if(c->speech&&(!exact||req.subject_gap||req.role!=THEME||req.classification))continue;
             int role=anchor_answer_role(g,c,&req,&q,v+1,z,req.subject_gap);

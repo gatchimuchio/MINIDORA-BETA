@@ -949,5 +949,10 @@
       "reason": "Individual carried/new instruction regressions; not accepted."
     }
   ],
-  "beta_complete": false
+  "beta_complete": false,
+  "main_post_push_ci": {
+    "native_run": 51512644400,
+    "web_run": 51512644434,
+    "all_passed": true
+  }
 }
