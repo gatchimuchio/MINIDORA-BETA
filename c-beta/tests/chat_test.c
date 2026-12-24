@@ -3415,6 +3415,9 @@ int main(void){
     {OutContract f={0};assert(contract_parse("Describe a motor. Finish your response with this exact phrase Done. Next step!. No other words should follow this phrase.",&f));assert(f.handled&&f.suffix&&!strcmp(f.suffix,"Done. Next step!")&&f.request&&!strstr(f.request,"Next step"));contract_free(&f);}
     {OutContract f={0};assert(contract_parse("Ensure that your answer includes a heading enclosed within double angle brackets, for example <<Motor inspection>>.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_TITLES].active);contract_free(&f);}
     {OutContract f={0};assert(contract_parse("Assurez-vous que votre réponse comporte un titre entouré de doubles chevrons, par exemple <<Inspection>>.",&f));assert(f.handled&&f.owner==1&&f.range[OUT_TITLES].active);contract_free(&f);}
+    check(extended,"Passage: Mina was the supervisor. Taro was the mechanic.\nQuestion: Who was the supervisor?","Mina",true);
+    check(extended,"Passage: The chief engineer repaired the valve. Mina was the chief engineer.\nQuestion: Who was the chief engineer?","Mina",true);
+    check(extended,"Passage: Mina was not the supervisor.\nQuestion: Who was the supervisor?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

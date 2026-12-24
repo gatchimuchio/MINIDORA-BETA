@@ -3178,11 +3178,59 @@ static int anchor_answer_role(const DocGraph*g,const Clause*c,const SlotRequest*
     }
     return role;
 }
+/* Auxiliary inversion and subject-gap copulas use the same semantic
+ * participant/operand matching as simple finite questions. An exact
+ * auxiliary chain and tense/voice remain required; the source frame
+ * supplies the open coordinate and every other explicit operand. */
+static bool anchor_aux_gap(const Knowledge*k,const DocGraph*g,const Tokens*q,size_t z,const SlotRequest*r,Evidence*e){
+    if(r->subject_gap||!in(q,r->aux,"is|are|was|were|has|have|had"))return true;
+    bool ok=true;
+    for(size_t split=r->aux+1;split<=z&&ok;split++){
+        bool gap=split==r->aux+1;
+        if(gap&&!in(q,0,"who|what|which"))continue;
+        if(!gap&&!np(q,r->aux+1,split))continue;
+        ChatBuf b={0};ok=cb_add(&b,q->t[r->aux].word);
+        if(ok&&split<z){char*s=slice(q,split,z);ok=s&&cb_add(&b," ")&&cb_add(&b,s);free(s);}
+        if(!ok){free(b.s);break;}
+        Tokens vp;tokens(b.s,&vp);Pred p={0};
+        bool parsed=!vp.limited&&predicate(k,&vp,0,vp.n,LX_BASE|LX_PAST|LX_THIRD,&p);
+        free(b.s);
+        if(!parsed||!p.end||p.negative||p.scope!=S_ASSERT||p.modified)continue;
+        size_t suffix=split+p.end-1;if(suffix>z)continue;
+        if(gap&&suffix==z&&p.end==1)continue;
+        int subject=(p.aspect&A_PASSIVE)?THEME:ACTOR;
+        for(size_t i=0;i<g->n&&ok;i++){
+            const Clause*c=g->v+i;
+            if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->predicate_qualifier||opposed(g,c)||c->tense!=p.tense||c->aspect!=p.aspect||!chat_equal(c->lemma,p.lemma))continue;
+            if(!gap&&!anchor_actor_match(g,c,q,r->aux+1,split,subject))continue;
+            int role=gap?subject:anchor_answer_role(g,c,r,q,suffix,z,false);
+            if(!gap&&role==subject)continue;
+            /* A copular subject-gap must bind an explicit predicate
+               nominal/attribute, not merely a time or place adjunct. */
+            if(gap&&p.end==1){
+                if(strcmp(p.lemma,"be")||!c->role[THEME]||!anchor_role_match(g,c->role[THEME],q,suffix,z))continue;
+            }else{
+                unsigned budget=128;
+                if(!anchor_tail_search(g,c,q,suffix,z,role,gap?0u:1u<<subject,0,&budget,NULL))continue;
+            }
+            char*owned=NULL;const char*answer=slot_value(g,c,r,role,&owned);
+            if(!answer){free(owned);continue;}
+            if(e->n==CHAT_EVIDENCE_MAX){free(owned);evidence_free(e);return true;}
+            ok=evidence_add(e,answer,"提示資料（助動詞と意味役割の合成照合）",c->source,"reading-auxiliary-role-composition-v1");
+            free(owned);
+        }
+    }
+    return ok;
+}
+
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
     if(!g||g->observed||!question||!chat_is_english(question))return true;
     Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
     SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
     for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){free(req.classification);return true;}
+    if(!req.subject_gap&&!in(&q,req.aux,"did|does|do")){
+        bool result=anchor_aux_gap(k,g,&q,z,&req,e);free(req.classification);return result;
+    }
     bool ok=true;unsigned best=0;
     for(size_t i=0;i<g->n&&ok;i++){
         const Clause*c=g->v+i;if(c->japanese||c->scope!=S_ASSERT||c->negative||c->predicate_qualifier||opposed(g,c))continue;
