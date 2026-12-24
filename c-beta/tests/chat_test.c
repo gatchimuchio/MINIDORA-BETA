@@ -3450,6 +3450,12 @@ int main(void){
      md_chat_reply_free(&reply);cases++;
     }
     md_chat_close(status);
+    {MdChat *cmp=md_chat_open(&config);assert(cmp);
+     check(cmp,"Passage: Mira was 15 years old. Dario was 12 years old.\nQuestion: Was Mira older than Dario?","Yes",true);
+     check(cmp,"Passage: Mira was 15 years old. Dario was 12 years old.\nQuestion: Was Dario older than Mira?","No",true);
+     check(cmp,"Passage: Mira was 15 years old. Dario was 12 years old.\nQuestion: Who was older, Mira or Dario?","Mira",true);
+     check(cmp,"Passage: Mira was 15 years old. Dario was 12 months old.\nQuestion: Who was older, Mira or Dario?","cannot be established",false);
+     md_chat_close(cmp);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
