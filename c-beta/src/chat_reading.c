@@ -894,9 +894,19 @@ static bool span_adverb(const Knowledge *k,const SpanWord *w){
 static bool span_present_action(const Knowledge*k,const SpanWord*actual,const SpanWord*base){
     return span_inflected(k,actual,base,LX_BASE)||span_inflected(k,actual,base,LX_THIRD);
 }
+static bool span_modal_action_before(const SpanWord*w,size_t verb){
+    if(!verb)return false;
+    const SpanWord*prev=w+verb-1;
+    static const char*const modal[]={"will","would","can","could","may","might","shall","should","must"};
+    for(size_t i=0;i<sizeof modal/sizeof *modal;i++)if(span_raw_is(prev,modal[i]))return true;
+    if(verb>=3&&span_raw_is(prev,"to")&&span_raw_is(w+verb-2,"going")&&
+       (span_raw_is(w+verb-3,"is")||span_raw_is(w+verb-3,"are")||span_raw_is(w+verb-3,"was")||span_raw_is(w+verb-3,"were")))return true;
+    return false;
+}
 static bool span_query_action_match(const Knowledge*k,const SpanWord*query,const SpanWord*source,bool past){
-    if(!span_finite_action(k,query,false)||!span_finite_action(k,source,past))return false;
-    if(past?span_past(k,source,query):span_present_action(k,source,query))return true;
+    if(!span_finite_action(k,query,false))return false;
+    if(past?span_past(k,source,query):(span_raw_equal(source,query)||span_present_action(k,source,query)))return true;
+    if(!span_finite_action(k,source,past))return false;
     return local_predicate_align(k,query,source);
 }
 /* A result clause introduced by ", so" can state why the following
@@ -1349,7 +1359,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
                 if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
             }else if(kind==SP_OBJECT&&i>0&&
-                     ((span_eq(q+nq-1,w+i)&&span_finite_action(k,w+i,past_action))||span_query_action_match(k,q+nq-1,w+i,past_action))&&
+                     ((span_eq(q+nq-1,w+i)&&!span_modal_action_before(w,i))||span_query_action_match(k,q+nq-1,w+i,past_action))&&
                      (span_all(q,nq,w,nw,i+1,&anchors)||(nq>3&&span_subject_description(q+2,nq-3,w,i)))&&
                      (nq<=3||read_actor_scope_compatible(q+2,nq-3,w,i))){
                 /* Final question predicate aligned to the source verb;
