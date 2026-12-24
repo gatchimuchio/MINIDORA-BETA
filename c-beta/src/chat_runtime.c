@@ -1936,6 +1936,12 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&e->n){typed_read=true;polar=false;use_event=false;unbound_projection=true;}
     }
 
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        DocAnswer extra={0};ok=reading_extended_graph_query(&c->knowledge,index,doc->text,q,e,&extra);
+        if(ok&&e->n){typed_read=true;polar=extra.polar;use_event=false;unbound_projection=true;}
+        free(extra.focus);
+    }
+
 reading_decide:
     if(ok&&en&&!polar&&!rd.conflict&&!rd.blocked&&reading_object_role_mismatch(&c->knowledge,q,e)){
         evidence_free(e);free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};

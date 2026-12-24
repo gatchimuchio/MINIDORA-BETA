@@ -25,7 +25,7 @@ static void observation_free(ReadObservation *o){free(o->subject);free(o->value)
 void reading_index_free(ReadIndex *r){
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
-    free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);free(r->recent_question);free(r->recent_answer);free(r->question_focus);*r=(ReadIndex){0};
+    free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);doc_graph_free(r->extended_graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);free(r->recent_question);free(r->recent_answer);free(r->question_focus);*r=(ReadIndex){0};
 }
 void reading_result_free(ReadResult *r){free(r->focus);*r=(ReadResult){0};}
 bool reading_focus(ReadIndex *index,const char *subject){if(!subject)return true;return chat_text(&index->focus,subject);}
@@ -4710,6 +4710,41 @@ static bool reading_temporal_role(const Knowledge*k,const char*body,const char*q
     free(parts);free(ask.s);if(limited)evidence_free(e);return ok;
 }
 
+/* Completion operators license only their stated complement event.
+ * Attempt, intention, permission, and mere ability do not. Construct
+ * the finite event with the same controller and verify it through the
+ * ordinary role extractors, rather than treating every infinitive as
+ * a completed action. */
+static bool reading_completion_event(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t j=0;j<count&&ok;j++){
+        const char*s=parts[j];if(!projection_scope(s)||!local_proposition(s)||strpbrk(s,",;:"))continue;
+        SpanWord w[96];size_t n=span_words(s,w,96);if(n<4||n==96)continue;
+        char*actor=projection_actor(k,s);if(!actor)continue;
+        SpanWord a[32];size_t na=span_words(actor,a,32);if(!na||na==32||na+2>=n){free(actor);continue;}
+        size_t g=na;while(g<n&&span_adverb(k,w+g))g++;
+        if(g+2>=n){free(actor);continue;}
+        bool infinitive=span_raw_is(w+g,"managed"),gerund=span_raw_is(w+g,"finished")||span_raw_is(w+g,"completed"),succeeded=span_raw_is(w+g,"succeeded");
+        size_t v=g+1;
+        if(infinitive&&span_raw_is(w+v,"to"))v++;
+        else if(succeeded&&span_raw_is(w+v,"in")){v++;gerund=true;}
+        else if(!gerund){free(actor);continue;}
+        if(v+1>=n){free(actor);continue;}
+        char*word=span(w[v].a,w[v].z);if(!word){free(actor);ok=false;break;}
+        LexVerbs f={0};LexVerb x={0};
+        bool valid=lexical_verbs(k,word,&f)&&lexical_select(&f,gerund?LX_ING:LX_BASE,NULL,&x)&&x.known;
+        free(word);char*finite=NULL;
+        if(valid&&lexical_realize(k,x.lemma,LX_PAST,&finite)){
+            ChatBuf projected={0};ok=cb_fmt(&projected,"%s %s%s",actor,finite,w[v].z);
+            if(ok)ok=reading_independent_clause(k,s,projected.s,projected.s+projected.n,q,e,polar);
+            free(projected.s);
+        }
+        free(finite);free(actor);
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);return ok;
+}
 /* A question's property head, owner and the source's property
  * coordinate can be expressed in different syntactic orders.
  * Reuse the existing nominal relation extractor; do not invent
@@ -5236,6 +5271,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_transfer_frame(k,body,q,e);
     if(ok&&!e->n)ok=reading_nominal_duration(k,body,q,e);
     if(ok&&!e->n)ok=reading_temporal_role(k,body,q,e);
+    if(ok&&!e->n)ok=reading_completion_event(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
     if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);
@@ -5245,6 +5281,21 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_container_state(k,body,q,e,&r->polar);
     r->handled=e->n>0;
     return ok;
+}
+/* The supplementary graph is cached per immutable source. It is used only
+ * when canonical reading provides no value or contrary coordinate.
+ * The caller must not transplant its frame positions into the primary graph. */
+bool reading_extended_graph_query(const Knowledge*k,ReadIndex*index,const char*body,const char*q,Evidence*out,DocAnswer*r){
+    *r=(DocAnswer){0};
+    if(!index->extended_graph&&!doc_graph_build_extended(k,body,&index->extended_graph))return false;
+    DocGraph*g=index->extended_graph;if(doc_graph_source_limited(g))return true;
+    Evidence local={0};DocAnswer a={0};
+    bool ok=doc_graph_query(k,g,q,&local,&a);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_anchor_query(k,g,q,&local);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict){ok=doc_graph_role_polar(k,g,q,&local);a.polar=local.n>0;}
+    if(ok&&!local.n&&!a.blocked&&!a.conflict){free(a.focus);a=(DocAnswer){0};ok=doc_graph_partial_query(k,g,body,q,&local,&a);}
+    if(ok&&!a.blocked&&!a.conflict&&local.n){*out=local;local=(Evidence){0};r->handled=true;r->polar=a.polar;}
+    evidence_free(&local);free(a.focus);return ok;
 }
 /* 句読点が名称や略称に属する場合のみ、同じ原文の別の字句化を
  * 構成する。既存観測を置換せず、通常の役割解析が解決しなかった
@@ -5585,6 +5636,42 @@ static char *question_bind_answer(const Knowledge*k,const ReadIndex*index,const 
     if(span_raw_is(answer,"the")&&lexical_nominal_plural(answer[na-1].stem))return NULL;
     return question_bind_topic(question,index->recent_answer);
 }
+/* A source-adopted object can introduce a new discourse entity.
+ * Distinguish the previous human agent from a physically typed object,
+ * require singular/plural agreement and retain the complete noun span.
+ * Neither an unresolved answer nor an arbitrary capitalized string is
+ * an object referent. */
+static char *question_bind_object_answer(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_answer||!index->recent_question||!index->question_focus)return NULL;
+    SpanWord prev[96],ans[96],subj[32],next[96];
+    size_t np=span_words(index->recent_question,prev,96),na=span_words(index->recent_answer,ans,96),
+        ns=span_words(index->question_focus,subj,32),nn=span_words(question,next,96);
+    if(np<3||np==96||!na||na>8||!ns||ns==32||nn<2||nn==96||
+       (!span_raw_is(prev,"what")&&!span_raw_is(prev,"which"))||
+       !safe_subject(index->recent_answer)||!local_person(k,subj,0,ns))return NULL;
+    size_t pa=0;while(pa<np&&pa<6&&!read_aux_do(prev+pa))pa++;
+    if(pa>=np||pa>=6||pa+1+ns>=np)return NULL;
+    for(size_t j=0;j<ns;j++)if(!span_raw_equal(subj+j,prev+pa+1+j))return NULL;
+    if(!span_finite_action(k,prev+pa+1+ns,false))return NULL;
+    /* Only an object-gap question with no competing nominal tail. */
+    if(pa+ns+2!=np)return NULL;
+    for(size_t i=0;i<na;i++)if(pronoun(ans[i].stem)||span_preposition(ans+i)||read_aux_be(ans+i)||read_aux_do(ans+i)||span_raw_is(ans+i,"and")||span_raw_is(ans+i,"or"))return NULL;
+    char*head=span(ans[na-1].a,ans[na-1].z);if(!head)return NULL;
+    LexClassResult cls=LEX_UNOBSERVED;
+    bool artifact=lexicon_classify(k->lexicon,head,"artifact",&cls,NULL)&&cls==LEX_CONFIRMED;free(head);
+    if(!artifact)return NULL;
+    bool plural=lexical_nominal_plural(ans[na-1].stem);
+    size_t aux=0;while(aux<nn&&aux<6&&!read_aux_do(next+aux)&&!read_aux_be(next+aux))aux++;
+    if(aux>=nn||aux>=6||aux+1>=nn)return NULL;
+    if(plural?(!span_raw_is(next+aux+1,"they")&&!span_raw_is(next+aux+1,"their")):
+              (!span_raw_is(next+aux+1,"it")&&!span_raw_is(next+aux+1,"its")))return NULL;
+    ChatBuf b={0};const char*value=index->recent_answer;
+    if(at(value,"a ")||at(value,"an ")){
+        if(!cb_fmt(&b,"the %s",article(value)))return NULL;
+        value=b.s;
+    }
+    char*r=question_bind_topic(question,value);free(b.s);return r;
+}
 /* A coordinated follow-up can replace the explicit subject of the
  * immediately preceding question without adopting its questioned
  * proposition. The new subject has to occupy a complete nominal
@@ -5617,6 +5704,7 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
     if(!index->recent_question)return NULL;
     char *parallel=question_parallel_subject(k,index,question);if(parallel)return parallel;
     char *answer_bound=question_bind_answer(k,index,question);if(answer_bound)return answer_bound;
+    answer_bound=question_bind_object_answer(k,index,question);if(answer_bound)return answer_bound;
     /* 回答に別の人物・名称が含まれる場合は、直前質問の主語を
        代名詞の指示先として一意に採用できない。 */
     if(index->recent_answer&&!chat_equal(index->recent_answer,"Yes")&&!chat_equal(index->recent_answer,"No")){
@@ -5683,6 +5771,7 @@ char *reading_resolve_question(const Knowledge*k,const ReadIndex *index,const ch
        following an interrogative auxiliary. */
     char *expanded=reading_count_ellipsis(k,index,question);if(expanded)return expanded;
     expanded=reading_elliptical(k,index,question);if(expanded)return expanded;
+    expanded=question_bind_object_answer(k,index,question);if(expanded)return expanded;
     if(!index->focus)return chat_dup(question);
     if(!chat_is_english(question)){
         const char*refs[]={"その人","その人物","その対象","それ"};

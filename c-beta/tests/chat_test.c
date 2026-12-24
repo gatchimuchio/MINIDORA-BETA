@@ -3389,6 +3389,22 @@ int main(void){
     check(extended,"Passage: Mira might be given a letter by Dario.\nQuestion: What did Dario give Mira?","cannot be established",false);
     check(extended,"Passage: The repair of the engine took three hours.\nQuestion: How long did repairing the engine take?","three hours",true);
     check(extended,"Passage: The repair of the engine took three hours.\nQuestion: How long did repairing the pump take?","cannot be established",false);
+    check(extended,"Passage: Mira bought a bicycle. The bicycle was red.\nQuestion: What did Mira buy?","bicycle",true);
+    check(extended,"What color was it?","red",true);
+    check(extended,"Passage: Mira bought a bicycle. The bicycle was red.\nQuestion: What did Mira buy?","bicycle",true);
+    check(extended,"What color was she?","cannot be established",false);
+    check(extended,"Passage: Mira managed to repair the latch.\nQuestion: What did Mira repair?","latch",true);
+    check(extended,"Passage: Mira finished painting the door.\nQuestion: Did Mira paint the door?","Yes",true);
+    check(extended,"Passage: Mira tried to repair the latch.\nQuestion: Did Mira repair the latch?","cannot be established",false);
+    check(extended,"Passage: Suddenly, Dario opened the hatch.\nQuestion: What did Dario open?","hatch",true);
+    check(extended,"Passage: Perhaps, Dario opened the hatch.\nQuestion: Did Dario open the hatch?","cannot be established",false);
+    check(extended,"Passage: \"The latch is broken,\" said Mira to Dario.\nQuestion: What did Mira say to Dario?","latch is broken",true);
+    check(extended,"Passage: \"The latch is broken,\" said Mira to Dario.\nQuestion: Is the latch broken?","cannot be established",false);
+    check(extended,"Passage: Mira bought bolts, screws, and washers in the workshop.\nQuestion: Where did Mira buy bolts, screws, and washers?","workshop",true);
+    check(extended,"Passage: Mira bought bolts, screws, and washers in the workshop.\nQuestion: What did Mira buy?","bolts, screws, and washers",true);
+    check(extended,"Passage: Mira met Dario at the station. They're repairing the hatch.\nQuestion: What are they repairing?","hatch",true);
+    {OutContract f={0};assert(contract_controls("Make sure that your response has exactly 3 bulleted list items.",&f));assert(f.handled&&!f.unparsed_constraint&&f.bullets&&f.range[OUT_BULLETS].active&&f.range[OUT_BULLETS].min==3&&f.range[OUT_BULLETS].max==3);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("Ensure that your answer needs to contain at least 4 sentences overall.",&f));assert(f.handled&&!f.unparsed_constraint&&f.range[OUT_SENTENCES].active&&f.range[OUT_SENTENCES].min==4);contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

@@ -153,8 +153,8 @@ static bool parse_count(OutContract *c,const char *raw){
     if(!quantity(&s,&n))return false;
     if(mode==9){if(!at(s," and "))return false;s+=5;if(!quantity(&s,&upper))return false;}
     while(*s==' ')s++;
-    static const char *const eng[]={"numbered list items","numbered list item","numbered items","numbered item","uppercase words","uppercase word","lowercase words","lowercase word","bullet points","bullet point","list items","list item","sentences","sentence","paragraphs","paragraph","characters","character","bullets","bullet","lines","line","letters","letter","digits","digit","words","word"};
-    static const int units[]={OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_UPPER_WORDS,OUT_UPPER_WORDS,OUT_LOWER_WORDS,OUT_LOWER_WORDS,OUT_BULLETS,OUT_BULLETS,OUT_ITEMS,OUT_ITEMS,OUT_SENTENCES,OUT_SENTENCES,OUT_PARAGRAPHS,OUT_PARAGRAPHS,OUT_CHARACTERS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_LINES,OUT_LINES,OUT_LETTERS,OUT_LETTERS,OUT_DIGITS,OUT_DIGITS,OUT_WORDS,OUT_WORDS};
+    static const char *const eng[]={"numbered list items","numbered list item","numbered items","numbered item","uppercase words","uppercase word","lowercase words","lowercase word","bulleted list items","bulleted list item","bullet list items","bullet list item","bullet points","bullet point","list items","list item","sentences","sentence","paragraphs","paragraph","characters","character","bullets","bullet","lines","line","letters","letter","digits","digit","words","word"};
+    static const int units[]={OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_NUMBERED,OUT_UPPER_WORDS,OUT_UPPER_WORDS,OUT_LOWER_WORDS,OUT_LOWER_WORDS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS,OUT_BULLETS,OUT_ITEMS,OUT_ITEMS,OUT_SENTENCES,OUT_SENTENCES,OUT_PARAGRAPHS,OUT_PARAGRAPHS,OUT_CHARACTERS,OUT_CHARACTERS,OUT_BULLETS,OUT_BULLETS,OUT_LINES,OUT_LINES,OUT_LETTERS,OUT_LETTERS,OUT_DIGITS,OUT_DIGITS,OUT_WORDS,OUT_WORDS};
     int u=-1;for(size_t i=0;i<sizeof(eng)/sizeof(*eng);i++)if(at(s,eng[i])&&!isalnum((unsigned char)s[strlen(eng[i])])){u=units[i];s+=strlen(eng[i]);break;}
     if(u<0){
         static const char *const j[]={"段落","文字","箇条書き","項目","文","語","行"};
@@ -166,7 +166,7 @@ static bool parse_count(OutContract *c,const char *raw){
         const char *const tails[]={"で答えて","で回答して","で書いて","で","にして","にする","とする",""};
         bool ok=false;for(size_t i=0;i<7;i++)if(chat_equal(s,tails[i]))ok=true;if(!ok)return false;
     }else{
-        const char *const tails[]={""," in total"," long"," in your response"," in the response"," in your answer"," in the answer"," in the entire response"," in total in your response"};
+        const char *const tails[]={""," in total"," long"," in your response"," in the response"," in your answer"," in the answer"," in the entire response"," in total in your response"," in total in the response"," in your entire response"," in your entire answer"," overall"," altogether"};
         bool ok=false;for(size_t i=0;i<sizeof(tails)/sizeof(*tails);i++)if(chat_equal(s,tails[i]))ok=true;if(!ok)return false;
     }
     if(mode==0||mode==1)min=max=n;
@@ -1244,6 +1244,18 @@ static bool json_control(OutContract*c,const char*raw){
     if(yes)c->json=c->handled=true;
     free(fold);return yes;
 }
+/* Imperative operators such as "make sure that" scope a following
+ * output-owned proposition. Strip only a closed operator and an explicit
+ * output owner; the operand must still pass the ordinary full grammar. */
+static const char *assurance_body(const char*s){
+    static const char*const operators[]={"make sure that ","make sure ","ensure that ","ensure ","please ensure that ","please make sure that ","see to it that "};
+    static const char*const owners[]={"your response ","your answer ","the response ","the answer ","your output ","the output ","your entire response ","the entire response ","your entire answer ","the entire answer ","your text ","the text ","your result ","the result "};
+    for(size_t i=0;i<sizeof operators/sizeof *operators;i++)if(at(s,operators[i])){
+        const char*p=s+strlen(operators[i]);
+        for(size_t j=0;j<sizeof owners/sizeof *owners;j++)if(at(p,owners[j]))return p;
+    }
+    return s;
+}
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;
     size_t rawlen=strlen(s);
@@ -1256,7 +1268,7 @@ static bool parse_clause(OutContract *c,const char *raw){
         contract_free(&boundary);s[rawlen-1]='.';
     }
     clean(s);
-    const char *a=s;if(at(a,"please "))a+=7;bool ok=true;
+    const char *a=s;if(at(a,"please "))a+=7;a=assurance_body(a);bool ok=true;
     if(at(a,"at the end of your response, please explicitly add a postscript starting with ")||at(a,"add a postscript starting with ")||at(a,"include a postscript starting with ")){
         char *original=chat_trim(raw);if(!original){free(s);return false;}
         const char *v=original;if(at(v,"please "))v+=7;
@@ -1268,6 +1280,12 @@ static bool parse_clause(OutContract *c,const char *raw){
     if(at(predicate,"must ")&&!at(predicate,"must not "))predicate+=5;
     else if(at(predicate,"should ")&&!at(predicate,"should not "))predicate+=7;
     else if(at(predicate,"shall ")&&!at(predicate,"shall not "))predicate+=6;
+    else if(at(predicate,"needs to "))predicate+=9;
+    else if(at(predicate,"has to "))predicate+=7;
+    else if(lex!=a&&at(predicate,"has "))predicate+=4;
+    else if(lex!=a&&at(predicate,"contains "))predicate+=9;
+    else if(lex!=a&&at(predicate,"includes "))predicate+=9;
+    else if(lex!=a&&at(predicate,"consists of "))predicate+=12;
     if(json_control(c,a)||localized_clause(c,a)||rich_format(c,a)||parse_count(c,a)||(predicate!=a&&parse_count(c,predicate))||parse_case(c,a)||(predicate!=a&&parse_case(c,predicate))||parse_scoped(c,a)||parse_scope_tail(c,predicate)){}
     else if(chat_equal(a,"bullet points")||chat_equal(a,"use bullet points")||chat_equal(a,"answer in bullet points")||chat_equal(a,"respond in bullet points")||chat_equal(a,"in bullet points")||chat_equal(a,"箇条書きで答えて")||chat_equal(a,"箇条書きで")){c->bullets=true;c->handled=true;}
     else if(chat_equal(a,"numbered list")||chat_equal(a,"a numbered list")||chat_equal(a,"use a numbered list")||chat_equal(a,"use numbered list items")||chat_equal(a,"respond in a numbered list")||chat_equal(a,"in a numbered list")||chat_equal(a,"as a numbered list")||chat_equal(a,"番号付きリストで")){c->numbered=true;c->handled=true;}
@@ -1412,7 +1430,7 @@ static bool previous_contract(const char *input,OutContract *c){
         localized.english=c->english;localized.owner=1;localized.deictic=true;localized.status_owner=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);
-    bool eligible=additive;
+    bool eligible=additive||assurance_body(a)!=a;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
     if(eligible){
         OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;tmp.deictic=true;tmp.status_owner=!at(a,"it must ")&&!at(a,"it should ");*c=tmp;return true;}contract_free(&tmp);
@@ -1520,7 +1538,7 @@ static bool eligible(const char *input){
                    verb or subject. The complete control grammar still
                    has to accept it; never scan colon-owned payload. */
                 const char*const owners[]={"your response ","the response ","your answer ","the answer ","respond ","answer in ","format your ","wrap your ","finish your ","end your ","start your ","回答は","回答を","返答は","返答を"};
-                bool owned=false;
+                bool owned=assurance_body(parts[j])!=parts[j];
                 for(size_t k=0;k<sizeof owners/sizeof *owners;k++)if(at(parts[j],owners[k]))owned=true;
                 if(json_control(&f,parts[j])||localized_clause(&f,parts[j])||(owned&&clauses(&f,parts[j],0)))found=true;
             }
@@ -1920,7 +1938,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
         if(i>0&&(!deictic||artifact)&&clauses(c,parts[i],0)){free(parts[i]);continue;}
         if(i>0){
             const char *const controls[]={"respond ","answer in ","your response ","the response ","your answer ","the answer ","the text must ","format your ","wrap your ","start with ","end with ","include the word ","include the phrase ","include the letter ","do not use the word ","do not use the letter ","avoid the word ","use exactly ","use at least ","use at most ","回答は","回答を","必ず"};
-            bool unknown=deictic&&artifact;for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
+            bool unknown=(deictic&&artifact)||assurance_body(parts[i])!=parts[i];for(size_t j=0;j<sizeof(controls)/sizeof(*controls);j++)if(at(parts[i],controls[j])){unknown=true;break;}
             if(!unknown&&(at(parts[i],"each ")||at(parts[i],"every "))){
                 const char *t=parts[i]+(at(parts[i],"each ")?5:6);
                 const char *const scopes[]={"sentence ","paragraph ","line ","list item ","bullet point ","item "};

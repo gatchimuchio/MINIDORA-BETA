@@ -6,7 +6,7 @@
 #define DG_TOKENS 256
 #define DG_FRAMES 4096
 typedef struct {const char *a,*z;char word[80];bool quote;} DT;
-typedef struct {DT t[DG_TOKENS];size_t n;bool limited;} Tokens;
+typedef struct {DT t[DG_TOKENS];size_t n;bool limited,extended;} Tokens;
 enum {ACTOR,THEME,PLACE,TIME,DEST,ORIGIN,RECIP,CAUSE,MANNER,TOOL,COMP,PURPOSE,TOPIC,ROLE_N};
 enum {S_ASSERT,S_MODAL,S_CONDITION,S_REPORT};
 enum {T_ANY,T_PRESENT,T_PAST,T_FUTURE};
@@ -27,7 +27,7 @@ typedef struct {size_t from,to;EdgeKind kind;char *from_text,*to_text;} Discours
  * stated temporal form. It is not a global class->person mapping. */
 typedef struct {const char *name,*description,*source;unsigned tense;bool denied,opposed;} IdentityBinding;
 typedef struct {const char *description,*name,*source;unsigned tense;size_t begin,end;bool ambiguous;} IdentityGroup;
-struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,bridge,reading_paraphrase,reading_semantic;Lexicon *lexicon;DocCursor cursor;};
+struct DocGraph {Clause *v;size_t n,cap;DiscourseEdge *edges;size_t en,ecap;IdentityBinding *identities;IdentityGroup *groups;size_t idn,groupn,relative_count;bool limited,observed,extended,bridge,reading_paraphrase,reading_semantic;Lexicon *lexicon;DocCursor cursor;};
 static bool one(const char *s,const char *list){
     size_t n=strlen(s);for(const char *p=list;*p;){const char *z=strchr(p,'|');if(!z)z=p+strlen(p);if((size_t)(z-p)==n&&!strncmp(p,s,n))return true;p=*z?z+1:z;}return false;
 }
@@ -92,6 +92,17 @@ static bool aux(const char *w){
 static unsigned tense(const char *w){if(one(w,"was|were|had|did"))return T_PAST;if(one(w,"will|shall"))return T_FUTURE;return T_PRESENT;}
 static bool modal(const char *w){return one(w,"can|could|may|might|must|should|would|shall");}
 static bool adverb(const char *w){size_t n=strlen(w);return (n>3&&!strcmp(w+n-2,"ly"))||one(w,"never|not|also|still|already|just|then|often|sometimes|always|now");}
+/* A spelling ending in -ly is not necessarily an adverb. In a
+ * predicate or subject boundary it must have lexical adverb support;
+ * "reply", "supply", and "family" retain their grammatical role. */
+static bool grammatical_adverb(const Knowledge*k,const char*w){
+    if(one(w,"never|not|also|still|already|just|then|often|sometimes|always|now|very|too|quite|rather|almost|hardly|barely|nearly|even|ever|yet"))return true;
+    if(!adverb(w))return false;
+    LexSenses a={0},n={0},v={0};
+    if(!lexicon_senses(k->lexicon,w,LEX_EN,LEX_ADV,&a)||!a.n||a.limited)return false;
+    if(!lexicon_senses(k->lexicon,w,LEX_EN,LEX_NOUN,&n)||!lexicon_senses(k->lexicon,w,LEX_EN,LEX_VERB,&v))return false;
+    return !n.n&&!v.n;
+}
 static bool timeword(const char *w){return one(w,"yesterday|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|night|january|february|march|april|may|june|july|august|september|october|november|december|noon|midnight|dawn|dusk|week|month|year|hours|days|weeks|months|years");}
 static bool timephrase(const Tokens *t,size_t a,size_t z){
     bool marked=false;
@@ -151,7 +162,7 @@ static bool predicate(const Knowledge *k,const Tokens *t,size_t p,size_t z,unsig
         const char *prev=one(w,"is|am|are|was|were")?"be":one(w,"has|have|had")?"have":one(w,"do|does|did")?"do":"modal";
         size_t j=p+1;unsigned depth=0;
         for(;;){
-            while(j<z&&adverb(t->t[j].word)){if(in(t,j,"not|never"))v->negative=true;if(!eq(t,j,"not"))v->modified=true;j++;}
+            while(j<z&&(t->extended?grammatical_adverb(k,t->t[j].word):adverb(t->t[j].word))){if(in(t,j,"not|never"))v->negative=true;if(!eq(t,j,"not"))v->modified=true;j++;}
             unsigned forms=!strcmp(prev,"be")?LX_ING|LX_PART:!strcmp(prev,"have")?LX_PART:LX_BASE;
             bool licensed=false;
             if(j<z&&depth<4){
@@ -292,6 +303,18 @@ static size_t nominal_list(const Knowledge *k,const Tokens *t,size_t a,size_t z)
     }
     return a;
 }
+/* A nominal enumeration can be followed by an independently typed
+ * adjunct. Prefer the complete list and never split it into duplicate
+ * themes. The final coordinator and each NP are independently checked. */
+static size_t nominal_list_end(const Knowledge*k,const Tokens*t,size_t a,size_t z,const Clause*c){
+    bool comma=false,joined=false;
+    for(size_t j=a+1;j<z;j++){
+        if(eq(t,j,","))comma=true;
+        if(comma&&in(t,j,"and|or"))joined=true;
+        if(joined&&tail_slot(k,t,j,z,c)>=0&&nominal_list(k,t,a,j)==j)return j;
+    }
+    return comma&&joined&&nominal_list(k,t,a,z)==z?z:a;
+}
 static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,size_t*embedded){
     if(embedded)*embedded=z;
     if(a>=z)return true;
@@ -332,6 +355,7 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
            rather than treating its internal time unit as an adjunct. */
         if(role==THEME&&!strcmp(c->lemma,"be")&&eq(t,z-1,"old")&&
            (isdigit((unsigned char)t->t[b].word[0])||in(t,b,"one|two|three|four|five|six|seven|eight|nine|ten"))&&z>b+2)j=z;
+        else if(role==THEME&&t->extended&&nominal_list_end(k,t,b,z,c)>b)j=nominal_list_end(k,t,b,z,c);
         else if(role==THEME&&nominal_list(k,t,b,z)==z)j=z;
         else if(role==CAUSE)j=z;
         else while(j<z&&!punct(t,j)&&(tail_slot(k,t,j,z,c)<0||(role==TIME&&(timeword(t->t[j].word)||
@@ -369,7 +393,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     }
     size_t pi=z,subend=z;Pred p={0};
     if(subject){
-        size_t i=a;while(i<z&&adverb(t->t[i].word))i++;
+        size_t i=a;while(i<z&&(t->extended?grammatical_adverb(k,t->t[i].word):adverb(t->t[i].word)))i++;
         unsigned forms=LX_PAST|LX_THIRD;
         Tokens st;tokens(subject,&st);
         bool plural=st.n&&(!named(subject)&&lexical_nominal_plural(st.t[st.n-1].word));
@@ -381,7 +405,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
            Base forms require an explicit plural/pronominal subject. */
         for(unsigned pass=0;pass<2&&pi==z;pass++)for(size_t i=a+1;i<z;i++){
             if(t->t[i].quote)break;
-            size_t se=i;while(se>a&&adverb(t->t[se-1].word))se--;
+            size_t se=i;while(se>a&&(t->extended?grammatical_adverb(k,t->t[se-1].word):adverb(t->t[se-1].word)))se--;
             if(!np(t,a,se))continue;
             if(pass&&!(lexical_nominal_plural(t->t[se-1].word)||in(t,a,"i|you|we|they")||in(t,a+1,"and")))continue;
             Pred x={0};if(!predicate(k,t,i,z,pass?LX_BASE:LX_PAST|LX_THIRD,&x))continue;
@@ -1238,8 +1262,114 @@ static bool reading_reduced_predication(const Knowledge*k,DocGraph*g,const Token
     }
     return true;
 }
+/* A quoted utterance is an operand of its reporting clause, not a
+ * world assertion. Dialogue often places that operand first. Compile
+ * the attribution in either grammatical order and retain the original
+ * quote as a complement; do not infer an unlabelled speaker. */
+static bool reading_quote_first(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<5||!eq(t,0,"\""))return true;
+    size_t close=1;while(close<z&&!eq(t,close,"\""))close++;
+    if(close<2||close+2>=z)return true;
+    size_t a=close+1;while(a<z&&in(t,a,",|:|.|!|?"))a++;
+    if(a+1>=z)return true;
+    for(size_t j=a;j<z;j++)if(t->t[j].quote||in(t,j,"if|unless|whether|or|and|but|not|never|possibly|probably|perhaps|maybe"))return true;
+    Clause c={0};bool parsed=clause(k,t,a,z,NULL,source,&c);
+    if(parsed&&(!c.speech||c.scope!=S_ASSERT||c.negative||!c.role[ACTOR]||c.role[COMP]||c.role[PURPOSE]||
+        (c.role[THEME]&&!one(c.lemma,"tell|ask")))){
+        clause_free(&c);parsed=false;
+    }
+    if(!parsed){
+        Pred pp={0};
+        if(!predicate(k,t,a,z,LX_PAST|LX_THIRD,&pp)||pp.scope!=S_ASSERT||pp.negative||pp.aspect||!speechverb(pp.lemma))return true;
+        size_t b=pp.end,end=z,recipient=z;
+        for(size_t j=b+1;j<z;j++)if(eq(t,j,"to")){if(recipient!=z)return true;recipient=j;end=j;}
+        while(end>b+1&&adverb(t->t[end-1].word))end--;
+        if(!np(t,b,end)||(recipient<z&&!np(t,recipient+1,z)))return true;
+        /* Attributed speech cannot contain an unbound second predicate
+           in the proposed speaker noun phrase. */
+        for(size_t j=b+1;j<end;j++){LexVerb x={0};if(verb(k,t,j,LX_PAST|LX_THIRD,&x)&&!nominal_inflected(k,t->t[j].word))return true;}
+        c.role[ACTOR]=slice(t,b,end);c.role[RECIP]=recipient<z?slice(t,recipient+1,z):NULL;
+        c.source=chat_dup(source);c.action=slice(t,a,z);
+        if(!c.role[ACTOR]||!c.source||!c.action||(recipient<z&&!c.role[RECIP])){clause_free(&c);return false;}
+        strcpy(c.lemma,pp.lemma);c.tense=pp.tense;c.scope=S_ASSERT;c.speech=true;
+        if(end<recipient&&!put(&c,MANNER,t,end,recipient)){clause_free(&c);return false;}
+    }else if(c.role[THEME]&&!c.role[RECIP]){c.role[RECIP]=c.role[THEME];c.role[THEME]=NULL;}
+    c.role[COMP]=slice(t,0,close+1);c.complement=C_QUOTATION;c.projection=true;
+    if(!c.role[COMP]){clause_free(&c);return false;}
+    *used=true;bool ok=append(g,&c);clause_free(&c);
+    /* A speech turn is not a factual narrative bridge. */
+    g->bridge=false;return ok;
+}
+/* Closed fronted discourse and time adjuncts can precede a complete
+ * clause. Compile the finite matrix with its original subject, retaining
+ * a typed adjunct where it qualifies the event. An unrecognized prefix
+ * is never discarded just to obtain a parse. */
+static bool reading_fronted_matrix(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<4)return true;
+    size_t end=0,start=0;int role=-1;
+    if(in(t,0,"then|next|finally|eventually|suddenly|immediately|later|earlier|afterwards|afterward|meanwhile|previously|subsequently")){
+        end=1;role=TIME;
+    }else if(in(t,0,"however|nevertheless|nonetheless|therefore|thus|consequently|moreover|furthermore|instead|otherwise")){
+        /* These markers assert a discourse relation, not a new
+           participant or predicate. Do not infer the referenced cause. */
+        if(!eq(t,1,",")||in(t,0,"instead|otherwise"))return true;
+        end=1;
+    }else if(in(t,0,"one|the|that|this|next|last|every|each")&&
+             in(t,1,"day|morning|afternoon|evening|night|week|month|year|summer|winter|spring|autumn")){
+        end=2;role=TIME;
+    }else if(in(t,0,"at|in|on")&&in(t,1,"first|last|once|the")){
+        size_t j=2;while(j<z&&j<7&&!eq(t,j,","))j++;
+        if(j>=z||!eq(t,j,",")||(!timephrase(t,1,j)&&!in(t,1,"first|last|once")))return true;
+        end=j;role=TIME;
+    }else if(adverb(t->t[0].word)&&eq(t,1,",")&&!in(t,0,"not|never|possibly|probably|perhaps|maybe|allegedly|reportedly|only|merely|apparently|supposedly|certainly|surely")){
+        LexSenses adv={0};if(!lexicon_senses(k->lexicon,t->t[0].word,LEX_EN,LEX_ADV,&adv)||!adv.n)return true;
+        /* The adverbial must be lexical manner, not a speaker's
+           uncertainty or an unbounded propositional operator. */
+        if(!in(t,0,"quickly|slowly|carefully|quietly|loudly|gently|happily|sadly|angrily|calmly|eagerly|reluctantly|patiently|silently|deliberately|accidentally|gracefully|nervously|cautiously"))return true;
+        end=1;role=MANNER;
+    }else return true;
+    start=end;if(eq(t,start,","))start++;
+    if(start+2>z)return true;
+    for(size_t j=start;j<z;j++)if(t->t[j].quote||in(t,j,"if|unless|whether|or|instead|rather"))return true;
+    Clause c={0};if(!clause(k,t,start,z,NULL,source,&c))return true;
+    if(c.scope!=S_ASSERT||c.speech||!c.role[(c.aspect&A_PASSIVE)?THEME:ACTOR]||c.role[COMP]||c.role[PURPOSE]){
+        clause_free(&c);return true;
+    }
+    if(role>=0&&!put(&c,(unsigned)role,t,0,end)){clause_free(&c);return false;}
+    c.projection=true;*used=true;bool ok=resolve(g,&c)&&append(g,&c);clause_free(&c);return ok;
+}
+/* Contracted pronoun + auxiliary has two grammatical coordinates but
+ * still one original source span. Ambiguous 's and 'd are not guessed.
+ * Do not apply to reported, quoted or hypothetical clauses. */
+static bool reading_contracted_matrix(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(g->observed||z<2||t->limited||t->n>=DG_TOKENS||t->t[0].quote)return true;
+    const char*w=t->t[0].word,*apos=strchr(w,'\'');if(!apos)return true;
+    size_t n=(size_t)(apos-w);if(!n||n>=16)return true;
+    char subject[16];memcpy(subject,w,n);subject[n]=0;
+    const char*helper=NULL;
+    if(!strcmp(apos,"'m")&&!strcmp(subject,"i"))helper="am";
+    else if(!strcmp(apos,"'re")&&one(subject,"you|we|they"))helper="are";
+    else if(!strcmp(apos,"'ve")&&one(subject,"i|you|we|they"))helper="have";
+    else if(!strcmp(apos,"'ll")&&one(subject,"i|you|he|she|it|we|they"))helper="will";
+    else if(!strcmp(apos,"'s")&&one(subject,"he|she|it|that|there")){
+        LexVerb ing={0},part={0};
+        /* An explicit progressive cannot be a perfect complement. */
+        if(verb(k,t,1,LX_ING,&ing)&&!verb(k,t,1,LX_PART,&part))helper="is";
+    }
+    if(!helper)return true;
+    Tokens x=*t;memmove(x.t+2,x.t+1,(x.n-1)*sizeof(DT));x.n++;
+    x.t[0].z=x.t[0].a+n;strcpy(x.t[0].word,subject);
+    x.t[1]=t->t[0];x.t[1].a=x.t[0].z;strcpy(x.t[1].word,helper);
+    unsigned budget=128;ClauseChain chain={0};
+    if(!chain_parse(k,&x,0,z+1,NULL,source,&chain,0,&budget))return true;
+    for(size_t j=0;j<chain.n;j++)if(chain.clauses[j].speech||chain.clauses[j].scope!=S_ASSERT){
+        chain_free(&chain);return true;
+    }
+    *used=true;return append_chain(g,&chain);
+}
 static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
-    Tokens t;tokens(s,&t);if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
+    Tokens t;tokens(s,&t);t.extended=g->extended;if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
+    bool quote_first=false;if(g->extended&&!reading_quote_first(k,g,&t,z,s,&quote_first))return false;if(quote_first)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
     RelativePlan rp={0};
     if(!relative_parse(k,s,&rp)){relative_free(&rp);return false;}
@@ -1347,6 +1477,8 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
         }
         break;
     }
+    bool contracted=false;if(g->extended&&!reading_contracted_matrix(k,g,&t,z,s,&contracted))return false;if(contracted)return true;
+    bool fronted=false;if(g->extended&&!reading_fronted_matrix(k,g,&t,z,s,&fronted))return false;if(fronted)return true;
     g->bridge=false;
     return true;
 }
@@ -1462,8 +1594,8 @@ static bool ja_sentence(const Knowledge *k,DocGraph *g,const char *s){
     }else g->bridge=false;
     clause_free(&c);event_frame_free(&f);return ok;
 }
-static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGraph **out){
-    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;g->observed=observed;
+static bool graph_build(const Knowledge *k,const char *body,bool observed,bool extended,DocGraph **out){
+    *out=NULL;DocGraph *g=calloc(1,sizeof(*g));if(!g)return false;g->lexicon=k->lexicon;g->observed=observed;g->extended=extended;
     const char *a=body,*p=body;bool quote=false,ok=true;unsigned ja_quotes=0;
     while(*p&&ok){
         if(!quote&&(!strncmp(p,"「",3)||!strncmp(p,"『",3))){ja_quotes++;p+=3;continue;}
@@ -1479,7 +1611,7 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
             continue;
         }
         bool jp_end=!strncmp(p,"。",3)||!strncmp(p,"！",3)||!strncmp(p,"？",3);
-        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))));
+        bool boundary=!quote&&!ja_quotes&&(jp_end||*p=='\n'||((*p=='.'||*p=='!'||*p=='?')&&(!p[1]||isspace((unsigned char)p[1]))&&(!extended||*p!='.'||!lang_nonterminal_period(a,p))));
         if(boundary){
             char *s=chat_slice(a,(size_t)(p-a));if(!s){ok=false;break;}
             bool interrogative=*p=='?'||!strncmp(p,"？",3);
@@ -1497,8 +1629,9 @@ static bool graph_build(const Knowledge *k,const char *body,bool observed,DocGra
     if(ok)ok=identity_build(g);
     if(!ok){doc_graph_free(g);return false;}*out=g;return true;
 }
-bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,false,out);}
-bool doc_graph_build_observed(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,true,out);}
+bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,false,false,out);}
+bool doc_graph_build_extended(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,false,true,out);}
+bool doc_graph_build_observed(const Knowledge *k,const char *body,DocGraph **out){return graph_build(k,body,true,false,out);}
 bool doc_graph_source_limited(const DocGraph *g){return !g||g->limited;}
 /* Query inversion uses the same predicate and adjunct parser. It binds
  * only explicit coordinates; it cannot create a missing participant. */

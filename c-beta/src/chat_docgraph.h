@@ -15,6 +15,8 @@ bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,
 bool doc_graph_cursor_label(const DocGraph *g,const DocCursor *cursor,const char *question,char **out);
 bool doc_question_surface(const char *question,char **out);
 bool doc_graph_build(const Knowledge *k,const char *body,DocGraph **out);
+/* Additional source-local grammar; never replaces the canonical graph. */
+bool doc_graph_build_extended(const Knowledge *k,const char *body,DocGraph **out);
 /* External snippets admit only complete, fully accounted source propositions. */
 bool doc_graph_build_observed(const Knowledge *k,const char *body,DocGraph **out);
 bool doc_graph_source_limited(const DocGraph *g);
