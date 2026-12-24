@@ -30,6 +30,19 @@ GPT-4-level fluency and usefulness as a reference for text dialogue and document
 The number and boundaries of modules may change in response to measured gaps.
 No fixed prompt-answer mappings or benchmark answer embedding.
 
+## Current capability construction
+
+Add reusable independently testable capability providers rapidly. Introduce
+routing, ordering or reconciliation providers as needed rather than requiring
+a finished global module arrangement before adding capability. Follow benchmark
+task requirements to acquire missing abilities and measure them periodically;
+scores alone are not the product goal. See the
+[capability requirement mapping](SYSTEM_COMPLETION.md#modular-capability-expansion-owner-direction-2026-12-24-jst).
+
+The grounded quantity provider composes ordinary evidence-backed quantities
+into totals, differences, comparisons and enumerated counts without a second
+decision core. See the [official measurement and limitations](BENCHMARKS.md#follow-up--grounded-quantity-composition-and-enumeration-2026-12-24-jst).
+
 ## Whole-system construction and completion
 
 [System completion contract and functional coverage ledger](SYSTEM_COMPLETION.md)

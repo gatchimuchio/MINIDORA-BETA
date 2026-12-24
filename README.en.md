@@ -12,12 +12,13 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation commit [`1f67ebd`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/1f67ebd80274c4f1a57fc5e523895e870f327539) distinguishes semantic-path observations from actual evidence and closure; asserted quotation relations and explicit multilingual continuations retain independent ownership. The [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), HDS core and frozen implementations remain unchanged. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) tracks remaining domains; unrestricted natural-language generation is not established.
+Implementation commit [`811a57c`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/811a57c7cc45aba36c404d7e8b02fdb0843592f3) adds a reusable evidence-grounded quantity provider: compare two entities, calculate totals/differences, and count explicit enumerations through ordinary reading. It retains the previously verified semantic closure and multilingual continuation changes. The [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md), HDS core and frozen implementations remain unchanged. The [system completion ledger](c-beta/SYSTEM_COMPLETION.md) documents the rapid modular capability expansion policy and remaining domains.
 
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51482268032/artifacts/17726131885) (GitHub sign-in may be required).
-- [Linux/Windows native and leak-enabled CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51482267908): 2,152 dialogue turns and canonical-key/legacy-TSV assertions; all jobs passed.
-- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51482268032): all jobs passed.
-- [Current code-checked benchmark results](c-beta/BENCHMARKS.md#follow-up--observation-closure-and-multilingual-continuation-2026-12-24-jst): 23,510 inputs; CoQA EM 2.2%, F1 3.2% (unrounded 2.1608%, 3.1819%); Multi-IF pooled average 18.5917%, COLLIE **100%** (2,080/2,080). One CoQA turn improved, none regressed; all prior aggregate score groups retained. [Fixed official oracle CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51482294477). CoQA and Multi-IF targets remain substantially unmet.
+- [Native CI (Linux, Windows, sanitizers)](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51483851807): all jobs passed; 2,167 dialogue turns passed locally.
+- [Native WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51483851717): all jobs passed.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51483851717/artifacts/17726742072) (GitHub sign-in may be required).
+- [Fixed official benchmark scores](c-beta/BENCHMARKS.md#follow-up--grounded-quantity-composition-and-enumeration-2026-12-24-jst): 23,510 inputs; CoQA EM 2.2%, F1 3.2% (unrounded 2.1608%, 3.1819%); Multi-IF pooled 18.5917%; COLLIE **100%** (2,080/2,080). All three produce unchanged answers and score groups relative to the previous verified build. Scores have not increased from this addition. DROP requirements informed the reusable quantity capability, but DROP was not scored. CoQA and Multi-IF remain substantially incomplete.
+
 
 ### Quick start (Linux, local PC with network access)
 
