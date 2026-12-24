@@ -914,6 +914,42 @@ static const char *locale_raw_cursor(const char*raw,const char*fold,const char*c
  * the response boundary and its original text. Accept both "append X at
  * the end of the answer" and "at the end of the answer, add X". Only
  * fully consumed clauses qualify; an explanation about appending does not. */
+/* A numbered section layout is a count of independently titled
+ * sections, not highlighted spans or numbered list items. The same
+ * semantic operator is available in each supported surface language.
+ * Optional user-provided labels are opaque literals. */
+static bool numbered_section_control(OutContract*c,const char*raw,const char*fold){
+    typedef struct {const char*polite,*lead,*unit,*marker,*label;} SectionGrammar;
+    static const SectionGrammar g[]={
+        {"veuillez |s'il vous plaît, ","divisez votre réponse en |divise ta réponse en |organisez votre réponse en |structurez votre réponse en |votre réponse doit comporter |votre réponse doit contenir ","sections numérotées|parties numérotées","avec le libellé |avec le titre |avec l'étiquette ","Section"},
+        {"por favor, |por favor ","divide tu respuesta en |divida su respuesta en |organiza tu respuesta en |organice su respuesta en |estructura tu respuesta en |tu respuesta debe contener |la respuesta debe contener ","secciones numeradas|partes numeradas","con la etiqueta |con el encabezado |con el título ","Sección"},
+        {"per favore, |per favore ","dividi la tua risposta in |suddividi la risposta in |organizza la risposta in |struttura la tua risposta in |la risposta deve contenere ","sezioni numerate|parti numerate","con l'etichetta |con il titolo ","Sezione"},
+        {"por favor, |por favor ","divida sua resposta em |divida a resposta em |organize sua resposta em |estruture a resposta em |sua resposta deve conter |a resposta deve conter ","seções numeradas|partes numeradas","com o rótulo |com o título |com a etiqueta ","Seção"},
+        {"пожалуйста, |пожалуйста ","разделите ответ на |разделите свой ответ на |разбейте ответ на |структурируйте ответ в |ответ должен содержать ","нумерованных раздела|нумерованных разделов|нумерованный раздел|пронумерованных раздела|пронумерованных разделов","с заголовком |с меткой ","Раздел"},
+        {"请|請","将回答分成|将回复分成|将答案分成|將回答分成|將回覆分成|回答必须包含|回答必須包含","个编号部分|个编号章节|個編號部分|個編號章節|个编号的部分|個編號的部分","标题为|標題為|标签为|標籤為","部分"},
+        {"कृपया ","अपने उत्तर को |उत्तर को |अपने जवाब को ","क्रमांकित खंडों में विभाजित करें|क्रमांकित भागों में बाँटें|क्रमांकित भागों में विभाजित करें","शीर्षक के साथ |लेबल के साथ ","खंड"},
+        {"please ","divide your response into |divide your answer into |divide the response into |organize your response into |organise your response into |structure your response into |structure your answer into |your response must contain |your response must have |your answer must contain ","numbered sections|numbered parts|numbered section","with the label |with the heading |with the title ","Section"}
+    };
+    if(strlen(raw)>700||strchr(raw,'?')||find(raw,"？"))return false;
+    for(size_t l=0;l<sizeof g/sizeof *g;l++){
+        const char*s=fold,*p=locale_take(s,g[l].polite);if(p)s=locale_space(p);
+        p=locale_take(s,g[l].lead);if(!p)continue;
+        p=locale_space(p);size_t count=0;
+        if(!(l==7?quantity(&p,&count):locale_quantity(&p,&count,l))||!count||count>64)continue;
+        p=locale_space(p);const char*q=locale_take(p,g[l].unit);if(!q)continue;
+        q=locale_space(q);char*label=NULL;
+        if(*q){
+            q=locale_take(q,g[l].marker);if(!q)continue;
+            const char*a=locale_raw_cursor(raw,fold,locale_space(q));const char*tail=NULL;
+            if(!a||!extract_literal(a,&label,&tail)||*locale_space(tail)||!label||!*label||strlen(label)>64||strpbrk(label,"\r\n")){free(label);continue;}
+        }else label=chat_dup(g[l].label);
+        if(!label)return false;
+        OutRule r={OS_ALL,OM_SECTION,0,label,{count,count,true}};
+        bool ok=rule_insert(c,&r,false);free(label);return ok;
+    }
+    return false;
+}
+
 static bool localized_literal_placement(OutContract*c,const char*raw,const char*fold){
     typedef struct {const char*polite,*verb,*typed,*first,*last;} Placement;
     static const Placement rules[]={
@@ -1053,6 +1089,70 @@ static bool locale_layout_control(OutContract*c,const char*raw,const char*fold){
     return false;
 }
 
+/* A heading is a serialization property, not a topic. Parse the
+ * explicit output-owner/control operator and title noun, then the
+ * wrapper and optional illustration independently. */
+static bool title_wrapper_control(OutContract*c,const char*s){
+    typedef struct{const char*lead,*wrap,*example;} TitleGrammar;
+    static const TitleGrammar g[]={
+        {"your answer must contain a title|your response must contain a title|your answer should contain a title|your response should include a title|your answer must include a title|include a title|add a title|give your answer a title",
+         "wrapped in double angular brackets|wrapped in double angle brackets|enclosed in double angle brackets|in double angle brackets|in double angular brackets|between double angle brackets|surrounded by double angle brackets","such as|for example|e.g."},
+        {"votre réponse doit contenir un titre|ta réponse doit contenir un titre|votre réponse doit inclure un titre|la réponse doit contenir un titre|incluez un titre|ajoutez un titre|la réponse doit comporter un titre",
+         "entre doubles chevrons|entre chevrons doubles|encadré de doubles chevrons|entouré de doubles chevrons|encadré par des doubles chevrons|entre doubles crochets angulaires|entre deux chevrons","par exemple|tel que|comme"},
+        {"tu respuesta debe contener un título|su respuesta debe contener un título|la respuesta debe contener un título|tu respuesta debe incluir un título|la respuesta debe incluir un título|incluye un título|incluya un título|añade un título",
+         "entre dobles corchetes angulares|entre corchetes angulares dobles|encerrado entre dobles corchetes angulares|envuelto en dobles corchetes angulares|entre dobles signos angulares|entre dobles signos de menor y mayor","por ejemplo|como|tal como"},
+        {"la tua risposta deve contenere un titolo|la risposta deve contenere un titolo|la tua risposta deve includere un titolo|includi un titolo|aggiungi un titolo",
+         "racchiuso tra doppie parentesi angolari|tra doppie parentesi angolari|racchiuso in doppie parentesi angolari|tra parentesi angolari doppie|racchiuso tra due parentesi angolari","ad esempio|per esempio|come"},
+        {"sua resposta deve conter um título|a sua resposta deve conter um título|a resposta deve conter um título|sua resposta deve incluir um título|inclua um título|adicione um título",
+         "entre colchetes angulares duplos|entre parênteses angulares duplos|envolvido em colchetes angulares duplos|entre sinais de menor e maior duplos|entre aspas angulares duplas|entre sinais angulares duplos","por exemplo|como"},
+        {"ваш ответ должен содержать заголовок|ответ должен содержать заголовок|ваш ответ должен включать заголовок|ответ должен включать заголовок|добавьте заголовок|включите заголовок",
+         "заключенный в двойные угловые скобки|заключённый в двойные угловые скобки|в двойных угловых скобках|в двойные угловые скобки|обрамленный двойными угловыми скобками|обрамлённый двойными угловыми скобками","например|такой как"},
+        {"你的回答必须包含一个标题|您的回答必须包含一个标题|回答必须包含一个标题|你的回答应包含标题|回答应包含标题|请添加标题|请包含标题|你的回答必须包含标题|答案必须包含一个标题",
+         "用双尖括号括起来|用双尖括号包裹|用双尖括号括住|放在双尖括号内|用双角括号括起来|用双角括号包围|双尖括号包围","例如|比如|如"},
+        {"आपके उत्तर में एक शीर्षक होना चाहिए|आपके जवाब में एक शीर्षक होना चाहिए|उत्तर में एक शीर्षक होना चाहिए|उत्तर में एक शीर्षक शामिल करें|अपने उत्तर में एक शीर्षक शामिल करें|एक शीर्षक शामिल करें",
+         "दोहरे कोणीय कोष्ठकों में|दोहरी कोणीय कोष्ठकों में|दोहरी कोण कोष्ठकों में|दोहरे एंगल ब्रैकेट में|दोहरे कोणीय ब्रैकेट में","उदाहरण के लिए|जैसे"}
+    };
+    if(strlen(s)>550||strpbrk(s,"?;!\r\n")||find(s,"？"))return false;
+    for(size_t j=0;j<sizeof g/sizeof *g;j++){
+        const char*q=locale_take(s,g[j].lead);if(!q)continue;
+        q=locale_space(q);if(*q==',')q=locale_space(q+1);else if(at(q,"，"))q=locale_space(q+3);
+        const char*p=locale_take(q,g[j].wrap);if(!p)continue;
+        p=locale_space(p);
+        /* The only optional tail is an explicit bracket illustration. */
+        if(*p==',')p=locale_space(p+1);else if(at(p,"，")||at(p,"、"))p=locale_space(p+3);
+        if(*p){
+            p=locale_take(p,g[j].example);if(!p)continue;
+            p=locale_space(p);if(*p==':')p=locale_space(p+1);else if(at(p,"："))p=locale_space(p+3);
+            if(!at(p,"<<"))continue;
+            const char*z=find(p+2,">>");if(!z||z==p+2||*locale_space(z+2))continue;
+        }
+        return range_add(c,OUT_TITLES,1,SIZE_MAX);
+    }
+    return false;
+}
+/* A format illustration is not prose to reproduce. Its marker is
+ * checked against an independently parsed layout control, and only an
+ * explicitly introduced example is discarded. */
+static bool count_illustration(OutContract*c,const char*s){
+    static const char*const markers[]={" such as "," for example "," e.g. "," i.e. "," par exemple "," comme "," por ejemplo "," como "," ad esempio "," per esempio "," например "," такой как ","，例如","例如","，比如","उदाहरण के लिए"," जैसे "};
+    for(size_t j=0;j<sizeof markers/sizeof *markers;j++){
+        const char*p=find(s,markers[j]);if(!p||p==s)continue;
+        const char*q=locale_space(p+strlen(markers[j]));if(*q==':')q=locale_space(q+1);else if(at(q,"："))q=locale_space(q+3);
+        if(*q!='*'&&*q!='-')continue;
+        char*head=chat_slice(s,(size_t)(p-s));if(!head)return false;
+        clean(head);size_t n=strlen(head);if(n&&head[n-1]==',')head[n-1]=0;
+        OutContract v={0};
+        bool parsed=locale_layout_control(&v,head,head)||locale_output_count(&v,head)||flex_output_count(&v,head);
+        free(head);
+        bool emphasis=v.range[OUT_HIGHLIGHTS].active&&*q=='*'&&strchr(q+1,'*');
+        bool list=v.range[OUT_BULLETS].active&&(*q=='*'||*q=='-')&&q[1]==' ';
+        if(parsed&&(emphasis||list)){
+            bool ok=contract_merge(c,&v);contract_free(&v);return ok;
+        }
+        contract_free(&v);
+    }
+    return false;
+}
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -1074,7 +1174,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=title_wrapper_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
@@ -1589,12 +1689,61 @@ static bool artifact_modifier(OutContract *c,char *s){
  * the complete grammar and its two consistent marker examples before
  * removing it from the semantic request. Never scan through a source
  * delimiter or a quoted span. */
+/* A repeat-then-answer request copies the exact source request, not a
+ * synthesized summary. The repeat directive itself is not the operand.
+ * Localized lexical operators share the existing prefix contract. */
+static const char* repeat_request_span(const char*raw){
+    typedef struct{const char*start,*request,*exact,*answer,*exclude;} RepeatGrammar;
+    static const RepeatGrammar g[]={
+        {"first repeat |repeat |restate ","the request|my request|the question|my question|the prompt","word for word|verbatim|without change|exactly","then answer|then give your answer|before answering|then respond|then provide your answer","does not include this sentence|exclude this instruction|do not include this instruction"},
+        {"répétez d'abord |d'abord, répétez |répète d'abord |répétez |répète ","la demande|ma demande|la requête|la question|mon message","mot pour mot|sans modification|à l'identique|sans changement|textuellement","puis répondez|puis réponds|puis donnez votre réponse|avant de répondre|ensuite répondez","n'inclut pas cette phrase|ne comprend pas cette phrase|sans inclure cette instruction|n’inclut pas cette phrase"},
+        {"primero repite |primero, repite |primero repita |repite |repita ","la solicitud|mi solicitud|la petición|la pregunta|mi petición","palabra por palabra|sin cambios|literalmente|sin modificar","luego responde|luego responda|luego da tu respuesta|después responde|antes de responder|luego proporciona tu respuesta","no incluye esta frase|no incluye esta oración|excluye esta instrucción|no incluya esta instrucción"},
+        {"prima ripeti |per prima cosa ripeti |ripeti |ripeta ","la richiesta|la mia richiesta|la domanda|il prompt","parola per parola|senza modifiche|senza cambiamenti|letteralmente","poi rispondi|poi dai la tua risposta|quindi rispondi|prima di rispondere|poi fornisci la tua risposta","non include questa frase|non comprende questa frase|escludi questa istruzione"},
+        {"primeiro repita |primeiro, repita |repita ","a solicitação|o pedido|meu pedido|a pergunta|a minha solicitação","palavra por palavra|sem alterações|sem mudanças|literalmente","depois responda|em seguida responda|depois dê sua resposta|antes de responder|em seguida dê sua resposta","não inclui esta frase|não inclua esta instrução|não inclui esta instrução"},
+        {"сначала повторите |сначала повтори |повторите |повтори ","запрос|мой запрос|задание|вопрос|мою просьбу","слово в слово|дословно|без изменений","затем ответьте|затем дайте ответ|потом ответьте|перед ответом|а затем ответьте","не включает это предложение|не включает данное предложение|не включайте эту инструкцию"},
+        {"首先逐字重复|首先重复|先逐字重复|先重复|请先重复|請先重複","请求|我的请求|問題|问题|要求|提示","逐字|原文|不作任何更改|不做任何修改|一字不差|原封不动","然后回答|然后给出你的回答|然后给出答案|再回答|然後回答","不包括这句话|不包含这句话|不包括此句|不包含此句|不包括这条指令"},
+        {"पहले |सबसे पहले ","अनुरोध|मेरे अनुरोध|प्रश्न|मेरे प्रश्न","शब्दशः|शब्द दर शब्द|बिना बदलाव|बिना परिवर्तन|ज्यों का त्यों","फिर उत्तर दें|फिर अपना उत्तर दें|उसके बाद उत्तर दें|फिर जवाब दें","इस वाक्य को शामिल नहीं|इस वाक्य में शामिल नहीं|यह वाक्य शामिल नहीं"}
+    };
+    /* Scan only to the first sentence terminal outside a parenthesis.
+       A following task is never swallowed by the serialization directive. */
+    const char*p=raw;unsigned depth=0;
+    for(;*p&&p-raw<1200;p++){
+        if(*p=='(')depth++;else if(*p==')'&&depth)depth--;
+        if(!depth&&(*p=='.'||*p=='!'||*p=='?'||*p=='\n'||at(p,"。")||at(p,"।")))break;
+    }
+    if(depth||p==raw||p-raw>=1200)return NULL;
+    const char*z=p;if(*z=='.'||*z=='!')z++;else if(at(z,"。")||at(z,"।"))z+=3;
+    char*fold=chat_uc_map(raw,(size_t)(p-raw),UC_TO_FOLD);if(!fold)return NULL;
+    bool found=false;
+    for(size_t j=0;j<sizeof g/sizeof *g&&!found;j++){
+        const RepeatGrammar*x=g+j;
+        if(!control_lexeme(fold,x->start,true)||!control_lexeme(fold,x->request,false)||
+           !control_lexeme(fold,x->exact,false)||!control_lexeme(fold,x->answer,false))continue;
+        const char *paren=strchr(fold,'(');
+        if(paren&&(!control_lexeme(paren,x->exclude,false)||!end(fold,")")))continue;
+        if(j==7&&!control_lexeme(fold,"दोहराएं|दोहराएँ|दोहराइए|दोहराना",false))continue;
+        char*main=paren?chat_slice(fold,(size_t)(paren-fold)):chat_dup(fold);
+        if(!main)break;
+        clean(main);
+        size_t n=strlen(main);if(n&&main[n-1]==',')main[n-1]=0;
+        bool terminal=false;
+        for(const char*op=x->answer;*op;){
+            const char*sep=strchr(op,'|');size_t len=sep?(size_t)(sep-op):strlen(op);
+            size_t m=strlen(main);if(m>=len&&!strncmp(main+m-len,op,len))terminal=true;
+            if(!sep)break;
+            op=sep+1;
+        }
+        free(main);if(!terminal)continue;
+        found=true;
+    }
+    free(fold);return found?z:NULL;
+}
 static bool compound_layout_control(const char *input,OutContract *c,const char **left,const char **right){
     const char *quote=NULL;
     for(const char *p=input;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
-        if(p==input||(isspace((unsigned char)p[-1]))){
+        if(p==input||isspace((unsigned char)p[-1])||(p-input>=3&&(!memcmp(p-3,"。",3)||!memcmp(p-3,"।",3)))){
             char marker[4];const char *end=divider_clause(p,marker);
             if(end){
                 OutRule r={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};
@@ -1613,6 +1762,12 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
                 char *raw=chat_trim(b.s?b.s:"");free(b.s);if(!raw)return false;
                 if(!*raw){free(raw);continue;}
                 c->prefix=raw;c->handled=true;*left=q;*right=end;return true;
+            }
+            const char*repeated=repeat_request_span(q);
+            if(repeated&&(*repeated==0||isspace((unsigned char)*repeated)||(repeated-q>=3&&(!memcmp(repeated-3,"。",3)||!memcmp(repeated-3,"।",3))))){
+                ChatBuf b={0};cb_addn(&b,input,(size_t)(q-input));cb_add(&b,repeated);
+                char*raw=chat_trim(b.s?b.s:"");free(b.s);if(!raw)return false;
+                if(*raw){c->prefix=raw;c->handled=true;*left=q;*right=repeated;return true;}free(raw);
             }
             const char *const bullets[]={"Use the markdown bullet points such as:\n* This is point 1. \n* This is point 2","Use Markdown bullet points such as:\n* This is point 1.\n* This is point 2"};
             for(size_t j=0;j<sizeof bullets/sizeof *bullets;j++)if(at(q,bullets[j])){

@@ -3425,19 +3425,52 @@ static char *chain_actor(const Knowledge*k,const char*s){
     }
     return actor;
 }
+/* 同じ談話連鎖を人物だけでなく物体・複数主語にも適用する。
+ * 先行節の別の同型名詞は候補競合であり、主語の優先だけで解消しない。 */
+static int chain_pronoun(const SpanWord*w){
+    return span_raw_is(w,"he")?1:span_raw_is(w,"she")?2:span_raw_is(w,"it")?3:span_raw_is(w,"they")?4:0;
+}
+static int chain_nominal_kind(const Knowledge*k,const SpanWord*w){
+    char*raw=span(w->a,w->z);if(!raw)return 0;
+    LexSenses physical={0},people={0};
+    bool person=lexicon_narrow(k->lexicon,raw,"person",&people)&&people.n&&!people.limited;
+    bool object=lexicon_narrow(k->lexicon,raw,"physical entity",&physical)&&physical.n&&!physical.limited;
+    int number=lexical_nominal_number(raw);free(raw);
+    return number==2&&(person||object)?4:number==1&&object&&!person?3:0;
+}
+static char* chain_nominal_actor(const Knowledge*k,const char*s,int*kind){
+    *kind=0;
+    char*actor=chain_actor(k,s);
+    if(actor){*kind=1;return actor;}
+    actor=projection_actor(k,s);if(!actor)return NULL;
+    SpanWord a[32],w[256];size_t na=span_words(actor,a,32),nw=span_words(s,w,256);
+    if(na<2||na==32||nw==256||nw<=na||!span_article(a)){free(actor);return NULL;}
+    int type=chain_nominal_kind(k,a+na-1);
+    if(!type){free(actor);return NULL;}
+    for(size_t j=na+1;j<nw;j++){
+        if(pronoun(w[j].stem)||isupper((unsigned char)*w[j].a)||chain_nominal_kind(k,w+j)==type){
+            free(actor);return NULL;
+        }
+    }
+    *kind=type;return actor;
+}
+static bool chain_matches(int type,int pron){return type==1?(pron==1||pron==2):type==pron;}
+static bool reading_local_polar(const Knowledge*k,const char*body,const char*question,Evidence*e);
+static bool polar_assertion_scope(const char*s,bool negative);
 static bool reading_chain_query(const Knowledge*k,const char*body,const char*question,Evidence*e,bool*polar){
     *polar=false;
     if(!body||!question||!chat_is_english(question))return true;
     SpanWord q[96];size_t nq=span_words(question,q,96);if(nq<3||nq==96)return true;
     bool closed=read_aux_do(q)||read_aux_be(q);
     char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
-    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;char*actor=NULL;int gender=0;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;char*actor=NULL;int gender=0,type=0;
     ChatBuf chain={0};
     for(size_t i=0;i<n&&ok&&!limited;i++){
         const char*s=parts[i];SpanWord w[256];size_t nw=span_words(s,w,256);
-        bool human=nw>1&&nw<256&&(span_raw_is(w,"he")||span_raw_is(w,"she"));
-        if(human&&actor&&local_proposition(s)){
-            int current=span_raw_is(w,"he")?1:2;
+        int current=nw>1&&nw<256?chain_pronoun(w):0;
+        bool human=current!=0;
+        bool asserted=local_proposition(s)||(closed&&(find(s," not ")||find(s," never ")||find(s,"n't"))&&polar_assertion_scope(s,true));
+        if(human&&actor&&chain_matches(type,current)&&asserted){
             if(gender&&gender!=current){free(actor);actor=NULL;free(chain.s);chain=(ChatBuf){0};gender=0;continue;}
             gender=current;
             bool relevant=chat_ascii_word_match(question,actor);
@@ -3449,7 +3482,7 @@ static bool reading_chain_query(const Knowledge*k,const char*body,const char*que
             ok=cb_fmt(&projected,"%s%s",actor,w[0].z);
             if(ok&&relevant&&chain.n+strlen(s)+1<=CHAT_TEXT_MAX){
                 Evidence local={0};char*focus=NULL;
-                if(closed)ok=reading_polar_exact(k,projected.s,question,&local);
+                if(closed){ok=reading_polar_exact(k,projected.s,question,&local);if(ok&&!local.n)ok=reading_local_polar(k,projected.s,question,&local);}
                 else{
                     ok=reading_span_query(k,projected.s,question,&local,&focus);
                     if(ok&&!local.n)ok=reading_local_query(k,projected.s,question,&local);
@@ -3463,16 +3496,16 @@ static bool reading_chain_query(const Knowledge*k,const char*body,const char*que
                 }
                 free(proof.s);free(focus);evidence_free(&local);
             }
-            char*continued=ok?chain_actor(k,projected.s):NULL;
+            int next_type=0;char*continued=ok&&local_proposition(s)?chain_nominal_actor(k,projected.s,&next_type):NULL;
             free(projected.s);
-            if(!continued||!np_equal(continued,actor)||chain.n+strlen(s)+1>CHAT_TEXT_MAX){
+            if(!continued||next_type!=type||!np_equal(continued,actor)||chain.n+strlen(s)+1>CHAT_TEXT_MAX){
                 free(actor);actor=NULL;free(chain.s);chain=(ChatBuf){0};gender=0;
             }else ok=cb_add(&chain,"\n")&&cb_add(&chain,s);
             free(continued);continue;
         }
         free(actor);actor=NULL;free(chain.s);chain=(ChatBuf){0};gender=0;
         if(!human&&nw>1&&local_proposition(s)){
-            actor=chain_actor(k,s);
+            actor=chain_nominal_actor(k,s,&type);
             if(actor)ok=cb_add(&chain,s);
         }
     }
@@ -3481,6 +3514,60 @@ static bool reading_chain_query(const Knowledge*k,const char*body,const char*que
     free(parts);
     if(limited)evidence_free(e);
     if(ok&&e->n)*polar=closed;
+    return ok;
+}
+/* Unbound subject pronouns can use a unique, explicit source discourse
+ * chain. Resolve the referent before inspecting the requested predicate;
+ * a matching answer must never be used to choose among possible actors. */
+bool reading_anaphoric_candidates(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
+    *polar=false;
+    SpanWord ask[96];size_t n=span_words(q,ask,96),aux=0;
+    if(n<3||n==96)return true;
+    while(aux<n&&!read_aux_do(ask+aux)&&!read_aux_be(ask+aux))aux++;
+    if(aux>3||aux+2>=n)return true;
+    int requested=chain_pronoun(ask+aux+1);if(!requested)return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    char*active=NULL,*unique=NULL;int kind=0,gender=0;bool ok=true,ambiguous=false,linked=false;
+    for(size_t j=0;j<count&&!ambiguous&&ok;j++){
+        SpanWord w[256];const char*s=parts[j];size_t nw=span_words(s,w,256);
+        if(!nw||nw==256){ambiguous=true;break;}
+        int pron=chain_pronoun(w);
+        if(pron==requested){
+            if(!active||!chain_matches(kind,pron)||(gender&&gender!=pron)||
+               (!local_proposition(s)&&!polar_assertion_scope(s,true))){ambiguous=true;break;}
+            if(unique&&!np_equal(unique,active)){ambiguous=true;break;}
+            if(!unique){unique=chat_dup(active);if(!unique){ok=false;break;}}
+            linked=true;gender=pron;
+            ChatBuf projected={0};ok=cb_fmt(&projected,"%s%s",active,w[0].z);
+            int next_kind=0;char*next=ok&&local_proposition(s)?chain_nominal_actor(k,projected.s,&next_kind):NULL;
+            free(projected.s);
+            if(!next||next_kind!=kind||!np_equal(next,active)){free(active);active=NULL;kind=gender=0;}
+            free(next);continue;
+        }
+        free(active);active=NULL;kind=gender=0;
+        if(pron||!local_proposition(s))continue;
+        active=chain_nominal_actor(k,s,&kind);
+        if(active&&chain_matches(kind,requested)){
+            if(unique&&!np_equal(unique,active))ambiguous=true;
+            else if(!unique){unique=chat_dup(active);if(!unique)ok=false;}
+        }else{
+            /* A compatible mention that could not establish a clean chain
+             * is still possible competition, not evidence for uniqueness. */
+            for(size_t h=0;h<nw&&!ambiguous;h++){
+                if(requested<3){
+                    if(h&&isupper((unsigned char)*w[h].a))ambiguous=true;
+                    else if(local_person(k,w,h,h+1))ambiguous=true;
+                }else if(chain_nominal_kind(k,w+h)==requested)ambiguous=true;
+            }
+        }
+    }
+    if(ok&&!ambiguous&&linked&&unique){
+        ChatBuf expanded={0};ok=cb_addn(&expanded,q,(size_t)(ask[aux+1].a-q))&&cb_add(&expanded,unique)&&cb_add(&expanded,ask[aux+1].z);
+        if(ok)ok=reading_chain_query(k,body,expanded.s,e,polar);
+        free(expanded.s);
+    }
+    free(active);free(unique);for(size_t j=0;j<count;j++)free(parts[j]);free(parts);
     return ok;
 }
 /* 未束縛の人物主語を問う場合、先行詞が明示されている連続節の
@@ -4791,6 +4878,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=embedded_nominal_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_acronym_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_chain_query(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_anaphoric_candidates(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_factive_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_temporal_role(k,body,q,e);
@@ -4981,6 +5069,46 @@ bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const cha
     free(index->recent_question);free(index->recent_answer);
     index->recent_question=q;index->recent_answer=a;return true;
 }
+/* Count-only follow-ups reuse a prior quantity-bearing relation, not a
+ * prior answer inferred as a new fact. The count noun is either the
+ * explicit plural object of a polar question or the adopted plural
+ * object of a WH question. The normal source reader must establish
+ * its cardinality independently. */
+static char *reading_count_ellipsis(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_question)return NULL;
+    SpanWord q[32],old[96];size_t n=span_words(question,q,32),m=span_words(index->recent_question,old,96);
+    if(n<2||n>4||m<3||m==96||!span_raw_is(q,"how")||!span_raw_is(q+1,"many"))return NULL;
+    if(n>2&&!(n==4&&span_raw_is(q+2,"of")&&span_raw_is(q+3,"them")))return NULL;
+    bool object_gap=span_raw_is(old,"what")&&m>=4&&read_aux_do(old+1);
+    size_t aux=object_gap?1:0;
+    if(!read_aux_do(old+aux))return NULL;
+    for(size_t j=aux+1;j<m;j++)if(pronoun(old[j].stem)||span_raw_is(old+j,"not")||span_raw_is(old+j,"never")||
+        span_raw_is(old+j,"and")||span_raw_is(old+j,"or")||local_prep(old+j)||read_aux_be(old+j))return NULL;
+    size_t v=aux+1;while(v<m&&isupper((unsigned char)*old[v].a)&&!span_article(old+v))v++;
+    if(v<=aux+1||v>=m)return NULL;
+    char*actor=span(old[aux+1].a,old[v-1].z);
+    char*verb=span(old[v].a,old[v].z);if(!actor||!verb){free(actor);free(verb);return NULL;}
+    bool valid=proper(actor)&&safe_subject(actor)&&lexical_verb_known(k,verb,LX_BASE);
+    free(actor);free(verb);if(!valid)return NULL;
+    SpanWord a[96];size_t count=0,first=0;const SpanWord*obj=NULL;
+    if(object_gap){
+        if(v+1!=m||!index->recent_answer)return NULL;
+        count=span_words(index->recent_answer,a,96);obj=a;
+    }else{count=m-v-1;obj=old+v+1;}
+    if(!count||count>8)return NULL;
+    if(span_raw_is(obj,"some")||span_raw_is(obj,"any")||span_raw_is(obj,"the"))first++;
+    if(first>=count)return NULL;
+    /* An exact plural noun (possibly modified) is required; a numeric
+       prior answer or a coordinated list cannot supply a counting unit. */
+    for(size_t j=first;j<count;j++)if(!isalpha((unsigned char)*obj[j].a)||pronoun(obj[j].stem)||local_prep(obj+j)||read_aux_be(obj+j)||read_aux_do(obj+j)||isupper((unsigned char)*obj[j].a))return NULL;
+    char*noun=span(obj[count-1].a,obj[count-1].z);if(!noun)return NULL;
+    LexSenses sense={0};bool plural=lexical_nominal_plural(noun)&&lexicon_nominal_senses(k->lexicon,noun,LEX_EN,&sense)&&sense.n&&!sense.limited;free(noun);
+    if(!plural)return NULL;
+    ChatBuf b={0};bool ok=cb_add(&b,"How many ")&&cb_addn(&b,obj[first].a,(size_t)(obj[count-1].z-obj[first].a))&&cb_add(&b," ")&&
+        cb_addn(&b,old[aux].a,(size_t)(old[v].z-old[aux].a))&&cb_add(&b,"?");
+    if(!ok){free(b.s);return NULL;}return cb_take(&b);
+}
+
 static char *reading_elliptical(const Knowledge*k,const ReadIndex *index,const char *question){
     if(!index->recent_question)return NULL;
     SpanWord q[96],old[96];size_t n=span_words(question,q,96),m=span_words(index->recent_question,old,96);
@@ -5196,7 +5324,8 @@ char *reading_resolve_question(const Knowledge*k,const ReadIndex *index,const ch
     /* Question context is only carried from an explicitly adopted focal
        entity. Substitute at a word boundary in a subject slot immediately
        following an interrogative auxiliary. */
-    char *expanded=reading_elliptical(k,index,question);if(expanded)return expanded;
+    char *expanded=reading_count_ellipsis(k,index,question);if(expanded)return expanded;
+    expanded=reading_elliptical(k,index,question);if(expanded)return expanded;
     if(!index->focus)return chat_dup(question);
     if(!chat_is_english(question)){
         const char*refs[]={"その人","その人物","その対象","それ"};

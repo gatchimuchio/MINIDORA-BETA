@@ -1755,6 +1755,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
                 if(en&&identity.reference_incomplete&&!identity.identity_blocked&&!identity.conflict&&!index->limited&&!e->n&&!identity.context_used){
                     ok=reading_reference_candidates(&c->knowledge,doc->text,q,e);
+                    if(ok&&!e->n)ok=reading_anaphoric_candidates(&c->knowledge,doc->text,q,e,&polar);
                     if(ok&&e->n){rd.blocked=false;typed_read=true;unbound_projection=true;}
                 }
                 evidence_free(&ie);free(identity.focus);goto reading_decide;

@@ -38,6 +38,7 @@ bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Ev
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus);
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
 bool reading_abbreviation_query(const Knowledge*k,const char*body,const char*q,Evidence*out,DocAnswer*r);
+bool reading_anaphoric_candidates(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
 bool reading_reference_candidates(const Knowledge*k,const char*body,const char*q,Evidence*e);
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r);
 bool reading_count_enumeration(const Knowledge*k,const char*theme,const char*noun,const char*doc,Evidence*out);

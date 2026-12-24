@@ -778,6 +778,17 @@ static void form_acceptance(const MdChatConfig *config){
      assert(contract_verify(&c,"Check, please.",&pass,&obs)&&!pass&&obs&&!strchr(obs,',')&&strstr(obs,"[3..3]"));
      free(obs);contract_free(&c);}
 
+    form_case("Décrivez un relais. Votre réponse doit contenir un titre entre doubles chevrons, par exemple <<Essai>>.","Le relais fonctionne.",NULL,true);
+    form_case("Describe un motor. Tu respuesta debe incluir un título entre corchetes angulares dobles, por ejemplo <<Motor>>.","El motor gira.",NULL,true);
+    form_case("Descrivi un relè. La tua risposta deve contenere un titolo racchiuso tra doppie parentesi angolari, ad esempio <<Relè>>.","Il relè funziona.",NULL,true);
+    form_case("Explique um relé. Sua resposta deve conter um título entre colchetes angulares duplos, por exemplo <<Relé>>.","O relé funciona.",NULL,true);
+    form_case("Опишите реле. Ваш ответ должен содержать заголовок в двойных угловых скобках, например <<Реле>>.","Реле работает.",NULL,true);
+    form_case("请介绍继电器。你的回答必须包含一个标题，用双尖括号括起来，例如<<测试>>。","继电器工作。",NULL,true);
+    form_case("कृपया रिले समझाइए। आपके उत्तर में एक शीर्षक होना चाहिए, दोहरे कोणीय कोष्ठकों में, जैसे <<रिले>>।","रिले काम करता है।",NULL,true);
+    form_case("Expliquez le relais. Répétez d'abord la demande mot pour mot, puis répondez.","Le relais fonctionne.","Expliquez le relais. Le relais fonctionne.",true);
+    form_case("Explica el motor. Primero repite la solicitud palabra por palabra, luego responde.","El motor gira.","Explica el motor. El motor gira.",true);
+    form_case("Describe relay operation. Highlight at least 2 sections with Markdown, for example *one*.","The relay opens the circuit.",NULL,true);
+    {OutContract f={0};assert(contract_parse("Explain why your answer must contain a title in double angle brackets.",&f)&&!f.handled);contract_free(&f);}
     form_case("Utilisez exactement 2 paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
     form_case("La respuesta debe tener al menos 2 oraciones.","El relé funciona. El motor gira.",NULL,true);
     form_case("La risposta deve includere 2 frasi.","Il relè funziona. Il motore gira.",NULL,true);
@@ -3000,6 +3011,10 @@ int main(void){
     contract_free(&boundary_test);
     assert(contract_parse("Explain generator. Concluye tu respuesta con la siguiente frase Fin del informe. No agregues ningún texto después de esta frase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Fin del informe")&&!boundary_test.unparsed_constraint);
     contract_free(&boundary_test);
+    form_case("Divide your response into 2 numbered sections with the label \"Stage\".","Check the relay. Start the motor.","Stage 1\nCheck the relay.\n\nStage 2\nStart the motor.",true);
+    form_case("Divisez votre réponse en 2 sections numérotées.","Vérifiez le relais. Démarrez le moteur.","Section 1\nVérifiez le relais.\n\nSection 2\nDémarrez le moteur.",true);
+    form_case("Divide tu respuesta en 2 secciones numeradas.","Revise el relé. Arranque el motor.","Sección 1\nRevise el relé.\n\nSección 2\nArranque el motor.",true);
+    form_case("Divide your response into 3 numbered sections.","Check the relay.",NULL,false);
     form_case("Append the phrase \"Inspection complete\" at the end of your answer.","Check the relay.","Check the relay. Inspection complete",true);
     form_case("Au début de votre réponse, ajoutez la phrase \"Contrôle\".","Vérifiez le relais.","Contrôle Vérifiez le relais.",true);
     form_case("Agregue la frase \"Fin de revisión\" al final de la respuesta.","Revise el relé.","Revise el relé. Fin de revisión",true);
@@ -3232,6 +3247,15 @@ int main(void){
     check(extended,"Passage: Mira carried a basket. She repaired a latch.\nQuestion: Who repaired the latch?","Mira",true);
     check(extended,"Passage: Mira carried a basket. She met Dario. She repaired a latch.\nQuestion: Who repaired the latch?","cannot be established",false);
     check(extended,"Passage: Mira carried a basket. If she repaired a latch, the cabinet would open.\nQuestion: Who repaired the latch?","cannot be established",false);
+    check(extended,"Passage: The pump stopped. It leaked oil.\nQuestion: Did the pump leak oil?","Yes",true);
+    check(extended,"Passage: The pumps stopped. They leaked oil.\nQuestion: Did the pumps leak oil?","Yes",true);
+    check(extended,"Passage: The pump struck the valve. It leaked oil.\nQuestion: Did the pump leak oil?","cannot be established",false);
+    check(extended,"Passage: Mira repaired a latch. She did not open the door.\nQuestion: Did Mira open the door?","No",true);
+    check(extended,"Passage: Mira repaired a latch. She opened the door.\nQuestion: Did she open the door?","Yes",true);
+    check(extended,"Passage: The pump stopped. It leaked oil.\nQuestion: Did it leak oil?","Yes",true);
+    check(extended,"Passage: The gardener repaired a fence. He washed the car. He purchased a compass.\nQuestion: Did he buy a compass?","Yes",true);
+    check(extended,"Passage: The gardener repaired a fence. He washed the car. He purchased a compass. The teacher walked home.\nQuestion: Did he buy a compass?","cannot be established",false);
+    check(extended,"Passage: The gardener repaired a fence. He met a doctor. He purchased a compass.\nQuestion: Did he buy a compass?","cannot be established",false);
     exact_document(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the violin?","12");
     check(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the piano?","cannot be established",false);
     exact_document(extended,"Passage: When Ava was 15 years old, Ava repaired a latch.\nQuestion: How old was Ava when she repaired a latch?","15");
@@ -3320,6 +3344,10 @@ int main(void){
     check(extended,"Passage: If the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did Mira repair?","cannot be established",false);
     check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira 24 years old?","No",true);
     check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira less than 24 years old?","Yes",true);
+    check(extended,"Passage: Mira bought three bolts.\nQuestion: Did Mira buy bolts?","Yes",true);
+    check(extended,"How many?","three",true);
+    check(extended,"Passage: Dario collected five stamps.\nQuestion: Did Dario collect stamps?","Yes",true);
+    check(extended,"How many of them?","five",true);
     check(extended,"Passage: After Dario opened the valve, Mira inspected the pump.\nQuestion: What did Mira do after Dario opened the valve?","inspected the pump",true);
     check(extended,"Passage: After Dario opened the valve, Mira inspected the pump.\nQuestion: What did Dario do before Mira inspected the pump?","opened the valve",true);
     check(extended,"Passage: Mira inspected the pump after Dario opened the valve.\nQuestion: What did Mira do after Dario opened the valve?","inspected the pump",true);
