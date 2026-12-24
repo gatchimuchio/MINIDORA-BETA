@@ -4140,11 +4140,16 @@ static bool question_source_mention(const char*body,const SpanWord*q,size_t a,si
     for(size_t i=0;i<n;i++)free(parts[i]);
     free(parts);return found;
 }
+static bool question_reference_auxiliary(const SpanWord *word);
 static char *question_topic(const Knowledge*k,const char*body,const char*question){
     SpanWord q[96];size_t n=span_words(question,q,96);
     if(n<3||n==96)return NULL;
-    size_t aux=0;while(aux<n&&aux<6&&!read_aux_do(q+aux)&&!read_aux_be(q+aux)&&!span_raw_is(q+aux,"has")&&!span_raw_is(q+aux,"have")&&!span_raw_is(q+aux,"had"))aux++;
-    if(aux>=n||aux>=6||aux+1>=n)return NULL;
+    bool wh=span_raw_is(q,"what")||span_raw_is(q,"who")||span_raw_is(q,"where")||
+        span_raw_is(q,"when")||span_raw_is(q,"why")||span_raw_is(q,"which")||span_raw_is(q,"how");
+    size_t aux=wh?1:0,limit=wh?8:6;
+    if(wh&&(n<3||span_raw_is(q+1,"about")||span_raw_is(q+1,"if")))return NULL;
+    while(aux<n&&aux<limit&&!question_reference_auxiliary(q+aux))aux++;
+    if(aux>=n||aux>=limit||aux+1>=n)return NULL;
     size_t a=aux+1;
     if(pronoun(q[a].stem)||span_raw_is(q+a,"his")||span_raw_is(q+a,"her")||span_raw_is(q+a,"its")||span_raw_is(q+a,"their"))return NULL;
     char *selected=NULL;size_t selected_end=0;
