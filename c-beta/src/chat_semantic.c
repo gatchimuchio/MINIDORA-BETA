@@ -16,39 +16,6 @@ static bool match_word(const char *base,const char *s,const char *word){
     size_t n=strlen(word);
     return !all_ascii(word)||(!(s>base&&ascii_word((unsigned char)s[-1]))&&!ascii_word((unsigned char)s[n]));
 }
-static bool abbreviation_span(const char *a,const char *z,const char *word){
-    size_t n=(size_t)(z-a);if(n!=strlen(word))return false;
-    for(size_t i=0;i<n;i++)if(lower((unsigned char)a[i])!=(unsigned char)word[i])return false;
-    return true;
-}
-/* A title or an initial inside a name is not a sentence boundary. Keep
- * this decision in the shared segmenter so document parsing and question
- * evidence retain the same participant span. */
-bool lang_abbreviation_period(const char *begin,const char *dot){
-    const char *a=dot;
-    while(a>begin&&(isalpha((unsigned char)a[-1])||a[-1]=='.'))a--;
-    static const char *const titles[]={
-        "mr","mrs","ms","mx","dr","prof","rev","fr","sr","jr","st","mt",
-        "gen","rep","sen","gov","pres","capt","sgt","lt","col","maj","cmdr","adm",
-        "hon","messrs","mme","mlle"
-    };
-    if(isupper((unsigned char)*a))for(size_t i=0;i<sizeof titles/sizeof *titles;i++)if(abbreviation_span(a,dot,titles[i]))return true;
-    if(abbreviation_span(a,dot,"e.g")||abbreviation_span(a,dot,"i.e"))return true;
-    const char *next=dot+1;while(isspace((unsigned char)*next))next++;
-    const char *previous=a;while(previous>begin&&isspace((unsigned char)previous[-1]))previous--;
-    if(a<dot&&dot-a==1&&isupper((unsigned char)a[0])&&isupper((unsigned char)*next)&&
-       (previous==begin||(previous>begin&&previous[-1]=='.')))return true;
-    bool dotted=false,letters=true,uppercase=true;
-    for(const char*p=a;p<dot;p++){
-        if(*p=='.')dotted=true;
-        else if(!isalpha((unsigned char)*p))letters=false;
-        else if(!isupper((unsigned char)*p))uppercase=false;
-    }
-    if(dotted&&letters&&uppercase&&dot-a>=3&&isupper((unsigned char)*next))return true;
-    static const char *const months[]={"jan","feb","mar","apr","jun","jul","aug","sep","sept","oct","nov","dec"};
-    for(size_t i=0;i<sizeof months/sizeof *months;i++)if(abbreviation_span(a,dot,months[i])&&isdigit((unsigned char)*next))return true;
-    return false;
-}
 static size_t protected_len(const Knowledge *k,const char *base,const char *s,bool relations){
     size_t max=0;
     for(size_t i=0;i<k->alias_count;i++){
@@ -120,7 +87,7 @@ static size_t lang_segments(const char *text,char **parts,size_t cap,bool notes)
         if(w){if(depth==16)goto fail;stack[depth++]=close;p+=w;continue;}
         size_t end=0;
         if(!depth){if(at(p,"。")||at(p,"！")||at(p,"？")||(notes&&at(p,"；")))end=3;
-            else if(*p=='?'||*p=='!'||*p=='\n'||(notes&&*p==';')||(*p=='.'&&(!p[1]||isspace((unsigned char)p[1]))&&!lang_abbreviation_period(begin,p)))end=1;}
+            else if(*p=='?'||*p=='!'||*p=='\n'||(notes&&*p==';')||(*p=='.'&&(!p[1]||isspace((unsigned char)p[1]))))end=1;}
         if(!end){p++;continue;}
         p+=end;char *part=chat_slice(begin,(size_t)(p-begin));if(!part)goto fail;trim_inplace(part);
         if(*part){if(n==cap){free(part);goto fail;}parts[n++]=part;}else free(part);
