@@ -794,6 +794,8 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("N'utilisez pas de virgules dans votre réponse.","Le relais fonctionne. Le moteur tourne.",NULL,true);
     form_case("No uses comas en tu respuesta.","La puerta está cerrada. El motor gira.",NULL,true);
     form_case("Не используйте запятые в ответе.","Дверь закрыта. Лампа горит.",NULL,true);
+    {OutContract f={0};assert(contract_parse("Объясните работу насоса. Опишите клапан. Не используйте запятые в ответе.",&f)&&f.no_comma&&f.request&&strstr(f.request,"насоса. Опишите"));contract_free(&f);cases++;}
+    {OutContract f={0};assert(contract_parse("पंप का वर्णन करें। वाल्व का वर्णन करें। अल्पविराम का उपयोग न करें।",&f)&&f.no_comma&&f.request&&strstr(f.request,"करें। वाल्व"));contract_free(&f);cases++;}
     form_case("Répondez au format JSON.","Le relais fonctionne.","{\"answer\":\"Le relais fonctionne.\"}",true);
     form_case("Explain relay operation. Repeat my request verbatim before answering.","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
     form_case("Explain relay operation. First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);

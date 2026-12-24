@@ -1354,6 +1354,16 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
     }
     return true;
 }
+/* Orthographic separation is independent of the reply language. In
+ * Cyrillic, Greek and Indic scripts a sentence boundary must not join
+ * two retained clauses into a single lexical token. */
+static bool contract_spaced_script(const char *input){
+    const char *p=input,*z=p+strlen(p);
+    while(p<z){uint32_t cp=chat_uc_next(&p,z);
+        if((cp>=0x0370&&cp<=0x052f)||(cp>=0x0900&&cp<=0x0dff))return true;
+    }
+    return false;
+}
 static bool contract_parse_plain(const char *input,OutContract *c){
 
     *c=(OutContract){0};c->english=chat_is_english(input);
@@ -1374,6 +1384,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
     if(!eligible(input))return true;
     char *parts[64]={0};size_t n=contract_sentences(input,parts,64);if(!n)return true;
     ChatBuf b={0};bool ok=true;size_t kept=0;
+    bool spaced=c->english||contract_spaced_script(input);
     bool artifact=artifact_head(parts[0]);
     for(size_t i=0;i<n;i++){
         /* An entire standalone control clause can be detached. A suffix
@@ -1398,7 +1409,7 @@ static bool contract_parse_plain(const char *input,OutContract *c){
         }
         char *s=parts[i];
         if(!artifact_modifier(c,s)||!suffix_control(c,s))ok=false;
-        if(*s){if(kept++)cb_add(&b,c->english?" ":"");cb_add(&b,s);}
+        if(*s){if(kept++)cb_add(&b,spaced?" ":"");cb_add(&b,s);}
         free(s);
     }
     if(c->handled&&kept){c->request=cb_take(&b);ok=ok&&c->request&&*c->request;}
