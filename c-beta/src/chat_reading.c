@@ -4291,6 +4291,34 @@ static char *question_bind_answer(const Knowledge*k,const ReadIndex*index,const 
     if(span_raw_is(answer,"the")&&lexical_nominal_plural(answer[na-1].stem))return NULL;
     return question_bind_topic(question,index->recent_answer);
 }
+/* Bind a final object pronoun only when the accepted object answer,
+ * the immediately preceding object-gap question, and the current location
+ * question share the same explicit subject and predicate. */
+static char *question_bind_recent_object(const Knowledge*k,const ReadIndex*index,const char*question){
+    if(!index->recent_question||!index->recent_answer||!question)return NULL;
+    SpanWord prior[96],answer[96],next[96];
+    size_t np=span_words(index->recent_question,prior,96),na=span_words(index->recent_answer,answer,96),nn=span_words(question,next,96);
+    if(np<4||np==96||na==0||na>6||nn<4||nn==96||!span_raw_is(next,"where")||
+       !span_raw_is(prior,"what")||(!span_raw_is(prior+1,"did")&&!span_raw_is(prior+1,"does")&&!span_raw_is(prior+1,"do")))return NULL;
+    if(!safe_subject(index->recent_answer)||local_person(k,answer,0,na)||span_raw_is(prior+np-1,"do"))return NULL;
+    for(size_t i=0;i<na;i++)if(pronoun(answer[i].stem)||span_preposition(answer+i))return NULL;
+    if(!span_finite_action(k,prior+np-1,false)&&!span_finite_action(k,prior+np-1,true))return NULL;
+    for(size_t i=2;i+1<np;i++)if(span_preposition(prior+i)||
+       span_finite_action(k,prior+i,true)||span_finite_action(k,prior+i,false))return NULL;
+    if(!span_raw_is(next+nn-1,"it")||!span_finite_action(k,next+nn-2,false)||
+       !chat_equal(prior[np-1].stem,next[nn-2].stem))return NULL;
+    char *prior_subject=span(prior[2].a,prior[np-2].z);
+    char *next_subject=span(next[2].a,next[nn-3].z);
+    bool same_subject=prior_subject&&next_subject&&np_equal(prior_subject,next_subject);
+    free(prior_subject);free(next_subject);
+    if(!same_subject)return NULL;
+    for(size_t i=2;i+2<nn;i++)if(span_preposition(next+i)||
+       span_finite_action(k,next+i,true)||span_finite_action(k,next+i,false))return NULL;
+    ChatBuf out={0};
+    bool ok=cb_addn(&out,question,(size_t)(next[nn-1].a-question))&&
+        cb_add(&out,"the ")&&cb_add(&out,index->recent_answer)&&cb_add(next[nn-1].z);
+    if(!ok){free(out.s);return NULL;}return cb_take(&out);
+}
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
     if(!index->recent_question)return NULL;
     char *answer_bound=question_bind_answer(k,index,question);if(answer_bound)return answer_bound;
@@ -4308,7 +4336,11 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
         }
     }
     char *bound=question_bind_topic(question,index->question_focus);
+    char *object_bound=question_bind_recent_object(k,index,bound?bound:question);
+    if(object_bound){free(bound);return object_bound;}
     if(bound)return bound;
+    object_bound=question_bind_recent_object(k,index,question);
+    if(object_bound)return object_bound;
     SpanWord old[96],q[96];size_t n=span_words(index->recent_question,old,96),m=span_words(question,q,96);
     if(n<3||n==96||m<3||m==96)return NULL;
     size_t aux=0;while(aux<n&&!read_aux_do(old+aux)&&!read_aux_be(old+aux))aux++;
