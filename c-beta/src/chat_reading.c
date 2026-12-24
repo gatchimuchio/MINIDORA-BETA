@@ -399,9 +399,23 @@ static bool parse_clause(const Knowledge *k,ReadIndex *r,EventGraph *events,cons
     *recognized=false;bool ok=true,used=false;
     if(!safe_clause(clause))return true;
     if(chat_is_english(clause)){
+        const char *comma=strchr(clause,',');
+        size_t prefix=at(clause,"because ")?8:at(clause,"due to ")?7:0;
+        if(prefix&&comma){
+            char *reason=span(clause+prefix,comma),*main=chat_trim(comma+1);
+            if(!reason||!main){free(reason);free(main);return false;}
+            finish(reason);ok=add_event(k,r,events,main,source,*reason?reason:NULL,false,recognized);
+            free(reason);free(main);return ok;
+        }
         const char *because=find(clause," because ");
         if(because){char *main=span(clause,because),*reason=chat_trim(because+9);if(!main||!reason){free(main);free(reason);return false;}finish(reason);
             ok=add_event(k,r,events,main,source,*reason?reason:NULL,false,recognized);free(main);free(reason);return ok;}
+        const char *due=find(clause," due to ");
+        if(due){char *main=span(clause,due),*reason=chat_trim(due+8);if(!main||!reason){free(main);free(reason);return false;}finish(reason);
+            ok=add_event(k,r,events,main,source,*reason?reason:NULL,false,recognized);free(main);free(reason);return ok;}
+        const char *so=find(clause,", so ");
+        if(so){char *reason=span(clause,so),*main=chat_trim(so+5);if(!reason||!main){free(reason);free(main);return false;}finish(reason);
+            ok=add_event(k,r,events,main,source,*reason?reason:NULL,false,recognized);free(reason);free(main);return ok;}
         ok=read_have(r,clause,source,&used);
         if(ok&&!used)ok=read_state(k,r,events,clause,source,&used);
         if(!ok||used){*recognized=used;return ok;}
@@ -1338,7 +1352,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
         const char *s=parts[j];bool negative=find(s," not ")||find(s," never ")||at(s,"not ");
         if(!safe_clause(s)||negative)continue;
         SpanWord w[256];size_t nw=span_words(s,w,256);if(nw==256)continue;
-        char *antecedent=j?read_single_actor(k,parts[j-1]):NULL;
+        char *antecedent=kind==SP_CAUSE&&j?read_single_actor(k,parts[j-1]):NULL;
         for(size_t i=0;i<nw&&ok;i++){
             const char *a=NULL,*z=NULL;size_t anchors=0;
             if(kind==SP_CAUSE){
