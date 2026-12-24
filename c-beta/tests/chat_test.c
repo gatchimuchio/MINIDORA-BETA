@@ -3370,6 +3370,17 @@ int main(void){
     check(extended,"Passage: The tower is about 36 metres high.\nQuestion: Is the tower 35 metres high?","cannot be established",false);
     check(extended,"Passage: The tower is 36 metres high. The tower is 40 metres high.\nQuestion: Is the tower 38 metres high?","cannot be established",false);
     check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower 36 feet high?","cannot be established",false);
+    check(extended,"Passage: Mira did not open the door but closed the window.\nQuestion: What did Mira close?","window",true);
+    check(extended,"Passage: Mira did not open the door and close the window.\nQuestion: What did Mira close?","cannot be established",false);
+    check(extended,"Passage: Mira, who repaired a latch at noon, went to the station.\nQuestion: When did Mira repair a latch?","noon",true);
+    check(extended,"Passage: Mira, a local carpenter, repaired the latch at noon.\nQuestion: When did Mira repair the latch?","noon",true);
+    check(extended,"Passage: Mira, who might repair a latch at noon, went to the station.\nQuestion: When did Mira repair a latch?","cannot be established",false);
+    check(extended,"Passage: Mira was given a letter by Dario.\nQuestion: What did Dario give Mira?","letter",true);
+    check(extended,"Passage: Dario sent Mira a package.\nQuestion: What did Dario send Mira?","package",true);
+    check(extended,"Passage: Dario sent a package to Mira.\nQuestion: What did Dario send to Mira?","package",true);
+    check(extended,"Passage: Mira might be given a letter by Dario.\nQuestion: What did Dario give Mira?","cannot be established",false);
+    check(extended,"Passage: The repair of the engine took three hours.\nQuestion: How long did repairing the engine take?","three hours",true);
+    check(extended,"Passage: The repair of the engine took three hours.\nQuestion: How long did repairing the pump take?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

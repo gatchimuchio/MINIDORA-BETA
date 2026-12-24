@@ -4429,6 +4429,86 @@ static bool reading_independent_clause(const Knowledge*k,const char*source,const
     }
     evidence_free(&local);free(clause);return ok;
 }
+/* A coordinate or nonrestrictive clause carries the same subject
+ * without spelling it twice. Compile each asserted predicate with that
+ * subject before selecting the requested role. Negative scope is not
+ * distributed through an ordinary conjunction. */
+static bool reading_shared_matrices(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t i=0;i<n&&ok;i++){
+        const char*s=parts[i];
+        if(strpbrk(s,"?;:()\"")||strstr(s,"“")||!safe_clause(s))continue;
+        const char*split=find(s," but ");bool contrast=split!=NULL;
+        if(!split)split=find(s," yet "),contrast=split!=NULL;
+        if(!split)split=find(s," and ");
+        if(split){
+            const char*right=split+5;
+            if(find(right," and ")||find(right," but ")||find(right," yet "))continue;
+            char*left=span(s,split);if(!left){ok=false;break;}
+            bool neg=find(left," not ")||find(left," never ")||find(left,"n't");
+            bool valid=projection_scope(left)||(contrast&&neg&&polar_assertion_scope(left,true));
+            /* Reported or nonfactive negative matrices are not
+               permitted to lend their subject to another predicate. */
+            if(neg&&(find(left," want ")||find(left," intend ")||find(left," plan ")||
+                find(left," try ")||find(left," hope ")||find(left," think ")||
+                find(left," believe ")||find(left," to ")||find(left," and ")))valid=false;
+            char*actor=valid?projection_actor(k,left):NULL;
+            SpanWord w[96];size_t nw=span_words(right,w,96);
+            char*other=projection_actor(k,right);
+            if(actor&&!other&&nw>=2&&nw<96&&w[0].a==right&&projection_finite(k,w,true)&&
+                projection_scope(right)&&local_proposition(right)){
+                ChatBuf b={0};ok=cb_fmt(&b,"%s %s",actor,right);
+                if(ok){
+                    char*va=projection_actor(k,b.s);
+                    if(va&&np_equal(va,actor)){
+                        if(!neg)ok=reading_independent_clause(k,s,left,left+strlen(left),q,e,polar);
+                        if(ok)ok=reading_independent_clause(k,s,b.s,b.s+b.n,q,e,polar);
+                    }
+                    free(va);
+                }
+                free(b.s);
+            }
+            free(actor);free(other);free(left);
+            continue;
+        }
+        if(!projection_scope(s)||!local_proposition(s))continue;
+        const char*comma=strchr(s,',');if(!comma)continue;
+        const char*rel=comma+1;while(isspace((unsigned char)*rel))rel++;
+        size_t skip=at(rel,"who ")?4:at(rel,"which ")?6:0;
+        const char*close=strchr(rel,',');if(!close||strchr(close+1,','))continue;
+        char*ante=span(s,comma);if(!ante){ok=false;break;}
+        if(!safe_subject(ante)||pronoun(ante)||(!proper(ante)&&article(ante)==ante)){free(ante);continue;}
+        ChatBuf matrix={0},relative={0};
+        ok=cb_fmt(&matrix,"%s%s",ante,close+1);
+        if(ok&&skip)ok=cb_fmt(&relative,"%s %.*s",ante,(int)(close-rel-skip),rel+skip);
+        if(ok){
+            char*ma=projection_actor(k,matrix.s),*ra=skip?projection_actor(k,relative.s):NULL;
+            /* A nominal appositive must be a bounded noun phrase,
+               not a participial/adverbial or hypothetical clause. */
+            bool appos=false;
+            if(!skip){
+                char*nom=span(rel,close);
+                if(!nom)ok=false;
+                else{
+                    SpanWord w[48];size_t nw=span_words(nom,w,48);
+                    appos=nw>=2&&nw<48&&span_article(w)&&safe_subject(nom);
+                    for(size_t j=1;j<nw&&appos;j++)if(local_prep(w+j)||projection_finite(k,w+j,true))appos=false;
+                }
+                free(nom);
+            }
+            if(ok&&ma&&np_equal(ma,ante)&&((ra&&np_equal(ra,ante))||appos)){
+                ok=reading_independent_clause(k,s,matrix.s,matrix.s+matrix.n,q,e,polar);
+                if(ok&&ra)ok=reading_independent_clause(k,s,relative.s,relative.s+relative.n,q,e,polar);
+            }
+            free(ma);free(ra);
+        }
+        free(ante);free(matrix.s);free(relative.s);
+    }
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);return ok;
+}
+
 /* Factive discourse connections are not conditional scope. Connective
  * ownership is parsed before projecting either asserted clause. The
  * independent reader verifies the actual participant and relation;
@@ -5037,6 +5117,94 @@ static bool reading_container_state(const Knowledge*k,const char*body,const char
     if(e->n)*polar=true;
     return ok;
 }
+/* Transfer frames keep agent, recipient and theme distinct under
+ * active and recipient-passive alternations. The grammar selects a
+ * source role rather than guessing from the order of nouns. */
+static const char*transfer_lemma(const Knowledge*k,const SpanWord*w,unsigned form){
+    static const char*const verbs[]={"give","send","offer","award","lend","show","hand","grant","mail","pay","teach","promise","sell","bring","pass","present"};
+    char*surface=span(w->a,w->z);if(!surface)return NULL;
+    LexVerbs v={0};bool ok=lexical_verbs(k,surface,&v);free(surface);
+    if(ok)for(size_t i=0;i<sizeof verbs/sizeof *verbs;i++){LexVerb x={0};if(lexical_select(&v,form,verbs[i],&x)&&x.known)return verbs[i];}
+    return NULL;
+}
+static bool transfer_np(const Knowledge*k,const SpanWord*w,size_t a,size_t z){
+    if(a>=z||z-a>12)return false;
+    char*t=span(w[a].a,w[z-1].z);if(!t)return false;
+    bool ok=safe_subject(t)&&!pronoun(t)&&(proper(t)||span_article(w+a));
+    free(t);
+    for(size_t j=a+1;j<z&&ok;j++)if(local_prep(w+j)||read_aux_be(w+j)||read_aux_do(w+j))ok=false;
+    (void)k;return ok;
+}
+static bool reading_transfer_frame(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<5||nq==96||!span_raw_is(q,"what")||!read_aux_do(q+1))return true;
+    unsigned tense=span_raw_is(q+1,"did")?LX_PAST:span_raw_is(q+1,"does")?LX_THIRD:LX_BASE;
+    size_t verb=2;const char*lemma=NULL;
+    for(;verb+1<nq;verb++)if((lemma=transfer_lemma(k,q+verb,LX_BASE)))break;
+    if(!lemma||verb==2||verb+1>=nq)return true;
+    size_t recipient=verb+1;if(span_raw_is(q+recipient,"to"))recipient++;
+    if(!transfer_np(k,q,2,verb)||!transfer_np(k,q,recipient,nq))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t np=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<np&&ok&&!limited;i++){
+        const char*s=parts[i];if(!projection_scope(s)||!local_proposition(s)||strchr(s,','))continue;
+        SpanWord w[96];size_t n=span_words(s,w,96);if(n<5||n==96)continue;
+        for(size_t v=1;v+2<n&&ok&&!limited;v++){
+            const char*actual=transfer_lemma(k,w+v,tense);
+            size_t a=0,z=0;
+            if(actual&&!strcmp(actual,lemma)&&transfer_np(k,w,0,v)&&local_same_np(k,q+2,verb-2,w,v)){
+                /* Double object or explicit to-recipient realization. */
+                for(size_t j=v+2;j<n;j++)if(span_raw_is(w+j,"to")&&local_same_np(k,q+recipient,nq-recipient,w+j+1,n-j-1)){
+                    a=v+1;z=j;break;
+                }
+                if(!z)for(size_t j=v+2;j<n;j++)if(transfer_np(k,w,v+1,j)&&local_same_np(k,q+recipient,nq-recipient,w+v+1,j-v-1)){
+                    a=j;z=n;break;
+                }
+            }else if(read_aux_be(w+v)&&v+3<n&&
+                     ((tense==LX_PAST&&(span_raw_is(w+v,"was")||span_raw_is(w+v,"were")))||
+                      (tense!=LX_PAST&&(span_raw_is(w+v,"is")||span_raw_is(w+v,"are"))))){
+                actual=transfer_lemma(k,w+v+1,LX_PART);
+                if(!actual||strcmp(actual,lemma)||!transfer_np(k,w,0,v)||!local_same_np(k,q+recipient,nq-recipient,w,v))continue;
+                for(size_t j=v+3;j+1<n;j++)if(span_raw_is(w+j,"by")&&transfer_np(k,w,j+1,n)&&local_same_np(k,q+2,verb-2,w+j+1,n-j-1)){
+                    a=v+2;z=j;break;
+                }
+            }
+            if(z>a&&transfer_np(k,w,a,z)){
+                if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                ok=local_add(e,w,a,z,s,LOCAL_OBJECT);
+            }
+        }
+    }
+    for(size_t i=0;i<np;i++)free(parts[i]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
+/* Deverbal nouns and gerunds refer to the same stated event when the
+ * base lemma and its explicit operand are retained. Only the duration
+ * complement of that event is projected, not a nearby scalar. */
+static bool reading_nominal_duration(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<6||nq==96||!span_raw_is(q,"how")||!span_raw_is(q+1,"long")||!span_raw_is(q+2,"did")||!span_raw_is(q+nq-1,"take"))return true;
+    char*gerund=span(q[3].a,q[3].z);if(!gerund)return false;
+    LexVerbs v={0};LexVerb chosen={0};bool valid=lexical_verbs(k,gerund,&v)&&lexical_select(&v,LX_ING,NULL,&chosen)&&chosen.known;free(gerund);
+    if(!valid)return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t np=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<np&&ok&&!limited;i++){
+        const char*s=parts[i];if(!projection_scope(s)||!local_proposition(s))continue;
+        SpanWord w[96];size_t n=span_words(s,w,96),a=0;if(n<6||n==96)continue;
+        if(span_article(w))a++;
+        if(!span_raw_is(w+a,chosen.lemma)||!span_raw_is(w+a+1,"of"))continue;
+        for(size_t j=a+3;j+2<n;j++){
+            if(!span_raw_is(w+j,"took")||!local_same_np(k,q+4,nq-5,w+a+2,j-a-2))continue;
+            size_t z=measure_number_end(w,j+1,n);
+            if(z==j+1||z+1!=n||measure_unit(w+z)!=RMEASURE_TIME)continue;
+            if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+            ok=local_add(e,w,j+1,z+1,s,LOCAL_COUNT);
+        }
+    }
+    for(size_t i=0;i<np;i++)free(parts[i]);
+    free(parts);if(limited)evidence_free(e);return ok;
+}
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
     bool ok=reading_document_query(g,body,q,e);
@@ -5064,6 +5232,9 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_anaphoric_candidates(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_factive_matrices(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_shared_matrices(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_transfer_frame(k,body,q,e);
+    if(ok&&!e->n)ok=reading_nominal_duration(k,body,q,e);
     if(ok&&!e->n)ok=reading_temporal_role(k,body,q,e);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
