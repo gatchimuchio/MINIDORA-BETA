@@ -3027,6 +3027,13 @@ static bool local_scope_asserted(const Knowledge*k,const SpanWord*w,size_t a,siz
     }
     return true;
 }
+/* Manner adverbs describe how a performed action proceeds, distinct
+ * from its time, frequency, certainty or discourse position. */
+static bool local_manner(const SpanWord*w){
+    static const char*const terms[]={"quickly","slowly","carefully","carelessly","quietly","loudly","softly","gently","roughly","smoothly","steadily","rapidly","swiftly","easily","badly","well","happily","sadly","angrily","calmly","eagerly","reluctantly","patiently","politely","rudely","silently","noisily","gracefully","awkwardly","deliberately","accidentally","skillfully","skilfully","firmly","loosely","tightly","closely","openly","secretly","briskly","cautiously","fearfully","boldly","cheerfully","nervously","desperately","frantically"};
+    for(size_t j=0;j<sizeof terms/sizeof *terms;j++)if(span_raw_is(w,terms[j]))return true;
+    return false;
+}
 static bool local_question_clause(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,
     size_t a,size_t v,size_t pe,size_t z,const char*source,LocalRole role,size_t aux,size_t ca,size_t cz,Evidence*e){
     if(a>=v||v>=z||pe>z||a>=nw||z>nw||!local_scope_asserted(k,w,a,v))return true;
@@ -3099,6 +3106,9 @@ static bool local_question_clause(const Knowledge*k,const SpanWord*q,size_t nq,c
             }
             continue;
         }
+        if(role==LOCAL_METHOD&&tail==nq&&ae<v&&local_manner(w+v-1)){
+            if(!local_add(e,w,v-1,v,source,role))return false;
+        }
         /* A modifier is tied to the requested event: the remaining
            question arguments must precede it or be independently aligned. */
         for(size_t j=pe;j<z;j++){
@@ -3115,7 +3125,7 @@ static bool local_question_clause(const Knowledge*k,const SpanWord*q,size_t nq,c
             if(reason&&j+2<z&&span_raw_is(w+j,"in")&&span_raw_is(w+j+1,"order")&&span_raw_is(w+j+2,"to")){match=true;start=j+2;}
             if(reason&&j+1<z&&span_raw_is(w+j,"so")&&span_raw_is(w+j+1,"that")){match=true;start=j+2;}
             if(method&&(span_raw_is(w+j,"by")||span_raw_is(w+j,"with")||span_raw_is(w+j,"using"))&&j+1<z){match=true;start=j+1;}
-            if(method&&span_adverb(k,w+j)&&!local_function(w+j)&&tail==nq&&j+1==z){
+            if(method&&span_adverb(k,w+j)&&!local_function(w+j)&&tail==nq&&(j+1==z||(j==pe&&local_manner(w+j)))){
                 if(!local_add(e,w,j,j+1,source,role))return false;
             }
             if(!match||start>=z)continue;
@@ -4313,6 +4323,17 @@ static bool causal_pair(const Knowledge*k,const char*effect_a,const char*effect_
     bool matched=false,ok=true;
     if(*effect&&*cause&&safe_clause(effect)&&safe_clause(cause)&&!at(cause,"if ")&&!at(cause,"unless ")&&!at(cause,"whether ")){
         ok=causal_effect(k,effect,probe,&matched);
+        if(ok&&!matched&&local_proposition(cause)&&local_proposition(effect)){
+            SpanWord w[96];size_t nw=span_words(effect,w,96);
+            int kind=0,ref=nw>1&&nw<96?chain_pronoun(w):0;
+            char*actor=ref?chain_nominal_actor(k,cause,&kind):NULL;
+            if(actor&&chain_matches(kind,ref)){
+                ChatBuf projected={0};ok=cb_fmt(&projected,"%s%s",actor,w[0].z);
+                if(ok)ok=causal_effect(k,projected.s,probe,&matched);
+                free(projected.s);
+            }
+            free(actor);
+        }
         if(ok&&matched&&e->n<CHAT_EVIDENCE_MAX)ok=evidence_add(e,cause,"提示資料（明示因果・目的関係の作用照合）",source,"reading-causal-edge-v1");
     }
     free(effect);free(cause);return ok;
@@ -4854,6 +4875,168 @@ static bool reading_document_query(const DocGraph*g,const char*body,const char*q
     if(ok&&summary&&*summary)ok=evidence_add(e,summary,"提示資料（原文の要点抽出）",body,"reading-document-topic-v1");
     free(summary);return ok;
 }
+/* Ownership and emotional state are relations, not surface synonyms
+ * between arbitrary words. All selected operands come from asserted
+ * source matrices and share the original sentence as evidence. */
+static bool reading_ownership(const Knowledge*k,const char*body,const char*qtext,Evidence*e,bool*polar){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);
+    if(n<3||n==96)return true;
+    bool whose=span_raw_is(q,"whose"),own=false;
+    for(size_t h=1;h<n;h++)if(span_raw_is(q+h,"own")||span_raw_is(q+h,"owns")||span_raw_is(q+h,"owned"))own=true;
+    if(!whose&&!own)return true;
+    bool closed=read_aux_do(q),ok=true,limited=false;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);
+        if(nw<4||nw==256)continue;
+        for(size_t v=1;v+2<nw&&v<=16&&ok&&!limited;v++){
+            size_t oa=0,oz=v,pa=v+2,pz=nw;bool past=false;
+            if((span_raw_is(w+v,"belongs")||span_raw_is(w+v,"belonged"))&&span_raw_is(w+v+1,"to")){
+                past=span_raw_is(w+v,"belonged");
+            }else if(read_aux_be(w+v)&&v+4<nw&&span_raw_is(w+v+1,"the")&&span_raw_is(w+v+2,"owner")&&span_raw_is(w+v+3,"of")){
+                pa=0;pz=v;oa=v+4;oz=nw;past=span_raw_is(w+v,"was")||span_raw_is(w+v,"were");
+            }else continue;
+            if(oa>=oz||pa>=pz||read_clause_boundary(w[oa].a,w[oz-1].z)||read_clause_boundary(w[pa].a,w[pz-1].z))continue;
+            bool clean=true;
+            for(size_t h=oa;h<oz;h++)if(local_prep(w+h)||pronoun(w[h].stem))clean=false;
+            for(size_t h=pa;h<pz;h++)if(local_prep(w+h)||pronoun(w[h].stem))clean=false;
+            if(!clean)continue;
+            char*object=span(w[oa].a,w[oz-1].z),*owner=span(w[pa].a,w[pz-1].z);
+            if(!object||!owner){free(object);free(owner);ok=false;break;}
+            if(!safe_subject(object)||!safe_subject(owner)){free(object);free(owner);continue;}
+            Evidence local={0};
+            if(whose){
+                size_t aux=1;while(aux<n&&!read_aux_be(q+aux))aux++;
+                if(aux==n&&n>1&&local_same_np(k,q+1,n-1,w+oa,oz-oa)){
+                    ok=evidence_add(&local,owner,"明示所有関係",s,"reading-ownership-v1");
+                }else if(aux>1&&aux+1<n){
+                    /* Attributive restrictions must be present on the same
+                     * source nominal. A distinct property assertion is
+                     * not silently inferred from ownership. */
+                    size_t head=oz-1;
+                    if(local_word(k,q+aux-1,w+head)){
+                        bool match=true;
+                        for(size_t h=aux+1;h<n;h++){
+                            bool hit=false;for(size_t m=oa;m<head;m++)if(local_word(k,q+h,w+m))hit=true;
+                            if(!hit)match=false;
+                        }
+                        for(size_t h=1;h+1<aux;h++){
+                            bool hit=false;for(size_t m=oa;m<head;m++)if(local_word(k,q+h,w+m))hit=true;
+                            if(!hit)match=false;
+                        }
+                        if(match&&past==(span_raw_is(q+aux,"was")||span_raw_is(q+aux,"were")))ok=evidence_add(&local,owner,"明示所有・属性関係",s,"reading-ownership-v1");
+                    }
+                }
+            }else if(span_raw_is(q,"who")&&(span_raw_is(q+1,"owns")||span_raw_is(q+1,"owned"))&&
+                     past==span_raw_is(q+1,"owned")&&local_same_np(k,q+2,n-2,w+oa,oz-oa)){
+                if(local_person(k,w,pa,pz))ok=evidence_add(&local,owner,"明示所有関係",s,"reading-ownership-v1");
+            }else if(span_raw_is(q,"what")&&read_aux_do(q+1)&&span_raw_is(q+n-1,"own")&&n>=4&&
+                     past==span_raw_is(q+1,"did")&&local_same_np(k,q+2,n-3,w+pa,pz-pa)){
+                ok=evidence_add(&local,object,"明示所有関係",s,"reading-ownership-v1");
+            }else{
+                ChatBuf projected={0};char*verb=NULL;
+                unsigned form=past?LX_PAST:LX_THIRD;
+                char*owner_head=span(w[pz-1].a,w[pz-1].z);
+                if(!past&&owner_head&&lexical_nominal_plural(owner_head))form=LX_BASE;
+                free(owner_head);
+                if(lexical_realize(k,"own",form,&verb)){
+                    ok=cb_fmt(&projected,"%s %s %s.",owner,verb,object);
+                    if(ok&&closed)ok=reading_local_polar(k,projected.s,qtext,&local);
+                    if(ok&&!closed)ok=reading_local_query(k,projected.s,qtext,&local);
+                }
+                free(verb);free(projected.s);
+            }
+            for(size_t h=0;h<local.n&&ok;h++){
+                if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                ok=evidence_add(e,local.e[h].value,"提示資料（明示された所有者と所有対象）",s,"reading-ownership-v1");
+            }
+            evidence_free(&local);free(object);free(owner);
+        }
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);
+    if(limited)evidence_free(e);
+    if(e->n)*polar=closed;
+    return ok;
+}
+static bool feeling_quality(const SpanWord*w){
+    static const char*const terms[]={"happy","sad","afraid","scared","frightened","terrified","angry","upset","worried","anxious","nervous","excited","surprised","disappointed","pleased","delighted","relieved","proud","ashamed","embarrassed","lonely","bored","confused","tired","exhausted","sleepy","hungry","thirsty","sick","ill","unwell","dizzy","weak","strong","comfortable","uncomfortable","miserable","joyful","cheerful","grateful","hopeful","helpless","hopeless","frustrated","depressed","calm","relaxed","content","unhappy","uneasy","alarmed","puzzled","satisfied","unsatisfied","hurt","cold","hot","warm","painful"};
+    for(size_t j=0;j<sizeof terms/sizeof *terms;j++)if(span_raw_is(w,terms[j]))return true;
+    return false;
+}
+static bool reading_feeling_state(const Knowledge*k,const char*body,const char*qtext,Evidence*e){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);
+    if(n<4||n==96||!span_raw_is(q,"how")||(!read_aux_do(q+1)&&!read_aux_be(q+1))||(!span_raw_is(q+n-1,"feel")&&!span_raw_is(q+n-1,"feeling")))return true;
+    bool past=span_raw_is(q+1,"did")||span_raw_is(q+1,"was")||span_raw_is(q+1,"were");
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        for(size_t v=1;v+1<nw&&v<=12&&ok&&!limited;v++){
+            if(!local_same_np(k,q+2,n-3,w,v))continue;
+            bool stated=read_aux_be(w+v)||span_raw_is(w+v,"felt")||span_raw_is(w+v,"feels")||span_raw_is(w+v,"feel");
+            bool old=span_raw_is(w+v,"was")||span_raw_is(w+v,"were")||span_raw_is(w+v,"felt");
+            if(!stated||old!=past)continue;
+            size_t a=v+1;if(span_raw_is(w+a,"feeling"))a++;
+            size_t b=a;while(b<nw&&(span_raw_is(w+b,"very")||span_raw_is(w+b,"extremely")||span_raw_is(w+b,"quite")||span_raw_is(w+b,"really")||span_raw_is(w+b,"rather")||span_raw_is(w+b,"so")))b++;
+            if(b>=nw||!feeling_quality(w+b))continue;
+            size_t z=b+1;
+            while(z+1<nw&&span_raw_is(w+z,"and")&&feeling_quality(w+z+1))z+=2;
+            if(z<nw&&!local_prep(w+z))continue;
+            if(z<nw&&span_raw_is(w+z,"but"))continue;
+            if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+            ok=local_add(e,w,a,z,s,LOCAL_DESC);
+        }
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);
+    if(limited)evidence_free(e);
+    return ok;
+}
+/* A physical container's explicitly empty or nonempty state establishes
+ * existence within it. A missing mention is not a negative assertion. */
+static bool reading_container_state(const Knowledge*k,const char*body,const char*qtext,Evidence*e,bool*polar){
+    SpanWord q[96];size_t n=span_words(qtext,q,96);
+    if(n<3||n==96||!read_aux_be(q))return true;
+    bool exist=n>=5&&span_raw_is(q+1,"there")&&(span_raw_is(q+2,"anything")||span_raw_is(q+2,"something"))&&span_raw_is(q+3,"in");
+    bool empty=span_raw_is(q+n-1,"empty");
+    if(!exist&&!empty)return true;
+    size_t a=exist?4:1,z=exist?n:n-1;
+    if(a>=z)return true;
+    char*head=span(q[z-1].a,q[z-1].z);if(!head)return false;
+    LexSenses senses={0};bool container=lexicon_narrow(k->lexicon,head,"container",&senses)&&senses.n&&!senses.limited;free(head);
+    if(!container)return true;
+    bool past=span_raw_is(q,"was")||span_raw_is(q,"were"),ok=true,limited=false;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(!local_proposition(s))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<3||nw==256)continue;
+        for(size_t v=1;v+1<nw&&v<=12&&ok&&!limited;v++){
+            if(!local_same_np(k,q+a,z-a,w,v))continue;
+            bool known=false,has=false;
+            if(read_aux_be(w+v)&&span_raw_equal(q,w+v)&&v+2==nw){
+                if(span_raw_is(w+v+1,"empty"))known=true;
+                else if(span_raw_is(w+v+1,"full"))known=has=true;
+            }else if((past&&span_raw_is(w+v,"contained"))||(!past&&(span_raw_is(w+v,"contains")||span_raw_is(w+v,"contain")))){
+                if(read_clause_boundary(w[v+1].a,w[nw-1].z))continue;
+                bool valid=true;for(size_t h=v+1;h<nw;h++)if(local_prep(w+h)||span_raw_is(w+h,"no")||span_raw_is(w+h,"nothing")||span_raw_is(w+h,"zero")||span_raw_is(w+h,"only"))valid=false;
+                if(valid){size_t amount=0;const char*rest=NULL;char*amount_text=NULL;bool quantified=quantity_prefix(w[v+1].a,&amount,&rest,&amount_text);free(amount_text);
+                    if(!quantified||amount){known=has=true;}}
+            }
+            if(known){if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                ok=evidence_add(e,has==exist?"一致":"反証","提示資料（容器の明示内容・空状態）",s,"reading-container-state-v1");}
+        }
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);
+    if(limited)evidence_free(e);
+    if(e->n)*polar=true;
+    return ok;
+}
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
     bool ok=reading_document_query(g,body,q,e);
@@ -4886,6 +5069,9 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
     if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_governed_content(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_ownership(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_feeling_state(k,body,q,e);
+    if(ok&&!e->n)ok=reading_container_state(k,body,q,e,&r->polar);
     r->handled=e->n>0;
     return ok;
 }

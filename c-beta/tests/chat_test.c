@@ -3256,6 +3256,18 @@ int main(void){
     check(extended,"Passage: The gardener repaired a fence. He washed the car. He purchased a compass.\nQuestion: Did he buy a compass?","Yes",true);
     check(extended,"Passage: The gardener repaired a fence. He washed the car. He purchased a compass. The teacher walked home.\nQuestion: Did he buy a compass?","cannot be established",false);
     check(extended,"Passage: The gardener repaired a fence. He met a doctor. He purchased a compass.\nQuestion: Did he buy a compass?","cannot be established",false);
+    check(extended,"Passage: The girl was very tired, so she sat down.\nQuestion: Why did the girl sit down?","The girl was very tired",true);
+    check(extended,"Passage: The girl spoke to the nurse, so she sat down.\nQuestion: Why did the girl sit down?","cannot be established",false);
+    check(extended,"Passage: The boy was frightened.\nQuestion: How did the boy feel?","frightened",true);
+    check(extended,"Passage: The boy might be frightened.\nQuestion: How did the boy feel?","cannot be established",false);
+    check(extended,"Passage: The boy walked slowly to the station.\nQuestion: How did the boy walk?","slowly",true);
+    check(extended,"Passage: The box was empty.\nQuestion: Was there anything in the box?","No",true);
+    check(extended,"Passage: The box contained bolts.\nQuestion: Was the box empty?","No",true);
+    check(extended,"Passage: The box contained bolts.\nQuestion: Was there anything in the box?","Yes",true);
+    check(extended,"Passage: The box might contain bolts.\nQuestion: Was there anything in the box?","cannot be established",false);
+    check(extended,"Passage: The red bicycle belonged to Mira.\nQuestion: Whose bicycle was red?","Mira",true);
+    check(extended,"Passage: The red bicycle belongs to Mira.\nQuestion: Does Mira own the bicycle?","Yes",true);
+    check(extended,"Passage: Mira is the owner of the bicycle.\nQuestion: Who owns the bicycle?","Mira",true);
     exact_document(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the violin?","12");
     check(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the piano?","cannot be established",false);
     exact_document(extended,"Passage: When Ava was 15 years old, Ava repaired a latch.\nQuestion: How old was Ava when she repaired a latch?","15");
