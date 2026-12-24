@@ -3465,6 +3465,12 @@ int main(void){
      doc_graph_cursor_commit(g,&cur);evidence_free(&e);DocAnswer a={0};
      assert(doc_graph_context_query(g,"When?",&e,&a)&&e.n&&strstr(e.e[0].value,"Tuesday"));
      free(a.focus);evidence_free(&e);doc_graph_free(g);kb_close(&k);}
+    {MdChat *series=md_chat_open(&config);assert(series);
+     check(series,"Passage: Lina inspected the valve, repaired the gauge, and replaced the switch.\nQuestion: What did Lina replace?","switch",true);
+     check(series,"Passage: Lina inspected the valve and repaired the gauge and replaced the switch.\nQuestion: What did Lina repair?","gauge",true);
+     check(series,"Passage: Lina inspected the valve, the gauge, and the switch.\nQuestion: Did Lina repair the switch?","cannot be established",false);
+     check(series,"Passage: Lina repaired the pump. Her favorite tool was a wrench.\nQuestion: What was Lina's favorite tool?","wrench",true);
+     md_chat_close(series);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
