@@ -894,20 +894,8 @@ static bool span_adverb(const Knowledge *k,const SpanWord *w){
 static bool span_present_action(const Knowledge*k,const SpanWord*actual,const SpanWord*base){
     return span_inflected(k,actual,base,LX_BASE)||span_inflected(k,actual,base,LX_THIRD);
 }
-static bool span_actual_form(const Knowledge*k,const SpanWord*actual,unsigned form){
-    char *surface=span(actual->a,actual->z);if(!surface)return false;
-    LexVerbs verbs={0};bool found=lexical_verbs(k,surface,&verbs)&&!verbs.limited,match=false;
-    if(found)for(size_t i=0;i<verbs.count;i++)if(verbs.candidates[i].known){
-        LexVerb selected={0};
-        if(lexical_select(&verbs,form,verbs.candidates[i].lemma,&selected)&&selected.known){match=true;break;}
-    }
-    free(surface);return match;
-}
 static bool span_query_action_match(const Knowledge*k,const SpanWord*query,const SpanWord*source,bool past){
-    if(!span_actual_form(k,query,LX_BASE))return false;
-    bool source_form=past?span_actual_form(k,source,LX_PAST):
-        (span_actual_form(k,source,LX_BASE)||span_actual_form(k,source,LX_THIRD));
-    if(!source_form)return false;
+    if(!span_finite_action(k,query,false)||!span_finite_action(k,source,past))return false;
     if(past?span_past(k,source,query):span_present_action(k,source,query))return true;
     return local_predicate_align(k,query,source);
 }
@@ -920,7 +908,7 @@ static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,c
     if(aux>=nq||aux+2>=nq)return false;
     bool past=span_raw_is(q+aux,"did");
     for(size_t v=aux+2;v<nq;v++){
-        if(!span_actual_form(k,q+v,LX_BASE))continue;
+        if(!span_finite_action(k,q+v,false))continue;
         size_t subject_n=v-aux-1;
         if(!subject_n)continue;
         for(size_t sv=start+1;sv<nw;sv++){
@@ -1360,7 +1348,8 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 bool past=at(question,"what was ")||at(question,"what were ")||at(question,"who was ");
                 if(past!=(at(w[i].a,"was ")||at(w[i].a,"were ")))continue;
                 if(i+1<nw){a=w[i+1].a;z=s+strlen(s);for(const char *x=a;*x;x++)if(*x==';'||at(x," because ")||at(x," but ")){z=x;break;}}
-            }else if(kind==SP_OBJECT&&i>0&&span_query_action_match(k,q+nq-1,w+i,past_action)&&
+            }else if(kind==SP_OBJECT&&i>0&&
+                     ((span_eq(q+nq-1,w+i)&&span_finite_action(k,w+i,past_action))||span_query_action_match(k,q+nq-1,w+i,past_action))&&
                      (span_all(q,nq,w,nw,i+1,&anchors)||(nq>3&&span_subject_description(q+2,nq-3,w,i)))&&
                      (nq<=3||read_actor_scope_compatible(q+2,nq-3,w,i))){
                 /* Final question predicate aligned to the source verb;
