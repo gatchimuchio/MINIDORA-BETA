@@ -1225,7 +1225,8 @@ static bool explicit_lexical_control(OutContract*c,const char*raw){
         if(polite)p=polite;
         const char*q=locale_take(p,x->negative);bool n=q!=NULL;
         if(!q)q=locale_take(p,x->positive);
-        if(!q)continue;q=locale_space(q);
+        if(!q)continue;
+        q=locale_space(q);
         const char*w=locale_take(q,x->word),*a=locale_take(q,x->letter);
         if(w&&!*locale_space(w)){g=x;neg=n;}
         else if(a&&!*locale_space(a)){g=x;neg=n;measure=OM_CHAR;}
