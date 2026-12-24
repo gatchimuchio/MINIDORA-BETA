@@ -5,6 +5,38 @@ requirements audit, not a score-driven roadmap. It supersedes an ad hoc
 practice of selecting isolated additions from benchmark failures, without
 changing the owner's original requirements or the freeze boundary.
 
+## Modular capability expansion (owner direction, 2026-12-24 JST)
+
+Add reusable capability providers rapidly, rather than requiring a complete
+global module design before construction. Where accumulated providers need
+routing, ordering, reconciliation or selection, add a coordinating provider
+while retaining the existing HDS decision boundary. Local module work must
+not change frozen implementations, embed evaluation examples/answers or
+alter official scoring.
+
+Follow public evaluation task requirements to acquire missing capabilities;
+measure with the official scorer at suitable intervals, not as an objective
+in itself. The following are capability acquisition and measurement sources,
+not separate product modes:
+
+| Capability | Evaluation requirements |
+| --- | --- |
+| Meaning extraction, contextual question answering | CoQA, QuAC, SQuAD 2.0, DROP |
+| Long context and memory | LongBench, LoCoMo |
+| Request interpretation and constraints | IFEval, Multi-IF, COLLIE |
+| Comparison, inference and consistency | MNLI, ANLI |
+| Meaning transformation | CNN/DailyMail, XSum, WMT, FLORES-200 |
+| Information acquisition and integration | HotpotQA, BrowseComp |
+| Natural-language composition | WritingBench |
+| External operation and feedback | BFCL |
+| Transfer of the same capabilities to programming languages | HumanEval, MBPP |
+
+These are reference requirements; listing them does not assert implementation
+or official measurement. CoQA is the initial focus. Quantity combination
+and enumeration extraction are shared reading/inference capabilities, not
+benchmark-specific modes. Existing HDS, Japanese canonical coordinates and
+the frozen source boundary remain unchanged.
+
 ## 1. Requirement and scope
 
 The owner requires free natural-language conversational responses and

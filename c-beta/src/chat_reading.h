@@ -39,6 +39,8 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
 bool reading_abbreviation_query(const Knowledge*k,const char*body,const char*q,Evidence*out,DocAnswer*r);
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r);
+bool reading_count_enumeration(const Knowledge*k,const char*theme,const char*noun,const char*doc,Evidence*out);
+bool reading_quantity_reason(const Knowledge*k,ReadIndex*index,const EventGraph*events,const char*question,Evidence*out);
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);

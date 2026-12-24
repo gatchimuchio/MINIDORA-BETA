@@ -1124,6 +1124,27 @@ static void retained_writer_acceptance(void){
 static void coordinated_reading_acceptance(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *c=md_chat_open(&config);assert(c);
+    /* Independent source quantities can be compared, subtracted and summed
+       without modifying the decision actor or the source document. */
+    exact_document(c,"Passage: Lina had 12 bolts. Rami had 5 bolts.\nQuestion: Who had more bolts, Lina or Rami?","Lina");
+    exact_document(c,"How many fewer bolts did Rami have than Lina?","7");
+    exact_document(c,"How many more bolts did Lina have than Rami?","7");
+    exact_document(c,"How many bolts did Lina and Rami have in total?","17");
+    exact_document(c,"Who had fewer bolts, Lina or Rami?","Rami");
+    check(c,"Passage: Lina had 12 bolts. Rami had 5 nuts.\nQuestion: Who had more bolts, Lina or Rami?","cannot be established",false);
+    check(c,"Passage: Lina had 12 bolts. Lina had 19 bolts. Rami had 5 bolts.\nQuestion: How many more bolts did Lina have than Rami?","cannot be established",false);
+    check(c,"Passage: Lina had 12 bolts. Rami had 5 bolts.\nQuestion: How many more bolts did Rami have than Lina?","cannot be established",false);
+    exact_document(c,"Passage: Lina had a red bolt and a blue bolt. Rami had a small bolt, a large bolt, and a green bolt.\nQuestion: How many bolts did Lina have?","2");
+    exact_document(c,"How many bolts did Rami have?","3");
+    exact_document(c,"Who had more bolts, Lina or Rami?","Rami");
+    exact_document(c,"How many bolts did Lina and Rami have in total?","5");
+    exact_document(c,"Passage: Nara bought 16 screws. Olin bought 9 screws.\nQuestion: Who bought more screws, Nara or Olin?","Nara");
+    exact_document(c,"How many more screws did Nara buy than Olin?","7");
+    { Evidence e={0};
+      assert(reading_count_enumeration(&c->knowledge,"a fake dog and a small dog","dogs","source",&e)&&e.n==0);
+      evidence_free(&e);
+    }
+    check(c,"Passage: Nara had a red bolt or a blue bolt.\nQuestion: How many bolts did Nara have?","cannot be established",false);
     check(c,"Passage: Neri, who calibrated a compass, polished a brass case.\nQuestion: What did Neri calibrate?","compass",true);
     check(c,"What did Neri polish?","brass case",true);
     /* A passive patient's grammatical subject, not its by-agent,

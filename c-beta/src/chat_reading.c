@@ -156,7 +156,8 @@ static bool noun_equal(const char *a,const char *b){
     if(m>2&&n==m+2&&ends(a,"es")&&at(a,b))return true;
     return false;
 }
-static bool count_value(const char *theme,const char *noun,const char *doc,Evidence *e){
+static bool count_value(const Knowledge*k,const char *theme,const char *noun,const char *doc,Evidence *e){
+    size_t previous=e->n;
     const char *a=theme;
     for(;;){
         const char *z=find(a," and ");const char *comma=NULL;
@@ -170,7 +171,7 @@ static bool count_value(const char *theme,const char *noun,const char *doc,Evide
         if(valid&&noun_equal(rest,noun)){if(!evidence_add(e,value,"提示資料（明示数量）",doc,"reading-quantity-v1")){free(value);free(part);return false;}}
         free(value);free(part);if(!z)break;a=z+skip;while(*a==' ')a++;
     }
-    return true;
+    return e->n!=previous||reading_count_enumeration(k,theme,noun,doc,e);
 }
 /* Source event, including a passive realization or an explicit causal
  * main-clause. Keep original proof, not the reconstructed surface. */
@@ -564,7 +565,7 @@ static bool count_event(const Knowledge *k,const EventGraph *events,const char *
     char *noun=span(a,z);if(!noun)return false;ChatBuf b={0};cb_fmt(&b,"What%s",z);EventPlan p={0};bool ok=!b.failed&&event_plan(k,b.s,events,&p);
     if(ok&&p.handled&&!p.ambiguous&&p.count==1&&p.frames[0].ask==EV_THEME){
         Evidence temp={0};ok=event_query(k,events,&p.frames[0],&temp);
-        for(size_t i=0;i<temp.n&&ok;i++)ok=count_value(temp.e[i].value,noun,temp.e[i].document,e);
+        for(size_t i=0;i<temp.n&&ok;i++)ok=count_value(k,temp.e[i].value,noun,temp.e[i].document,e);
         if(ok&&e->n){r->handled=true;ok=focus_result(r,p.frames[0].role[EV_AGENT]);}
         evidence_free(&temp);
     }
@@ -704,7 +705,7 @@ bool reading_index_query(const Knowledge *k,ReadIndex *index,const EventGraph *e
         }else if(reading_value(index,o,&q)&&!o->negative){
             bool excluded=false;for(size_t j=0;j<index->count;j++)if(index->items[j].negative&&identity(o,&index->items[j]))excluded=true;
             if(excluded){r->conflict=true;continue;}
-            if(q.count)ok=count_value(o->value,q.value,o->source,e);
+            if(q.count)ok=count_value(k,o->value,q.value,o->source,e);
             else ok=evidence_add(e,q.inverse?o->subject:o->value,"提示資料（明示関係）",o->source,"reading-state-v1");
             if(ok&&e->n)ok=focus_result(r,o->subject);
         }

@@ -1,11 +1,11 @@
 # Dialogue and writing observations
 
-These were originally external diagnostic observations only. The owner now
-requests maximum attainable scores on the code-checked evaluations as an
-additional verification gate, not the development purpose. Development
-requirements remain ordinary natural-language dialogue and text creation. No benchmark question, answer,
-rubric or response is embedded in the runtime or product tests. No LLM is used
-by the runtime.
+Development follows benchmark task requirements directly to acquire reusable
+capabilities, then uses official scoring at suitable intervals as a scale
+of current capability. Scores are not the product objective. Historical
+verification records below preserve their original context. No benchmark
+question, answer, rubric or response is embedded in the runtime or product
+tests. No LLM is used by the runtime.
 
 ## Fixed baseline, 2026-12-23 JST
 

@@ -1926,6 +1926,11 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         free(extracted.focus);
     }
 
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        ok=reading_quantity_reason(&c->knowledge,index,events,q,e);
+        if(ok&&e->n){typed_read=true;polar=false;use_event=false;unbound_projection=true;}
+    }
+
 reading_decide:
     if(ok&&en&&!polar&&!rd.conflict&&!rd.blocked&&reading_object_role_mismatch(&c->knowledge,q,e)){
         evidence_free(e);free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
