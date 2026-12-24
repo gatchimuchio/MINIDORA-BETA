@@ -1408,6 +1408,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
                 /* Final question predicate aligned to the source verb;
                  * the answer is the following explicit noun phrase. */
                 if(i+1<nw){
+                    if(span_preposition(w+i+1))continue;
                     a=w[i+1].a;z=s+strlen(s);
                     for(const char *p=a;*p;p++)if(*p==','||*p==';'||at(p," because ")||at(p," while ")||at(p," when ")||at(p," after ")||at(p," before ")){z=p;break;}
                     if(at(a,"it")&&span_boundary(a+2))a=NULL;
@@ -3769,8 +3770,8 @@ static char *reading_elliptical(const ReadIndex *index,const char *question){
     bool prior_adjunct=span_raw_is(old,"where")||span_raw_is(old,"when")||span_raw_is(old,"why")||span_raw_is(old,"how");
     bool prior_polar=read_aux_do(old)||read_aux_be(old);
     if(!index->recent_answer||prior_adjunct||(prior_polar&&chat_equal(index->recent_answer,"Yes"))){
-        size_t aux=0;
-        if(span_raw_is(old,"where")||span_raw_is(old,"when")||span_raw_is(old,"why")||span_raw_is(old,"how"))aux=1;
+        size_t aux=span_raw_is(old,"where")||span_raw_is(old,"when")||span_raw_is(old,"why")||
+                   span_raw_is(old,"how")||span_raw_is(old,"what")||span_raw_is(old,"which")||span_raw_is(old,"who");
         if(aux+2>=m||(!read_aux_do(old+aux)&&!read_aux_be(old+aux)))return NULL;
         for(size_t j=aux+1;j<m;j++){
             if(pronoun(old[j].stem)||span_raw_is(old+j,"not")||span_raw_is(old+j,"never")||
