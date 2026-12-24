@@ -802,6 +802,115 @@ static bool locale_comma_control(OutContract *c,const char *fold){
     return false;
 }
 
+/* Localized structural controls compile the same paragraph, emphasis and
+ * divider operators. Distinguish a grammar's fixed instruction tokens
+ * from the opaque literal selected by the user. */
+typedef struct {
+    const char *exist,*highlight,*para,*begin,*word,*divider_subject,*divider_verb,*divider_type;
+} LocaleLayout;
+static const LocaleLayout locale_layouts[]={
+    {"il doit y avoir |il devrait y avoir |il faut ","mettez en évidence |mettez en valeur |surlignez |soulignez |mettez en surbrillance ","le paragraphe |paragraphe "," doit commencer par | devrait commencer par | doit débuter par ","le mot |un mot ","les paragraphes |chaque paragraphe ","sont séparés par |doivent être séparés par |est séparé par ","le séparateur markdown|un séparateur markdown|la ligne horizontale markdown|le diviseur markdown|le séparateur de markdown"},
+    {"debe haber |debería haber |tiene que haber ","resalta |resalte |destaca |destaque ","el párrafo |párrafo "," debe comenzar con | debe empezar con | debería comenzar con ","la palabra |una palabra ","los párrafos |cada párrafo ","se separan con |se separan por |deben separarse con |deben estar separados por ","el separador markdown|un separador markdown|el divisor markdown|el divisor de markdown|el separador de markdown"},
+    {"ci devono essere |ci dovrebbero essere |devono esserci ","evidenzia |evidenzi |metti in evidenza ","il paragrafo |paragrafo "," deve iniziare con | deve cominciare con | dovrebbe iniziare con ","la parola |una parola ","i paragrafi |ogni paragrafo ","sono separati da |devono essere separati da |è separato da ","il separatore markdown|un separatore markdown|il divisore markdown|il separatore di markdown"},
+    {"deve haver |deveria haver |devem existir ","destaque |realce |enfatize ","o parágrafo |parágrafo "," deve começar com | deve iniciar com | deveria começar com ","a palavra |uma palavra ","os parágrafos |cada parágrafo ","são separados por |devem ser separados por |é separado por ","o separador markdown|um separador markdown|o divisor markdown|o divisor de markdown|o separador de markdown"},
+    {"должно быть |должны быть |необходимо ","выделите |выдели |подчеркните ","абзац |параграф "," должен начинаться с | должен начинаться словом | должен начинаться со ","слова |словом ","абзацы |каждый абзац ","разделяются |должны разделяться |разделяется ","разделителем markdown|разделителем в markdown|горизонтальной линией markdown"},
+    {"应有|应该有|必须有|应该包含|应包含","突出显示|强调|高亮|标记","第","段必须以|段应以|段落必须以|段落应以","单词|词语|词","段落|每个段落","之间用|之间使用|使用|用","markdown分隔符|markdown 分隔符|markdown水平线|markdown 水平线"},
+    {"","हाइलाइट करें |उजागर करें |प्रमुखता दें ","अनुच्छेद |पैराग्राफ "," का पहला शब्द | को शुरू करें ","शब्द ","अनुच्छेदों |पैराग्राफों ","को अलग करें |को अलग किया जाए ","मार्कडाउन विभाजक|मार्कडाउन डिवाइडर"}
+};
+static bool locale_layout_tail(const char*p,const char*options){
+    while(*p==' ')p++;
+    if(!*p)return true;
+    const char*q=locale_take(p,options);return q&&!*q;
+}
+/* Convert the cursor in a folded grammatical prefix back to its exact
+ * raw byte boundary. Case-fold expansion is not a valid byte offset. */
+static const char *locale_raw_cursor(const char*raw,const char*fold,const char*cursor){
+    size_t n=(size_t)(cursor-fold);
+    if(n>strlen(raw))return NULL;
+    char *test=chat_uc_map(raw,n,UC_TO_FOLD);
+    bool same=test&&strlen(test)==n&&!memcmp(test,fold,n);free(test);
+    return same?raw+n:NULL;
+}
+static bool locale_layout_control(OutContract*c,const char*raw,const char*fold){
+    static const char*const emphasis_units[]={
+        "section|sections|partie|parties|passages",
+        "sección|secciones|parte|partes|fragmentos",
+        "sezione|sezioni|parte|parti|passaggi",
+        "seção|seções|parte|partes|trechos",
+        "раздел|раздела|разделов|фрагмент|фрагмента|фрагментов|части|частей",
+        "个部分|個部分|个片段|個片段|处|處",
+        "खंड|भाग|हिस्से"
+    };
+    static const char*const emphasis_tails[]={
+        "dans votre réponse avec markdown|dans la réponse avec markdown|avec markdown|en markdown|à l'aide de markdown",
+        "en tu respuesta con markdown|en la respuesta con markdown|con markdown|usando markdown|en markdown",
+        "nella risposta con markdown|nella tua risposta con markdown|con markdown|usando markdown|in markdown",
+        "na sua resposta com markdown|na resposta com markdown|com markdown|usando markdown|em markdown",
+        "в ответе с помощью markdown|в вашем ответе с помощью markdown|с помощью markdown|используя markdown|в markdown",
+        "使用markdown|用markdown|使用 markdown|用 markdown|以markdown|以 markdown",
+        "मार्कडाउन में|मार्कडाउन का उपयोग करके|मार्कडाउन से"
+    };
+    if(strlen(fold)>900||strchr(fold,'?')||find(fold,"？"))return false;
+    for(size_t l=0;l<sizeof locale_layouts/sizeof *locale_layouts;l++){
+        const LocaleLayout*g=locale_layouts+l;const LocaleCountGrammar*ng=locale_counts+l;
+        const char*s=fold,*p=locale_take(s,ng->polite);if(p)s=locale_space(p);
+        p=locale_take(s,g->exist);
+        if(p){
+            size_t n=0;p=locale_space(p);
+            if(locale_quantity(&p,&n,l)&&n&&n<=64){
+                p=locale_space(p);const char*q=locale_take(p,ng->units[1]);
+                if(q&&!*q)return range_add(c,OUT_PARAGRAPHS,n,n);
+            }
+        }
+        /* A highlight verb explicitly authorizes emphasis, not the
+           creation of new content. A format lexeme or exact end is
+           required after the quantity and highlighted unit. */
+        p=locale_take(s,g->highlight);
+        if(p){
+            int mode=0;const char*q=locale_take(locale_space(p),ng->min);
+            if(q){mode=1;p=q;}else if((q=locale_take(locale_space(p),ng->exact)))p=q;
+            size_t n=0;p=locale_space(p);
+            if(locale_quantity(&p,&n,l)&&n&&n<=64){
+                p=locale_space(p);q=locale_take(p,emphasis_units[l]);
+                if(q&&locale_layout_tail(q,emphasis_tails[l]))return range_add(c,OUT_HIGHLIGHTS,n,mode?SIZE_MAX:n);
+            }
+        }
+        p=locale_take(s,g->para);
+        if(p){
+            size_t n=0;if(locale_quantity(&p,&n,l)&&n&&n<=64){
+                const char*q=locale_take(p,g->begin);
+                if(q){
+                    const char*t=locale_take(q,g->word);bool typed=t!=NULL;
+                    if(t)q=t;
+                    const char*a=locale_raw_cursor(raw,fold,locale_space(q));
+                    char*value=NULL;const char*tail=NULL;
+                    if(a&&lexical_operand(a,typed,&value,&tail)){
+                        /* Chinese's postposed start operator is retained,
+                           and no surrounding topic text can be consumed. */
+                        bool endok=l==5?chat_equal(tail,"开头")||chat_equal(tail,"開始")||chat_equal(tail,"开始")||chat_equal(tail,"開頭"):!*tail;
+                        if(endok&&value&&*value&&!strpbrk(value," \r\n\t")){
+                            OutRule r={OS_ALL,OM_PARA_START,(int)n,value,{1,1,true}};
+                            bool ok=rule_insert(c,&r,false)&&range_add(c,OUT_PARAGRAPHS,n,SIZE_MAX);free(value);return ok;
+                        }
+                        free(value);
+                    }
+                }
+            }
+        }
+        p=locale_take(s,g->divider_subject);
+        if(p&&(p=locale_take(locale_space(p),g->divider_verb))&&(p=locale_take(locale_space(p),g->divider_type))){
+            p=locale_space(p);if(*p==':')p=locale_space(p+1);else if(at(p,"："))p=locale_space(p+3);
+            char quote=(*p=='`'||*p=='"'||*p==39)?*p++:0;
+            if(at(p,"***")||at(p,"---")||at(p,"___")){
+                char marker[4];memcpy(marker,p,3);marker[3]=0;p+=3;
+                if(quote&&*p++!=quote)continue;
+                if(!*p){OutRule r={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};return rule_insert(c,&r,false);}
+            }
+        }
+    }
+    return false;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -822,7 +931,9 @@ static bool localized_clause(OutContract *c,const char *raw){
     char *fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
-    bool ok=locale_comma_control(c,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
+    char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
+    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
+    free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
         const char *q=fold+strlen(l->lead),*const ops[]={l->exact,l->min,l->max,l->less,l->more};int mode=-1;
@@ -960,6 +1071,8 @@ static size_t control_quote(const char *base,const char *p,const char **close){
 static size_t control_separator(const char *p){
     if(at(p," and "))return 5;
     if(at(p,", and "))return 6;
+    static const char *const joined[]={" et "," y "," e "," и "," und "," और ","，","、"};
+    for(size_t i=0;i<sizeof joined/sizeof *joined;i++)if(at(p,joined[i]))return strlen(joined[i]);
     if(at(p,"; ")||at(p,", ")||at(p,". "))return 2;
     if(at(p,"、")||at(p,"；"))return 3;
     if(*p=='\n'||*p==';')return 1;
@@ -1033,7 +1146,17 @@ static bool previous_contract(const char *input,OutContract *c){
        contain its own content request. Do not treat a new writing task
        or source payload as this operation. */
     const char *const standalone[]={ "the result must ","the result should ","your result must ","your result should ","the output must ","the output should ","your output must ","your output should ","your text must ","your text should ","the entire response ","your entire response ","the entire answer ","your entire answer ","the entire output ","entire output should be ","there should be ","paragraph ","the first paragraph ","the second paragraph ","the third paragraph ","the fourth paragraph ","the fifth paragraph ","add a postscript ","include a postscript ","at the end of your response, ","respond in ","answer in ","answer with ","finish your response ","finish your answer ","highlight at least ","include a title ","add a title ","include keywords ","do not include keywords ","in your response, ","in your answer, ","your answer must ","start with ","end with ","wrap your response ","wrap your entire response ","include the word ","include the phrase ","include the letter ","do not use ","avoid the word ","use exactly ","use at least ","use at most ","each ","every ","in each ","in every ","format your answer ","format your response ","your response must ","your response should ","the response must ","the answer must ","the text must ","it must ","it should ","include the words ","include the phrases ","avoid the words "};
-    OutContract localized={0};if(json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
+    OutContract localized={0};
+    /* A complete multi-clause standalone control may start with a
+       localized explicit output owner. Only the full conjunction
+       may become an edit; no content clause is silently dropped. */
+    char*fold=chat_uc_map(a,strlen(a),UC_TO_FOLD);bool local_owner=false;
+    if(fold){for(size_t i=0;i<sizeof locale_counts/sizeof *locale_counts&&!local_owner;i++){
+        const char *p=fold,*q=locale_take(p,locale_counts[i].polite);if(q)p=locale_space(q);
+        local_owner=locale_take(p,locale_counts[i].owner)||locale_take(p,locale_layouts[i].exist)||
+            locale_take(p,locale_layouts[i].para)||locale_take(p,locale_layouts[i].highlight)||locale_take(p,locale_layouts[i].divider_subject);
+    }free(fold);}
+    if((local_owner&&clauses(&localized,a,0))||json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
         localized.english=c->english;localized.owner=1;localized.deictic=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);
@@ -1145,7 +1268,7 @@ static bool eligible(const char *input){
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
         if(*p==':'||at(p,"：")){
             if(segment==input)return false; /* ordinary source payload */
-            OutContract c={0};bool ok=response_boundary(&c,segment)||rich_format(&c,segment);
+            OutContract c={0};bool ok=response_boundary(&c,segment)||rich_format(&c,segment)||localized_clause(&c,segment);
             contract_free(&c);return ok;
         }
         if((*p=='.'||*p=='?'||*p=='!'||*p=='\n')&&isspace((unsigned char)p[1])){

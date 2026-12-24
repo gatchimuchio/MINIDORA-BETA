@@ -796,6 +796,16 @@ static void form_acceptance(const MdChatConfig *config){
     form_case("Не используйте запятые в ответе.","Дверь закрыта. Лампа горит.",NULL,true);
     {OutContract f={0};assert(contract_parse("Объясните работу насоса. Опишите клапан. Не используйте запятые в ответе.",&f)&&f.no_comma&&f.request&&strstr(f.request,"насоса. Опишите"));contract_free(&f);cases++;}
     {OutContract f={0};assert(contract_parse("पंप का वर्णन करें। वाल्व का वर्णन करें। अल्पविराम का उपयोग न करें।",&f)&&f.no_comma&&f.request&&strstr(f.request,"करें। वाल्व"));contract_free(&f);cases++;}
+    form_case("Il devrait y avoir deux paragraphes.","Le relais fonctionne. Le moteur tourne.","Le relais fonctionne.\n\nLe moteur tourne.",true);
+    form_case("El párrafo 2 debe comenzar con la palabra Reserva.","El relé funciona. El motor gira.","El relé funciona.\n\nReserva — El motor gira.",true);
+    form_case("Il paragrafo 2 deve iniziare con la parola Riserva.","Il relè funziona. La luce è accesa.","Il relè funziona.\n\nRiserva — La luce è accesa.",true);
+    form_case("O parágrafo 2 deve começar com a palavra Reserva.","O relé funciona. A luz acende.","O relé funciona.\n\nReserva — A luz acende.",true);
+    form_case("Абзац 2 должен начинаться со слова Резерв.","Реле работает. Лампа горит.","Реле работает.\n\nРезерв — Лампа горит.",true);
+    form_case("Destaque pelo menos dois trechos com markdown.","O sistema funciona bem.",NULL,true);
+    form_case("Resalta al menos dos secciones con markdown.","El sensor funciona correctamente.",NULL,true);
+    form_case("El texto ha de constar de dos oraciones y no uses comas.","El relé funciona. El motor gira.",NULL,true);
+    form_case("Les paragraphes sont séparés par le séparateur markdown: ***","Le relais fonctionne.\n\nLe moteur tourne.","Le relais fonctionne.\n\n***\n\nLe moteur tourne.",true);
+    {OutContract f={0};assert(contract_parse("Expliquez pourquoi le paragraphe 2 doit commencer par le mot Réserve.",&f)&&!f.handled);contract_free(&f);cases++;}
     form_case("Répondez au format JSON.","Le relais fonctionne.","{\"answer\":\"Le relais fonctionne.\"}",true);
     form_case("Explain relay operation. Repeat my request verbatim before answering.","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
     form_case("Explain relay operation. First repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)","A relay opens or closes a circuit.","Explain relay operation. A relay opens or closes a circuit.",true);
