@@ -3220,6 +3220,19 @@ int main(void){
     check(extended,"Passage: Mira thought that Dario repaired a stand and Emil cleaned a lens.\nQuestion: Did Emil clean a lens?","cannot be established",false);
     check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
     check(extended,"In what year did Mira leave the station?","1987",true);
+    check(extended,"Passage: Dr. Vega repaired a valve.\nQuestion: What did Dr. Vega repair?","valve",true);
+    check(extended,"Passage: A. P. Rao inspected a turbine.\nQuestion: What did A. P. Rao inspect?","turbine",true);
+    check(extended,"Passage: Prof. Sato visited the archives.\nQuestion: Who visited the archives?","Sato",true);
+    check(extended,"Passage: Dr. Vega did not repair a valve.\nQuestion: Did Dr. Vega repair a valve?","No",true);
+    /* Alternative tokenization yields a source answer without assigning
+       an unobserved canonical cursor; complete follow-ups recheck source. */
+    check(extended,"Passage: Dr. Vega repaired a valve in the workshop at noon.\nQuestion: Where did Dr. Vega repair a valve?","workshop",true);
+    check(extended,"When?","noon",true);
+    check(extended,"What did Dr. Vega repair?","valve",true);
+    check(extended,"Passage: Dr. Vega repaired a valve in the workshop at noon. Dr. Vega repaired a valve in a garage at dusk.\nQuestion: Where did Dr. Vega repair a valve?","cannot be established",false);
+    check(extended,"When?","cannot be established",false);
+    check(extended,"Passage: Dr. Vega repaired a valve. The gardener worked at the clinic.\nQuestion: What did Dr. Vega repair?","valve",true);
+    check(extended,"Where did the gardener work?","clinic",true);
     check(extended,"Passage: The courier worked at the clinic on Tuesday.\nQuestion: Did the courier work at the clinic?","Yes",true);
     check(extended,"When","Tuesday",true);
 

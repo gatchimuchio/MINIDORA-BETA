@@ -19,6 +19,7 @@ typedef struct {
     DocGraph *graph;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
+    /* recent_answer は原文グラフに束縛できる参照座標。全採用回答は accepted に保持。 */
     char *recent_question,*recent_answer,*question_focus;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
@@ -36,6 +37,7 @@ bool reading_polar_exact(const Knowledge *k,const char *body,const char *questio
 bool reading_clause_projection(const Knowledge*k,const char*body,const char*q,Evidence*e,char**focus,bool polar);
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus);
 bool reading_expanded_query(const Knowledge *k,const char *body,const char *question,Evidence *e,bool *polar);
+bool reading_abbreviation_query(const Knowledge*k,const char*body,const char*q,Evidence*out,DocAnswer*r);
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r);
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);

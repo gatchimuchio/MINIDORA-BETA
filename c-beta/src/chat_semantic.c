@@ -71,6 +71,40 @@ bool lang_quote_boundary(const char *begin,const char *close,const char *after){
     }
     return true;
 }
+/* 文中の略称と文終端を区別する。終端の可能性を残す略語は、
+ * 後続の語形だけでは断定しない。敬称・頭文字は後続する固有名、
+ * ドット区切りの略語は後続する小文字・数字で継続を観測する。 */
+bool lang_nonterminal_period(const char*begin,const char*period){
+    if(period<=begin||*period!='.')return false;
+    if(isdigit((unsigned char)period[-1])&&isdigit((unsigned char)period[1]))return true;
+    const char*next=period+1;
+    if(!*next)return false;
+    while(*next==' '||*next=='\t')next++;
+    if(!*next||*next=='\n'||*next=='\r')return false;
+    const char*a=period;
+    while(a>begin&&isalpha((unsigned char)a[-1]))a--;
+    size_t n=(size_t)(period-a);
+    if(!n)return false;
+    if(isupper((unsigned char)*next)){
+        static const char*const title[]={"Mr","Mrs","Ms","Miss","Dr","Prof","Rev","Capt","Lt","Sgt","Gen","Col","Gov","Sen","Rep","Hon","St","Mt"};
+        for(size_t i=0;i<sizeof title/sizeof *title;i++)
+            if(strlen(title[i])==n&&!strncmp(a,title[i],n))return true;
+        if(n==1&&isupper((unsigned char)*a)){
+            const char*prior=a;while(prior>begin&&isspace((unsigned char)prior[-1]))prior--;
+            /* Units and sentence-final capital symbols are not initials
+             * after a numerical or ordinary lowercase operand. */
+            if(prior==begin)return true;
+            if(prior[-1]=='.'&&prior>=begin+2&&isupper((unsigned char)prior[-2]))return true;
+            const char*word=prior;
+            while(word>begin&&isalpha((unsigned char)word[-1]))word--;
+            if(word<prior&&isupper((unsigned char)*word))return true;
+        }
+    }
+    if(n==1&&a>=begin+2&&a[-1]=='.'&&isalpha((unsigned char)a[-2])&&
+       (islower((unsigned char)*next)||isdigit((unsigned char)*next)))return true;
+    if(n==1&&isalpha((unsigned char)period[1])&&period[2]=='.')return true;
+    return false;
+}
 static size_t lang_segments(const char *text,char **parts,size_t cap,bool notes){
     const char *p=text,*begin=text,*stack[16];size_t depth=0,n=0;
     while(*p){

@@ -4432,6 +4432,67 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     r->handled=e->n>0;
     return ok;
 }
+/* 句読点が名称や略称に属する場合のみ、同じ原文の別の字句化を
+ * 構成する。既存観測を置換せず、通常の役割解析が解決しなかった
+ * 場合に原文への根拠付き候補として利用する。 */
+static bool reading_abbreviation_skip(const char*text,const char*p){
+    return *p=='.'&&p>text&&!isdigit((unsigned char)p[-1])&&lang_nonterminal_period(text,p);
+}
+static char *reading_abbreviation_surface(const char*text,bool*changed){
+    ChatBuf b={0};*changed=false;
+    for(const char*p=text;*p;p++){
+        if(reading_abbreviation_skip(text,p)){*changed=true;continue;}
+        if(!cb_addn(&b,p,1)){free(b.s);return NULL;}
+    }
+    return cb_take(&b);
+}
+static char *reading_abbreviation_original(const char*raw,const char*normalized,const char*span_text){
+    const char*found=strstr(normalized,span_text);if(!found||!*span_text)return NULL;
+    size_t start=(size_t)(found-normalized),end=start+strlen(span_text),n=0;
+    const char*a=NULL,*z=NULL;
+    for(const char*p=raw;*p;p++){
+        if(reading_abbreviation_skip(raw,p))continue;
+        if(n==start)a=p;
+        n++;
+        if(n==end){z=p+1;break;}
+    }
+    return a&&z?chat_slice(a,(size_t)(z-a)):NULL;
+}
+bool reading_abbreviation_query(const Knowledge*k,const char*body,const char*q,Evidence*out,DocAnswer*r){
+    bool source_changed=false,question_changed=false;
+    char*source=reading_abbreviation_surface(body,&source_changed);
+    char*question=reading_abbreviation_surface(q,&question_changed);
+    if(!source||!question){free(source);free(question);return false;}
+    if(!source_changed&&!question_changed){free(source);free(question);return true;}
+    DocGraph*g=NULL;Evidence e={0};DocAnswer observed={0};
+    bool ok=doc_graph_build(k,source,&g);
+    if(ok)ok=doc_graph_query(k,g,question,&e,&observed);
+    if(ok&&!e.n&&!observed.blocked&&!observed.conflict){
+        free(observed.focus);observed=(DocAnswer){0};
+        ok=doc_graph_anchor_query(k,g,question,&e);
+    }
+    if(ok&&!e.n&&!observed.blocked&&!observed.conflict){
+        ok=doc_graph_role_polar(k,g,question,&e);observed.polar=e.n>0;
+    }
+    if(ok&&!e.n&&!observed.blocked&&!observed.conflict){
+        free(observed.focus);observed=(DocAnswer){0};
+        ok=reading_semantic_candidates(k,g,source,question,&e,&observed);
+    }
+    if(ok&&!observed.blocked&&!observed.conflict&&e.n){
+        for(size_t i=0;i<e.n&&ok;i++){
+            const char*value=e.e[i].value;
+            /* 再解析の根拠範囲を変更前の原文に戻す。数量・肯否は
+               変換しない。抽出語が原文に対応するときは表記も復元。 */
+            char*doc=reading_abbreviation_original(body,source,e.e[i].document);
+            char*surface=observed.polar?NULL:reading_abbreviation_original(body,source,value);
+            ok=evidence_add(out,surface?surface:value,"提示資料（略称・頭文字を連続させた再解析）",doc?doc:body,"reading-abbreviation-v1");
+            free(doc);free(surface);
+        }
+        if(ok){r->handled=out->n>0;r->polar=observed.polar;
+            r->focus=observed.focus;observed.focus=NULL;}
+    }
+    free(observed.focus);evidence_free(&e);doc_graph_free(g);free(source);free(question);return ok;
+}
 /* A noun-object interrogative cannot be satisfied by a spatial
  * adjunct simply because the source verb shares a polysemous sense.
  * Reported speech and infinitival contents have their own coordinates. */

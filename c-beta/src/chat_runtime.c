@@ -1677,7 +1677,7 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * concise answer is not polluted with a diagnostic transcript. */
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
-    DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
+    DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
     /* Normalize only explicitly equivalent temporal interrogatives.
        Their requested temporal coordinate remains unchanged. Other
@@ -1910,9 +1910,21 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         free(bound);
     }
 
+    if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
+        DocAnswer extracted={0};ok=reading_abbreviation_query(&c->knowledge,doc->text,q,e,&extracted);
+        if(ok&&e->n){
+            typed_read=true;polar=extracted.polar;use_event=false;
+            /* 別字句化されたグラフの根拠は回答を支持するが、その
+               グラフの参加者・事象位置を元のグラフへ移植しない。 */
+            unbound_projection=true;
+        }
+        free(extracted.focus);
+    }
+
 reading_decide:
     if(ok&&en&&!polar&&!rd.conflict&&!rd.blocked&&reading_object_role_mismatch(&c->knowledge,q,e)){
         evidence_free(e);free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        unbound_projection=false;
         DocAnswer extracted={0};ok=reading_semantic_candidates(&c->knowledge,index->graph,doc->text,q,e,&extracted);
         if(ok&&e->n&&reading_object_role_mismatch(&c->knowledge,q,e))evidence_free(e);
         typed_read=e->n>0;polar=extracted.polar;use_event=false;
@@ -1924,14 +1936,14 @@ reading_decide:
         if(reply->resolved){
             const char *v=d.items[0].values[0];
             reply->text=chat_dup(polar?(chat_equal(v,"一致")?tr(en,"はい","Yes"):tr(en,"いいえ","No")):v);
-            if(rd.focus)ok=reading_focus(index,rd.focus);
-            if(rd.event_focus_valid&&rd.event_focus<events->count){events->focus=rd.event_focus;events->focus_valid=true;events->used=true;}
+            if(rd.focus&&!unbound_projection)ok=reading_focus(index,rd.focus);
+            if(!unbound_projection&&rd.event_focus_valid&&rd.event_focus<events->count){events->focus=rd.event_focus;events->focus_valid=true;events->used=true;}
             if(use_event){
                 event_focus_query(events,&ep.frames[0]);
                 const EventFrame *f=&ep.frames[0];const char *focus=f->ask==EV_AGENT?v:f->role[EV_AGENT];
                 if(ok&&focus&&!strchr(focus,','))ok=reading_focus(index,focus);
             }
-            else if(sp.count==1&&sp.frames[0].op==SEM_LOOKUP){
+            else if(!unbound_projection&&sp.count==1&&sp.frames[0].op==SEM_LOOKUP){
                 const char *focus[]={sp.frames[0].subject};sem_focus_set(&doc->focus,focus,1,sp.frames[0].relation);
             }
             if(reply->text){
@@ -1959,8 +1971,12 @@ reading_decide:
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);
     }
 reading_done:
-    if(ok&&record)ok=reading_recent(&c->knowledge,index,doc->text,q,reply->resolved?reply->text:NULL);
-    if(!ok||!reply->resolved){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
+    /* 回答そのものは採用結果・会話履歴に保持済み。recent_answer
+       は後続質問に代入できる座標に限る。別グラフの根拠から得た
+       値でも元の事象との対応が未観測なら、独立の原文照合を要求。 */
+    if(ok&&record)ok=reading_recent(&c->knowledge,index,doc->text,q,
+        reply->resolved&&!unbound_projection?reply->text:NULL);
+    if(!ok||!reply->resolved||unbound_projection){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
     free(cursor_value);free(coordinate_label);
