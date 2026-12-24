@@ -1753,6 +1753,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
+                if(en&&identity.reference_incomplete&&!identity.identity_blocked&&!identity.conflict&&!index->limited&&!e->n&&!identity.context_used){
+                    ok=reading_reference_candidates(&c->knowledge,doc->text,q,e);
+                    if(ok&&e->n){rd.blocked=false;typed_read=true;unbound_projection=true;}
+                }
                 evidence_free(&ie);free(identity.focus);goto reading_decide;
             }
             evidence_free(&ie);free(identity.focus);

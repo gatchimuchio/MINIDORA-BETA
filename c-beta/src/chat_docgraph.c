@@ -1995,7 +1995,7 @@ static bool relation_view(const DocGraph *g,const Clause *src,const DQuery *q,Cl
     return false;
 }
 static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
-    bool possible=false,exact=false,plural=q->open||q->containment||plural_request(q),limited=false;
+    bool possible=false,reference=false,scope_mismatch=false,exact=false,plural=q->open||q->containment||plural_request(q),limited=false;
     Evidence members={0};
     for(size_t i=0;i<g->n;i++){
         const Clause *base=&g->v[i],*c=base;Clause view={0};IdentityProof proof={0};
@@ -2003,7 +2003,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         RefMatch m=query_match(g,c,q,&proof);
         if(m==IDREF_NONE)continue;
         if(c->japanese||c->projection||c->dative||c->multiple_roles||(c->role[RECIP]&&recipient_verb(c->lemma)))r->semantic_used=true;
-        if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;continue;}
+        if(c->scope!=q->c.scope||(c->scope!=S_ASSERT&&(c->scope!=S_MODAL||strcmp(c->modal_word,q->c.modal_word)))){possible=true;scope_mismatch=true;continue;}
         if(m==IDREF_AMBIGUOUS){r->identity_blocked=true;continue;}
         if(q->open&&cursor_unbound(c)){r->identity_blocked=true;continue;}
         char *dimension=q->measure?measure_value(c,q->measure):NULL;
@@ -2011,7 +2011,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
         if(dimension)r->semantic_used=true;
         const char *val=dimension?dimension:q->polar?(c->negative==q->c.negative?"一致":"反証"):answer_role(c,q);
         if(!g->observed&&!q->polar&&!q->open&&val&&q->ask>=0&&participant_role((size_t)q->ask)&&
-           (pron(val)||object_pronoun(val))&&!c->speech){possible=true;r->semantic_used=true;free(dimension);continue;}
+           (pron(val)||object_pronoun(val))&&!c->speech){possible=true;reference=true;if(c->negative!=q->c.negative)scope_mismatch=true;r->semantic_used=true;free(dimension);continue;}
         if(!g->observed&&!q->polar&&q->person&&q->ask==DEST&&!c->role[RECIP]){free(dimension);continue;}
         bool frame_class=false;
         if(projected&&val&&q->class_name&&base->complement==C_RESULTATIVE&&
@@ -2069,7 +2069,7 @@ static bool collect(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r){
     evidence_free(&members);
     if(r->identity_blocked){r->handled=r->blocked=true;if(e->n)r->conflict=true;}
     if(r->conflict||r->identity_blocked){evidence_free(e);free(r->focus);r->focus=NULL;}
-    if(possible&&!exact&&!e->n){r->blocked=true;r->handled=true;}
+    if(possible&&!exact&&!e->n){r->reference_incomplete=reference&&!scope_mismatch&&!r->blocked&&!r->conflict&&!r->identity_blocked&&!g->limited;r->blocked=true;r->handled=true;}
     return true;
 }
 static bool participant(const char *s);
@@ -2325,6 +2325,7 @@ static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer 
                     else if(ok&&next.focus)ok=set_focus(r,next.focus);
                 }
             }else if(!had&&!r->conflict){
+                if(next.blocked)r->reference_incomplete=next.reference_incomplete&&(!r->blocked||r->reference_incomplete);
                 r->handled|=next.handled;r->blocked|=next.blocked;r->identity_blocked|=next.identity_blocked;
                 r->identity_used|=next.identity_used;r->semantic_used|=next.semantic_used;r->lexical_used|=next.lexical_used;r->context_used|=next.context_used;
             }else r->semantic_used|=next.semantic_used;

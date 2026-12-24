@@ -2514,7 +2514,8 @@ static bool read_name_projection(const Knowledge*k,const char*body,const char*q,
         if(e->n>=CHAT_EVIDENCE_MAX)evidence_free(e);
         free(expanded.s);
     }
-    free(name);for(size_t i=0;i<ns;i++)free(parts[i]);free(parts);return ok;
+    free(name);for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);return ok;
 }
 /* 「どの種類の主体が作用したか」を一般の主語欠落質問へ射影する。
  * 求められる種類の根拠は語彙の上位概念関係から独立に照合する。 */
@@ -3481,6 +3482,49 @@ static bool reading_chain_query(const Knowledge*k,const char*body,const char*que
     if(ok&&e->n)*polar=closed;
     return ok;
 }
+/* 未束縛の人物主語を問う場合、先行詞が明示されている連続節の
+ * 同一役割だけを投影する。対象名を抽出候補で上書きしない。
+ * 各原文節を独立検証し、異なる先行詞はHDSの競合判定へ返す。 */
+bool reading_reference_candidates(const Knowledge*k,const char*body,const char*q,Evidence*e){
+    SpanWord ask[96];size_t n=span_words(q,ask,96);
+    if(n<3||n==96||!span_raw_is(ask,"who")||
+       (!span_finite_action(k,ask+1,true)&&!span_finite_action(k,ask+1,false)))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);char*actor=NULL;
+    ChatBuf proof={0};bool ok=true,limited=false;int gender=0;
+    for(size_t i=0;i<ns&&ok&&!limited;i++){
+        const char*s=parts[i];SpanWord w[256];size_t nw=span_words(s,w,256);
+        bool pron=nw>1&&nw<256&&(span_raw_is(w,"he")||span_raw_is(w,"she"));
+        if(pron&&actor&&local_proposition(s)){
+            int g=span_raw_is(w,"he")?1:2;
+            if(gender&&gender!=g){free(actor);actor=NULL;free(proof.s);proof=(ChatBuf){0};gender=0;continue;}
+            gender=g;ChatBuf projected={0};
+            ok=cb_fmt(&projected,"%s%s",actor,w[0].z);
+            if(ok&&proof.n+strlen(s)+1<=CHAT_TEXT_MAX){
+                Evidence local={0};DocGraph*graph=NULL;DocAnswer r={0};
+                ok=doc_graph_build(k,projected.s,&graph);
+                if(ok)ok=doc_graph_query(k,graph,q,&local,&r);
+                if(ok)ok=cb_fmt(&proof,"\n%s",s);
+                if(ok&&!r.blocked&&!r.conflict&&local.n){
+                    for(size_t j=0;j<local.n&&ok;j++)if(np_equal(local.e[j].value,actor)){
+                        if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                        ok=evidence_add(e,actor,"提示資料（主語の明示先行詞）",proof.s,"reading-reference-candidate-v1");
+                    }
+                }
+                free(r.focus);evidence_free(&local);doc_graph_free(graph);
+            }
+            char*next=ok?chain_actor(k,projected.s):NULL;free(projected.s);
+            if(!next||!np_equal(next,actor)||proof.n>CHAT_TEXT_MAX){free(actor);actor=NULL;free(proof.s);proof=(ChatBuf){0};gender=0;}
+            free(next);continue;
+        }
+        free(actor);actor=NULL;free(proof.s);proof=(ChatBuf){0};gender=0;
+        if(!pron&&local_proposition(s)){actor=chain_actor(k,s);if(actor)ok=cb_add(&proof,s);}
+    }
+    free(actor);free(proof.s);for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);
+    if(limited)evidence_free(e);
+    return ok;
+}
 /* Alternative interrogatives ask for an operand, not a yes/no
  * answer. Compile each alternative to the same closed proposition and
  * require source evidence for precisely one. The absence of support
@@ -3882,6 +3926,89 @@ static bool reading_measure_query(const Knowledge*k,const char*body,const char*q
     free(parts);if(limited)evidence_free(e);return ok;
 }
 
+/* 年齢条件付き事象は年齢・主体・事象・時点を一つの座標に
+ * まとめる。年齢が別人物や別事象に帰属する場合は採用しない。 */
+static bool reading_event_age(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<7||n==96||!span_raw_is(q,"how")||!span_raw_is(q+1,"old")||!read_aux_be(q+2))return true;
+    size_t when=4;while(when<n&&!span_raw_is(q+when,"when"))when++;
+    if(when+2>=n)return true;
+    size_t vp=when+2;bool pronominal=span_raw_is(q+when+1,"he")||span_raw_is(q+when+1,"she")||span_raw_is(q+when+1,"they");
+    if(!pronominal){
+        while(vp<n&&!local_finite(k,q+vp))vp++;
+        if(vp==n||!local_same_np(k,q+3,when-3,q+when+1,vp-when-1))return true;
+    }
+    if(!local_finite(k,q+vp))return true;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<ns&&ok&&!limited;i++){
+        const char*src=parts[i];if(!local_proposition(src)||strchr(src,'?'))continue;
+        SpanWord w[256];size_t nw=span_words(src,w,256);if(nw<5||nw==256)continue;
+        size_t a=0,number=0,endnum=0,actor=0,verb=0;
+        if(span_raw_is(w,"at")){
+            a=1;if(a<nw&&span_raw_is(w+a,"the"))a++;
+            if(a>=nw||!span_raw_is(w+a,"age"))continue;
+            number=a+1;if(number<nw&&span_raw_is(w+number,"of"))number++;
+            endnum=measure_number_end(w,number,nw);
+            if(endnum<=number||endnum>=nw)continue;
+            const char*sep=w[endnum-1].z;while(isspace((unsigned char)*sep))sep++;
+            if(*sep!=',')continue;
+            actor=endnum;
+        }else if(span_raw_is(w,"when")){
+            size_t be=2;while(be<nw&&be<15&&!read_aux_be(w+be))be++;
+            if(be>=nw||be>=15||!local_same_np(k,q+3,when-3,w+1,be-1))continue;
+            number=be+1;endnum=measure_number_end(w,number,nw);
+            if(endnum<=number||endnum+2>=nw||!span_raw_is(w+endnum,"years")||!span_raw_is(w+endnum+1,"old"))continue;
+            const char*sep=w[endnum+1].z;while(isspace((unsigned char)*sep))sep++;
+            if(*sep!=',')continue;
+            actor=endnum+2;
+        }else continue;
+        verb=actor+1;while(verb<nw&&verb-actor<16&&!local_finite(k,w+verb))verb++;
+        if(verb>=nw||verb-actor>=16||!local_same_np(k,q+3,when-3,w+actor,verb-actor))continue;
+        if(!local_predicate_align(k,q+vp,w+verb)||!local_tail_match(k,q,vp+1,n,w,verb+1,nw))continue;
+        char*value=span(w[number].a,w[endnum-1].z);if(!value){ok=false;break;}
+        if(e->n==CHAT_EVIDENCE_MAX)limited=true;
+        else ok=evidence_add(e,value,"提示資料（事象時点の年齢）",src,"reading-event-age-v1");
+        free(value);
+    }
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);
+    if(limited)evidence_free(e);
+    return ok;
+}
+/* 名称を照会する受動構文を名前属性へ射影。原文の明示的な
+ * named/called 補語のみを値とし、分類名や別人の名称を代用しない。 */
+static bool reading_named_description(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<4||n==96||!span_raw_is(q,"what")||!read_aux_be(q+1)||
+       (!span_raw_is(q+n-1,"called")&&!span_raw_is(q+n-1,"named")))return true;
+    size_t end=n-1;
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t ns=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t i=0;i<ns&&ok&&!limited;i++){
+        const char*src=parts[i];if(!local_proposition(src)||strchr(src,'?'))continue;
+        SpanWord w[256];size_t nw=span_words(src,w,256);if(nw<4||nw==256)continue;
+        for(size_t be=1;be+2<nw&&be<15&&ok&&!limited;be++){
+            if(!read_aux_be(w+be)||!local_same_np(k,q+2,end-2,w,be))continue;
+            size_t label=be+1;
+            if(span_article(w+label)){
+                label++;while(label<nw&&label-be<7&&!span_raw_is(w+label,"named")&&!span_raw_is(w+label,"called"))label++;
+                if(label>=nw||label-be>=7||!local_person(k,w,be+2,label))continue;
+            }
+            if(label+1>=nw||(!span_raw_is(w+label,"named")&&!span_raw_is(w+label,"called")))continue;
+            size_t z=label+1;while(z<nw&&z-label<=8&&isupper((unsigned char)*w[z].a)&&!pronoun(w[z].stem)&&!local_finite(k,w+z))z++;
+            if(z==label+1)continue;
+            char*name=span(w[label+1].a,w[z-1].z);if(!name){ok=false;break;}
+            if(e->n==CHAT_EVIDENCE_MAX)limited=true;
+            else ok=evidence_add(e,name,"提示資料（明示名称補語）",src,"reading-named-description-v1");
+            free(name);
+        }
+    }
+    for(size_t i=0;i<ns;i++)free(parts[i]);
+    free(parts);
+    if(limited)evidence_free(e);
+    return ok;
+}
 /* Local polar entailment shares the semantic noun/predicate coordinates
  * with extractive reading. Unlike a substring match, a question's
  * participant and argument positions must be accounted for. Negative
@@ -4446,6 +4573,8 @@ static bool reading_document_query(const DocGraph*g,const char*body,const char*q
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
     bool ok=reading_document_query(g,body,q,e);
+    if(ok&&!e->n)ok=reading_event_age(k,body,q,e);
+    if(ok&&!e->n)ok=reading_named_description(k,body,q,e);
     if(ok&&!e->n)ok=reading_measure_query(k,body,q,e);
     if(!ok||e->n){r->handled=e->n>0;return ok;}
     ok=doc_graph_partial_query(k,g,body,q,e,r);

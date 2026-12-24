@@ -763,6 +763,83 @@ static bool locale_output_count(OutContract*c,const char*s){
     return false;
 }
 
+/* 数量条件を表層文型ではなく所有者・操作・比較・数量・単位の
+ * 構成として解く。各語句は入力の辞書項目で、条件の実現は従来と
+ * 同じ OutContract に集約する。未知の主題語を削除しない。 */
+typedef struct {
+    const char *owner,*imperative,*modal,*verb,*glue,*highlight,*bullet,*section;
+} FlexCountLex;
+static const FlexCountLex flex_count_lex[]={
+    {"dans votre réponse|dans la réponse|votre réponse|ta réponse|la réponse|le texte|votre texte|la sortie","veuillez|utilisez|utilise|rédigez|écrivez|répondez|respectez|faites","doit|doivent|devrait|devra|il faut","contenir|comporter|comprendre|inclure|avoir|consister|se composer|constituer","en tout|au total|un total de|au format markdown|en markdown|dans le texte|en|de|des|du|d'|avec|être|est|au|le|la|les","mettez en évidence|surlignez|soulignez","points de liste à puces|éléments de liste à puces|puces markdown|points à puces","sections mises en évidence|sections surlignées|sections"},
+    {"en tu respuesta|en su respuesta|en la respuesta|tu respuesta|su respuesta|la respuesta|el texto|la salida","por favor|utiliza|utilice|usa|use|escribe|escriba|responde|responda|redacta","debe|debería|deberá|tiene que|ha de|deben","contener|incluir|tener|consistir|constar|estar compuesta|estar compuesto","en total|un total de|en formato markdown|en markdown|en el texto|en|de|del|con|ser|el|la|los|las","resalta|resalte|destaca|destaque","puntos de lista con viñetas|elementos con viñetas|viñetas markdown|puntos de viñeta","secciones resaltadas|secciones destacadas|secciones"},
+    {"nella tua risposta|nella risposta|la tua risposta|la risposta|il testo|il risultato|l'output","per favore|usa|utilizza|scrivi|scriva|rispondi|redigi","deve|devono|dovrebbe|dovrà","contenere|includere|avere|consistere|essere composta|essere composto","in totale|un totale di|in formato markdown|in markdown|nel testo|in|di|da|con|essere|il|la|i|le","evidenzia|evidenziare|metti in evidenza","punti elenco puntati|elementi di elenco puntato|punti elenco markdown|punti elenco","sezioni evidenziate|sezioni"},
+    {"em sua resposta|na sua resposta|na resposta|sua resposta|a sua resposta|a resposta|o texto|a saída","por favor|use|utilize|escreva|redija|responda","deve|devem|deverá|deveria|precisa","conter|incluir|ter|consistir|ser composta|ser composto","ao todo|no total|um total de|em formato markdown|em markdown|no texto|em|de|por|com|ser|o|a|os|as","destaque|realce|destacar","itens de lista com marcadores|pontos com marcadores|marcadores markdown|pontos de marcadores","seções destacadas|seções realçadas|seções"},
+    {"в вашем ответе|в ответе|ваш ответ|ответ|текст|результат","пожалуйста|используйте|напишите|сделайте|ответьте|включите","должен|должна|должно|должны|следует|нужно","содержать|включать|состоять|иметь","всего|в общей сложности|в формате markdown|в markdown|в тексте|из|в|с|быть","выделите|выделять|подчеркните","маркированных пунктов|маркированных пункта|пунктов маркированного списка|маркированный пункт","выделенных разделов|выделенных раздела|разделов|раздела"},
+    {"你的回答中|您的回答中|回答中|回复中|在回答中|在回复中|你的回答|您的回答|回答|回复|输出|文本","请|请写|请用|请确保|使用|写出|写","必须|应当|应该|应|需要|须","包含|包括|采用|使用|有|组成","总共|一共|总计|共|用markdown格式|以markdown格式|用markdown|以markdown|格式|中|内|由","突出显示|高亮|强调|标记","个项目符号|个项目列表项|个项目符号列表项|个要点|条项目符号","个高亮部分|个突出显示的部分|个部分|个章节|个段落"},
+    {"आपके उत्तर में|अपने उत्तर में|उत्तर में|आपका उत्तर|उत्तर|जवाब|आपके जवाब में|जवाब में","कृपया|लिखिए|लिखें|दीजिए|दें|करें|कीजिए|सुनिश्चित करें","होने चाहिए|होना चाहिए|होनी चाहिए|चाहिए|होने चाहिये","शामिल करें|शामिल हों|रखें|शामिल|लिखें|हो","कुल मिलाकर|कुल|मार्कडाउन प्रारूप में|मार्कडाउन में|में|से|के|की|का|और","हाइलाइट करें|हाइलाइट|उजागर करें","बुलेट पॉइंट्स|बुलेट पॉइंट|बुलेट बिंदु|बुलेट बिंदुओं","हाइलाइट किए गए अनुभाग|खंड|अनुभाग"},
+    {"in your entire response|in your response|in your answer|in the response|in the answer|your entire response|your whole response|your response|your answer|the response|the answer|the output|your output|the text|your text","please|ensure|make sure|use|write|format|answer|respond|provide|include|contain|there should be|there must be|there shall be","must|should|shall|needs to|need to|has to|required to","contain|include|consist of|have|comprise|composed of|be|using","a total of|in total|in all|overall|in markdown format|using markdown|with markdown|markdown format|in markdown|with markdown syntax|long|in|as|with|of|a|an|the|and","highlight|emphasize|mark as emphasized","markdown bullet points|bullet list items|bulleted list items|bullet points|bullet point|bullets|bullet","highlighted sections|emphasized sections|sections|section"}
+};
+static const char* flex_take(const char*s,const char*options,bool joined){
+    if(!options)return NULL;
+    size_t longest=0;
+    for(const char*p=options;*p;){
+        const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        while(n&&isspace((unsigned char)p[n-1]))n--;
+        if(n>longest&&!strncmp(s,p,n)){
+            unsigned char next=(unsigned char)s[n];
+            if(joined||!next||isspace(next)||next==','||next=='.'||next==';'||next==':'||next=='!'||next=='?')longest=n;
+        }
+        if(!z)break;
+        p=z+1;
+    }
+    return longest?s+longest:NULL;
+}
+static bool flex_output_count(OutContract*c,const char*s){
+    static const char*const english_ops[]={"exactly|precisely","at least|no less than|a minimum of","at most|no more than|a maximum of","less than|fewer than","more than"};
+    static const char*const english_units[]={"sentences|sentence","paragraphs|paragraph","words|word","characters|character","bullet points|bullet point|bullets|bullet","lines|line","numbered list items|numbered list item|numbered items|numbered item","letters|letter","sections|section","titles|title"};
+    static const int ids[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,OUT_LINES,OUT_NUMBERED,OUT_LETTERS,OUT_HIGHLIGHTS,OUT_TITLES};
+    if(strlen(s)>500||strpbrk(s,"\"?:;!\r\n")||find(s,"“")||find(s,"”")||find(s,"「")||find(s,"："))return false;
+    for(size_t l=0;l<sizeof flex_count_lex/sizeof *flex_count_lex;l++){
+        bool joined=l==5,english=l==7;const FlexCountLex*g=flex_count_lex+l;
+        /* 英語は既存の専用文法が処理する。異なる文法による同一
+           条件の二重解釈を防ぎ、他言語の補完経路を分離する。 */
+        if(english)continue;
+        const LocaleCountGrammar*local=english?NULL:locale_counts+l;
+        const char*ops[5];for(int i=0;i<5;i++)ops[i]=english?english_ops[i]:i==0?local->exact:i==1?local->min:i==2?local->max:i==3?local->less:local->more;
+        const char*p=s;bool owner=false,action=false,imperative=false,highlight=false,number=false,comparison=false,fail=false;size_t value=0;int unit=-1,mode=0;
+        for(unsigned tokens=0;*p&&tokens<35;tokens++){
+            while(isspace((unsigned char)*p)||*p==','||at(p,"，")||at(p,"、"))p+=at(p,"，")||at(p,"、")?3:1;
+            if(!*p)break;
+            const char*q=p,*best=NULL;int role=-1,which=-1;
+#define PICK(opts,r,w) do{const char*z=flex_take(p,(opts),joined);if(z&&(!best||z>best)){best=z;role=(r);which=(w);}}while(0)
+            PICK(g->owner,0,0);PICK(g->imperative,1,0);PICK(g->modal,2,0);PICK(g->verb,3,0);PICK(g->glue,4,0);PICK(g->highlight,5,0);
+            for(int i=0;i<5;i++)PICK(ops[i],6,i);
+            for(int i=0;i<10;i++)PICK(english?english_units[i]:local->units[i],7,i);
+            PICK(g->bullet,7,4);PICK(g->section,7,8);
+            if(!english){PICK(local->owner,0,0);PICK(local->imperative,1,0);PICK(local->modal,2,0);PICK(local->verb,3,0);PICK(local->polite,4,0);PICK(local->tails,4,0);}
+            size_t v=0;bool num=english?quantity(&q,&v):locale_quantity(&q,&v,l);
+            if(num&&q>p&&(!best||q>best)&&(joined||!*q||isspace((unsigned char)*q)||*q==',')){best=q;role=8;}
+#undef PICK
+            if(!best){fail=true;break;}
+            if(role==0)owner=true;
+            if(role==1){imperative=true;action=true;}
+            if(role==2||role==3)action=true;
+            if(role==5){highlight=true;imperative=true;action=true;}
+            if(role==6){if(comparison&&mode!=which){fail=true;break;}comparison=true;mode=which;}
+            if(role==7){if(unit>=0){fail=true;break;}unit=which;}
+            if(role==8){if(number){fail=true;break;}number=true;value=v;}
+            p=best;
+        }
+        if(fail||*p||!number||value>100000||unit<0||!action||(!owner&&!imperative)||(unit==8&&!highlight)||(highlight&&unit!=8))continue;
+        size_t lo=value,hi=value;
+        if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=value?0:1;hi=value?value-1:0;}else if(mode==4){lo=value+1;hi=SIZE_MAX;}
+        if(ids[unit]==OUT_BULLETS&&lo)c->bullets=true;
+        if(ids[unit]==OUT_NUMBERED&&lo)c->numbered=true;
+        return range_add(c,ids[unit],lo,hi);
+    }
+    return false;
+}
+
 /* Localized prohibitions of comma punctuation share one output
  * predicate. Owner, operator and punctuation noun are independent.
  * A complete directive is required; quoted examples remain content. */
@@ -934,7 +1011,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold);
+    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;

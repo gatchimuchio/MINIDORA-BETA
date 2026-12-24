@@ -2968,6 +2968,11 @@ int main(void){
      assert(contract_parse("Explain: End your answer with \"All done\".",&f)&&!f.handled);contract_free(&f);cases++;}
     check(extended,"Explain generator. Your response must end with \"All done\".","All done",true);
     OutContract boundary_test={0};
+    assert(contract_controls("Dans votre réponse veuillez inclure un total de 3 paragraphes.",&boundary_test)&&boundary_test.range[OUT_PARAGRAPHS].min==3&&boundary_test.range[OUT_PARAGRAPHS].max==3);
+    contract_free(&boundary_test);
+    assert(contract_controls("En tu respuesta destaca al menos 2 secciones en markdown.",&boundary_test)&&boundary_test.range[OUT_HIGHLIGHTS].min==2&&boundary_test.range[OUT_HIGHLIGHTS].max==SIZE_MAX);
+    contract_free(&boundary_test);
+
     assert(contract_parse("Explain generator. Terminez votre réponse par cette phrase exacte Tout est prêt. Aucun autre mot ne doit suivre cette phrase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Tout est prêt")&&!boundary_test.unparsed_constraint);
     contract_free(&boundary_test);
     assert(contract_controls("Finish your response with this exact phrase Well done!.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Well done!"));
@@ -3196,6 +3201,15 @@ int main(void){
     check(extended,"Where did he go?","station",true);
     check(extended,"Passage: The gardener repaired a fence. He washed the car. He bought a compass.\nQuestion: What did the gardener buy?","compass",true);
     check(extended,"Passage: The gardener repaired a fence. He met a doctor. He bought a compass.\nQuestion: What did the gardener buy?","cannot be established",false);
+    check(extended,"Passage: Mira carried a basket. She repaired a latch.\nQuestion: Who repaired the latch?","Mira",true);
+    check(extended,"Passage: Mira carried a basket. She met Dario. She repaired a latch.\nQuestion: Who repaired the latch?","cannot be established",false);
+    check(extended,"Passage: Mira carried a basket. If she repaired a latch, the cabinet would open.\nQuestion: Who repaired the latch?","cannot be established",false);
+    exact_document(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the violin?","12");
+    check(extended,"Passage: At age 12, Ava learned to play the violin.\nQuestion: How old was Ava when she learned to play the piano?","cannot be established",false);
+    exact_document(extended,"Passage: When Ava was 15 years old, Ava repaired a latch.\nQuestion: How old was Ava when she repaired a latch?","15");
+    check(extended,"Passage: When Ava was 15 years old, Dario repaired a latch.\nQuestion: How old was Dario when he repaired a latch?","cannot be established",false);
+    exact_document(extended,"Passage: The farmer was a man named Luca.\nQuestion: What was the farmer called?","Luca");
+    check(extended,"Passage: The farmer was a man named Luca.\nQuestion: What was the gardener called?","cannot be established",false);
     /* Relation-preserving nominal rewrites and stranded operands. */
     exact_document(extended,"Passage: The gardener's daughter, Nia, opened the gate.\nQuestion: Who is the daughter of the gardener?","Nia");
     exact_document(extended,"Passage: Orla, the chief mechanic of the vessel, inspected a valve.\nQuestion: Who is the vessel's chief mechanic?","Orla");
