@@ -1933,6 +1933,49 @@ static const char *paired_ending(const char*raw,OutContract*c){
     }
     return NULL;
 }
+/* A separator specification consists of a paragraph role, an explicit
+ * separation operation, and a literal horizontal-rule marker. Accept
+ * natural ordering in each language without allowing unrelated prose
+ * or content examples to become a formatting control. */
+static const char *flex_divider_span(const char *raw,char marker[4]){
+    typedef struct{const char*subject,*action,*format,*glue;bool joined;} G;
+    static const G g[]={
+        {"paragraphs|paragraph","separate|separated|divide|divided|delimit|delimited","markdown divider|markdown horizontal rule|horizontal rule|markdown separator|divider|separator","the|a|each|all|between|with|by|using|use|must|should|are|is|be|have to|need to|please|from|one another",false},
+        {"paragraphes|paragraphe","séparez|séparer|séparés|séparé|séparées|délimitez|délimités","séparateur markdown|séparateur de markdown|ligne horizontale markdown|diviseur markdown|séparateur|ligne horizontale","les|le|un|une|des|de|chaque|entre|par|avec|à l'aide de|à l'aide du|en utilisant|sont|est|doivent être|doit être|doivent|soient|être|veuillez|bien",false},
+        {"párrafos|párrafo","separa|separe|separar|separan|separados|separado|separarse|divide|divididos","separador markdown|separador de markdown|divisor markdown|divisor de markdown|línea horizontal markdown|separador|divisor","los|el|un|una|cada|entre|con|por|usando|utilizando|deben|debe|estar|están|se|por favor",false},
+        {"paragrafi|paragrafo","separa|separare|separati|separato|dividi|divisi","separatore markdown|separatore di markdown|divisore markdown|linea orizzontale markdown|separatore|divisore","i|il|un|una|ogni|ciascun|tra|con|da|usando|utilizzando|sono|è|devono|deve|essere|per favore",false},
+        {"parágrafos|parágrafo","separe|separar|separados|separado|separados|divida|divididos","separador markdown|separador de markdown|divisor markdown|divisor de markdown|linha horizontal markdown|separador|divisor","os|o|um|uma|cada|entre|com|por|usando|utilizando|são|é|devem|deve|ser|por favor",false},
+        {"абзацы|абзац|абзацами|абзацев|параграфы|параграфами","разделите|разделять|разделяются|разделяется|разделены|разделён|разделен|разделяйте|отделяйте","разделителем markdown|разделителем в markdown|разделитель markdown|горизонтальной линией markdown|разделителем|разделитель","между|каждый|все|с помощью|при помощи|используя|используйте|должны|должен|быть|пожалуйста|в|формате",false},
+        {"段落|每段","分隔|隔开|隔開|分开|分開|分割|分隔开|分隔開","markdown分隔符|markdown 分隔符|markdown水平线|markdown 水平线|markdown水平線|markdown 水平線|分隔符|分隔線|分隔线","每个|每個|各|之间|之間|用|以|使用|需要|必须|必須|应|應|请|請|将|將|把|来|來|进行|進行|的",true},
+        {"अनुच्छेदों|अनुच्छेद|पैराग्राफों|पैराग्राफ","अलग करें|अलग किया जाए|अलग किए जाएं|अलग किए जाने चाहिए|अलग होना चाहिए|विभाजित करें|विभाजित किया जाए|अलग","मार्कडाउन विभाजक|मार्कडाउन डिवाइडर|मार्कडाउन सेपरेटर|markdown विभाजक|markdown divider|विभाजक|डिवाइडर","प्रत्येक|हर|के|को|में|से|द्वारा|का उपयोग करके|का उपयोग करें|उपयोग करें|बीच|एक|कृपया|चाहिए",false}
+    };
+    const char *v=raw;while(*v&&v-raw<420&&!strchr("\n\r?!",*v)&&!at(v,"。")&&!at(v,"।")){
+        if(at(v,"***")||at(v,"---")||at(v,"___"))break;
+        if(*v=='.')return NULL;
+        v++;
+    }
+    if(v==raw||v-raw>=420||!(at(v,"***")||at(v,"---")||at(v,"___")))return NULL;
+    const char *headend=v;char quote=0;if(headend>raw&&(headend[-1]==96||headend[-1]=='"'||headend[-1]==39))quote=*--headend;
+    char *fold=chat_uc_map(raw,(size_t)(headend-raw),UC_TO_FOLD);if(!fold)return NULL;
+    bool match=false;
+    for(size_t l=0;l<sizeof g/sizeof *g&&!match;l++){
+        const G*x=g+l;const char*p=fold;unsigned flags=0;bool failed=false;
+        for(unsigned n=0;*p&&n<35;n++){
+            while(isspace((unsigned char)*p)||*p==':'||*p==','||at(p,"：")||at(p,"，"))p+=at(p,"：")||at(p,"，")?3:1;
+            if(!*p)break;
+            const char *best=NULL;unsigned role=0;const char*const opts[]={x->subject,x->action,x->format,x->glue};
+            for(unsigned i=0;i<4;i++){const char*q=flex_take(p,opts[i],x->joined);if(q&&(!best||q>best)){best=q;role=1u<<i;}}
+            if(!best){failed=true;break;}flags|=role;p=best;
+        }
+        match=!failed&&!*p&&(flags&3u)==3u;
+    }
+    free(fold);if(!match)return NULL;
+    const char *end=v+3;if(quote){if(*end!=quote)return NULL;end++;}
+    if(*end=='.')end++;else if(at(end,"。")||at(end,"।"))end+=3;
+    else if(*end&&!isspace((unsigned char)*end))return NULL;
+    memcpy(marker,v,3);marker[3]=0;return end;
+}
+
 static bool compound_layout_control(const char *input,OutContract *c,const char **left,const char **right){
     const char *quote=NULL;
     for(const char *p=input;*p;){
@@ -1941,6 +1984,21 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
         if(p==input||isspace((unsigned char)p[-1])||(p-input>=3&&(!memcmp(p-3,"。",3)||!memcmp(p-3,"।",3)))){
             const char *ending=paired_ending(p,c);if(ending){*left=p;*right=ending;return true;}
             char marker[4];const char *end=divider_clause(p,marker);
+            if(!end){
+                const char*ext=flex_divider_span(p,marker);
+                /* New paraphrases initially own a self-contained layout
+                   edit. Mixed content requests retain the existing path
+                   until their clause/owner separation is verified. */
+                if(ext&&!*locale_space(ext)){
+                    bool pure=p==input;
+                    if(!pure){
+                        char*head=chat_slice(input,(size_t)(p-input));OutContract prior={0};
+                        if(head){clean(head);pure=previous_contract(head,&prior)&&prior.range[OUT_PARAGRAPHS].active;free(head);}
+                        contract_free(&prior);
+                    }
+                    if(pure)end=ext;
+                }
+            }
             if(end){
                 OutRule r={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};
                 *left=p;*right=end;return rule_insert(c,&r,false);

@@ -3418,6 +3418,8 @@ int main(void){
     check(extended,"Passage: Mina was the supervisor. Taro was the mechanic.\nQuestion: Who was the supervisor?","Mina",true);
     check(extended,"Passage: The chief engineer repaired the valve. Mina was the chief engineer.\nQuestion: Who was the chief engineer?","Mina",true);
     check(extended,"Passage: Mina was not the supervisor.\nQuestion: Who was the supervisor?","cannot be established",false);
+    {OutContract f={0};assert(contract_parse("Il doit y avoir 2 paragraphes. Séparez les paragraphes à l'aide du séparateur Markdown : ***",&f));assert(f.handled&&f.owner==1&&f.range[OUT_PARAGRAPHS].active&&f.rule_count&&f.rules[0].measure==OM_PARA_DIVIDER);contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Debe haber 3 párrafos. Separa los párrafos usando un separador Markdown: ---",&f));assert(f.handled&&f.owner==1&&f.range[OUT_PARAGRAPHS].active&&f.rule_count&&f.rules[0].measure==OM_PARA_DIVIDER);contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
