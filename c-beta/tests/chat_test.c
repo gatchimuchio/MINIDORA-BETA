@@ -3000,6 +3000,13 @@ int main(void){
     contract_free(&boundary_test);
     assert(contract_parse("Explain generator. Concluye tu respuesta con la siguiente frase Fin del informe. No agregues ningún texto después de esta frase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Fin del informe")&&!boundary_test.unparsed_constraint);
     contract_free(&boundary_test);
+    form_case("Append the phrase \"Inspection complete\" at the end of your answer.","Check the relay.","Check the relay. Inspection complete",true);
+    form_case("Au début de votre réponse, ajoutez la phrase \"Contrôle\".","Vérifiez le relais.","Contrôle Vérifiez le relais.",true);
+    form_case("Agregue la frase \"Fin de revisión\" al final de la respuesta.","Revise el relé.","Revise el relé. Fin de revisión",true);
+    form_case("Alla fine della risposta, aggiungi la frase \"Verifica conclusa\".","Controlla il relè.","Controlla il relè. Verifica conclusa",true);
+    form_case("Adicione a frase \"Revisão terminada\" no final da resposta.","Verifique o relé.","Verifique o relé. Revisão terminada",true);
+    form_case("В конце ответа добавьте фразу \"Проверка завершена\".","Проверьте реле.","Проверьте реле. Проверка завершена",true);
+    {OutContract f={0};assert(contract_parse("Why append the phrase \"Done\" at the end of your answer?",&f)&&!f.handled);contract_free(&f);cases++;}
     check(extended,"Explain generator. End your answer with the following phrase: All done","All done",true);
     check(extended,"Explain generator. Put your entire response in double quotes.","\"generator:",true);
     check(extended,"Passage: Mina opened the valve on Monday.\nQuestion: Did Mina open the valve?","Yes",true);
@@ -3313,6 +3320,11 @@ int main(void){
     check(extended,"Passage: If the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did Mira repair?","cannot be established",false);
     check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira 24 years old?","No",true);
     check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira less than 24 years old?","Yes",true);
+    check(extended,"Passage: After Dario opened the valve, Mira inspected the pump.\nQuestion: What did Mira do after Dario opened the valve?","inspected the pump",true);
+    check(extended,"Passage: After Dario opened the valve, Mira inspected the pump.\nQuestion: What did Dario do before Mira inspected the pump?","opened the valve",true);
+    check(extended,"Passage: Mira inspected the pump after Dario opened the valve.\nQuestion: What did Mira do after Dario opened the valve?","inspected the pump",true);
+    check(extended,"Passage: Mira inspected the pump after Dario opened the valve.\nQuestion: What did Mira do before Dario opened the valve?","cannot be established",false);
+    check(extended,"Passage: Mira might inspect the pump after Dario opened the valve.\nQuestion: What did Mira do after Dario opened the valve?","cannot be established",false);
     check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower 40 metres high?","No",true);
     check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower at least 35 metres high?","Yes",true);
     check(extended,"Passage: The tower is about 36 metres high.\nQuestion: Is the tower 35 metres high?","cannot be established",false);

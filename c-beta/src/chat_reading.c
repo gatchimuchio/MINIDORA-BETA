@@ -4436,6 +4436,92 @@ static bool reading_independent_matrices(const Knowledge*k,const char*body,const
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);return ok;
 }
+/* A temporal question has two propositions: a requested role and an
+ * explicit anchor event. Match the anchor against a source clause before
+ * projecting the missing role of its related clause. Before/after are
+ * inverse relations, whereas when/while are symmetric only at the stated
+ * concurrent event coordinate. No chronological adjacency is inferred. */
+static int temporal_link(const SpanWord*w){
+    if(span_raw_is(w,"after"))return 1;
+    if(span_raw_is(w,"before"))return 2;
+    if(span_raw_is(w,"when"))return 3;
+    if(span_raw_is(w,"while"))return 4;
+    return 0;
+}
+static bool temporal_past_matrix(const Knowledge*k,const char*s){
+    if(!projection_scope(s)||!local_proposition(s))return false;
+    char*actor=projection_actor(k,s);if(!actor)return false;
+    SpanWord w[96],a[32];size_t n=span_words(s,w,96),an=span_words(actor,a,32);free(actor);
+    if(!an||an>=n||an==32||n==96)return false;
+    while(an<n&&span_adverb(k,w+an))an++;
+    return an<n&&(span_raw_is(w+an,"was")||span_raw_is(w+an,"were")||span_raw_is(w+an,"had")||span_finite_action(k,w+an,true));
+}
+static bool temporal_same_anchor(const SpanWord*q,size_t qn,const char*clause){
+    SpanWord w[96];size_t n=span_words(clause,w,96);
+    if(n!=qn||n==96)return false;
+    for(size_t j=0;j<n;j++)if(!span_raw_equal(q+j,w+j))return false;
+    return true;
+}
+static bool reading_temporal_role(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<7||n==96||(!span_raw_is(q,"what")&&!span_raw_is(q,"who")&&!span_raw_is(q,"where")&&!span_raw_is(q,"how")))return true;
+    size_t link=0;int relation=0;
+    for(size_t j=3;j+2<n;j++){int r=temporal_link(q+j);if(r){if(link)return true;link=j;relation=r;}}
+    if(!link)return true;
+    char*anchor=span(q[link+1].a,q[n-1].z);if(!anchor)return false;
+    if(!temporal_past_matrix(k,anchor)){free(anchor);return true;}free(anchor);
+    ChatBuf ask={0};bool ok=cb_addn(&ask,q[0].a,(size_t)(q[link-1].z-q[0].a))&&cb_add(&ask,"?");
+    char**parts=ok?calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts)):NULL;if(!parts){free(ask.s);return false;}
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool limited=false;
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(strchr(s,'?')||strchr(s,'"')||strstr(s,"“"))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<6||nw==256)continue;
+        size_t sep=SIZE_MAX;int rel=0;
+        for(size_t i=0;i<nw;i++){int r=temporal_link(w+i);if(r){if(sep!=SIZE_MAX){sep=SIZE_MAX;break;}sep=i;rel=r;}}
+        if(sep==SIZE_MAX||sep+2>=nw)continue;
+        size_t a=0,z=sep,b=sep+1,end=nw;
+        if(!sep){
+            a=1;z=0;
+            for(size_t i=3;i+2<nw;i++)if(read_clause_boundary(w[i-1].z,w[i].a)){
+                const char*p=w[i-1].z;while(p<w[i].a&&isspace((unsigned char)*p))p++;
+                if(*p==','){z=i;break;}
+            }
+            if(!z)continue;
+            b=z;
+        }
+        if(a>=z||b>=end)continue;
+        char*left=span(w[a].a,w[z-1].z),*right=span(w[b].a,w[end-1].z);
+        if(!left||!right){free(left);free(right);ok=false;break;}
+        if(temporal_past_matrix(k,left)&&temporal_past_matrix(k,right)){
+            /* main R dependent; if the dependent comes first, swap
+               the two surface operands, not the directed relation. */
+            const char*primary=sep?left:right,*dependent=sep?right:left;
+            const char*answer_clause=NULL;
+            if(rel==relation&&temporal_same_anchor(q+link+1,n-link-1,dependent))answer_clause=primary;
+            int inverse=rel==1?2:rel==2?1:rel;
+            if(inverse==relation&&temporal_same_anchor(q+link+1,n-link-1,primary)){
+                if(answer_clause){free(left);free(right);continue;}
+                answer_clause=dependent;
+            }
+            if(answer_clause){
+                Evidence local={0};bool polar=false;
+                ok=reading_independent_clause(k,s,answer_clause,answer_clause+strlen(answer_clause),ask.s,&local,&polar);
+                if(ok&&!local.n){
+                    char*focus=NULL;ok=reading_span_query(k,answer_clause,ask.s,&local,&focus);free(focus);
+                }
+                for(size_t i=0;i<local.n&&ok&&!polar;i++){
+                    if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                    ok=evidence_add(e,local.e[i].value,"提示資料（時間関係で束縛した事象座標）",s,"reading-temporal-role-v1");
+                }
+                evidence_free(&local);
+            }
+        }
+        free(left);free(right);
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);free(ask.s);if(limited)evidence_free(e);return ok;
+}
+
 /* A question's property head, owner and the source's property
  * coordinate can be expressed in different syntactic orders.
  * Reuse the existing nominal relation extractor; do not invent
@@ -4707,6 +4793,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_chain_query(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_factive_matrices(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_temporal_role(k,body,q,e);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
     if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);

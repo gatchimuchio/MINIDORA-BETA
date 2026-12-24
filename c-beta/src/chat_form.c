@@ -337,10 +337,20 @@ static char *case_surface(const OutContract *c,const char *s){
     if(!protected_surface(s)&&(c->uppercase||c->lowercase))return chat_uc_map(s,strlen(s),c->uppercase?UC_TO_UPPER:UC_TO_LOWER);
     return chat_dup(s);
 }
+/* Alphabetic scripts with interword separation must not concatenate
+ * adjacent boundary and content words. The English selector alone does
+ * not identify Cyrillic or Devanagari text. */
+static bool boundary_spaced(const char*s){
+    const char*z=s+strlen(s);
+    while(s<z){uint32_t cp=chat_uc_next(&s,z);
+        if((cp>=0x0370&&cp<=0x052f)||(cp>=0x0900&&cp<=0x0dff))return true;
+    }
+    return false;
+}
 static char *boundaries(const OutContract *c,const char *s){
     ChatBuf b={0};Span a={s,s+strlen(s)};
-    if(c->prefix&&!starts(a,c->prefix))cb_fmt(&b,"%s%s",c->prefix,c->english?" ":"");
-    cb_add(&b,s);if(c->suffix&&!ends(a,c->suffix))cb_fmt(&b,"%s%s",c->english?" ":"",c->suffix);
+    if(c->prefix&&!starts(a,c->prefix))cb_fmt(&b,"%s%s",c->prefix,(c->english||(boundary_spaced(s)&&boundary_spaced(c->prefix)))?" ":"");
+    cb_add(&b,s);if(c->suffix&&!ends(a,c->suffix))cb_fmt(&b,"%s%s",(c->english||(boundary_spaced(s)&&boundary_spaced(c->suffix)))?" ":"",c->suffix);
     char *v=cb_take(&b);if(!v)return NULL;
     if(c->quoted){Span t={v,v+strlen(v)};if(!starts(t,"\"")||!ends(t,"\"")){cb_fmt(&b,"\"%s\"",v);free(v);v=cb_take(&b);if(!v)return NULL;}}
     if(c->json){char *z=json(v);free(v);v=z;}return v;

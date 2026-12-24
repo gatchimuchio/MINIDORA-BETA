@@ -910,6 +910,69 @@ static const char *locale_raw_cursor(const char*raw,const char*fold,const char*c
     bool same=test&&strlen(test)==n&&!memcmp(test,fold,n);free(test);
     return same?raw+n:NULL;
 }
+/* Placement of a literal has three independent operands: the operation,
+ * the response boundary and its original text. Accept both "append X at
+ * the end of the answer" and "at the end of the answer, add X". Only
+ * fully consumed clauses qualify; an explanation about appending does not. */
+static bool localized_literal_placement(OutContract*c,const char*raw,const char*fold){
+    typedef struct {const char*polite,*verb,*typed,*first,*last;} Placement;
+    static const Placement rules[]={
+        {"please ","add |append |insert |write |place ","the exact phrase |the following phrase |the words |the phrase |the word ",
+         "at the beginning of your response|at the beginning of the response|at the beginning of your answer|at the start of your response|at the start of your answer",
+         "at the end of your response|at the end of the response|at the end of your answer|at the end of the answer"},
+        {"veuillez |s'il vous plaît, ","ajoutez |ajoute |insérez |insère |écrivez |écris |placez |place ","la phrase exacte |la phrase suivante |la phrase |les mots |le mot ",
+         "au début de votre réponse|au début de la réponse|au début de ta réponse",
+         "à la fin de votre réponse|à la fin de la réponse|à la fin de ta réponse"},
+        {"por favor, |por favor ","añade |añada |agrega |agregue |incluye |incluya |escribe |escriba |coloca |coloque ","la frase exacta |la siguiente frase |la frase |las palabras |la palabra ",
+         "al comienzo de tu respuesta|al inicio de tu respuesta|al principio de tu respuesta|al comienzo de la respuesta|al principio de la respuesta",
+         "al final de tu respuesta|al final de su respuesta|al final de la respuesta"},
+        {"per favore, |per favore ","aggiungi |aggiunga |inserisci |inserisca |scrivi |scriva |metti ","la frase esatta |la seguente frase |la frase |le parole |la parola ",
+         "all'inizio della tua risposta|all'inizio della risposta",
+         "alla fine della tua risposta|alla fine della risposta"},
+        {"por favor, |por favor ","adicione |acrescente |insira |escreva |coloque ","a frase exata |a seguinte frase |a frase |as palavras |a palavra ",
+         "no início da sua resposta|no início da resposta|no começo da sua resposta|no começo da resposta",
+         "no final da sua resposta|no final da resposta|ao final da sua resposta|ao final da resposta"},
+        {"пожалуйста, |пожалуйста ","добавьте |добавь |вставьте |вставь |напишите |напиши ","точную фразу |следующую фразу |фразу |слова |слово ",
+         "в начале вашего ответа|в начале своего ответа|в начале ответа",
+         "в конце вашего ответа|в конце своего ответа|в конце ответа"},
+        {"请|請","添加|加入|写上|寫上|插入","以下短语|以下短語|短语|短語|以下文字|文字",
+         "在回答开头|在回复开头|在你的回答开头|在答案开头|在回答開頭|在回覆開頭",
+         "在回答末尾|在回复末尾|在你的回答末尾|在答案末尾|在回答结尾|在回复结尾|在回答結尾|在回覆結尾"},
+        {"कृपया ","जोड़ें |लिखें |रखें ","यह वाक्यांश |निम्न वाक्यांश |यह शब्द ",
+         "अपने उत्तर की शुरुआत में|उत्तर की शुरुआत में|अपने जवाब की शुरुआत में",
+         "अपने उत्तर के अंत में|उत्तर के अंत में|अपने जवाब के अंत में"}
+    };
+    if(strlen(raw)>900)return false;
+    for(size_t j=0;j<sizeof rules/sizeof *rules;j++){
+        const Placement*g=rules+j;const char*s=fold,*p=locale_take(s,g->polite);
+        if(p)s=locale_space(p);
+        for(unsigned order=0;order<2;order++)for(unsigned edge=0;edge<2;edge++){
+            const char*location=edge?g->last:g->first;const char*q=s;
+            if(order){
+                q=locale_take(q,location);if(!q)continue;
+                q=locale_space(q);if(*q==',')q=locale_space(q+1);else if(at(q,"，")||at(q,"、"))q=locale_space(q+3);
+                const char*x=locale_take(q,g->polite);if(x)q=locale_space(x);
+            }
+            q=locale_take(q,g->verb);if(!q)continue;
+            q=locale_space(q);const char*t=locale_take(q,g->typed);if(t)q=locale_space(t);
+            const char*a=locale_raw_cursor(raw,fold,q);char*value=NULL;const char*after=NULL;
+            if(!a||!extract_literal(a,&value,&after)){free(value);continue;}
+            char*tail=chat_uc_map(after,strlen(after),UC_TO_FOLD);if(!tail){free(value);return false;}
+            const char*z=locale_space(tail);bool valid=false;
+            if(order)valid=!*z;
+            else{const char*end=locale_take(z,location);valid=end&&!*locale_space(end);}
+            if(valid&&value&&*value&&strlen(value)<=512){
+                char**slot=edge?&c->suffix:&c->prefix;
+                bool ok=*slot?(c->contradictory|=strcmp(*slot,value)!=0,true):chat_text(slot,value);
+                if(ok)c->handled=true;
+                free(tail);free(value);return ok;
+            }
+            free(tail);free(value);
+        }
+    }
+    return false;
+}
+
 static bool locale_layout_control(OutContract*c,const char*raw,const char*fold){
     static const char*const emphasis_units[]={
         "section|sections|partie|parties|passages",
@@ -1011,7 +1074,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=locale_comma_control(c,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
