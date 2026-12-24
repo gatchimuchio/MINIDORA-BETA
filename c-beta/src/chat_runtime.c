@@ -1694,7 +1694,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(!*b){q+=temporal[i].skip;break;}
         }
     }
-    bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
+    bool ok=true;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
@@ -2104,7 +2104,11 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
     bool retry=!draft&&(!saved||!saved->base)&&c->retry_form.base;
     if(retry)saved=&c->retry_form;
-    bool status=!draft&&!retry&&(!saved||!saved->base)&&c->status_form.base&&(contract->additive||contract->deictic);
+    /* 未成立の内容とは別に、実際に返した状態文の表現を保持する。
+       無条件の失敗文を「それ」の指示先へ昇格させない。独立した
+       応答表現の要求、又は既存状態の明示条件への追加に限る。 */
+    bool status=!draft&&!retry&&(!saved||!saved->base)&&c->status_form.base&&
+        (contract->status_owner||(c->status_form.format.handled&&(contract->additive||contract->deictic)));
     if(status)saved=&c->status_form;
     const char *source=saved&&saved->base?saved->base:draft?c->last_document:NULL;
     OutContract adopted={0};char *candidate=NULL,*observation=NULL;bool fulfilled=false;
@@ -2843,6 +2847,11 @@ static bool chat_turn_unit_with(MdChat *c,const char *input,const OutContract *e
     if(ok&&reply->resolved&&!c->pending_form.base)ok=form_snapshot_set(&c->pending_form,reply->text,format.handled&&!validated?&format:NULL);
     if(ok&&format.handled&&!validated)ok=validate_unit_format(c,input,&format,reply);
     if(ok&&format.handled)ok=preserve_json_envelope(c,input,&format,reply);
+    /* 非成立応答の本文と形式は、成立内容・文書と分離して保持する。
+       後続の明示的な応答形式要求は、その状態文に対して実行可能。 */
+    if(ok&&!reply->resolved&&!format.owner&&!format.handled&&!c->retry_form.base&&
+       !c->retry_write_plan.valid&&reply->text)
+        ok=form_snapshot_set(&c->status_form,reply->text,NULL);
     if(ok&&reply->resolved){form_snapshot_free(&c->status_form);retry_form_clear(c);retry_write_clear(c);}
     if(ok&&(format.handled||surface||inherited_body)){
         ok=chat_text(&c->last_input,input)&&chat_text(&c->last_answer,reply->text);

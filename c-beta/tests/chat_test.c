@@ -515,6 +515,13 @@ static void retained_form_acceptance(const MdChatConfig *config){
     check(d,"Remove all formatting from the previous answer.","Paris",true);
     check(d,"What is the capital of my private unregistered Thira?","",false);
     check(d,"Make it uppercase.","could not be fulfilled",false);
+    check(d,"What is the capital of my private unregistered Thira?","",false);
+    { MdChatReply status={0};
+      assert(md_chat_turn(d,"Wrap your entire response with double quotation marks.",&status)&&!status.resolved);
+      assert(status.text&&strlen(status.text)>2&&status.text[0]=='"'&&status.text[strlen(status.text)-1]=='"');
+      md_chat_reply_free(&status);cases++;
+    }
+    check(d,"Also finish your response with this exact phrase End of status.","End of status",false);
     exact_document(d,"Write a report: Result: Calibration confirmed.","Result: Calibration confirmed.\n");
     exact_document(d,"Format the draft as JSON.","{\"answer\":\"Result: Calibration confirmed.\\n\"}");
     check(d,"Save the draft as \"calibration surface\".","version 1",true);
@@ -652,6 +659,10 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Neri varnished a chair. It crumbled. Question: What crumbled?","a chair");
     check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","cannot be established",false);
     exact_document(d,"Passage: Neri varnished the cabinet. Question: What did Neri do?","varnished the cabinet");
+    check(d,"Passage: Daria repaired a valve at the workshop. Question: What did Daria do?","repaired a valve",true);
+    check(d,"Where did that happen?","workshop",true);
+    check(d,"Passage: Emil cleaned a lens on Tuesday. Question: Did Emil clean a lens?","Yes",true);
+    check(d,"When did it occur?","Tuesday",true);
     exact_document(d,"Passage: Because the bearing overheated, Neri lubricated the shaft. Question: Why did Neri lubricate the shaft?","the bearing overheated");
     exact_document(d,"Passage: The apprentice transported the panel from the warehouse to the shed. Question: Where did the apprentice transport the panel from?","from the warehouse");
     exact_document(d,"Passage: The mechanic assembled three gauges and four brackets. Question: How many brackets did the mechanic assemble?","four");
@@ -2956,6 +2967,13 @@ int main(void){
      assert(contract_parse("Объясните принцип работы мотора. Заключите весь ответ в двойные кавычки.",&f)&&f.handled&&f.quoted);contract_free(&f);cases++;
      assert(contract_parse("Explain: End your answer with \"All done\".",&f)&&!f.handled);contract_free(&f);cases++;}
     check(extended,"Explain generator. Your response must end with \"All done\".","All done",true);
+    OutContract boundary_test={0};
+    assert(contract_parse("Explain generator. Terminez votre réponse par cette phrase exacte Tout est prêt. Aucun autre mot ne doit suivre cette phrase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Tout est prêt")&&!boundary_test.unparsed_constraint);
+    contract_free(&boundary_test);
+    assert(contract_controls("Finish your response with this exact phrase Well done!.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Well done!"));
+    contract_free(&boundary_test);
+    assert(contract_parse("Explain generator. Concluye tu respuesta con la siguiente frase Fin del informe. No agregues ningún texto después de esta frase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Fin del informe")&&!boundary_test.unparsed_constraint);
+    contract_free(&boundary_test);
     check(extended,"Explain generator. End your answer with the following phrase: All done","All done",true);
     check(extended,"Explain generator. Put your entire response in double quotes.","\"generator:",true);
     check(extended,"Passage: Mina opened the valve on Monday.\nQuestion: Did Mina open the valve?","Yes",true);

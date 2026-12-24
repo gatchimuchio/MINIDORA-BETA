@@ -42,7 +42,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);
-char *reading_resolve_question(const ReadIndex *index,const char *question);
+char *reading_resolve_question(const Knowledge*k,const ReadIndex *index,const char *question);
 /* Saved references own their immutable text and all derived read state. */
 #define REFERENCE_NAMES 16u
 #define REFERENCE_VERSIONS 8u

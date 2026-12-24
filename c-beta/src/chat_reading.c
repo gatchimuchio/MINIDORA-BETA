@@ -4634,12 +4634,18 @@ bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const cha
     free(index->recent_question);free(index->recent_answer);
     index->recent_question=q;index->recent_answer=a;return true;
 }
-static char *reading_elliptical(const ReadIndex *index,const char *question){
+static char *reading_elliptical(const Knowledge*k,const ReadIndex *index,const char *question){
     if(!index->recent_question)return NULL;
     SpanWord q[96],old[96];size_t n=span_words(question,q,96),m=span_words(index->recent_question,old,96);
-    if(n!=1||m<3||m==96)return NULL;
+    if(m<3||m==96||!n||n==96)return NULL;
     bool role=span_raw_is(q,"when")||span_raw_is(q,"where")||span_raw_is(q,"why")||span_raw_is(q,"how");
     if(!role)return NULL;
+    /* 「その事象はいつ／どこで起きたか」は新しい事象ではなく、
+       直前の事象の副詞的座標。指示語＋事象発生述語の全体を確認。 */
+    bool event_ref=n==4&&(span_raw_is(q+1,"did")||span_raw_is(q+1,"does"))&&
+       (span_raw_is(q+2,"that")||span_raw_is(q+2,"this")||span_raw_is(q+2,"it"))&&
+       (span_raw_is(q+3,"happen")||span_raw_is(q+3,"occur"));
+    if(n!=1&&!event_ref)return NULL;
     /* A complete earlier polar proposition or an adjunct-gap question
        denotes its event even when its answer was not established.
        Changing only the interrogative role does not assert that event. */
@@ -4668,6 +4674,31 @@ static char *reading_elliptical(const ReadIndex *index,const char *question){
         if(!ok){free(b.s);return NULL;}return cb_take(&b);
     }
     if(m<4||!read_aux_do(old+1))return NULL;
+    /* 採用済みの単一動作を動詞原形と残りの参与者へ分解し、
+       元の質問の主語・時制と組み合わせる。回答を事実として
+       注入せず、復元した質問を資料に対して再検証する。 */
+    if(span_raw_is(old,"what")&&span_raw_is(old+m-1,"do")&&index->recent_answer&&
+       !strpbrk(index->recent_answer,";?!\n")&&safe_clause(index->recent_answer)&&
+       !find(index->recent_answer," and ")&&!find(index->recent_answer," or ")&&
+       !find(index->recent_answer," not ")&&!find(index->recent_answer," never ")){
+        char*actor=span(old[2].a,old[m-2].z);
+        SpanWord a[96];size_t an=span_words(index->recent_answer,a,96);
+        if(actor&&safe_subject(actor)&&!pronoun(actor)&&an&&an<96){
+            char*verb=span(a[0].a,a[0].z);LexVerbs forms={0};LexVerb selected={0};
+            unsigned desired=span_raw_is(old+1,"did")?LX_PAST:span_raw_is(old+1,"does")?LX_THIRD:LX_BASE;
+            bool known=verb&&lexical_verbs(k,verb,&forms)&&!forms.limited&&
+                lexical_select(&forms,desired,NULL,&selected)&&selected.known;
+            free(verb);
+            if(known){
+                ChatBuf b={0};bool ok=cb_addn(&b,q[0].a,(size_t)(q[0].z-q[0].a))&&
+                    cb_fmt(&b," %.*s %s %s",(int)(old[1].z-old[1].a),old[1].a,actor,selected.lemma);
+                if(ok&&an>1)ok=cb_add(&b," ")&&cb_addn(&b,a[1].a,(size_t)(a[an-1].z-a[1].a));
+                if(ok)ok=cb_add(&b,"?");
+                free(actor);if(!ok){free(b.s);return NULL;}return cb_take(&b);
+            }
+        }
+        free(actor);return NULL;
+    }
     /* Where/when/why after an accepted "what did X VERB" retains
        the adopted object. An action question ending in DO has no
        such role and is not rewritten. */
@@ -4814,11 +4845,11 @@ char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const c
     ChatBuf out={0};bool ok=cb_addn(&out,question,(size_t)(q[which+1].a-question))&&cb_add(&out,actor)&&cb_add(&out,q[which+1].z);
     free(actor);if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
-char *reading_resolve_question(const ReadIndex *index,const char *question){
+char *reading_resolve_question(const Knowledge*k,const ReadIndex *index,const char *question){
     /* Question context is only carried from an explicitly adopted focal
        entity. Substitute at a word boundary in a subject slot immediately
        following an interrogative auxiliary. */
-    char *expanded=reading_elliptical(index,question);if(expanded)return expanded;
+    char *expanded=reading_elliptical(k,index,question);if(expanded)return expanded;
     if(!index->focus)return chat_dup(question);
     if(!chat_is_english(question)){
         const char*refs[]={"その人","その人物","その対象","それ"};
