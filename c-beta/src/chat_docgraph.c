@@ -2155,6 +2155,17 @@ void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
  * bind a continuation only when every matching evidence document is
  * exactly the source of a single graph proposition. Never reconstruct
  * the omitted query constraints from the answer. */
+static bool cursor_source_equal(const char*a,const char*b){
+    if(!a||!b)return false;
+    while(isspace((unsigned char)*a))a++;
+    while(isspace((unsigned char)*b))b++;
+    size_t x=strlen(a),y=strlen(b);
+    while(x&&isspace((unsigned char)a[x-1]))x--;
+    while(y&&isspace((unsigned char)b[y-1]))y--;
+    if(x&&(a[x-1]=='.'||a[x-1]=='!'))x--;
+    if(y&&(b[y-1]=='.'||b[y-1]=='!'))y--;
+    return x==y&&!memcmp(a,b,x);
+}
 bool doc_graph_cursor_from_evidence(const DocGraph*g,const Evidence*e,const char*value,bool polar,DocCursor*out){
     *out=(DocCursor){0};if(!g||g->observed||g->limited||!value||!e||!e->n)return true;
     size_t selected=SIZE_MAX;int ask=-1;
@@ -2163,7 +2174,7 @@ bool doc_graph_cursor_from_evidence(const DocGraph*g,const Evidence*e,const char
         size_t found=SIZE_MAX;int role=-1;
         for(size_t i=0;i<g->n;i++){
             const Clause*c=&g->v[i];
-            if(!c->source||!ev->document||!chat_equal(c->source,ev->document)||
+            if(!c->source||!ev->document||!cursor_source_equal(c->source,ev->document)||
                c->scope!=S_ASSERT||c->speech||cursor_unbound(c)||c->predicate_qualifier)continue;
             int candidate=-1;
             if(!polar){
