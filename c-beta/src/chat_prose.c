@@ -31,7 +31,77 @@ static bool topic_safe(const char *s){
     for(size_t j=0;j<sizeof controls/sizeof *controls;j++)if(chat_contains(s,controls[j]))return false;
     return true;
 }
+/* Localized requests for original sentences/examples. The lexical
+ * payload is kept byte-for-byte; acceptance requires a complete
+ * grammatical request, not detection of a language or a topic word. */
+static const char*prose_take(const char*s,const char*choices){
+    const char*best=NULL;size_t longest=0;
+    for(const char*p=choices;*p;){const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        if(n>longest&&!strncmp(s,p,n)){best=s+n;longest=n;}if(!z)break;p=z+1;}
+    return best;
+}
+typedef struct {const char*verb,*singular,*plural,*creative,*topic,*numbers[11];} ProseLocale;
+static const ProseLocale prose_locales[]={
+    {"écris |écrivez |rédige |rédigez |compose |composez |crée |créez ","phrase|exemple de phrase","phrases|exemples de phrases","originales |créatives |fictives |d'exemple "," sur | à propos de | au sujet de ",{"zéro","une|un","deux","trois","quatre","cinq","six","sept","huit","neuf","dix"}},
+    {"escribe |escriba |redacta |redacte |crea |cree |genera |genere ","oración|frase|ejemplo","oraciones|frases|ejemplos","originales |creativas |ficticias |de ejemplo "," sobre | acerca de | respecto a ",{"cero","una|un","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez"}},
+    {"scrivi |scriva |componi |componete |crea |crei |genera ","frase|esempio","frasi|esempi","originali |creative |immaginarie |di esempio "," su | riguardo a | a proposito di ",{"zero","una|un|uno","due","tre","quattro","cinque","sei","sette","otto","nove","dieci"}},
+    {"escreva |escreve |redija |crie |cria |gere ","frase|exemplo","frases|exemplos","originais |criativas |fictícias |de exemplo "," sobre | a respeito de | acerca de ",{"zero","uma|um","dois|duas","três","quatro","cinco","seis","sete","oito","nove","dez"}},
+    {"напиши |напишите |составь |составьте |создай |создайте ","предложение|пример","предложения|предложений|примера|примеров","оригинальные |творческие |вымышленные |примерных "," о | об | про | на тему ",{"ноль","одно|один","два|две","три","четыре","пять","шесть","семь","восемь","девять","десять"}},
+    {"请写|写出|写|请创作|创作|请生成|生成|請寫|寫出|寫|請創作|創作|請生成","句话|句子|句","句话|个句子|個句子|句子|句","原创|創作|创作|示例","关于|關於|有关|有關",{"零","一","二|两|兩","三","四","五","六","七","八","九","十"}},
+    {"लिखें |लिखिए |बनाएँ |बनाइए |रचें ","वाक्य|उदाहरण","वाक्य|उदाहरण","मौलिक |रचनात्मक |काल्पनिक "," के बारे में ",{"शून्य","एक","दो","तीन","चार","पाँच|पांच","छह","सात","आठ","नौ","दस"}}
+};
+static bool localized_prose_parse(const char*input,WritePlan*p){
+    size_t len=strlen(input);if(len>=3&&(!strcmp(input+len-3,"。")||!strcmp(input+len-3,"।")))len-=3;
+    char*fold=chat_uc_map(input,len,UC_TO_FOLD);if(!fold)return false;
+    if(strlen(fold)!=len){free(fold);return true;}
+    /* Hindi commonly places the imperative at the end. Recognize only
+       an entire subject + count + sentence request. */
+    const char*hindi_end[]={" वाक्य लिखें"," वाक्य लिखिए"," वाक्य बनाइए"," वाक्य बनाएँ"};
+    for(size_t j=0;j<sizeof hindi_end/sizeof *hindi_end;j++)if(ends(fold,hindi_end[j])){
+        size_t stop=len-strlen(hindi_end[j]);const char*count=fold;const char*topic_end=strstr(fold," के बारे में ");
+        if(topic_end)count=topic_end+strlen(" के बारे में ");
+        bool valid=count<fold+stop;size_t n=0;const char*q=count;
+        if(valid&&isdigit((unsigned char)*q)){while(isdigit((unsigned char)*q)&&n<=PROSE_MAX)n=n*10+(size_t)(*q++-'0');}
+        else if(valid)for(size_t k=1;k<11;k++){const char*z=prose_take(q,prose_locales[6].numbers[k]);if(z==fold+stop){q=z;n=k;break;}}
+        if(n&&n<=PROSE_MAX&&q==fold+stop){
+            char*topic=topic_end?chat_slice(input,(size_t)(topic_end-fold)):chat_dup("");
+            if(!topic){free(fold);return false;}
+            if(topic_safe(topic)){
+                p->topic=topic;p->kind=WP_PROSE;p->handled=p->document=p->valid=true;p->prose_units=n;p->prose_unit=OUT_SENTENCES;
+                p->prose_count_explicit=true;p->prose_locale=7;p->english=false;free(fold);return true;
+            }
+            free(topic);
+        }
+    }
+    for(size_t l=0;l<sizeof prose_locales/sizeof *prose_locales;l++){
+        const ProseLocale*g=prose_locales+l;const char*a=fold,*q=prose_take(a,g->verb);if(!q)continue;
+        a=q;while(*a==' ')a++;
+        size_t n=0;bool counted=false;
+        if(isdigit((unsigned char)*a)){while(isdigit((unsigned char)*a)){if(n>PROSE_MAX)break;n=n*10+(size_t)(*a++-'0');}counted=n>0;}
+        else for(size_t j=1;j<11;j++)if((q=prose_take(a,g->numbers[j]))&&(l==5||*q==' ')){n=j;a=q;counted=true;break;}
+        if(!counted)n=1;
+        while(*a==' ')a++;
+        q=prose_take(a,g->creative);if(q)a=q;
+        while(*a==' ')a++;
+        const char*unit=prose_take(a,n==1?g->singular:g->plural);
+        if(!unit)continue;
+        a=unit;
+        if(*a){
+            if(l!=5){const char*after=prose_take(a," originales| créatives| de ejemplo| creativas| originali| creative| originais| criativas");if(after)a=after;}
+            q=prose_take(a,g->topic);if(!q)continue;
+            a=q;if(!*a)continue;
+        }
+        char*topic=chat_slice(input+(a-fold),len-(size_t)(a-fold));if(!topic){free(fold);return false;}
+        if(!topic_safe(topic)||!n||n>PROSE_MAX){free(topic);continue;}
+        p->topic=topic;p->kind=WP_PROSE;p->handled=p->document=p->valid=true;
+        p->prose_units=n;p->prose_unit=OUT_SENTENCES;p->prose_count_explicit=counted;
+        p->prose_locale=(unsigned)l+1;p->english=false;
+        free(fold);return true;
+    }
+    free(fold);return true;
+}
 bool prose_parse(const char *input,WritePlan *p){
+    if(!localized_prose_parse(input,p)||p->handled)return p->handled;
     const char *a=input;size_t n=0;int unit=OUT_SENTENCES;bool explicit_count=false,creative=false,singular=false,found=false,factual=false,brief=false;
     if(p->english){
         if(take(&a,"please ")){}
@@ -170,7 +240,27 @@ static char *noun_slot(const Knowledge *k,const char *raw,bool ja,bool mention){
 }
 /* Build parallel role operands once. Repeat an explicit lexical
  * operand in a separate action rather than creating a duplicate list. */
+static char *localized_objects(const WritePlan*p,const SentenceTerms*t,size_t index,unsigned round,bool topic){
+    static const char*const join[]={" et "," y "," e "," e "," и ","、"," और "};
+    static const char*const fallback[][4]={
+        {"le jardin","le carnet","la lumière","le chemin"},{"el jardín","el cuaderno","la luz","el camino"},
+        {"il giardino","il quaderno","la luce","il sentiero"},{"o jardim","o caderno","a luz","o caminho"},
+        {"саде","дневнике","свете","дороге"},{"花园","笔记本","阳光","小路"},{"बगीचे","नोटबुक","रोशनी","रास्ते"}};
+    static const char*const reference[]={"ce sujet","el tema","questo tema","esse assunto","этой теме","这个主题","इस विषय"};
+    size_t l=p->prose_locale-1,n=0;ChatBuf b={0};bool ok=true;
+    if(topic&&round==0&&p->topic&&*p->topic){
+        bool found=false;for(size_t j=0;j<t->n;j++)if(chat_equal(t->terms[j].s,p->topic))found=true;
+        if(!found){ok=cb_add(&b,p->topic);n++;}
+    }
+    for(size_t j=0;j<t->n&&ok;j++)if(t->terms[j].repeats>round){
+        if(n++)ok=cb_add(&b,join[l]);
+        if(ok)ok=cb_add(&b,t->terms[j].s);
+    }
+    if(!n&&round==0)ok=cb_add(&b,p->topic&&*p->topic?reference[l]:fallback[l][index%4]);
+    if(!ok){free(b.s);return NULL;}return cb_take(&b);
+}
 static char *object_list(const Knowledge *k,const WritePlan *p,const SentenceTerms *t,size_t index,unsigned round,bool topic){
+    if(p->prose_locale)return localized_objects(p,t,index,round,topic);
     ChatBuf b={0};size_t n=0;bool ja=!p->english,ok=true;
     if(topic&&round==0&&p->topic&&*p->topic){
         bool found=false;for(size_t j=0;j<t->n;j++)if(chat_equal(t->terms[j].s,p->topic))found=true;
@@ -253,7 +343,49 @@ static bool lexical_roles(const Knowledge *k,ProseSearch *s,size_t i,const char 
     }
     return true;
 }
+/* Localized role realization using the same term allocation, layout
+ * search and final verifier as Japanese and English. These are fictional
+ * examples at the user's explicit request, not assertions about a source. */
+static bool localized_sentence_pool(ProseSearch*s,size_t i){
+    static const char*const frames[][6]={
+        {"Je réfléchis sur %s","Je prends des notes sur %s","Je lis un texte sur %s","Je cherche des informations sur %s","Je discute sur %s","J'écris quelques lignes sur %s"},
+        {"Reflexiono sobre %s","Tomo notas sobre %s","Leo un texto sobre %s","Busco información sobre %s","Converso sobre %s","Escribo unas líneas sobre %s"},
+        {"Rifletto su %s","Prendo appunti su %s","Leggo un testo su %s","Cerco informazioni su %s","Parlo su %s","Scrivo alcune righe su %s"},
+        {"Reflito sobre %s","Faço anotações sobre %s","Leio um texto sobre %s","Procuro informações sobre %s","Converso sobre %s","Escrevo algumas linhas sobre %s"},
+        {"Я размышляю о %s","Я делаю заметки о %s","Я читаю текст о %s","Я ищу сведения о %s","Я говорю о %s","Я пишу несколько строк о %s"},
+        {"我在思考%s","我记录了关于%s的想法","我阅读了关于%s的文章","我寻找有关%s的信息","我和朋友谈论%s","我写下一些关于%s的文字"},
+        {"मैं %s के बारे में सोचता हूँ","मैं %s के बारे में नोट्स लिखता हूँ","मैं %s के बारे में एक लेख पढ़ता हूँ","मैं %s के बारे में जानकारी खोजता हूँ","मैं %s के बारे में बात करता हूँ","मैं %s के बारे में कुछ पंक्तियाँ लिखता हूँ"}
+    };
+    static const char*const join[]={" et "," y "," e "," e "," и ","，并且"," और "};
+    static const char*const last[][5]={
+        {""," aujourd'hui"," ce matin"," pendant la pause"," avant de rentrer"},
+        {""," hoy"," esta mañana"," durante la pausa"," antes de volver"},
+        {""," oggi"," stamattina"," durante la pausa"," prima di tornare"},
+        {""," hoje"," esta manhã"," durante a pausa"," antes de voltar"},
+        {""," сегодня"," утром"," во время перерыва"," перед возвращением"},
+        {"","是今天的事情","时心情很平静","已经有了一些收获","让我产生了新的想法"},
+        {""," आज"," सुबह"," विश्राम के दौरान"," घर लौटने से पहले"}
+    };
+    static const char*const stop[]={".",".",".",".",".","。","।"};
+    const WritePlan*p=s->p;SentenceTerms*t=&s->req[i];size_t l=p->prose_locale-1;
+    unsigned rounds=1;for(size_t j=0;j<t->n;j++)if(t->terms[j].repeats>rounds)rounds=t->terms[j].repeats;
+    char*objects[3]={0};bool ok=true;
+    for(unsigned r=0;r<rounds&&ok;r++){objects[r]=localized_objects(p,t,i,r,i==0);ok=objects[r]!=NULL;}
+    for(size_t a=0;a<(l==5?1u:5u)&&ok;a++)for(size_t j=0;j<6&&ok;j++){
+        ChatBuf line={0};size_t k=(j+i)%6;
+        if(l==6&&a)ok=cb_add(&line,last[l][a]+1)&&cb_add(&line," ");
+        if(ok)ok=cb_fmt(&line,frames[l][k],objects[0]);
+        for(unsigned r=1;r<rounds&&ok;r++)ok=cb_add(&line,join[l])&&cb_fmt(&line,frames[l][(k+r)%6],objects[r]);
+        if(ok&&l<5)ok=cb_add(&line,last[l][a]);
+        if(ok&&l==5&&a)ok=cb_add(&line,"，")&&cb_add(&line,last[l][a]);
+        if(ok)ok=cb_add(&line,stop[l]);
+        if(ok){char*owned=cb_take(&line);ok=owned&&pool_add(s,i,owned,(unsigned)(a+j));}else free(line.s);
+    }
+    for(unsigned r=0;r<3;r++)free(objects[r]);
+    return ok;
+}
 static bool sentence_pool(const Knowledge *k,ProseSearch *s,size_t i){
+    if(s->p->prose_locale)return localized_sentence_pool(s,i);
     const WritePlan *p=s->p;SentenceTerms *t=&s->req[i];bool ja=!p->english;
     unsigned rounds=1;for(size_t j=0;j<t->n;j++)if(t->terms[j].repeats>rounds)rounds=t->terms[j].repeats;
     char *objects[3]={0};bool ok=true;
@@ -295,7 +427,7 @@ static bool leaf(ProseSearch *s){
         if(i){
             if(first&&g*s->paragraphs/s->groups!=s->group[i-1]*s->paragraphs/s->groups)ok=cb_add(&b,"\n\n");
             else if(first&&(s->lines>1||s->list))ok=cb_add(&b,"\n");
-            else if(s->p->english)ok=cb_add(&b," ");
+            else if(s->p->english||(s->p->prose_locale&&s->p->prose_locale!=6))ok=cb_add(&b," ");
         }
         if(ok&&first&&s->list)ok=s->numbered?cb_fmt(&b,"%zu. ",g+1):cb_add(&b,"- ");
         if(ok)ok=cb_add(&b,s->pools[i].v[s->pick[i]].s);
@@ -327,7 +459,7 @@ static bool walk(ProseSearch *s,size_t i,const size_t totals[3]){
 static bool build_search(const Knowledge*k,ProseSearch *s){
     if(!allocate_terms(s))return true;
     for(size_t i=0;i<s->count;i++)if(!sentence_pool(k,s,i))return false;else if(!s->pools[i].n)return true;
-    const OutContract *c=s->format;bool additive=s->p->english&&!s->list&&!c->json&&!c->prefix&&!c->suffix;
+    const OutContract *c=s->format;bool additive=(s->p->english||(s->p->prose_locale&&s->p->prose_locale!=6))&&!s->list&&!c->json&&!c->prefix&&!c->suffix;
     for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure>=OM_PREFIX)additive=false;
     for(size_t j=0;j<3;j++)s->prune[j]=additive&&c->range[additive_metrics[j]].active;
     for(size_t i=s->count;i>0;i--)for(size_t j=0;j<3;j++){

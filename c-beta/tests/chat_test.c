@@ -3432,6 +3432,16 @@ int main(void){
     check(extended,"Passage: The tower was 10 meters tall.\nQuestion: Was the tower 11 meters tall?","No",true);
     check(extended,"Passage: The tower was about 10 meters tall.\nQuestion: Was the tower 11 meters tall?","cannot be established",false);
     check(extended,"Passage: The station was near the river.\nQuestion: Where was the station?","near the river",true);
+    {WritePlan p={0};assert(writeplan_parse("Écris trois phrases sur les pompes.",&p)&&p.handled&&p.valid&&p.prose_locale==1&&p.prose_units==3);writeplan_free(&p);}
+    {WritePlan p={0};assert(writeplan_parse("Escribe dos frases sobre las válvulas.",&p)&&p.handled&&p.valid&&p.prose_locale==2&&p.prose_units==2);writeplan_free(&p);}
+    {WritePlan p={0};assert(writeplan_parse("Напиши три предложения о насосах.",&p)&&p.handled&&p.valid&&p.prose_locale==5&&p.prose_units==3);writeplan_free(&p);}
+    check(extended,"Écris trois phrases sur les pompes.","les pompes",true);
+    check(extended,"Escribe dos frases sobre las válvulas.","las válvulas",true);
+    check(extended,"Scrivi due frasi su le pompe.","pompe",true);
+    check(extended,"Escreva duas frases sobre as bombas.","as bombas",true);
+    check(extended,"Напиши три предложения о насосах.","насосах",true);
+    check(extended,"写三句话关于水泵。","水泵",true);
+    check(extended,"पंप के बारे में तीन वाक्य लिखें।","पंप",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
@@ -3449,7 +3459,20 @@ int main(void){
      assert(reply.text&&contract_measure(reply.text,measures,&words)&&measures[OUT_SENTENCES]==1&&strstr(reply.text,"output conditions"));
      md_chat_reply_free(&reply);cases++;
     }
+    check(status,"What is the capital of ZzzUnknown? Answer in uppercase.","EVIDENCE",false);
+    check(status,"Keeping all previous instructions, what is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    assert(contract_continuation_body("While following the previous instructions, explain the principle."));
+    assert(contract_continuation_body("En gardant les mêmes exigences, décrivez un moteur."));
     md_chat_close(status);
+    {OutContract f={0};char *out=NULL,*obs=NULL;bool pass=false,no_loss=false,gain=false;
+     f.english=true;f.bullets=true;f.range[OUT_BULLETS]=(OutRange){2,2,true};
+     f.range[OUT_WORDS]=(OutRange){100,100,true};f.no_comma=true;
+     const char *base="Inspect the motor. Close the valve.";
+     assert(contract_realize(&f,base,&out,&pass,&obs)&&!pass&&out&&strstr(out,"Inspect the motor.")&&strstr(out,"Close the valve."));
+     size_t n[OUT_UNITS]={0};bool words=false;assert(contract_measure(out,n,&words)&&n[OUT_BULLETS]==2&&!strchr(out,','));
+     assert(contract_surface_relation(&f,base,out,&no_loss,&gain)&&no_loss&&gain);
+     assert(contract_surface_relation(&f,out,"* Inspect, the motor.\n* Close the valve.",&no_loss,&gain)&&!no_loss&&!gain);
+     free(out);free(obs);contract_free(&f);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
