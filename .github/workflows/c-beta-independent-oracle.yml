@@ -105,7 +105,7 @@ jobs:
           KIND: ${{ matrix.kind }}
         run: |
           python - <<'PY'
-          import collections,contextlib,csv,io,json,os,pathlib,random
+          import collections,contextlib,csv,io,json,os,pathlib,random,re
           kind=os.environ["KIND"]
           records=[json.loads(s) for s in (pathlib.Path(os.environ["RUNNER_TEMP"])/"observation"/"responses.jsonl").read_text().splitlines()]
           out=collections.defaultdict(collections.Counter)
@@ -197,10 +197,28 @@ jobs:
                       b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
                       b["passage_diagnostic"]+=int("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower())
                       b["other_unresolved"]+=int(not t["resolved"] and not ("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower()))
-                      w=q["input_text"].lower().strip().split()
+                      qtext=q["input_text"].lower().strip()
+                      w=re.findall(r"[a-z]+",qtext)
                       if not w:continue
                       head=w[0] if w[0] in ("who","what","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and") else "other"
                       b=out[head];b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
+                      tokens=set(w)
+                      cue={
+                          "anaphor_any":bool(tokens&{"it","its","he","she","him","her","they","them","their","this","that","these","those","there","here","then","one","ones"}),
+                          "subject_pronoun":bool(tokens&{"he","she","they"}),
+                          "object_pronoun":bool(tokens&{"it","its","him","her","them","one","ones"}),
+                          "deictic":bool(tokens&{"there","here","then"}),
+                          "demonstrative":bool(tokens&{"this","that","these","those"}),
+                          "possessive":bool(tokens&{"his","her","its","their"}),
+                          "what_about":qtext.startswith("what about "),
+                          "contraction":"'" in qtext,
+                          "trailing_preposition":w[-1] in {"in","on","at","to","from","with","for","into","onto","by"}
+                      }
+                      position="ordinal_1" if ordinal==1 else "ordinal_2" if ordinal==2 else "ordinal_3-5" if ordinal<=5 else "ordinal_6+"
+                      for label,present in cue.items():
+                          if present:
+                              for group in ("feature_"+label,"feature_"+label+"_"+position):
+                                  fb=out[group];fb["total"]+=1;fb["runtime_resolved"]+=int(t["resolved"])
                   b=out["source_structure"];b["passages"]+=1;b["contains_double_quote"]+=int('"' in row["story"]);b["contains_smart_quote"]+=int(any(q in row["story"] for q in '“”‘’'));b["odd_ascii_quotes"]+=int(row["story"].count('"')%2)
           print(json.dumps({"capability_diagnostics":out},ensure_ascii=True))
           PY
