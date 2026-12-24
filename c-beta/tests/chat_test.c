@@ -3302,6 +3302,15 @@ int main(void){
     check(extended,"Passage: The courier worked at the clinic on Tuesday.\nQuestion: Did the courier work at the clinic?","Yes",true);
     check(extended,"When","Tuesday",true);
 
+    /* Typography is surface variation, not a change of source role. */
+    check(extended,"Passage: The courier worked at the clinic on Tuesday.\nQuestion: Where did the courier work?","clinic",true);
+    check(extended,"Passage: The courier worked at the clinic\xc2\xa0on Tuesday.\nQuestion: When did the courier work?","Tuesday",true);
+    check(extended,"Passage: Daria said, “The hatch is jammed,” and Emil repaired a valve.\nQuestion: What did Daria say?","hatch is jammed",true);
+    check(extended,"Passage: Daria said, “Emil broke a lens,” and Emil repaired a valve.\nQuestion: Did Emil break a lens?","cannot be established",false);
+    check(extended,"Passage: Although the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did Mira repair?","latch",true);
+    check(extended,"Passage: Although the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did the courier inspect?","parcel",true);
+    check(extended,"Passage: Mira repaired the copper latch whereas Dario polished the rail.\nQuestion: What did Dario polish?","rail",true);
+    check(extended,"Passage: If the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did Mira repair?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
@@ -3313,6 +3322,12 @@ int main(void){
     check(status,"What is the capital of ZzzUnknown? Do not use commas.","sufficient evidence",false);
     check(status,"Also use exactly 100 paragraphs.","Some output conditions remain unmet",false);
     check(status,"Also wrap your answer in double quotes.","sufficient evidence",false);
+    {MdChatReply reply={0};
+     assert(md_chat_turn(status,"What is the capital of ZzzUnknown? Use exactly 1 sentence. Include the word \"unobtainium\".",&reply)&&!reply.resolved);
+     size_t measures[OUT_UNITS]={0};bool words=false;
+     assert(reply.text&&contract_measure(reply.text,measures,&words)&&measures[OUT_SENTENCES]==1&&strstr(reply.text,"output conditions"));
+     md_chat_reply_free(&reply);cases++;
+    }
     md_chat_close(status);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);

@@ -2062,12 +2062,12 @@ static bool retry_form_set(MdChat *c,const char *base,const OutContract *format,
    preserve the original status and compatible representations. The
    entire requested contract is retained separately, including failures.
    No partially formatted diagnostic becomes an accepted answer. */
-static bool status_projection(const OutContract*requested,const char*source,
-                              char**surface,char**proof,bool*selected){
+static bool status_projection_one(const OutContract*requested,const char*source,
+                              const char*alternate,char**surface,char**proof,bool*selected){
     *surface=*proof=NULL;*selected=false;
     if(!source||requested->contradictory)return true;
     ChatBuf base={0};
-    bool ok=cb_add(&base,source)&&cb_add(&base,chat_is_english(source)?
+    bool ok=alternate?cb_add(&base,alternate):cb_add(&base,source)&&cb_add(&base,chat_is_english(source)?
         " Some output conditions remain unmet.":" 一部の出力条件は未適合です。");
     if(!ok){free(base.s);return false;}
     OutContract p={0};p.handled=true;p.english=chat_is_english(source);
@@ -2107,6 +2107,60 @@ static bool status_projection(const OutContract*requested,const char*source,
         }
     }
     contract_free(&p);free(base.s);return ok;
+}
+/* Compare truth-preserving status surfaces against every independent
+ * user predicate. An alternative may add fulfillment, never trade a
+ * satisfied predicate away merely to satisfy a new one. */
+static bool status_surface_dominates(const OutContract*c,const char*old,const char*next,bool*better){
+    *better=false;bool gain=false;
+    for(size_t i=0;i<OUT_UNITS+c->rule_count+7;i++){
+        OutContract axis={0};axis.handled=true;axis.english=c->english;
+        if(i<OUT_UNITS){if(!c->range[i].active)continue;axis.range[i]=c->range[i];}
+        else if(i<OUT_UNITS+c->rule_count){axis.rules[0]=c->rules[i-OUT_UNITS];axis.rule_count=1;}
+        else switch(i-OUT_UNITS-c->rule_count){
+            case 0:if(!c->json)continue;axis.json=true;break;
+            case 1:if(!c->quoted)continue;axis.quoted=true;break;
+            case 2:if(!c->no_comma)continue;axis.no_comma=true;break;
+            case 3:if(!c->uppercase&&!c->lowercase)continue;axis.uppercase=c->uppercase;axis.lowercase=c->lowercase;break;
+            case 4:if(!c->prefix)continue;axis.prefix=c->prefix;axis.quoted=c->quoted;break;
+            case 5:if(!c->suffix)continue;axis.suffix=c->suffix;axis.quoted=c->quoted;break;
+            case 6:if(!c->bullets&&!c->numbered)continue;axis.bullets=c->bullets;axis.numbered=c->numbered;break;
+        }
+        char*x=NULL,*y=NULL;bool before=false,after=false;
+        bool ok=contract_verify(&axis,old,&before,&x)&&contract_verify(&axis,next,&after,&y);free(x);free(y);
+        if(!ok)return false;
+        if(before&&!after)return true;
+        gain|=!before&&after;
+    }
+    *better=gain;return true;
+}
+static bool status_projection(const OutContract*requested,const char*source,
+                              char**surface,char**proof,bool*selected){
+    bool ok=status_projection_one(requested,source,NULL,surface,proof,selected);
+    if(!ok||!*selected||!source)return ok;
+    /* Paraphrase only the exact canonical insufficient-evidence status,
+       not an arbitrary diagnostic that may contain additional facts. */
+    const char*en_status="I don't have sufficient evidence.",*ja_status="確認できる根拠がありません。";
+    size_t len=strlen(source),en_len=strlen(en_status),ja_len=strlen(ja_status);
+    bool en=len>=en_len&&chat_equal(source+len-en_len,en_status);
+    bool ja=len>=ja_len&&chat_equal(source+len-ja_len,ja_status);
+    size_t prefix=en?len-en_len:ja?len-ja_len:0;
+    if(prefix&&source[prefix-1]!=' ')return true;
+    if(!en&&!ja)return true;
+    const char*const english[]={"I lack sufficient evidence; some output conditions remain unmet.","Evidence is insufficient; output conditions remain unmet.","I cannot establish the answer; some output conditions remain unmet."};
+    const char*const japanese[]={"根拠が不十分で、一部の出力条件も未適合です。","根拠不足・出力条件未適合。"};
+    const char*const*variants=en?english:japanese;size_t n=en?sizeof english/sizeof *english:sizeof japanese/sizeof *japanese;
+    for(size_t j=0;j<n&&ok;j++){
+        char*x=NULL,*y=NULL;bool pass=false,better=false;
+        ChatBuf variant={0};
+        ok=cb_addn(&variant,source,prefix)&&cb_add(&variant,variants[j]);
+        if(ok)ok=status_projection_one(requested,source,variant.s,&x,&y,&pass);
+        free(variant.s);
+        if(ok&&pass)ok=status_surface_dominates(requested,*surface,x,&better);
+        if(ok&&pass&&better){free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;}
+        free(x);free(y);
+    }
+    return ok;
 }
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
     const bool draft=contract->owner==2;

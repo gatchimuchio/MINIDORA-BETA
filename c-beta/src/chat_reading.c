@@ -4253,6 +4253,48 @@ static bool reading_independent_clause(const Knowledge*k,const char*source,const
     }
     evidence_free(&local);free(clause);return ok;
 }
+/* Factive discourse connections are not conditional scope. Connective
+ * ownership is parsed before projecting either asserted clause. The
+ * independent reader verifies the actual participant and relation;
+ * no answer is obtained from word overlap alone. */
+static bool reading_factive_matrices(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
+    static const char*const markers[]={"although ","even though ","whereas ","because "};
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    for(size_t i=0;i<n&&ok;i++){
+        const char*s=parts[i];if(strchr(s,'?')||strchr(s,'"')||strstr(s,"“"))continue;
+        for(size_t m=0;m<sizeof markers/sizeof *markers&&ok;m++){
+            const char*a=NULL,*z=NULL,*b=NULL,*end=s+strlen(s);
+            size_t width=strlen(markers[m]);
+            if(at(s,markers[m])){
+                a=s+width;z=strchr(a,',');if(!z)continue;b=z+1;
+            }else{
+                const char*link=find(s,markers[m]);
+                if(!link||link==s||link[-1]!=' ')continue;
+                a=s;z=link;while(z>a&&(z[-1]==' '||z[-1]==','))z--;
+                b=link+width;
+                /* Matrix-final because/contrast must be a separate
+                 * finite subordinate clause, not a modified noun. */
+            }
+            if(a>=z||b>=end)continue;
+            char*left=span(a,z),*right=span(b,end);
+            if(!left||!right){free(left);free(right);ok=false;break;}
+            char*la=NULL,*ra=NULL;
+            if(projection_scope(left)&&projection_scope(right)&&local_proposition(left)&&local_proposition(right)){
+                la=projection_actor(k,left);ra=projection_actor(k,right);
+            }
+            if(la&&ra){
+                ok=reading_independent_clause(k,s,left,left+strlen(left),q,e,polar);
+                if(ok)ok=reading_independent_clause(k,s,right,right+strlen(right),q,e,polar);
+            }
+            free(la);free(ra);free(left);free(right);
+            if(e->n>=CHAT_EVIDENCE_MAX){evidence_free(e);goto done_factive;}
+        }
+    }
+done_factive:
+    for(size_t i=0;i<n;i++)free(parts[i]);
+    free(parts);return ok;
+}
 /* A quoted complement may contain arbitrary modality; validate only
  * the external attribution before treating coordination as independent. */
 static bool reading_asserted_attribution(const Knowledge*k,const char*s){
@@ -4595,6 +4637,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_acronym_query(k,body,q,e);
     if(ok&&!e->n)ok=reading_chain_query(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_independent_matrices(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_factive_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
     if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);
@@ -4608,11 +4651,26 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
 static bool reading_abbreviation_skip(const char*text,const char*p){
     return *p=='.'&&p>text&&!isdigit((unsigned char)p[-1])&&lang_nonterminal_period(text,p);
 }
+/* Reversible typography projection. Keep quotation delimiters and
+ * apostrophes as grammar rather than discarding them; never conflate
+ * an em dash (clause boundary) with a lexical hyphen. */
+static size_t reading_surface_unit(const char*raw,const char*p,char*replacement){
+    *replacement=0;
+    if(reading_abbreviation_skip(raw,p))return 1;
+    if(!strncmp(p,"\xe2\x80\x99",3)||!strncmp(p,"\xe2\x80\x98",3)){*replacement='\'';return 3;}
+    if(!strncmp(p,"\xe2\x80\x9c",3)||!strncmp(p,"\xe2\x80\x9d",3)){*replacement='"';return 3;}
+    if(!strncmp(p,"\xc2\xa0",2)){*replacement=' ';return 2;}
+    if(!strncmp(p,"\xe2\x80\xaf",3)){*replacement=' ';return 3;}
+    if(!strncmp(p,"\xe2\x80\x91",3)||!strncmp(p,"\xe2\x80\x90",3)){*replacement='-';return 3;}
+    *replacement=*p;return 1;
+}
 static char *reading_abbreviation_surface(const char*text,bool*changed){
     ChatBuf b={0};*changed=false;
-    for(const char*p=text;*p;p++){
-        if(reading_abbreviation_skip(text,p)){*changed=true;continue;}
-        if(!cb_addn(&b,p,1)){free(b.s);return NULL;}
+    for(const char*p=text;*p;){
+        char c;size_t step=reading_surface_unit(text,p,&c);
+        if(step!=1||c!=*p)*changed=true;
+        if(c&&!cb_addn(&b,&c,1)){free(b.s);return NULL;}
+        p+=step;
     }
     return cb_take(&b);
 }
@@ -4620,11 +4678,14 @@ static char *reading_abbreviation_original(const char*raw,const char*normalized,
     const char*found=strstr(normalized,span_text);if(!found||!*span_text)return NULL;
     size_t start=(size_t)(found-normalized),end=start+strlen(span_text),n=0;
     const char*a=NULL,*z=NULL;
-    for(const char*p=raw;*p;p++){
-        if(reading_abbreviation_skip(raw,p))continue;
-        if(n==start)a=p;
-        n++;
-        if(n==end){z=p+1;break;}
+    for(const char*p=raw;*p;){
+        char c;size_t step=reading_surface_unit(raw,p,&c);
+        if(c){
+            if(n==start)a=p;
+            n++;
+            if(n==end){z=p+step;break;}
+        }
+        p+=step;
     }
     return a&&z?chat_slice(a,(size_t)(z-a)):NULL;
 }
@@ -4655,7 +4716,7 @@ bool reading_abbreviation_query(const Knowledge*k,const char*body,const char*q,E
                変換しない。抽出語が原文に対応するときは表記も復元。 */
             char*doc=reading_abbreviation_original(body,source,e.e[i].document);
             char*surface=observed.polar?NULL:reading_abbreviation_original(body,source,value);
-            ok=evidence_add(out,surface?surface:value,"提示資料（略称・頭文字を連続させた再解析）",doc?doc:body,"reading-abbreviation-v1");
+            ok=evidence_add(out,surface?surface:value,"提示資料（略称・文字表記を正規化した再解析）",doc?doc:body,"reading-abbreviation-v1");
             free(doc);free(surface);
         }
         if(ok){r->handled=out->n>0;r->polar=observed.polar;
