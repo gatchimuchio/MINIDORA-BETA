@@ -2151,6 +2151,40 @@ void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
     if(cursor&&cursor->ambiguous)g->cursor.ambiguous=true;
     else if(cursor&&cursor->valid&&cursor->frame<g->n)g->cursor=*cursor;
 }
+/* Independently established answers from source-projection modules may
+ * bind a continuation only when every matching evidence document is
+ * exactly the source of a single graph proposition. Never reconstruct
+ * the omitted query constraints from the answer. */
+bool doc_graph_cursor_from_evidence(const DocGraph*g,const Evidence*e,const char*value,bool polar,DocCursor*out){
+    *out=(DocCursor){0};if(!g||g->observed||g->limited||!value||!e||!e->n)return true;
+    size_t selected=SIZE_MAX;int ask=-1;
+    for(size_t j=0;j<e->n;j++){
+        const MdDecisionEvidence *ev=&e->e[j];if(!chat_equal(ev->value,value))continue;
+        size_t found=SIZE_MAX;int role=-1;
+        for(size_t i=0;i<g->n;i++){
+            const Clause*c=&g->v[i];
+            if(!c->source||!ev->document||!chat_equal(c->source,ev->document)||
+               c->scope!=S_ASSERT||c->speech||cursor_unbound(c)||c->predicate_qualifier)continue;
+            int candidate=-1;
+            if(!polar){
+                for(unsigned k=0;k<ROLE_N;k++)if(c->role[k]&&(chat_equal(c->role[k],value)||chat_equal(bare(c->role[k]),value))){
+                    if(candidate>=0){out->ambiguous=true;return true;}candidate=(int)k;
+                }
+                if(candidate<0&&(!c->action||!chat_equal(c->action,value)))continue;
+            }
+            if(found!=SIZE_MAX){out->ambiguous=true;return true;}found=i;role=candidate;
+        }
+        if(found==SIZE_MAX)return true;
+        if(selected!=SIZE_MAX&&(selected!=found||ask!=role)){out->ambiguous=true;return true;}
+        selected=found;ask=role;
+    }
+    if(selected==SIZE_MAX)return true;
+    const Clause*c=&g->v[selected];out->frame=selected;out->valid=true;
+    out->ask=ask;out->tense=c->tense;out->aspect=c->aspect;out->scope=c->scope;out->complement=c->complement;
+    out->negative=c->negative;out->polar=polar;
+    strcpy(out->lemma,c->lemma);strcpy(out->modal_word,c->modal_word);
+    return true;
+}
 /* A source assertion can license another grammatical view of the
  * same relation. These views do not create new facts or become source
  * events in the retained cursor. Preserve polarity, time and scope. */
@@ -2302,6 +2336,7 @@ bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,
     if(g&&g->cursor.ambiguous){r->handled=r->context_used=r->semantic_used=r->blocked=true;return true;}
     if(!g||!g->cursor.valid||g->cursor.frame>=g->n)return true;
     const DocCursor *p=&g->cursor;const Clause *c=&g->v[p->frame];
+    if(ask==-2&&!p->mask)return true;
     if(c->japanese!=!chat_is_english(question)&&ask!=-2)return true;
     r->handled=r->context_used=r->semantic_used=true;
     DQuery q={0};q.c.japanese=c->japanese;q.c.speech=c->speech;char *replacement=NULL;

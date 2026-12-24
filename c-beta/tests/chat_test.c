@@ -3456,6 +3456,15 @@ int main(void){
      check(cmp,"Passage: Mira was 15 years old. Dario was 12 years old.\nQuestion: Who was older, Mira or Dario?","Mira",true);
      check(cmp,"Passage: Mira was 15 years old. Dario was 12 months old.\nQuestion: Who was older, Mira or Dario?","cannot be established",false);
      md_chat_close(cmp);}
+    {Knowledge k={0};DocGraph*g=NULL;Evidence e={0};DocCursor cur={0};
+     assert(kb_open(&k,config.knowledge_path,config.vocabulary_path,NULL));
+     const char*source="Mira carried a gauge to the workshop on Tuesday.";
+     assert(doc_graph_build(&k,source,&g));
+     assert(evidence_add(&e,"gauge","source",source,"test"));
+     assert(doc_graph_cursor_from_evidence(g,&e,"gauge",false,&cur)&&cur.valid);
+     doc_graph_cursor_commit(g,&cur);evidence_free(&e);DocAnswer a={0};
+     assert(doc_graph_context_query(g,"When?",&e,&a)&&e.n&&strstr(e.e[0].value,"Tuesday"));
+     free(a.focus);evidence_free(&e);doc_graph_free(g);kb_close(&k);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
