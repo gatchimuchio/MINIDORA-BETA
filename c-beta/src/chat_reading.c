@@ -926,7 +926,7 @@ static bool span_query_tail_match(const SpanWord*q,size_t from,size_t nq,const S
     }
     return true;
 }
-static bool span_why_event_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t start,size_t end){
+static bool span_why_event_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t start,size_t end,const char*antecedent){
     size_t aux=1;
     while(aux<nq&&!span_raw_is(q+aux,"did")&&!span_raw_is(q+aux,"does")&&!span_raw_is(q+aux,"do"))aux++;
     if(aux>=nq||aux+2>=nq)return false;
@@ -937,7 +937,16 @@ static bool span_why_event_match(const Knowledge*k,const SpanWord*q,size_t nq,co
         for(size_t sv=start+1;sv<end;sv++){
             size_t subject_z=sv;
             while(subject_z>start+1&&span_adverb(k,w+subject_z-1))subject_z--;
-            if(!span_subject_reference(q+aux+1,subject_n,w+start,subject_z-start))continue;
+            bool subject_match=span_subject_reference(q+aux+1,subject_n,w+start,subject_z-start);
+            if(!subject_match&&antecedent){
+                char *asked=span(q[aux+1].a,q[v-1].z),*actual=span(w[start].a,w[subject_z-1].z);
+                if(asked&&actual){
+                    subject_match=(pronoun(w[start].stem)&&np_equal(asked,antecedent))||
+                                  (pronoun(q[aux+1].stem)&&np_equal(actual,antecedent));
+                }
+                free(asked);free(actual);
+            }
+            if(!subject_match)continue;
             if(!span_query_action_match(k,q+v,w+sv,past))continue;
             if(span_query_tail_match(q,v+1,nq,w,sv+1,end))return true;
         }
@@ -947,8 +956,8 @@ static bool span_why_event_match(const Knowledge*k,const SpanWord*q,size_t nq,co
 /* A result clause introduced by ", so" can state why the following
  * explicit event occurred. Require the queried finite predicate and its
  * complete explicit subject in that result clause. */
-static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,size_t start){
-    return span_why_event_match(k,q,nq,w,start,nw);
+static bool span_why_effect_match(const Knowledge*k,const SpanWord*q,size_t nq,const SpanWord*w,size_t nw,size_t start,const char*antecedent){
+    return span_why_event_match(k,q,nq,w,start,nw,antecedent);
 }
 static bool span_preposition(const SpanWord *w){
     static const char *const words[]={"in","on","at","to","from","by","with","for","into","onto","through","during","before","after","because","while","when","and","or","but"};
@@ -1299,6 +1308,7 @@ static bool narrative_actor(const Knowledge *k,const char *body,const char *ques
 }
 static bool read_role_actor_match(const SpanWord*q,size_t nq,const SpanWord*w,size_t nw);
 static bool read_actor_scope_compatible(const SpanWord*q,size_t nq,const SpanWord*w,size_t nw);
+static char *read_single_actor(const Knowledge*k,const char*s);
 bool reading_span_query(const Knowledge *k,const char *body,const char *question,Evidence *e,char **focus){
     *focus=NULL;
     if(!body||!question||strlen(question)>CHAT_QUERY_MAX||!chat_is_english(question))return true;
@@ -1328,21 +1338,22 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
         const char *s=parts[j];bool negative=find(s," not ")||find(s," never ")||at(s,"not ");
         if(!safe_clause(s)||negative)continue;
         SpanWord w[256];size_t nw=span_words(s,w,256);if(nw==256)continue;
+        char *antecedent=j?read_single_actor(k,parts[j-1]):NULL;
         for(size_t i=0;i<nw&&ok;i++){
             const char *a=NULL,*z=NULL;size_t anchors=0;
             if(kind==SP_CAUSE){
                 if(i>0&&(span_raw_is(w+i,"because")||at(w[i].a,"due to "))){
-                    if(!span_why_event_match(k,q,nq,w,0,i))continue;
+                    if(!span_why_event_match(k,q,nq,w,0,i,antecedent))continue;
                     a=w[i].a+(span_raw_is(w+i,"because")?8:7);z=s+strlen(s);
                 }
                 else if(i==0&&span_raw_is(w+i,"because")){
                     const char *comma=strchr(s,',');if(!comma)continue;
                     size_t clause=0;while(clause<nw&&w[clause].a<comma)clause++;
-                    if(clause<nw&&span_why_event_match(k,q,nq,w,clause,nw)){a=w[i].z;z=comma;}
+                    if(clause<nw&&span_why_event_match(k,q,nq,w,clause,nw,antecedent)){a=w[i].z;z=comma;}
                 }
                 else if(i>0&&span_raw_is(w+i,"so")&&i+1<nw){
                     const char *comma=NULL;for(const char*p=s;p<w[i].a;p++)if(*p==',')comma=p;
-                    if(comma&&span_why_effect_match(k,q,nq,w,nw,i+1)){a=s;z=comma;}
+                    if(comma&&span_why_effect_match(k,q,nq,w,nw,i+1,antecedent)){a=s;z=comma;}
                 }
             }else if(kind==SP_COUNT){
                 size_t n=0;const char *tail=NULL;char *quantity=NULL;
@@ -1396,6 +1407,7 @@ bool reading_span_query(const Knowledge *k,const char *body,const char *question
             if(!best){best=candidate;proof=chat_dup(s);ok=proof!=NULL;}
             else{if(!chat_equal(best,candidate))conflict=true;free(candidate);}
         }
+        free(antecedent);
     }
     if(ok&&best&&!conflict){
         ok=evidence_add(e,best,"提示資料（質問型と直接対応する範囲）",proof,"reading-aligned-span-v1");
