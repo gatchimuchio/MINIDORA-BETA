@@ -2143,8 +2143,8 @@ static bool status_projection_one(const OutContract*requested,const char*source,
 /* Compare truth-preserving status surfaces against every independent
  * user predicate. An alternative may add fulfillment, never trade a
  * satisfied predicate away merely to satisfy a new one. */
-static bool status_surface_dominates(const OutContract*c,const char*old,const char*next,bool*better){
-    *better=false;bool gain=false;
+static bool status_surface_relation(const OutContract*c,const char*old,const char*next,bool*no_loss,bool*better){
+    *no_loss=*better=false;bool gain=false;
     for(size_t i=0;i<OUT_UNITS+c->rule_count+7;i++){
         OutContract axis={0};axis.handled=true;axis.english=c->english;
         if(i<OUT_UNITS){if(!c->range[i].active)continue;axis.range[i]=c->range[i];}
@@ -2164,7 +2164,10 @@ static bool status_surface_dominates(const OutContract*c,const char*old,const ch
         if(before&&!after)return true;
         gain|=!before&&after;
     }
-    *better=gain;return true;
+    *no_loss=true;*better=gain;return true;
+}
+static bool status_surface_dominates(const OutContract*c,const char*old,const char*next,bool*better){
+    bool no_loss=false;return status_surface_relation(c,old,next,&no_loss,better);
 }
 static bool status_projection(const OutContract*requested,const char*source,
                               char**surface,char**proof,bool*selected){
@@ -2194,6 +2197,56 @@ static bool status_projection(const OutContract*requested,const char*source,
     }
     return ok;
 }
+/* A presentation edit should preserve the previous diagnostic's actual
+ * text whenever the new complete contract permits it. Retain the original
+ * semantic source separately: subsequent revisions must not accumulate
+ * wrappers, old counters or explanations. */
+static bool status_prior_surface(const FormSnapshot*saved,const OutContract*adopted,const char*previous,
+    char**candidate,char**observation,bool*fulfilled,bool*projected){
+    if(!saved||!previous||!*previous||adopted->reset)return true;
+    bool pass=false;char*proof=NULL,*surface=NULL;bool ok=contract_verify(adopted,previous,&pass,&proof);
+    if(ok&&pass){
+        surface=chat_dup(previous);if(!surface){free(proof);return false;}
+        free(*candidate);free(*observation);*candidate=surface;*observation=proof;*fulfilled=true;return true;
+    }
+    free(proof);proof=NULL;if(!ok)return false;
+    /* A protected envelope belongs to its adopted serialization, not to
+       the lexical content. It must be reconstructed from the raw source. */
+    if(saved->format.json||saved->format.quoted||saved->format.prefix||saved->format.suffix)return true;
+    ok=contract_realize(adopted,previous,&surface,&pass,&proof);
+    if(ok&&pass){
+        free(*candidate);free(*observation);*candidate=surface;*observation=proof;*fulfilled=true;return true;
+    }
+    free(surface);free(proof);surface=proof=NULL;if(!ok||!*projected||!*candidate)return ok;
+    /* Partial formatting may reuse the prior status only if it already
+       discloses incomplete formatting, and the new surface preserves
+       every satisfied predicate of the ordinary projection. */
+    if(!chat_contains(previous,"Some output conditions remain unmet.")&&!chat_contains(previous,"output conditions remain unmet.")&&
+       !chat_contains(previous,"一部の出力条件は未適合です。")&&!chat_contains(previous,"出力条件も未適合"))return true;
+    ok=status_projection_one(adopted,saved->base,previous,&surface,&proof,&pass);
+    bool no_loss=false,gain=false;
+    if(ok&&pass)ok=status_surface_relation(adopted,*candidate,surface,&no_loss,&gain);
+    if(ok&&pass&&no_loss&&(gain||!strcmp(surface,previous))){
+        free(*candidate);free(*observation);*candidate=surface;*observation=proof;surface=proof=NULL;
+    }
+    free(surface);free(proof);return ok;
+}
+/* Typography is a preference on an otherwise equally valid status
+ * revision, not an inferred user constraint. A comma-free prior
+ * surface should remain comma-free where compatible with all known
+ * predicates and the same truth-preserving diagnostic. */
+static bool status_prefer_punctuation(const OutContract*adopted,const char*source,const char*previous,
+    char**surface,char**proof,bool*selected){
+    if(!source||!previous||!*selected||!*surface||adopted->no_comma||
+       strchr(previous,',')||chat_contains(previous,"，")||chat_contains(previous,"、")||
+       (!strchr(*surface,',')&&!chat_contains(*surface,"，")&&!chat_contains(*surface,"、")))return true;
+    OutContract preference={0};if(!contract_clone(adopted,&preference))return false;
+    preference.no_comma=true;char*x=NULL,*y=NULL;bool pass=false,no_loss=false,gain=false;
+    bool ok=status_projection(&preference,source,&x,&y,&pass);
+    if(ok&&pass)ok=status_surface_relation(adopted,*surface,x,&no_loss,&gain);
+    if(ok&&pass&&no_loss){free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;}
+    free(x);free(y);contract_free(&preference);return ok;
+}
 static bool format_prior_turn(MdChat *c,const char *input,const OutContract *contract,MdChatReply *reply){
     const bool draft=contract->owner==2;
     const FormSnapshot *saved=draft?content_material_form(c->document_material):&c->answer_form;
@@ -2221,6 +2274,10 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     if(ok&&status&&source&&!fulfilled){
         free(candidate);free(observation);candidate=observation=NULL;
         ok=status_projection(&adopted,source,&candidate,&observation,&projected);
+    }
+    if(ok&&status&&source&&!contract->reset&&c->last_answer&&!c->last_resolved){
+        ok=status_prior_surface(saved,&adopted,c->last_answer,&candidate,&observation,&fulfilled,&projected);
+        if(ok&&!fulfilled)ok=status_prefer_punctuation(&adopted,source,c->last_answer,&candidate,&observation,&projected);
     }
     Work w={0};MdDecisionResult d={0};char ticket[65]={0};
     Evidence *e=ok?coordinate(&w,"利用者要求","既存出力の形式変更"):NULL;

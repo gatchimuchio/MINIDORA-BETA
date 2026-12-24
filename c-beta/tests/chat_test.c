@@ -3449,6 +3449,11 @@ int main(void){
      assert(reply.text&&contract_measure(reply.text,measures,&words)&&measures[OUT_SENTENCES]==1&&strstr(reply.text,"output conditions"));
      md_chat_reply_free(&reply);cases++;
     }
+    {MdChatReply first={0},next={0};
+     assert(md_chat_turn(status,"What is the capital of ZzzUnknown? Do not use commas.",&first)&&!first.resolved&&first.text);
+     assert(md_chat_turn(status,"Also use no commas.",&next)&&!next.resolved&&next.text&&!strchr(next.text,','));
+     md_chat_reply_free(&first);md_chat_reply_free(&next);cases+=2;
+    }
     md_chat_close(status);
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
