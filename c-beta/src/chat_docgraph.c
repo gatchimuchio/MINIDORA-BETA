@@ -1367,7 +1367,7 @@ static bool reading_contracted_matrix(const Knowledge*k,DocGraph*g,const Tokens*
     }
     *used=true;return append_chain(g,&chain);
 }
-static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
+static bool sentence_core(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);t.extended=g->extended;if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool quote_first=false;if(g->extended&&!reading_quote_first(k,g,&t,z,s,&quote_first))return false;if(quote_first)return true;
     bool paired=false;if(!discourse_pair(k,g,&t,z,s,&paired))return false;if(paired)return true;
@@ -1481,6 +1481,17 @@ static bool sentence(const Knowledge *k,DocGraph *g,const char *s){
     bool fronted=false;if(g->extended&&!reading_fronted_matrix(k,g,&t,z,s,&fronted))return false;if(fronted)return true;
     g->bridge=false;
     return true;
+}
+/* Retain any established canonical frame. When a full source sentence
+ * did not compile at all, retry it with the additional grammar before
+ * dropping the dialogue bridge. This is not a question-specific route. */
+static bool sentence(const Knowledge*k,DocGraph*g,const char*s){
+    size_t n=g->n,edges=g->en;bool bridge=g->bridge;
+    bool ok=sentence_core(k,g,s);
+    if(!ok||g->observed||g->extended||g->limited||g->n!=n||g->en!=edges||strchr(s,'"')||strstr(s,"“")||strstr(s,"”"))return ok;
+    g->bridge=bridge;g->extended=true;
+    ok=sentence_core(k,g,s);g->extended=false;
+    return ok;
 }
 /* Identity compilation is performed after all source frames are present.
  * A new competing description can therefore prevent an earlier tentative
