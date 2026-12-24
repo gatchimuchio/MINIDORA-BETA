@@ -3431,6 +3431,7 @@ int main(void){
     check(extended,"Passage: The technician was 23 years old.\nQuestion: Was the technician 24 years old?","No",true);
     check(extended,"Passage: The tower was 10 meters tall.\nQuestion: Was the tower 11 meters tall?","No",true);
     check(extended,"Passage: The tower was about 10 meters tall.\nQuestion: Was the tower 11 meters tall?","cannot be established",false);
+    check(extended,"Passage: The station was near the river.\nQuestion: Where was the station?","near the river",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

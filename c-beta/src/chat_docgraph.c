@@ -1103,9 +1103,20 @@ static bool reading_terminal_relative(const Knowledge *k,DocGraph *g,const Token
         if(attach!=ROLE_N)goto miss;
         attach=r;head_start=end-h.n;
     }
-    if(attach==ROLE_N||pron(main.role[attach])||
-       !clause(k,t,m+1,z,main.role[attach],source,&rel)||rel.scope!=S_ASSERT||!rel.role[ACTOR]||
-       (rel.speech||rel.tense==T_FUTURE))goto miss;
+    if(attach==ROLE_N)goto miss;
+    size_t nominal_start=head_start;
+    if((attach==PLACE||attach==DEST||attach==ORIGIN||attach==TOOL)&&
+        in(t,nominal_start,"in|at|on|under|over|inside|outside|near|beside|behind|between|among|across|through|around|from|to|with|using"))nominal_start++;
+    if(nominal_start>=end||!np(t,nominal_start,end))goto miss;
+    char *antecedent=slice(t,nominal_start,end);
+    if(!antecedent){clause_free(&main);return false;}
+    bool bound=!pron(antecedent)&&clause(k,t,m+1,z,antecedent,source,&rel);
+    free(antecedent);
+    if(!bound||rel.scope!=S_ASSERT||!rel.role[ACTOR]||rel.speech||rel.tense==T_FUTURE)goto miss;
+    /* Restrictive modifier of a prepositional argument is retained by
+       the existing full surface parser; don't duplicate a preposition
+       as part of nominal identity in this fallback. */
+    if(restrictive&&nominal_start!=head_start)goto miss;
     if(restrictive){
         char *full=slice(t,head_start,z);
         if(!full){clause_free(&main);clause_free(&rel);return false;}
@@ -2361,10 +2372,43 @@ static bool opposed(const DocGraph *g,const Clause *c){
     }
     return false;
 }
+/* Proximity and orientation relations cannot be reduced to the
+ * landmark itself. A station near a river is not located in the river.
+ * The answer is the full explicitly stated spatial relation. */
+static bool spatial_relation_query(const DocGraph*g,const Tokens*q,size_t z,Evidence*e,DocAnswer*r){
+    if(z<3||!eq(q,0,"where")||!in(q,1,"is|are|was|were")||!np(q,2,z))return true;
+    char*subject=slice(q,2,z);if(!subject)return false;
+    bool ok=true,conflict=false;const char*unique=NULL,*relation=NULL;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause*c=&g->v[i];
+        if(c->japanese||c->scope!=S_ASSERT||c->negative||c->speech||c->aspect||c->predicate_qualifier||
+           strcmp(c->lemma,"be")||c->tense!=tense(q->t[1].word)||!c->role[ACTOR]||!c->role[PLACE]||c->role[THEME])continue;
+        IdentityProof proof={0};RefMatch m=role_match(g,ACTOR,c->role[ACTOR],subject,c->tense,&proof);
+        if(m==IDREF_NONE)continue;
+        if(m==IDREF_AMBIGUOUS||opposed(g,c)){conflict=true;continue;}
+        Tokens place;tokens(c->role[PLACE],&place);
+        if(place.n<2||place.limited)continue;
+        if(!in(&place,0,"near|beside|behind|between|among|under|over|outside|inside|around")){
+            /* Multiple differently qualified place assertions do not
+               select a single location for an unqualified question. */
+            if(relation&&!same(relation,c->role[PLACE]))conflict=true;
+            continue;
+        }
+        if(unique&&(!same(unique,c->role[ACTOR])||!same(relation,c->role[PLACE]))){conflict=true;continue;}
+        unique=c->role[ACTOR];relation=c->role[PLACE];
+        if(e->n==CHAT_EVIDENCE_MAX){conflict=true;break;}
+        ok=evidence_add(e,relation,"提示資料（空間関係と参照対象）",c->source,"spatial-relation-v1")&&set_focus(r,unique);
+    }
+    free(subject);
+    if(conflict&&e->n){r->conflict=true;evidence_free(e);free(r->focus);r->focus=NULL;}
+    r->handled=e->n||r->conflict;return ok;
+}
 bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     *r=(DocAnswer){0};
     if(!g)return true;
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n),a=0;bool reverse=false;
+    if(!spatial_relation_query(g,&t,z,e,r))return false;
+    if(r->handled)return true;
     EdgeKind kind=EDGE_BEFORE;
     if(z>3&&eq(&t,0,"what")&&in(&t,1,"happened|occurred")){
         if(in(&t,2,"before|after|when")){kind=eq(&t,2,"when")?EDGE_WHEN:EDGE_BEFORE;reverse=eq(&t,2,"before");a=3;}
