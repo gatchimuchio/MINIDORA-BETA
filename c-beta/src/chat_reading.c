@@ -4316,7 +4316,7 @@ static char *question_bind_recent_object(const Knowledge*k,const ReadIndex*index
        span_finite_action(k,next+i,true)||span_finite_action(k,next+i,false))return NULL;
     ChatBuf out={0};
     bool ok=cb_addn(&out,question,(size_t)(next[nn-1].a-question))&&
-        cb_add(&out,"the ")&&cb_add(&out,index->recent_answer)&&cb_add(next[nn-1].z);
+        cb_add(&out,"the ")&&cb_add(&out,index->recent_answer)&&cb_add(&out,next[nn-1].z);
     if(!ok){free(out.s);return NULL;}return cb_take(&out);
 }
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question){
