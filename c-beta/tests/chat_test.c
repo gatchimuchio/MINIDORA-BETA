@@ -3011,6 +3011,14 @@ int main(void){
     contract_free(&boundary_test);
     assert(contract_parse("Explain generator. Concluye tu respuesta con la siguiente frase Fin del informe. No agregues ningún texto después de esta frase.",&boundary_test)&&boundary_test.suffix&&!strcmp(boundary_test.suffix,"Fin del informe")&&!boundary_test.unparsed_constraint);
     contract_free(&boundary_test);
+    assert(contract_parse("Écrivez un texte de 30 mots sur les moteurs.",&boundary_test)&&boundary_test.range[OUT_WORDS].min==30&&boundary_test.range[OUT_WORDS].max==30&&boundary_test.request&&strstr(boundary_test.request,"sur les moteurs"));
+    contract_free(&boundary_test);
+    assert(contract_parse("Escribe una historia de 3 párrafos sobre una isla.",&boundary_test)&&boundary_test.range[OUT_PARAGRAPHS].min==3&&boundary_test.range[OUT_PARAGRAPHS].max==3);
+    contract_free(&boundary_test);
+    assert(contract_parse("Escribe sobre un texto de 30 palabras.",&boundary_test)&&!boundary_test.handled);
+    contract_free(&boundary_test);
+    assert(contract_parse("Explique le moteur et votre réponse doit contenir exactement 3 phrases.",&boundary_test)&&boundary_test.range[OUT_SENTENCES].min==3&&boundary_test.range[OUT_SENTENCES].max==3);
+    contract_free(&boundary_test);
     form_case("Divide your response into 2 numbered sections with the label \"Stage\".","Check the relay. Start the motor.","Stage 1\nCheck the relay.\n\nStage 2\nStart the motor.",true);
     form_case("Divisez votre réponse en 2 sections numérotées.","Vérifiez le relais. Démarrez le moteur.","Section 1\nVérifiez le relais.\n\nSection 2\nDémarrez le moteur.",true);
     form_case("Divide tu respuesta en 2 secciones numeradas.","Revise el relé. Arranque el motor.","Sección 1\nRevise el relé.\n\nSección 2\nArranque el motor.",true);

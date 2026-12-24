@@ -1647,10 +1647,29 @@ static bool suffix_control_impl(OutContract *c,char *s,unsigned depth){
         else if(at(p," and "))tail=p+5;
         else if(at(p,", ")||at(p,"; "))tail=p+2;
         else if(at(p,"、"))tail=p+3;
+        /* A localized coordination marker may join two different
+           operations: requesting content and independently constraining
+           the response. Detach only a completely parsed output clause,
+           never a generic noun or proposition joined by a conjunction. */
+        bool locale_join=false;
+        if(!tail&&p>s){
+            static const char*const joins[]={" et "," y "," e "," и "," और ","，","、","；","并且","並且","而且"};
+            for(size_t j=0;j<sizeof joins/sizeof *joins;j++)if(at(p,joins[j])){
+                const char*q=p+strlen(joins[j]);
+                if(*q){tail=q;locale_join=true;}break;
+            }
+        }
         if(tail&&p>s&&*tail&&strlen(tail)<=CHAT_QUERY_MAX){
             OutContract tmp={0};bool parsed=clauses(&tmp,tail,0);
             if(!parsed&&at(p," with ")){contract_free(&tmp);parsed=clauses(&tmp,p+6,0);}
             if(parsed){
+                if(locale_join){
+                    /* A localized parser must positively identify the
+                       response-control grammar at the right edge. */
+                    OutContract exact={0};bool owned=localized_clause(&exact,tail)||json_control(&exact,tail);
+                    contract_free(&exact);
+                    if(!owned){contract_free(&tmp);p++;continue;}
+                }
                 bool relative=at(p," that contains ")||at(p," which contains ")||at(p," that includes ");
                 bool lexical_adjunct=relative||at(p," with ")||at(p," using ")||at(p," containing ")||at(p," including ");
                 /* Numeric/layout "with" remains universal. Only lexical
@@ -1669,12 +1688,52 @@ static bool suffix_control_impl(OutContract *c,char *s,unsigned depth){
 static bool suffix_control(OutContract *c,char *s){return suffix_control_impl(c,s,0);}
 /* A count adjective belongs to the document form, not the theme. The
  * recognized unit must be followed by a supported artifact noun. */
+/* Localized writing tasks may bind their cardinality directly to
+ * the generated document. A final "de N mots" operand is a document
+ * measure only if the head is a writing operation and the preceding
+ * noun carries the requested artifact type. */
+static bool localized_artifact_measure(OutContract*c,char*s){
+    typedef struct{const char*head,*article,*artifact,*link,*units[4];} G;
+    static const G g[]={
+        {"écris |écrivez |rédige |rédigez |composez ","un |une |le |la ","texte|article|rapport|histoire|essai|résumé|poème|lettre"," de ",{"mots","phrases","paragraphes","caractères"}},
+        {"escribe |escriba |redacta |redacte |compón ","un |una |el |la ","texto|artículo|informe|historia|ensayo|resumen|poema|carta"," de ",{"palabras","oraciones|frases","párrafos","caracteres"}},
+        {"scrivi |scriva |redigi |rediga |componi ","un |una |il |la ","testo|articolo|rapporto|storia|saggio|riassunto|poesia|lettera"," di ",{"parole","frasi","paragrafi","caratteri"}},
+        {"escreva |escreve |redija |componha ","um |uma |o |a ","texto|artigo|relatório|história|ensaio|resumo|poema|carta"," de ",{"palavras","frases","parágrafos","caracteres"}}
+    };
+    const int units[]={OUT_WORDS,OUT_SENTENCES,OUT_PARAGRAPHS,OUT_CHARACTERS};
+    char*f=chat_uc_map(s,strlen(s),UC_TO_FOLD);if(!f)return false;
+    bool ok=true;
+    for(size_t i=0;i<sizeof g/sizeof *g;i++){
+        const char*p=locale_take(f,g[i].head);if(!p)continue;
+        p=locale_space(p);const char*a=locale_take(p,g[i].article);if(a)p=locale_space(a);
+        const char*z=locale_take(p,g[i].artifact);if(!z||!at(z,g[i].link))continue;
+        const char*v=z+strlen(g[i].link);size_t n=0;
+        if(!quantity(&v,&n)||!n)continue;
+        v=locale_space(v);
+        for(size_t j=0;j<4;j++){
+            const char*b=locale_take(v,g[i].units[j]);if(!b||(*b&&!isspace((unsigned char)*b)))continue;
+            /* Preserve any following topic qualifier. The measure may
+               be the entire tail or precede an explicit topic link. */
+            const char*t=locale_space(b);
+            if(*t&&!at(t,"sur ")&&!at(t,"sobre ")&&!at(t,"su ")&&!at(t,"a proposito ")&&!at(t,"à propos "))continue;
+            size_t start=(size_t)(z-f),end=(size_t)(b-f);
+            if(end>strlen(s))continue;
+            char*prefix=chat_uc_map(s,end,UC_TO_FOLD);
+            bool same=prefix&&strlen(prefix)==end&&!memcmp(prefix,f,end);free(prefix);
+            if(!same)continue;
+            ok=range_add(c,units[j],n,n);
+            if(ok)memmove(s+start,s+end,strlen(s+end)+1);
+            free(f);return ok;
+        }
+    }
+    free(f);return ok;
+}
 static bool artifact_modifier(OutContract *c,char *s){
     const char *a=s;const char *const heads[]={"write ","draft ","compose ","prepare ","create ","generate ","produce "};
     bool head=false;
     if(at(a,"please "))a+=7;
     for(size_t i=0;i<sizeof heads/sizeof *heads;i++)if(at(a,heads[i])){a+=strlen(heads[i]);head=true;break;}
-    if(!head)return true;
+    if(!head)return localized_artifact_measure(c,s);
     if(at(a,"a "))a+=2;else if(at(a,"an "))a+=3;
     const char *b=a;size_t n=0;if(!quantity(&b,&n)||*b!='-')return true;b++;
     static const struct{const char *name;int unit;} units[]={{"line ",OUT_LINES},{"sentence ",OUT_SENTENCES},{"paragraph ",OUT_PARAGRAPHS},{"word ",OUT_WORDS},{"character ",OUT_CHARACTERS}};
