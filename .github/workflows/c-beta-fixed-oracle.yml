@@ -177,11 +177,18 @@ jobs:
               byid={x["id"]:x for x in data["data"]}
               for r in records:
                   row=byid[r["id"]]
-                  for q,t in zip(row["questions"],r["replies"]):
+                  for turn_index,(q,t) in enumerate(zip(row["questions"],r["replies"])):
                       w=q["input_text"].lower().strip().split()
                       if not w:continue
                       head=w[0] if w[0] in ("who","what","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and") else "other"
                       b=out[head];b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
+                      if head=="why":
+                          story=row["story"].lower()
+                          why=out["why_source_markers"];why["total"]+=1;why["runtime_resolved"]+=int(t["resolved"])
+                          why["first_turn_total"]+=int(turn_index==0);why["first_turn_resolved"]+=int(turn_index==0 and t["resolved"])
+                          why["followup_total"]+=int(turn_index>0);why["followup_resolved"]+=int(turn_index>0 and t["resolved"])
+                          for marker,forms in {"because":(" because ","because "),"because_of":(" because of ",),"due_to":(" due to ","due to "),"so":(", so ",),"in_order_to":(" in order to ",)}.items():
+                              why["story_has_"+marker]+=int(any(form in story for form in forms))
                   b=out["source_structure"];b["passages"]+=1;b["contains_double_quote"]+=int('"' in row["story"]);b["contains_smart_quote"]+=int(any(q in row["story"] for q in '“”‘’'));b["odd_ascii_quotes"]+=int(row["story"].count('"')%2)
           print(json.dumps({"capability_diagnostics":out},ensure_ascii=True))
           PY
