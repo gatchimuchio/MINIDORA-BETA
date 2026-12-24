@@ -5301,6 +5301,80 @@ static bool reading_nominal_duration(const Knowledge*k,const char*body,const cha
     for(size_t i=0;i<np;i++)free(parts[i]);
     free(parts);if(limited)evidence_free(e);return ok;
 }
+/* Possessive anaphora is a relation to an explicit antecedent, not an
+ * independent entity. Project only a consecutive assertion whose
+ * previous subject has no competing compatible participant. The
+ * original antecedent and assertion are both retained as proof. */
+static int possessive_pronoun(const SpanWord*w){
+    return span_raw_is(w,"his")?1:span_raw_is(w,"her")?2:span_raw_is(w,"its")?3:span_raw_is(w,"their")?4:0;
+}
+static bool reading_possessive_chain(const Knowledge*k,const char*body,const char*question,Evidence*e,bool*polar){
+    *polar=false;SpanWord q[96];size_t nq=span_words(question,q,96);
+    if(nq<3||nq==96)return true;
+    int requested=0;size_t pr=0;
+    for(size_t i=0;i<nq;i++){int p=possessive_pronoun(q+i);
+        if(p){if(requested)return true;requested=p;pr=i;}
+    }
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);
+    char*unique=NULL;bool ok=true,ambiguous=false,limited=false;
+    /* Bind any question pronoun before looking for its answer. */
+    if(requested)for(size_t i=0;i<n&&ok&&!ambiguous;i++){
+        SpanWord w[256];size_t nw=span_words(parts[i],w,256);
+        if(!nw||nw==256||possessive_pronoun(w)!=requested)continue;
+        int kind=0;char*owner=i&&local_proposition(parts[i-1])?chain_nominal_actor(k,parts[i-1],&kind):NULL;
+        if(!owner||!chain_matches(kind,requested)||(unique&&!np_equal(unique,owner)))ambiguous=true;
+        else if(!unique){unique=chat_dup(owner);ok=unique!=NULL;}
+        free(owner);
+    }
+    char*expanded=NULL;
+    if(ok&&requested&&unique&&!ambiguous){
+        ChatBuf b={0};ok=cb_addn(&b,question,(size_t)(q[pr].a-question))&&cb_add(&b,unique)&&cb_add(&b,"'s")&&cb_add(&b,q[pr].z);
+        if(ok){expanded=cb_take(&b);ok=expanded!=NULL;}else free(b.s);
+    }
+    const char*ask=expanded?expanded:question;
+    bool closed=read_aux_do(q)||read_aux_be(q);
+    if(ok&&(!requested||expanded))for(size_t i=1;i<n&&ok&&!limited;i++){
+        const char*source=parts[i];SpanWord w[256];size_t nw=span_words(source,w,256);
+        int p=nw>2&&nw<256?possessive_pronoun(w):0;
+        if(!p||(requested&&p!=requested)||!local_proposition(source)||!local_proposition(parts[i-1]))continue;
+        int kind=0;char*owner=chain_nominal_actor(k,parts[i-1],&kind);
+        if(!owner||!chain_matches(kind,p)||(unique&&!np_equal(unique,owner))){free(owner);continue;}
+        /* Only an explicit owner coordinate can license the projected
+           clause. Avoid making a new topic from an unrelated answer. */
+        bool relevant=chat_ascii_word_match(ask,owner);
+        if(!relevant){
+            ChatBuf possessive={0};if(!cb_fmt(&possessive,"%s's",owner)){free(owner);ok=false;break;}
+            relevant=find(ask,possessive.s)!=NULL;free(possessive.s);
+        }
+        if(!relevant){free(owner);continue;}
+        ChatBuf projected={0},proof={0};ok=cb_fmt(&projected,"%s's%s",owner,w[0].z)&&cb_fmt(&proof,"%s\n%s",parts[i-1],source);
+        free(owner);if(!ok){free(projected.s);free(proof.s);break;}
+        /* This temporary graph never becomes a persistent source event.
+           All normal role, identity and polarity operations remain
+           responsible for establishing the requested value. */
+        DocGraph*g=NULL;Evidence local={0};DocAnswer r={0};
+        ok=doc_graph_build(k,projected.s,&g);
+        if(ok)ok=doc_graph_query(k,g,ask,&local,&r);
+        if(ok&&!local.n&&!r.conflict&&!r.blocked&&!closed)ok=doc_graph_nominal_relation_query(g,ask,&local);
+        if(ok&&!local.n&&!r.conflict&&!r.blocked&&!closed)ok=doc_graph_semantic_roles(k,g,ask,&local);
+        if(ok&&!local.n&&!r.conflict&&!r.blocked&&closed){ok=doc_graph_role_polar(k,g,ask,&local);r.polar=local.n>0;}
+        if(ok&&!local.n&&!r.conflict&&!r.blocked&&!closed)ok=reading_property_coordinate(k,projected.s,ask,&local);
+        if(ok&&!local.n&&!r.conflict&&!r.blocked)ok=reading_ownership(k,projected.s,ask,&local,&r.polar);
+        if(ok&&!r.conflict&&!r.blocked&&local.n&&r.polar==closed){
+            for(size_t j=0;j<local.n&&ok;j++){
+                if(e->n==CHAT_EVIDENCE_MAX){limited=true;break;}
+                ok=evidence_add(e,local.e[j].value,"提示資料（所有・所属関係と明示先行詞）",proof.s,"reading-possessive-anaphora-v1");
+            }
+        }
+        if(r.conflict)limited=true;
+        free(r.focus);evidence_free(&local);doc_graph_free(g);free(projected.s);free(proof.s);
+    }
+    free(expanded);free(unique);for(size_t j=0;j<n;j++)free(parts[j]);free(parts);
+    if(limited)evidence_free(e);
+    if(ok&&e->n)*polar=closed;
+    return ok;
+}
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r){
     *r=(DocAnswer){0};
     bool ok=reading_document_query(g,body,q,e);
@@ -5339,6 +5413,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_presence_coordinate(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_governed_content(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_ownership(k,body,q,e,&r->polar);
+    if(ok&&!e->n)ok=reading_possessive_chain(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_feeling_state(k,body,q,e);
     if(ok&&!e->n)ok=reading_container_state(k,body,q,e,&r->polar);
     r->handled=e->n>0;

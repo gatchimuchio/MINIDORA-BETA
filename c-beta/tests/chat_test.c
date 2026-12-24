@@ -3450,6 +3450,11 @@ int main(void){
      md_chat_reply_free(&reply);cases++;
     }
     md_chat_close(status);
+    {MdChat *poss=md_chat_open(&config);assert(poss);
+     check(poss,"Passage: Mina repaired the pump. Her favorite tool was a wrench.\nQuestion: What was Mina's favorite tool?","wrench",true);
+     check(poss,"Passage: Mina repaired the pump. Her favorite tool was a wrench.\nQuestion: What was her favorite tool?","wrench",true);
+     check(poss,"Passage: Mina met Elena. Her favorite tool was a wrench.\nQuestion: What was Mina's favorite tool?","cannot be established",false);
+     md_chat_close(poss);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
