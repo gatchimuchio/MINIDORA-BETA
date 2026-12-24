@@ -2399,6 +2399,9 @@ bool doc_graph_discourse_query(const Knowledge *k,const DocGraph *g,const char *
             }
             clause_free(&anchor);
         }
+        /* An older contextual answer route retains event distinction when
+           several explicit causes share the same surface predicate. */
+        if(e->n>1&&!r->blocked&&!r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;*r=(DocAnswer){0};}
         r->handled=e->n||r->blocked||r->conflict;
         if(r->blocked||r->conflict){evidence_free(e);free(r->focus);r->focus=NULL;}
         return true;
