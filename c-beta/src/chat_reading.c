@@ -4285,7 +4285,7 @@ static char *question_bind_recent_object(const Knowledge*k,const ReadIndex*index
     if(!index->recent_question||!index->recent_answer||!question)return NULL;
     SpanWord prior[96],answer[96],next[96];
     size_t np=span_words(index->recent_question,prior,96),na=span_words(index->recent_answer,answer,96),nn=span_words(question,next,96);
-    if(np<4||np==96||na==0||na>6||nn<4||nn==96||!span_raw_is(prior,"what")||
+    if(np<4||np==96||na==0||na>6||nn<4||nn==96||!span_raw_is(next,"where")||!span_raw_is(prior,"what")||
        (!span_raw_is(prior+1,"did")&&!span_raw_is(prior+1,"does")&&!span_raw_is(prior+1,"do")))return NULL;
     if(!safe_subject(index->recent_answer)||local_person(k,answer,0,na)||span_raw_is(prior+np-1,"do"))return NULL;
     for(size_t i=0;i<na;i++)if(pronoun(answer[i].stem)||span_preposition(answer+i))return NULL;
