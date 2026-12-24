@@ -1987,6 +1987,10 @@ reading_decide:
                 if(ok&&(cursor.valid||cursor.ambiguous)&&cursor_value&&cursor_polar==polar&&chat_equal(cursor_value,v)){
                     doc_graph_cursor_commit(index->graph,&cursor);committed_cursor=true;
                 }
+                if(ok&&!committed_cursor&&!unbound_projection){
+                    DocCursor fallback={0};ok=doc_graph_cursor_from_evidence(index->graph,e,v,polar,&fallback);
+                    if(ok&&(fallback.valid||fallback.ambiguous)){doc_graph_cursor_commit(index->graph,&fallback);committed_cursor=true;}
+                }
             }
         }else reply->text=chat_dup((rd.conflict||d.items[0].kind==MD_DECISION_CONFLICT)?tr(en,"資料の記述が競合し、回答を確定できません。","The passage contains conflicting evidence; the answer cannot be established."):tr(en,"資料から回答を確定できません。","The answer cannot be established from the passage."));
         ok=ok&&reply->text!=NULL;if(ok&&record)history_add(c,input,reply->text);

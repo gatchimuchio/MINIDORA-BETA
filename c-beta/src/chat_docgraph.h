@@ -11,6 +11,7 @@ typedef struct {
 } DocCursor;
 typedef struct {bool handled,polar,conflict,blocked,focus_ambiguous,identity_used,identity_blocked,lexical_used,semantic_used,context_used,reference_incomplete;char *focus;DocCursor cursor;} DocAnswer;
 void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor);
+bool doc_graph_cursor_from_evidence(const DocGraph *g,const Evidence *e,const char *value,bool polar,DocCursor *out);
 bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,DocAnswer *answer);
 bool doc_graph_cursor_label(const DocGraph *g,const DocCursor *cursor,const char *question,char **out);
 bool doc_question_surface(const char *question,char **out);

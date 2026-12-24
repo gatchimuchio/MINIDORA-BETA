@@ -2151,6 +2151,51 @@ void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
     if(cursor&&cursor->ambiguous)g->cursor.ambiguous=true;
     else if(cursor&&cursor->valid&&cursor->frame<g->n)g->cursor=*cursor;
 }
+/* Independently established answers from source-projection modules may
+ * bind a continuation only when every matching evidence document is
+ * exactly the source of a single graph proposition. Never reconstruct
+ * the omitted query constraints from the answer. */
+static bool cursor_source_equal(const char*a,const char*b){
+    if(!a||!b)return false;
+    while(isspace((unsigned char)*a))a++;
+    while(isspace((unsigned char)*b))b++;
+    size_t x=strlen(a),y=strlen(b);
+    while(x&&isspace((unsigned char)a[x-1]))x--;
+    while(y&&isspace((unsigned char)b[y-1]))y--;
+    if(x&&(a[x-1]=='.'||a[x-1]=='!'))x--;
+    if(y&&(b[y-1]=='.'||b[y-1]=='!'))y--;
+    return x==y&&!memcmp(a,b,x);
+}
+bool doc_graph_cursor_from_evidence(const DocGraph*g,const Evidence*e,const char*value,bool polar,DocCursor*out){
+    *out=(DocCursor){0};if(!g||g->observed||g->limited||!value||!e||!e->n)return true;
+    size_t selected=SIZE_MAX;int ask=-1;
+    for(size_t j=0;j<e->n;j++){
+        const MdDecisionEvidence *ev=&e->e[j];if(!chat_equal(ev->value,value))continue;
+        size_t found=SIZE_MAX;int role=-1;
+        for(size_t i=0;i<g->n;i++){
+            const Clause*c=&g->v[i];
+            if(!c->source||!ev->document||!cursor_source_equal(c->source,ev->document)||
+               c->scope!=S_ASSERT||c->speech||cursor_unbound(c)||c->predicate_qualifier)continue;
+            int candidate=-1;
+            if(!polar){
+                for(unsigned k=0;k<ROLE_N;k++)if(c->role[k]&&(chat_equal(c->role[k],value)||chat_equal(bare(c->role[k]),value))){
+                    if(candidate>=0){out->ambiguous=true;return true;}candidate=(int)k;
+                }
+                if(candidate<0&&(!c->action||!chat_equal(c->action,value)))continue;
+            }
+            if(found!=SIZE_MAX){out->ambiguous=true;return true;}found=i;role=candidate;
+        }
+        if(found==SIZE_MAX)return true;
+        if(selected!=SIZE_MAX&&(selected!=found||ask!=role)){out->ambiguous=true;return true;}
+        selected=found;ask=role;
+    }
+    if(selected==SIZE_MAX)return true;
+    const Clause*c=&g->v[selected];out->frame=selected;out->valid=true;
+    out->ask=ask;out->tense=c->tense;out->aspect=c->aspect;out->scope=c->scope;out->complement=c->complement;
+    out->negative=c->negative;out->polar=polar;
+    strcpy(out->lemma,c->lemma);strcpy(out->modal_word,c->modal_word);
+    return true;
+}
 /* A source assertion can license another grammatical view of the
  * same relation. These views do not create new facts or become source
  * events in the retained cursor. Preserve polarity, time and scope. */
@@ -2302,6 +2347,7 @@ bool doc_graph_context_query(const DocGraph *g,const char *question,Evidence *e,
     if(g&&g->cursor.ambiguous){r->handled=r->context_used=r->semantic_used=r->blocked=true;return true;}
     if(!g||!g->cursor.valid||g->cursor.frame>=g->n)return true;
     const DocCursor *p=&g->cursor;const Clause *c=&g->v[p->frame];
+    if(ask==-2&&!p->mask)return true;
     if(c->japanese!=!chat_is_english(question)&&ask!=-2)return true;
     r->handled=r->context_used=r->semantic_used=true;
     DQuery q={0};q.c.japanese=c->japanese;q.c.speech=c->speech;char *replacement=NULL;
@@ -3407,9 +3453,11 @@ static bool anchor_choice_query(const Knowledge*k,const DocGraph*g,const Tokens*
     }
     return ok;
 }
+static bool scalar_choice_query(const DocGraph*g,const Tokens*q,size_t z,Evidence*e);
 bool doc_graph_anchor_query(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
     if(!g||g->observed||!question||!chat_is_english(question))return true;
     Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(!q.limited){if(!scalar_choice_query(g,&q,z,e))return false;if(e->n)return true;}
     if(!q.limited&&z&&aux(q.t[0].word))return anchor_choice_query(k,g,&q,z,e);
     SlotRequest req={0};if(!slot_request(&q,z,&req)){free(req.classification);return true;}
     for(size_t i=0;i<z;i++)if(q.t[i].quote||in(&q,i,"not|never|or|if|unless|might|would|could|should|may|whether|next|beforehand|afterwards|then|first|last")){free(req.classification);return true;}
@@ -3911,6 +3959,59 @@ static bool scalar_property(const Tokens*t,size_t a,size_t z,ExactScalar*r){
         in(t,a+1,"km|kilometer|kilometers")?4u:in(t,a+1,"inch|inches")?5u:in(t,a+1,"foot|feet")?6u:in(t,a+1,"yard|yards")?7u:in(t,a+1,"mile|miles")?8u:0u;
     return r->unit!=0;
 }
+/* Comparison is an operation over two separately established coordinates,
+ * not a guess based on proximity. Both source statements must share
+ * the requested attribute, tense and measurement unit. */
+static unsigned comparative_kind(const Tokens*q,size_t i,bool*greater){
+    *greater=true;
+    if(in(q,i,"older|younger")){*greater=eq(q,i,"older");return 1;}
+    if(in(q,i,"taller|higher|shorter|lower")){*greater=in(q,i,"taller|higher");return 2;}
+    if(in(q,i,"wider|narrower")){*greater=eq(q,i,"wider");return 3;}
+    if(eq(q,i,"longer"))return 4;
+    if(in(q,i,"deeper|shallower")){*greater=eq(q,i,"deeper");return 5;}
+    return 0;
+}
+typedef struct {const Clause*c;ExactScalar scalar;bool ambiguous;} ScalarBinding;
+static ScalarBinding scalar_bind(const DocGraph*g,const Tokens*q,size_t a,size_t z,unsigned time,unsigned kind,bool short_axis){
+    ScalarBinding r={0};if(a>=z||!np(q,a,z))return r;
+    for(size_t i=0;i<g->n;i++){
+        const Clause*c=g->v+i;
+        if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->predicate_qualifier||strcmp(c->lemma,"be")||
+           c->tense!=time||!c->role[ACTOR]||!c->role[THEME]||!anchor_actor_match(g,c,q,a,z,ACTOR))continue;
+        bool qualified=false;for(size_t j=0;j<ROLE_N;j++)if(j!=ACTOR&&j!=THEME&&c->role[j])qualified=true;
+        Tokens v;tokens(c->role[THEME],&v);ExactScalar actual={0};
+        if(!scalar_property(&v,0,v.n,&actual)||(actual.kind!=kind&&!(short_axis&&actual.kind==4)))continue;
+        if(qualified||c->negative||opposed(g,c)||(r.c&&(!same(r.c->role[ACTOR],c->role[ACTOR])||
+           r.scalar.kind!=actual.kind||r.scalar.unit!=actual.unit||r.scalar.value!=actual.value))){r.ambiguous=true;continue;}
+        r.c=c;r.scalar=actual;
+    }
+    return r;
+}
+static bool scalar_compare_pair(const DocGraph*g,const Tokens*q,size_t a,size_t az,size_t b,size_t bz,unsigned time,size_t comp,bool polar,Evidence*e){
+    bool greater=false;unsigned kind=comparative_kind(q,comp,&greater);if(!kind)return true;
+    bool shorter=eq(q,comp,"shorter");
+    ScalarBinding x=scalar_bind(g,q,a,az,time,kind,shorter),y=scalar_bind(g,q,b,bz,time,kind,shorter);
+    if(!x.c||!y.c||x.ambiguous||y.ambiguous||x.scalar.kind!=y.scalar.kind||x.scalar.unit!=y.scalar.unit||same(x.c->role[ACTOR],y.c->role[ACTOR]))return true;
+    bool wins=greater?x.scalar.value>y.scalar.value:x.scalar.value<y.scalar.value;
+    if(!polar&&x.scalar.value==y.scalar.value)return true;
+    const char*answer=polar?(wins?"一致":"反証"):bare(wins?x.c->role[ACTOR]:y.c->role[ACTOR]);
+    ChatBuf proof={0};bool ok=cb_fmt(&proof,"%s\n%s",x.c->source,y.c->source)&&evidence_add(e,answer,"提示資料（独立した数量属性の比較）",proof.s,"scalar-comparison-v1");
+    free(proof.s);return ok;
+}
+static bool scalar_choice_query(const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
+    if(z<6||!in(q,0,"who|which|what")||!in(q,1,"is|are|was|were"))return true;
+    bool gt=false;if(!comparative_kind(q,2,&gt))return true;
+    size_t a=3;if(eq(q,a,","))a++;
+    size_t sep=a;while(sep<z&&!eq(q,sep,"or"))sep++;
+    if(sep==a||sep+1>=z)return true;
+    return scalar_compare_pair(g,q,a,sep,sep+1,z,tense(q->t[1].word),2,false,e);
+}
+static bool scalar_comparison_polar(const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
+    if(z<5||!in(q,0,"is|are|was|were"))return true;
+    for(size_t i=2;i+2<z;i++){bool gt=false;if(comparative_kind(q,i,&gt)&&eq(q,i+1,"than"))
+        return scalar_compare_pair(g,q,1,i,i+2,z,tense(q->t[0].word),i,true,e);}
+    return true;
+}
 static bool closed_scalar_polar(const DocGraph*g,const Tokens*q,size_t z,Evidence*e){
     if(z<5||!in(q,0,"is|are|was|were"))return true;
     ExactScalar asked={0};if(!scalar_property(q,z-3,z,&asked)||!np(q,1,z-3))return true;
@@ -3986,6 +4087,7 @@ bool doc_graph_role_polar(const Knowledge *k,const DocGraph *g,const char *quest
     }
     if(ambiguous)evidence_free(e);
     if(ok&&!ambiguous&&!e->n)ok=closed_scalar_polar(g,&q,z,e);
+    if(ok&&!ambiguous&&!e->n)ok=scalar_comparison_polar(g,&q,z,e);
     return ok;
 }
 bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){

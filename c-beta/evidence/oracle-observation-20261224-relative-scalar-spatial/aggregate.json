@@ -948,5 +948,11 @@
       "reason": "Some previously fulfilled instruction groups regress; candidate held."
     }
   ],
-  "beta_complete": false
+  "beta_complete": false,
+  "main": "c7657ed2dc505d0fc690b1109d5bb187da689af3",
+  "main_ci": {
+    "native_run": 51519085463,
+    "web_run": 51519085499,
+    "all_jobs_passed": true
+  }
 }
