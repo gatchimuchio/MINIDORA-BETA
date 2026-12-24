@@ -3421,6 +3421,10 @@ int main(void){
     check(extended,"Passage: Mina was a mechanic. Taro was a teacher.\nQuestion: Was Mina a teacher or a mechanic?","mechanic",true);
     check(extended,"Passage: Mina bought a gauge.\nQuestion: Did Mina buy a valve or a gauge?","gauge",true);
     check(extended,"Passage: Mina did not buy a valve.\nQuestion: Did Mina buy a valve or a gauge?","cannot be established",false);
+    {OutContract f={0};assert(contract_controls("Votre réponse doit inclure les mots suivants : « pompe », « vanne » et « moteur ».",&f));assert(f.handled&&!f.unparsed_constraint&&f.rule_count==3);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("Tu respuesta no debe contener las palabras \"motor\" y \"válvula\".",&f));assert(f.handled&&!f.unparsed_constraint&&f.rule_count==2&&f.rules[0].range.max==0);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("La tua risposta deve contenere la parola \"pompa\" almeno 2 volte.",&f));assert(f.handled&&!f.unparsed_constraint&&f.rule_count==1&&f.rules[0].range.min==2);contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("你的回答必须包含关键词“泵”和“阀”。",&f));assert(f.handled&&!f.unparsed_constraint&&f.rule_count==2);contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

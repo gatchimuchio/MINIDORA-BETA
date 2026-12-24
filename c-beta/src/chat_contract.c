@@ -1188,6 +1188,93 @@ static bool flex_title_control(OutContract*c,const char*s){
     }
     return false;
 }
+/* Explicit lexical operands in natural-language output requirements.
+ * The grammar is shared across languages; literals retain original bytes.
+ * A whole control clause must be accounted for before adding any rule. */
+typedef struct {
+    const char *positive,*negative,*word,*letter,*joins,*owner_tail,*exact,*minimum,*maximum,*times;
+    size_t locale;
+} LexControlGrammar;
+static const LexControlGrammar lex_control_grammar[]={
+    {"include|use|contain|your response must include|your response must contain|your answer must include|your answer must contain|your response should include|your answer should include|make sure your response includes|make sure your answer includes","do not include|do not use|avoid|your response must not include|your answer must not include|your response should not contain","the following keywords|the following words|these keywords|these words|the keywords|the keyword|keywords|keyword|the words|the word|words|word","the letters|the letter|letters|letter","and","in your answer|in your response|in the response|in the answer","exactly |precisely ","at least ","at most |no more than ","time|times",SIZE_MAX},
+    {"incluez|inclure|utilisez|utilise|insérez|votre réponse doit contenir|votre réponse doit inclure|votre réponse doit utiliser|la réponse doit contenir|ta réponse doit inclure","n'utilisez pas|n'incluez pas|évitez|votre réponse ne doit pas contenir|votre réponse ne doit pas inclure|la réponse ne doit pas contenir","les mots-clés suivants|les mots clés suivants|les mots suivants|les mots-clés|les mots clés|les mots|le mot-clé|le mot clé|le mot","les lettres|la lettre","et","dans votre réponse|dans la réponse|dans ta réponse","exactement |précisément ","au moins ","au plus |pas plus de ","fois",0},
+    {"incluye|incluya|utiliza|utilice|usa|use|tu respuesta debe incluir|tu respuesta debe contener|la respuesta debe contener|su respuesta debe incluir","no incluyas|no incluya|no uses|no utilices|evita|tu respuesta no debe contener|la respuesta no debe contener|tu respuesta no debe incluir","las siguientes palabras clave|las siguientes palabras|las palabras clave|la palabra clave|las palabras|la palabra","las letras|la letra","y|e","en tu respuesta|en la respuesta|en su respuesta","exactamente ","al menos ","como máximo |a lo sumo ","vez|veces",1},
+    {"includi|includa|usa|utilizza|inserisci|la tua risposta deve includere|la risposta deve contenere|la tua risposta deve contenere","non includere|non usare|non utilizzare|evita|la tua risposta non deve contenere|la risposta non deve contenere","le seguenti parole chiave|le seguenti parole|le parole chiave|la parola chiave|le parole|la parola","le lettere|la lettera","e","nella tua risposta|nella risposta","esattamente ","almeno ","al massimo ","volta|volte",2},
+    {"inclua|utilize|use|insira|sua resposta deve incluir|sua resposta deve conter|a resposta deve conter","não inclua|não use|não utilize|evite|sua resposta não deve conter|a resposta não deve incluir","as seguintes palavras-chave|as seguintes palavras|as palavras-chave|a palavra-chave|as palavras|a palavra","as letras|a letra","e","na sua resposta|na resposta","exatamente ","pelo menos ","no máximo ","vez|vezes",3},
+    {"включите|включи|используйте|используй|добавьте|ваш ответ должен содержать|ответ должен содержать|ваш ответ должен включать","не включайте|не используйте|избегайте|ваш ответ не должен содержать|ответ не должен содержать","следующие ключевые слова|следующие слова|ключевые слова|ключевое слово|слова|слово","буквы|букву","и","в вашем ответе|в ответе","ровно ","не менее |как минимум ","не более |не больше ","раз|раза",4},
+    {"请使用|请包含|请加入|使用|包含|你的回答必须包含|你的回答应包含|您的回答必须包含|回答必须包含|請使用|請包含|你的回答必須包含","请不要使用|不要使用|不要包含|你的回答不得包含|你的回答不能包含|回答不得包含|請不要使用|不要包含|不得使用","以下关键词|以下词语|以下单词|关键词|词语|单词|词|以下關鍵詞|關鍵詞|詞語|單詞","字母|字符","和|及|以及|、","在回答中|在你的回答中|在您的回答中","恰好|正好","至少","至多|最多","次",5},
+    {"शामिल करें|उपयोग करें|अपने उत्तर में शामिल करें|अपने उत्तर में उपयोग करें|उत्तर में शामिल करें","शामिल न करें|उपयोग न करें|अपने उत्तर में शामिल न करें|अपने उत्तर में उपयोग न करें","निम्नलिखित शब्द|निम्नलिखित कीवर्ड|कीवर्ड|शब्द","अक्षर","और|तथा","अपने उत्तर में|उत्तर में","ठीक ","कम से कम ","अधिकतम ","बार",6}
+};
+static bool explicit_lexical_control(OutContract*c,const char*raw){
+    if(strlen(raw)>1024)return false;
+    const char *opening=NULL;
+    for(const char*p=raw;*p;p++){
+        if((*p=='\''&&p>raw&&isalnum((unsigned char)p[-1])))continue;
+        if(at(p,"\"")||at(p,"“")||at(p,"‘")||at(p,"«")||at(p,"「")||at(p,"『")||*p=='\''){opening=p;break;}
+    }
+    if(!opening)return false;
+    char *head=chat_uc_map(raw,(size_t)(opening-raw),UC_TO_FOLD);
+    if(!head)return false;
+    clean(head);size_t hn=strlen(head);
+    if(hn&&head[hn-1]==':'){head[hn-1]=0;clean(head);}
+    hn=strlen(head);if(hn>=3&&!strcmp(head+hn-3,"：")){head[hn-3]=0;clean(head);}
+    const LexControlGrammar*g=NULL;bool neg=false;OutMeasure measure=OM_WORD;
+    for(size_t l=0;l<sizeof lex_control_grammar/sizeof *lex_control_grammar&&!g;l++){
+        const LexControlGrammar*x=lex_control_grammar+l;const char*p=head;
+        const char*polite=locale_take(p,"please |veuillez |por favor, |por favor |per favore |пожалуйста, |пожалуйста |कृपया ");
+        if(polite)p=polite;
+        const char*q=locale_take(p,x->negative);bool n=q!=NULL;
+        if(!q)q=locale_take(p,x->positive);
+        if(!q)continue;q=locale_space(q);
+        const char*w=locale_take(q,x->word),*a=locale_take(q,x->letter);
+        if(w&&!*locale_space(w)){g=x;neg=n;}
+        else if(a&&!*locale_space(a)){g=x;neg=n;measure=OM_CHAR;}
+    }
+    free(head);if(!g)return false;
+    char *values[OUT_RULE_MAX]={0};size_t n=0;const char*p=opening,*tail=NULL;bool ok=true;
+    for(;;){
+        if(n==OUT_RULE_MAX||!extract_literal(p,&values[n],&tail)){ok=false;break;}
+        size_t z=strlen(values[n]);if(!z||z>256||strpbrk(values[n],"\r\n")){free(values[n]);values[n]=NULL;ok=false;break;}
+        if(measure==OM_CHAR){size_t count=0;for(const unsigned char*b=(unsigned char*)values[n];*b;b++)count+=(*b&0xc0)!=0x80;if(count!=1){free(values[n]);values[n]=NULL;ok=false;break;}}
+        n++;p=locale_space(tail);
+        bool comma=false;
+        if(*p==','){p=locale_space(p+1);comma=true;}
+        else if(at(p,"，")||at(p,"、")){p=locale_space(p+3);comma=true;}
+        const char*j=locale_take(p,g->joins);
+        if(j&&(g->locale==5||*j==' ')){p=locale_space(j);comma=true;}
+        if(!comma){p=tail;break;}
+    }
+    OutRange range={neg?0u:1u,neg?0u:SIZE_MAX,true};
+    if(ok){
+        char *end=chat_uc_map(p,strlen(p),UC_TO_FOLD);
+        if(!end)ok=false;else{
+            clean(end);const char*q=end;
+            size_t en=strlen(end);if(en>=3&&!strcmp(end+en-3,"।"))end[en-3]=0;
+            const char*owner=locale_take(q,g->owner_tail);
+            if(owner)q=locale_space(owner);
+            if(*q&&!neg){
+                int mode=0;const char*op=locale_take(q,g->exact);
+                if(!op){op=locale_take(q,g->minimum);if(op)mode=1;}
+                if(!op){op=locale_take(q,g->maximum);if(op)mode=2;}
+                if(op)q=locale_space(op);
+                size_t count=0;bool parsed=g->locale==SIZE_MAX?quantity(&q,&count):locale_quantity(&q,&count,g->locale);
+                q=locale_space(q);const char*unit=parsed?locale_take(q,g->times):NULL;
+                if(unit){q=locale_space(unit);owner=locale_take(q,g->owner_tail);if(owner)q=locale_space(owner);}
+                if(!unit||*q)ok=false;
+                else range=(OutRange){mode==2?0:count,mode==1?SIZE_MAX:count,true};
+            }else if(*q)ok=false;
+            free(end);
+        }
+    }
+    /* Stage the whole list atomically; a malformed suffix cannot create a
+       partial contract. */
+    OutContract parsed={0};
+    for(size_t i=0;i<n&&ok;i++){OutRule rule={OS_ALL,measure,0,values[i],range};ok=rule_insert(&parsed,&rule,false);}
+    if(ok&&n)ok=contract_merge(c,&parsed);else ok=false;
+    contract_free(&parsed);
+    for(size_t i=0;i<n;i++)free(values[i]);
+    return ok;
+}
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -1209,7 +1296,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||explicit_lexical_control(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
