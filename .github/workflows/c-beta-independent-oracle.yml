@@ -190,16 +190,42 @@ jobs:
           elif kind=="coqa":
               data=json.load(open(os.environ["DATAFILE"],encoding="utf-8"))
               byid={x["id"]:x for x in data["data"]}
+              wh_aux={"did","does","do","is","are","was","were","has","have","had","can","could","will","would","shall","should","may","might","must"}
+              wh_heads={"what","who","where","when","why","which","how"}
+              pronouns={"he","she","they","it","his","her","its","their"}
               for r in records:
                   row=byid[r["id"]]
+                  quote_group="with_quote" if any(q in row["story"] for q in '"“”‘’') else "without_quote"
+                  previous_words=[]
                   for ordinal,(q,t) in enumerate(zip(row["questions"],r["replies"]),1):
+                      quote_counts=out["story_quote_"+quote_group]
+                      quote_counts["total"]+=1
+                      quote_counts["runtime_resolved"]+=int(t["resolved"])
+                      quote_counts["passage_diagnostic"]+=int("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower())
+                      if ordinal==1:
+                          first_counts=out["first_turn_quote_"+quote_group]
+                          first_counts["total"]+=1
+                          first_counts["runtime_resolved"]+=int(t["resolved"])
                       b=out["ordinal_"+("1" if ordinal==1 else "2" if ordinal==2 else "3-5" if ordinal<=5 else "6+")]
                       b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
                       b["passage_diagnostic"]+=int("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower())
                       b["other_unresolved"]+=int(not t["resolved"] and not ("passage" in t["answer"].lower() and "cannot be established" in t["answer"].lower()))
                       qtext=q["input_text"].lower().strip()
                       w=re.findall(r"[a-z]+",qtext)
-                      if not w:continue
+                      if not w:
+                          previous_words=[]
+                          continue
+                      if w[0] in wh_heads:
+                          aux_index=next((i for i,x in enumerate(w[1:8],1) if x in wh_aux),None)
+                          if aux_index is not None and aux_index+1<len(w) and w[aux_index+1] in pronouns:
+                              shape=out["wh_subject_pronoun_shape"]
+                              shape["total"]+=1
+                              shape["runtime_resolved"]+=int(t["resolved"])
+                      if previous_words and len(previous_words)>=4 and len(w)>=4 and previous_words[0]=="what" and previous_words[1] in {"did","does","do"} and w[0]=="where" and w[1] in {"did","does","do"} and w[-1]=="it":
+                          pair=out["what_to_where_it_shape"]
+                          pair["total"]+=1
+                          pair["runtime_resolved"]+=int(t["resolved"])
+                          pair["same_final_predicate"]+=int(previous_words[-1]==w[-2])
                       head=w[0] if w[0] in ("who","what","where","when","why","which","how","did","does","do","is","are","was","were","has","have","can","could","would","will","and") else "other"
                       b=out[head];b["total"]+=1;b["runtime_resolved"]+=int(t["resolved"])
                       tokens=set(w)
@@ -219,6 +245,7 @@ jobs:
                           if present:
                               for group in ("feature_"+label,"feature_"+label+"_"+position):
                                   fb=out[group];fb["total"]+=1;fb["runtime_resolved"]+=int(t["resolved"])
+                      previous_words=w
                   b=out["source_structure"];b["passages"]+=1;b["contains_double_quote"]+=int('"' in row["story"]);b["contains_smart_quote"]+=int(any(q in row["story"] for q in '“”‘’'));b["odd_ascii_quotes"]+=int(row["story"].count('"')%2)
           print(json.dumps({"capability_diagnostics":out},ensure_ascii=True))
           PY
