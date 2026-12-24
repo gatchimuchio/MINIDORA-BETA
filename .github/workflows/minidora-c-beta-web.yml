@@ -49,7 +49,11 @@ jobs:
           grep -F 'web_searches=0 web_sources=0 web_failures=0' web-evidence/offline.log
           "$cli" --trace --once 'What is my password?' 2>&1 | tee web-evidence/private.log
           grep -F 'web_searches=0 web_sources=0 web_failures=0' web-evidence/private.log
+          set +e
           "$cli" --search-endpoint https://127.0.0.1:1/search --trace --once 'What is the capital of Iceland?' 2>&1 | tee web-evidence/failure.log
+          failure_status=$?
+          set -e
+          test "$failure_status" -eq 1
           grep -Eq 'resolved=false .*web_searches=1 web_sources=0 web_failures=1' web-evidence/failure.log
       - name: Configured general web search (when endpoint is supplied)
         if: vars.MINIDORA_SEARCH_ENDPOINT != ''

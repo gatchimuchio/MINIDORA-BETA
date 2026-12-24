@@ -1711,7 +1711,12 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     if(ok&&en){
         char *referenced=reading_question_reference(&c->knowledge,index,q);
-        if(referenced&&!chat_equal(referenced,q)&&chat_ascii_word_match(surface,"it")&&!chat_ascii_word_match(referenced,"it")){
+        bool has_subject_reference=chat_ascii_word_match(surface,"he")||
+            chat_ascii_word_match(surface,"she")||chat_ascii_word_match(surface,"they")||
+            chat_ascii_word_match(surface,"it")||chat_ascii_word_match(surface,"his")||
+            chat_ascii_word_match(surface,"her")||chat_ascii_word_match(surface,"its")||
+            chat_ascii_word_match(surface,"their");
+        if(referenced&&!chat_equal(referenced,q)&&has_subject_reference){
             free(resolved_q);resolved_q=referenced;q=resolved_q;referenced=NULL;reference_expanded=true;
         }
         free(referenced);
