@@ -1367,6 +1367,36 @@ static bool reading_contracted_matrix(const Knowledge*k,DocGraph*g,const Tokens*
     }
     *used=true;return append_chain(g,&chain);
 }
+/* Recover a matrix whose earliest finite-looking homograph failed
+ * to produce a complete clause. The nominal prefix and independent
+ * finite agreement are checked before any source fact is published.
+ * Multiple viable boundaries are ambiguous, not ordered preferences. */
+static bool partial_nominal(const Knowledge*k,const Tokens*t,size_t a,size_t z);
+static bool reading_finite_recovery(const Knowledge*k,DocGraph*g,const Tokens*t,size_t z,const char*source,bool*used){
+    *used=false;if(z<3||z>64)return true;
+    for(size_t i=0;i<z;i++)if(t->t[i].quote||in(t,i,"if|unless|whether|although|but|or|said|told|thought|believed|perhaps|possibly|probably|maybe|reportedly|allegedly"))return true;
+    Clause chosen={0};size_t found=0;
+    for(size_t i=2;i<z;i++){
+        if(!partial_nominal(k,t,0,i))continue;
+        /* A genuine finite predicate inside the proposed nominal is
+           disqualifying unless independently licensed as nominal/adjective. */
+        bool valid=true;
+        for(size_t j=1;j<i;j++){
+            if(aux(t->t[j].word)){valid=false;break;}
+            LexVerb v={0};if(!verb(k,t,j,LX_PAST|LX_THIRD,&v))continue;
+            LexSenses adj={0};
+            if(!nominal_inflected(k,t->t[j].word)&&(!lexicon_senses(k->lexicon,t->t[j].word,LEX_EN,LEX_ADJ,&adj)||!adj.n||adj.limited)){valid=false;break;}
+        }
+        if(!valid)continue;
+        char*actor=slice(t,0,i);if(!actor){clause_free(&chosen);return false;}
+        Clause c={0};bool ok=clause(k,t,i,z,actor,source,&c);free(actor);
+        if(!ok||c.scope!=S_ASSERT||c.speech){clause_free(&c);continue;}
+        if(++found>1){clause_free(&chosen);clause_free(&c);return true;}
+        chosen=c;
+    }
+    if(found){*used=true;bool ok=resolve(g,&chosen)&&append(g,&chosen);clause_free(&chosen);return ok;}
+    return true;
+}
 static bool sentence_core(const Knowledge *k,DocGraph *g,const char *s){
     Tokens t;tokens(s,&t);t.extended=g->extended;if(t.limited){g->limited=true;g->bridge=false;return true;}size_t z=endpunct(&t,t.n);if(!z)return true;
     bool quote_first=false;if(g->extended&&!reading_quote_first(k,g,&t,z,s,&quote_first))return false;if(quote_first)return true;
@@ -1479,6 +1509,7 @@ static bool sentence_core(const Knowledge *k,DocGraph *g,const char *s){
     }
     bool contracted=false;if(g->extended&&!reading_contracted_matrix(k,g,&t,z,s,&contracted))return false;if(contracted)return true;
     bool fronted=false;if(g->extended&&!reading_fronted_matrix(k,g,&t,z,s,&fronted))return false;if(fronted)return true;
+    bool recovered=false;if(g->extended&&!reading_finite_recovery(k,g,&t,z,s,&recovered))return false;if(recovered)return true;
     g->bridge=false;
     return true;
 }

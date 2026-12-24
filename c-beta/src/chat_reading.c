@@ -4710,6 +4710,67 @@ static bool reading_temporal_role(const Knowledge*k,const char*body,const char*q
     free(parts);free(ask.s);if(limited)evidence_free(e);return ok;
 }
 
+/* A past, independently asserted temporal subordinate clause and its
+ * matrix are each source facts. No dependent "before" clause is
+ * projected here, because its mere mention need not establish occurrence.
+ * Nonfinite "after V-ing" has explicit anterior aspect and inherits the
+ * grammatical matrix subject; never infer this across a passive matrix,
+ * a conditional, a quoted utterance, or a competing subject. */
+static bool reading_temporal_matrices(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
+    size_t count=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true,limited=false;
+    for(size_t j=0;j<count&&ok&&!limited;j++){
+        const char*s=parts[j];if(strchr(s,'?')||strchr(s,'"')||strstr(s,"“")||strchr(s,';'))continue;
+        SpanWord w[256];size_t nw=span_words(s,w,256);if(nw<5||nw==256)continue;
+        size_t sep=SIZE_MAX;int rel=0;bool competing=false;
+        for(size_t i=0;i<nw;i++){int r=temporal_link(w+i);if(r){if(sep!=SIZE_MAX){competing=true;break;}sep=i;rel=r;}}
+        if(competing||sep==SIZE_MAX||rel==2||sep+2>=nw)continue;
+        size_t a=0,z=sep,b=sep+1,end=nw;
+        if(!sep){
+            a=1;z=0;
+            for(size_t i=3;i+2<nw;i++){
+                const char*p=w[i-1].z;while(p<w[i].a&&isspace((unsigned char)*p))p++;
+                if(*p==','){z=i;break;}
+            }
+            if(!z)continue;
+            b=z;
+        }
+        if(a>=z||b>=end)continue;
+        char*left=span(w[a].a,w[z-1].z),*right=span(w[b].a,w[end-1].z);
+        if(!left||!right){free(left);free(right);ok=false;break;}
+        const char*primary=sep?left:right,*dependent=sep?right:left;
+        if(temporal_past_matrix(k,primary)){
+            if(temporal_past_matrix(k,dependent)){
+                ok=reading_independent_clause(k,s,primary,primary+strlen(primary),q,e,polar);
+                if(ok)ok=reading_independent_clause(k,s,dependent,dependent+strlen(dependent),q,e,polar);
+            }else if(rel==1&&projection_scope(dependent)&&local_proposition(dependent)){
+                SpanWord dw[96],pw[96],aw[32];size_t dn=span_words(dependent,dw,96),pn=span_words(primary,pw,96);
+                char*actor=projection_actor(k,primary);
+                size_t an=actor?span_words(actor,aw,32):0;
+                /* A direct lexical past action, not a passive or a
+                   subject-control guess from a copula. */
+                if(dn>=2&&dn<96&&pn<96&&an&&an<32&&an<pn&&span_finite_action(k,pw+an,true)&&!read_aux_be(pw+an)){
+                    char*verb=span(dw[0].a,dw[0].z);LexVerbs f={0};LexVerb v={0};char*finite=NULL;
+                    bool valid=verb&&lexical_verbs(k,verb,&f)&&lexical_select(&f,LX_ING,NULL,&v)&&v.known;
+                    if(valid&&lexical_realize(k,v.lemma,LX_PAST,&finite)){
+                        ChatBuf projected={0};ok=cb_fmt(&projected,"%s %s%s",actor,finite,dw[0].z);
+                        if(ok)ok=reading_independent_clause(k,s,projected.s,projected.s+projected.n,q,e,polar);
+                        free(projected.s);
+                    }
+                    free(finite);free(verb);
+                }
+                free(actor);
+            }
+        }
+        free(left);free(right);
+        if(e->n>=CHAT_EVIDENCE_MAX)limited=true;
+    }
+    for(size_t j=0;j<count;j++)free(parts[j]);
+    free(parts);
+    if(limited)evidence_free(e);
+    return ok;
+}
+
 /* Completion operators license only their stated complement event.
  * Attempt, intention, permission, and mere ability do not. Construct
  * the finite event with the same controller and verify it through the
@@ -5271,6 +5332,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(ok&&!e->n)ok=reading_transfer_frame(k,body,q,e);
     if(ok&&!e->n)ok=reading_nominal_duration(k,body,q,e);
     if(ok&&!e->n)ok=reading_temporal_role(k,body,q,e);
+    if(ok&&!e->n)ok=reading_temporal_matrices(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_completion_event(k,body,q,e,&r->polar);
     if(ok&&!e->n)ok=reading_causal_edge(k,body,q,e);
     if(ok&&!e->n)ok=reading_property_coordinate(k,body,q,e);
@@ -5291,6 +5353,14 @@ bool reading_extended_graph_query(const Knowledge*k,ReadIndex*index,const char*b
     DocGraph*g=index->extended_graph;if(doc_graph_source_limited(g))return true;
     Evidence local={0};DocAnswer a={0};
     bool ok=doc_graph_query(k,g,q,&local,&a);
+    /* Every role-composition capability is applicable to the same
+       independently compiled source graph. Do not restrict secondary
+       grammar to exact surface predicate matches. */
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_nominal_relation_query(g,q,&local);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_semantic_roles(k,g,q,&local);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_auxiliary_roles(k,g,q,&local);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_relative_question(k,g,q,&local);
+    if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_open_event(k,g,q,&local);
     if(ok&&!local.n&&!a.blocked&&!a.conflict)ok=doc_graph_anchor_query(k,g,q,&local);
     if(ok&&!local.n&&!a.blocked&&!a.conflict){ok=doc_graph_role_polar(k,g,q,&local);a.polar=local.n>0;}
     if(ok&&!local.n&&!a.blocked&&!a.conflict){free(a.focus);a=(DocAnswer){0};ok=doc_graph_partial_query(k,g,body,q,&local,&a);}

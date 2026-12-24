@@ -3405,6 +3405,14 @@ int main(void){
     check(extended,"Passage: Mira met Dario at the station. They're repairing the hatch.\nQuestion: What are they repairing?","hatch",true);
     {OutContract f={0};assert(contract_controls("Make sure that your response has exactly 3 bulleted list items.",&f));assert(f.handled&&!f.unparsed_constraint&&f.bullets&&f.range[OUT_BULLETS].active&&f.range[OUT_BULLETS].min==3&&f.range[OUT_BULLETS].max==3);contract_free(&f);}
     {OutContract f={0};assert(contract_controls("Ensure that your answer needs to contain at least 4 sentences overall.",&f));assert(f.handled&&!f.unparsed_constraint&&f.range[OUT_SENTENCES].active&&f.range[OUT_SENTENCES].min==4);contract_free(&f);}
+    check(extended,"Passage: While Mira examined the valve, Dario checked the gauge.\nQuestion: What did Mira examine?","valve",true);
+    check(extended,"Passage: After inspecting the pump, Mira closed the hatch.\nQuestion: What did Mira inspect?","pump",true);
+    check(extended,"Passage: Before inspecting the pump, Mira closed the hatch.\nQuestion: Did Mira inspect the pump?","cannot be established",false);
+    {OutContract f={0};assert(contract_parse("Write two sentences about lamps. Your answer must contain exactly 2 bullet points. Use the Markdown bullet points such as:\n* Example alpha\n* Example beta",&f));assert(f.handled&&f.bullets&&f.range[OUT_BULLETS].active&&f.range[OUT_BULLETS].min==2&&f.request&&!strstr(f.request,"Example alpha"));contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Décrivez les lampes. Votre réponse doit comporter exactement 2 puces. Utilisez des puces Markdown comme suit :\n* Exemple alpha\n* Exemple bêta",&f));assert(f.handled&&f.bullets&&f.range[OUT_BULLETS].active&&f.range[OUT_BULLETS].min==2&&f.request&&!strstr(f.request,"Exemple alpha"));contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Write a report. Your response must have 2 sections. Mark the beginning of each section with Panel X, such as:\nPanel 1\n[first placeholder]\nPanel 2\n[another placeholder]",&f));assert(f.handled&&f.rule_count&&f.rules[0].measure==OM_SECTION&&f.rules[0].range.min==2&&f.request&&!strstr(f.request,"placeholder"));contract_free(&f);}
+    {OutContract f={0};assert(contract_controls("你的回答要有两句话。你的回答要有两个段落。",&f));assert(f.handled&&!f.unparsed_constraint&&f.range[OUT_SENTENCES].active&&f.range[OUT_PARAGRAPHS].active);contract_free(&f);}
+    {OutContract f={0};assert(contract_parse("Describe a motor. Finish your response with this exact phrase Done. Next step!. No other words should follow this phrase.",&f));assert(f.handled&&f.suffix&&!strcmp(f.suffix,"Done. Next step!")&&f.request&&!strstr(f.request,"Next step"));contract_free(&f);}
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

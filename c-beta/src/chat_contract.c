@@ -1344,7 +1344,7 @@ static size_t control_separator(const char *p){
     static const char *const joined[]={" et "," y "," e "," и "," und "," और ","，","、"};
     for(size_t i=0;i<sizeof joined/sizeof *joined;i++)if(at(p,joined[i]))return strlen(joined[i]);
     if(at(p,"; ")||at(p,", ")||at(p,". "))return 2;
-    if(at(p,"、")||at(p,"；"))return 3;
+    if(at(p,"、")||at(p,"；")||at(p,"。")||at(p,"।")||at(p,"॥")||at(p,"！"))return 3;
     if(*p=='\n'||*p==';')return 1;
     return 0;
 }
@@ -1815,12 +1815,96 @@ static const char* repeat_request_span(const char*raw){
     }
     free(fold);return found?z:NULL;
 }
+/* An explicitly introduced Markdown list illustration specifies its
+ * serialization, not its sample content. Parse the language's directive,
+ * layout noun, format and example operator separately; require actual
+ * item lines. Do not bind random quoted or colon-owned source material. */
+static const char* bullet_illustration_span(const char*raw){
+    typedef struct{const char*verb,*noun,*format,*example,*glue;bool joined;} G;
+    static const G g[]={
+        {"use|format|write|present","bullet points|bullet list|bulleted list|bullets|list items","markdown","such as|for example|e.g.|like this|as follows","the|a|in|with|using|format|please|your response|your answer|the response|the answer",false},
+        {"utilisez|utilise|présentez|formatez","points de liste à puces|liste à puces|points à puces|puces","markdown","comme suit|par exemple|comme|tel que|tels que","les|des|une|en|au|format|avec|veuillez|votre réponse|la réponse",false},
+        {"usa|use|utiliza|utilice|presenta|formatea","lista con viñetas|puntos con viñetas|puntos de viñeta|viñetas","markdown","por ejemplo|como sigue|como los siguientes|como este|como","los|las|una|en|con|formato|por favor|tu respuesta|su respuesta",false},
+        {"usa|utilizza|presenta|formatta","elenco puntato|punti di elenco|punti elenco|punti elenco puntati","markdown","ad esempio|per esempio|come segue|come","i|un|in|con|formato|per favore|la tua risposta",false},
+        {"use|utilize|apresente|formate","lista com marcadores|pontos com marcadores|itens de lista|marcadores|tópicos","markdown","por exemplo|como segue|como a seguir|como","os|uma|em|com|formato|por favor|sua resposta",false},
+        {"используйте|используй|оформите|представьте","маркированный список|маркированные списки|маркированные пункты|пункты списка","markdown","например|следующим образом|такие как|как","в|формате|с|помощью|пожалуйста|ответ|ваш ответ",false},
+        {"请使用|請使用|请用|請用|使用|用","项目符号列表|項目符號列表|项目符号|項目符號|无序列表|無序列表","markdown","例如|比如|如下|像这样|像這樣","格式|的|在|回答中|回复中|回覆中|请|請",true},
+        {"उपयोग करें|प्रयोग करें|प्रस्तुत करें|लिखें|लिखिए","बुलेट पॉइंट्स|बुलेट पॉइंट|बुलेट बिंदु|बुलेट सूची","मार्कडाउन|markdown","उदाहरण के लिए|जैसे|इस प्रकार","कृपया|के|का|की|में|प्रारूप|प्रारूप में|का उपयोग|उत्तर|जवाब",false}
+    };
+    const char*colon=raw;while(*colon&&colon-raw<400&&*colon!='\n'&&*colon!='\r'&&*colon!=':'&&!at(colon,"："))colon++;
+    if((*colon!=':'&&!at(colon,"："))||colon==raw||colon-raw>=400)return NULL;
+    char*fold=chat_uc_map(raw,(size_t)(colon-raw),UC_TO_FOLD);if(!fold)return NULL;
+    bool recognized=false;
+    for(size_t l=0;l<sizeof g/sizeof *g&&!recognized;l++){
+        const G*x=g+l;const char*p=fold;unsigned flags=0;bool fail=false;
+        for(unsigned tokens=0;*p&&tokens<24;tokens++){
+            while(isspace((unsigned char)*p)||*p==','||at(p,"，"))p+=at(p,"，")?3:1;
+            if(!*p)break;
+            const char*best=NULL;unsigned role=0;
+            const char*const options[]={x->verb,x->noun,x->format,x->example,x->glue};
+            for(unsigned j=0;j<5;j++){const char*z=flex_take(p,options[j],x->joined);if(z&&(!best||z>best)){best=z;role=1u<<j;}}
+            if(!best){fail=true;break;}
+            if((flags&8u)&&role!=16u){fail=true;break;}
+            flags|=role;p=best;
+        }
+        if(!fail&&!*p&&(flags&15u)==15u)recognized=true;
+    }
+    free(fold);if(!recognized)return NULL;
+    const char*p=colon+(*colon==':'?1:3);
+    while(*p==' '||*p=='\t'||*p=='\r')p++;
+    if(*p!='\n')return NULL;
+    size_t count=0;const char*end=p;
+    while(*p=='\n'&&count<16){
+        const char*q=p+1;while(*q==' '||*q=='\t')q++;
+        if((*q!='*'&&*q!='-'&&*q!='+')||q[1]!=' ')break;
+        q+=2;const char*z=q;while(*z&&*z!='\n'&&*z!='\r')z++;
+        if(z==q||z-q>512)return NULL;
+        count++;end=z;if(*z=='\r')z++;p=z;
+    }
+    return count>=2?end:NULL;
+}
+/* An explicit terminal-clause pair delimits a literal even when
+ * the required ending contains sentence punctuation. Interpret the
+ * paired prohibition as part of the same serialization operation. */
+static bool boundary_terminal_clause(const char*raw);
+static const char *paired_ending(const char*raw,OutContract*c){
+    /* The terminal operation must begin in an explicit response
+       directive. Fast negative filter; the full language grammar
+       remains the acceptance test. */
+    if(!(at(raw,"finish ")||at(raw,"end ")||at(raw,"your ")||at(raw,"the ")||
+         at(raw,"terminez ")||at(raw,"termine ")||at(raw,"finissez ")||at(raw,"concluez ")||at(raw,"votre ")||at(raw,"la ")||
+         at(raw,"termina ")||at(raw,"finaliza ")||at(raw,"concluye ")||at(raw,"finalice ")||at(raw,"tu ")||at(raw,"concludi ")||
+         at(raw,"finalize ")||at(raw,"conclua ")||at(raw,"a ")||at(raw,"sua ")||
+         (unsigned char)*raw>=128))return NULL;
+    const char *quote=NULL;
+    for(const char*p=raw;*p&&p-raw<=768;){
+        if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
+        size_t w=control_quote(raw,p,&quote);if(w){p+=w;continue;}
+        size_t sep=(*p=='.'||*p=='!'||*p=='?')?1:at(p,"。")||at(p,"।")||at(p,"！")||at(p,"？")?3:0;
+        if(!sep){p++;continue;}
+        const char*tail=p+sep;while(isspace((unsigned char)*tail))tail++;
+        if(!*tail){p+=sep;continue;}
+        const char*end=tail;while(*end&&end-tail<=200&&*end!='\n'&&*end!='.'&&*end!='!'&&*end!='?'&&!at(end,"。")&&!at(end,"।")&&!at(end,"！")&&!at(end,"？"))end++;
+        if(end==tail||end-tail>200){p+=sep;continue;}
+        char *test=chat_slice(tail,(size_t)(end-tail));bool terminal=test&&boundary_terminal_clause(test);free(test);
+        if(!terminal){p+=sep;continue;}
+        char*head=chat_slice(raw,(size_t)(p-raw));if(!head)return NULL;
+        OutContract h={0};bool ok=response_boundary(&h,head)&&h.suffix;free(head);
+        if(ok)ok=contract_merge(c,&h);
+        contract_free(&h);
+        if(!ok)return NULL;
+        if(*end=='.'||*end=='!'||*end=='?')end++;else if(at(end,"。")||at(end,"।")||at(end,"！")||at(end,"？"))end+=3;
+        return end;
+    }
+    return NULL;
+}
 static bool compound_layout_control(const char *input,OutContract *c,const char **left,const char **right){
     const char *quote=NULL;
     for(const char *p=input;*p;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
         size_t w=control_quote(input,p,&quote);if(w){p+=w;continue;}
         if(p==input||isspace((unsigned char)p[-1])||(p-input>=3&&(!memcmp(p-3,"。",3)||!memcmp(p-3,"।",3)))){
+            const char *ending=paired_ending(p,c);if(ending){*left=p;*right=ending;return true;}
             char marker[4];const char *end=divider_clause(p,marker);
             if(end){
                 OutRule r={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};
@@ -1846,12 +1930,8 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
                 char*raw=chat_trim(b.s?b.s:"");free(b.s);if(!raw)return false;
                 if(*raw){c->prefix=raw;c->handled=true;*left=q;*right=repeated;return true;}free(raw);
             }
-            const char *const bullets[]={"Use the markdown bullet points such as:\n* This is point 1. \n* This is point 2","Use Markdown bullet points such as:\n* This is point 1.\n* This is point 2"};
-            for(size_t j=0;j<sizeof bullets/sizeof *bullets;j++)if(at(q,bullets[j])){
-                const char *end=q+strlen(bullets[j]);if(*end=='.')end++;
-                if(*end&&!isspace((unsigned char)*end))continue;
-                c->bullets=c->handled=true;*left=q;*right=end;return true;
-            }
+            const char*sample=bullet_illustration_span(q);
+            if(sample){c->bullets=c->handled=true;*left=q;*right=sample;return true;}
             if(at(q,"your response must have ")){
                 q+=strlen("your response must have ");
                 const char *lead=" sections. Mark the beginning of each section with ";
@@ -1859,14 +1939,30 @@ static bool compound_layout_control(const char *input,OutContract *c,const char 
                     q+=strlen(lead);const char *z=find(q," X, such as:\n");
                     if(z&&z>q&&z-q<=64&&!memchr(q,'\n',(size_t)(z-q))){
                         char *marker=chat_slice(q,(size_t)(z-q));if(!marker)return false;
-                        ChatBuf sample={0};cb_fmt(&sample," X, such as:\n%s 1\n[content of section 1]\n%s 2\n[content of section 2]",marker,marker);
-                        if(sample.s&&at(z,sample.s)&&(!z[sample.n]||isspace((unsigned char)z[sample.n])||z[sample.n]=='.')){
-                            OutRule r={OS_ALL,OM_SECTION,0,marker,{n,n,true}};
-                            bool ok=rule_insert(c,&r,false);*left=p;*right=z+sample.n;
-                            if(**right=='.')(*right)++;
-                            free(sample.s);free(marker);return ok;
+                        /* Explicitly bracketed example bodies are placeholders.
+                           Parse sequential sample indices and bounded body lines,
+                           independent of the literal words of the illustration. */
+                        const char *q=z+strlen(" X, such as:\n"),*end=q;
+                        size_t count=0;
+                        while(count<64){
+                            size_t ml=strlen(marker);
+                            if(strncmp(q,marker,ml)||q[ml]!=' ')break;
+                            const char *num=q+ml+1;size_t index=0;
+                            if(!quantity(&num,&index)||index!=count+1||*num!='\n'||num[1]!='[')break;
+                            const char *body=num+2,*last=body;
+                            while(*last&&*last!=']'&&*last!='\n'&&last-body<=512)last++;
+                            if(*last!=']'||last==body||last-body>512)break;
+                            count++;end=last+1;
+                            if(*end!='\n')break;
+                            q=end+1;
                         }
-                        free(sample.s);free(marker);
+                        if(count>=2&&(!*end||isspace((unsigned char)*end)||*end=='.')){
+                            OutRule r={OS_ALL,OM_SECTION,0,marker,{n,n,true}};
+                            bool ok=rule_insert(c,&r,false);*left=p;*right=end;
+                            if(**right=='.')(*right)++;
+                            free(marker);return ok;
+                        }
+                        free(marker);
                     }
                 }
             }
@@ -1912,6 +2008,13 @@ static bool contract_parse_plain(const char *input,OutContract *c){
         ChatBuf rest={0};cb_addn(&rest,input,(size_t)(left-input));cb_add(&rest,right);
         char *remaining=chat_trim(rest.s?rest.s:"");free(rest.s);if(!remaining){contract_free(c);return false;}
         if(!*remaining){free(remaining);c->owner=1;c->deictic=true;c->status_owner=true;return true;}
+        /* A retained discourse connective is not a content request.
+           A paired terminal format directive may own the prior reply. */
+        if(c->suffix){
+            static const char*const add[]={"also","also,","additionally","additionally,","in addition","in addition,","furthermore","furthermore,","de plus","de plus,","además","además,","inoltre","inoltre,","além disso","além disso,","кроме того","кроме того,","此外","此外，","另外","另外，","इसके अलावा","इसके अलावा,"};
+            for(size_t i=0;i<sizeof add/sizeof *add;i++)if(chat_equal(remaining,add[i])){free(remaining);c->owner=1;c->deictic=true;c->status_owner=true;c->additive=true;return true;}
+            if(chat_equal(remaining,"please")){free(remaining);c->owner=1;c->deictic=true;c->status_owner=true;return true;}
+        }
         OutContract more={0};bool ok=contract_parse_plain(remaining,&more);
         if(ok&&more.owner){c->owner=more.owner;c->deictic=more.deictic;c->status_owner=more.status_owner;c->additive=more.additive;}
         if(ok)ok=contract_merge(c,&more);
