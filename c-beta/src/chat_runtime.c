@@ -2143,31 +2143,8 @@ static bool status_projection_one(const OutContract*requested,const char*source,
 /* Compare truth-preserving status surfaces against every independent
  * user predicate. An alternative may add fulfillment, never trade a
  * satisfied predicate away merely to satisfy a new one. */
-static bool status_surface_relation(const OutContract*c,const char*old,const char*next,bool*no_loss,bool*better){
-    *no_loss=*better=false;bool gain=false;
-    for(size_t i=0;i<OUT_UNITS+c->rule_count+7;i++){
-        OutContract axis={0};axis.handled=true;axis.english=c->english;
-        if(i<OUT_UNITS){if(!c->range[i].active)continue;axis.range[i]=c->range[i];}
-        else if(i<OUT_UNITS+c->rule_count){axis.rules[0]=c->rules[i-OUT_UNITS];axis.rule_count=1;}
-        else switch(i-OUT_UNITS-c->rule_count){
-            case 0:if(!c->json)continue;axis.json=true;break;
-            case 1:if(!c->quoted)continue;axis.quoted=true;break;
-            case 2:if(!c->no_comma)continue;axis.no_comma=true;break;
-            case 3:if(!c->uppercase&&!c->lowercase)continue;axis.uppercase=c->uppercase;axis.lowercase=c->lowercase;break;
-            case 4:if(!c->prefix)continue;axis.prefix=c->prefix;axis.quoted=c->quoted;break;
-            case 5:if(!c->suffix)continue;axis.suffix=c->suffix;axis.quoted=c->quoted;break;
-            case 6:if(!c->bullets&&!c->numbered)continue;axis.bullets=c->bullets;axis.numbered=c->numbered;break;
-        }
-        char*x=NULL,*y=NULL;bool before=false,after=false;
-        bool ok=contract_verify(&axis,old,&before,&x)&&contract_verify(&axis,next,&after,&y);free(x);free(y);
-        if(!ok)return false;
-        if(before&&!after)return true;
-        gain|=!before&&after;
-    }
-    *no_loss=true;*better=gain;return true;
-}
 static bool status_surface_dominates(const OutContract*c,const char*old,const char*next,bool*better){
-    bool no_loss=false;return status_surface_relation(c,old,next,&no_loss,better);
+    bool no_loss=false;return contract_surface_relation(c,old,next,&no_loss,better);
 }
 static bool status_projection(const OutContract*requested,const char*source,
                               char**surface,char**proof,bool*selected){
@@ -2225,7 +2202,7 @@ static bool status_prior_surface(const FormSnapshot*saved,const OutContract*adop
        !chat_contains(previous,"一部の出力条件は未適合です。")&&!chat_contains(previous,"出力条件も未適合"))return true;
     ok=status_projection_one(adopted,saved->base,previous,&surface,&proof,&pass);
     bool no_loss=false,gain=false;
-    if(ok&&pass)ok=status_surface_relation(adopted,*candidate,surface,&no_loss,&gain);
+    if(ok&&pass)ok=contract_surface_relation(adopted,*candidate,surface,&no_loss,&gain);
     if(ok&&pass&&no_loss&&(gain||!strcmp(surface,previous))){
         free(*candidate);free(*observation);*candidate=surface;*observation=proof;surface=proof=NULL;
     }
@@ -2243,7 +2220,7 @@ static bool status_prefer_punctuation(const OutContract*adopted,const char*sourc
     OutContract preference={0};if(!contract_clone(adopted,&preference))return false;
     preference.no_comma=true;char*x=NULL,*y=NULL;bool pass=false,no_loss=false,gain=false;
     bool ok=status_projection(&preference,source,&x,&y,&pass);
-    if(ok&&pass)ok=status_surface_relation(adopted,*surface,x,&no_loss,&gain);
+    if(ok&&pass)ok=contract_surface_relation(adopted,*surface,x,&no_loss,&gain);
     if(ok&&pass&&no_loss){free(*surface);free(*proof);*surface=x;*proof=y;x=y=NULL;}
     free(x);free(y);contract_free(&preference);return ok;
 }

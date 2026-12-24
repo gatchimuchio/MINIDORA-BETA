@@ -569,13 +569,39 @@ static char *structural_surface(const OutContract *c,const char *surface){
     }
     return v;
 }
+bool contract_surface_relation(const OutContract*c,const char*old,const char*next,bool*no_loss,bool*better){
+    *no_loss=*better=false;bool gain=false;
+    for(size_t i=0;i<OUT_UNITS+c->rule_count+7;i++){
+        OutContract axis={0};axis.handled=true;axis.english=c->english;
+        if(i<OUT_UNITS){if(!c->range[i].active)continue;axis.range[i]=c->range[i];}
+        else if(i<OUT_UNITS+c->rule_count){axis.rules[0]=c->rules[i-OUT_UNITS];axis.rule_count=1;}
+        else switch(i-OUT_UNITS-c->rule_count){
+            case 0:if(!c->json)continue;axis.json=true;break;
+            case 1:if(!c->quoted)continue;axis.quoted=true;break;
+            case 2:if(!c->no_comma)continue;axis.no_comma=true;break;
+            case 3:if(!c->uppercase&&!c->lowercase)continue;axis.uppercase=c->uppercase;axis.lowercase=c->lowercase;break;
+            case 4:if(!c->prefix)continue;axis.prefix=c->prefix;axis.quoted=c->quoted;break;
+            case 5:if(!c->suffix)continue;axis.suffix=c->suffix;axis.quoted=c->quoted;break;
+            case 6:if(!c->bullets&&!c->numbered)continue;axis.bullets=c->bullets;axis.numbered=c->numbered;break;
+        }
+        char*x=NULL,*y=NULL;bool before=false,after=false;
+        bool ok=contract_verify(&axis,old,&before,&x)&&contract_verify(&axis,next,&after,&y);free(x);free(y);
+        if(!ok)return false;
+        if(before&&!after)return true;
+        gain|=!before&&after;
+    }
+    *no_loss=true;*better=gain;return true;
+}
+
 static bool attempt(const OutContract *c,const char *surface,char **best,char **obs,bool *fulfilled){
     char *scoped=scoped_boundaries(c,surface);if(!scoped)return false;
     char *structure=structural_surface(c,scoped);free(scoped);if(!structure)return false;
     char *rich=rich_surface(c,structure);free(structure);if(!rich)return false;
     char *v=boundaries(c,rich),*proof=NULL;free(rich);bool pass=false;if(!v)return false;
     if(!contract_verify(c,v,&pass,&proof)){free(v);return false;}
-    if(pass||!*best){free(*best);free(*obs);*best=v;*obs=proof;*fulfilled=pass;}else{free(v);free(proof);}
+    bool no_loss=false,gain=false;
+    if(!pass&&*best&&!contract_surface_relation(c,*best,v,&no_loss,&gain)){free(v);free(proof);return false;}
+    if(pass||!*best||(no_loss&&gain)){free(*best);free(*obs);*best=v;*obs=proof;*fulfilled=pass;}else{free(v);free(proof);}
     return true;
 }
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation){
@@ -615,6 +641,32 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
             }
         }
     }
+    /* An impossible independent axis does not invalidate compatible
+       presentation changes. Retain the whole semantic content and try
+       balanced partitions only for explicitly requested layout axes.
+       The candidate comparator disallows losing any fulfilled predicate. */
+    if(ok&&!*satisfied){
+        for(size_t l=0;l<sizeof choices/sizeof *choices&&ok&&!*satisfied;l++){
+            Layout layout=choices[l];
+            bool allowed=(layout==L_BULLET&&(c->bullets||c->range[OUT_BULLETS].active))||
+                (layout==L_NUMBERED&&(c->numbered||c->range[OUT_NUMBERED].active))||
+                (layout==L_PARAGRAPH&&c->range[OUT_PARAGRAPHS].active&&!c->bullets&&!c->numbered)||
+                (layout==L_LINE&&c->range[OUT_LINES].active&&!c->bullets&&!c->numbered);
+            if(!allowed||(c->bullets&&layout!=L_BULLET)||(c->numbered&&layout!=L_NUMBERED))continue;
+            size_t max=atoms->n<FORM_GROUPS?atoms->n:FORM_GROUPS;
+            for(size_t n=1;n<=max&&ok&&!*satisfied;n++){
+                int axis=layout==L_BULLET?OUT_BULLETS:layout==L_NUMBERED?OUT_NUMBERED:layout==L_PARAGRAPH?OUT_PARAGRAPHS:OUT_LINES;
+                bool requested=c->range[axis].active&&in_range(&c->range[axis],n);
+                if((layout==L_BULLET||layout==L_NUMBERED)&&n==1)requested=true;
+                if(!requested)continue;
+                size_t cut[FORM_GROUPS+1];for(size_t j=0;j<=n;j++)cut[j]=j*atoms->n/n;
+                size_t p=layout==L_PARAGRAPH?n:1;
+                if(layout!=L_PARAGRAPH&&c->range[OUT_PARAGRAPHS].active&&c->range[OUT_PARAGRAPHS].min>1&&c->range[OUT_PARAGRAPHS].min<=n)p=c->range[OUT_PARAGRAPHS].min;
+                char *v=layout_text(atoms,cut,n,layout,p,c->english);
+                if(!v){ok=false;break;}ok=attempt(c,v,result,observation,satisfied);free(v);
+            }
+        }
+    }
     index_free(&i);free(surface);if(!ok)goto fail;return true;
 fail:free(*result);free(*observation);*result=*observation=NULL;return false;
 }
@@ -639,7 +691,9 @@ static bool surface_leaf(SurfaceSearch *s){
     if(b.n>CHAT_DOCUMENT_MAX){free(b.s);return true;}
     char *raw=cb_take(&b),*out=NULL,*obs=NULL;bool pass=false;if(!raw)return false;
     bool ok=contract_realize(s->c,raw,&out,&pass,&obs);
-    if(ok&&(pass||!s->base)){free(s->base);free(s->result);free(s->obs);s->base=raw;s->result=out;s->obs=obs;s->pass=pass;raw=out=obs=NULL;}
+    bool no_loss=false,gain=false;
+    if(ok&&!pass&&s->result)ok=contract_surface_relation(s->c,s->result,out,&no_loss,&gain);
+    if(ok&&(pass||!s->base||(no_loss&&gain))){free(s->base);free(s->result);free(s->obs);s->base=raw;s->result=out;s->obs=obs;s->pass=pass;raw=out=obs=NULL;}
     free(raw);free(out);free(obs);return ok;
 }
 static bool surface_walk(SurfaceSearch *s,size_t i,const size_t total[3],bool changed){

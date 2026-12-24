@@ -45,6 +45,8 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
  * When word_supported is false, a word count is not certified. */
 bool contract_measure(const char *content,size_t counts[OUT_UNITS],bool *word_supported);
 bool contract_verify(const OutContract *c,const char *content,bool *satisfied,char **observation);
+/* Compare independently fulfilled predicates without changing content. */
+bool contract_surface_relation(const OutContract *c,const char *old,const char *next,bool *no_loss,bool *better);
 /* Ordered meaning units. Each alternative is authorized by the caller as
  * a realization of the same content; the composer never drops a unit. */
 #define SURFACE_UNITS 40

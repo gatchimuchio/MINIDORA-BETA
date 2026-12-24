@@ -3455,6 +3455,15 @@ int main(void){
      md_chat_reply_free(&first);md_chat_reply_free(&next);cases+=2;
     }
     md_chat_close(status);
+    {OutContract f={0};char *out=NULL,*obs=NULL;bool pass=false,no_loss=false,gain=false;
+     f.english=true;f.bullets=true;f.range[OUT_BULLETS]=(OutRange){2,2,true};
+     f.range[OUT_WORDS]=(OutRange){100,100,true};f.no_comma=true;
+     const char *base="Inspect the motor. Close the valve.";
+     assert(contract_realize(&f,base,&out,&pass,&obs)&&!pass&&out&&strstr(out,"Inspect the motor.")&&strstr(out,"Close the valve."));
+     size_t n[OUT_UNITS]={0};bool words=false;assert(contract_measure(out,n,&words)&&n[OUT_BULLETS]==2&&!strchr(out,','));
+     assert(contract_surface_relation(&f,base,out,&no_loss,&gain)&&no_loss&&gain);
+     assert(contract_surface_relation(&f,out,"* Inspect, the motor.\n* Close the valve.",&no_loss,&gain)&&!no_loss&&!gain);
+     free(out);free(obs);contract_free(&f);}
     constraint_generation_acceptance(&config);
     printf("Chat E2E: %d dialogue turns passed; 4 search response formats, endpoint boundaries and private-query routing passed.\n",cases);
     return 0;
