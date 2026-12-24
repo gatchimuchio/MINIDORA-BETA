@@ -1205,7 +1205,22 @@ static bool request_head(const char *input){
     return localized_request_head(input);
 }
 const char *contract_continuation_body(const char *input){
-    static const char *const wrappers[]={"Same format:","Use the same format:","Keep the same format:","In the same format,","Using the same format,","同じ形式で：","同じ形式で、","同じ書式で：","同じ書式で、"};
+    /* 前の条件を再利用する明示的な接続句を共通の継承操作へ写像する。
+       接続句以降が実際の要求でなければ、引用や説明を操作にしない。 */
+    static const char *const wrappers[]={
+        "Same format:","Use the same format:","Keep the same format:","In the same format,","Using the same format,",
+        "With the same format,","With the same requirements,","With the previous requirements,",
+        "Keeping the previous requirements,","Keeping all previous constraints,","Under the same constraints,",
+        "Keep the previous requirements:","Keep the previous constraints:","Use the previous format:",
+        "同じ形式で：","同じ形式で、","同じ書式で：","同じ書式で、","前の条件を維持して、","同じ条件で、",
+        "Dans le même format,","Avec le même format,","Avec les mêmes contraintes,","En gardant les mêmes exigences,","Même format :","Même format:",
+        "En el mismo formato,","Con el mismo formato,","Con las mismas restricciones,","Manteniendo los mismos requisitos,","Mismo formato:",
+        "Nello stesso formato,","Con lo stesso formato,","Con gli stessi vincoli,","Mantenendo gli stessi requisiti,","Stesso formato:",
+        "No mesmo formato,","Com o mesmo formato,","Com as mesmas restrições,","Mantendo os mesmos requisitos,","Mesmo formato:",
+        "В том же формате,","С теми же ограничениями,","Сохраняя предыдущие требования,","Тот же формат:",
+        "使用相同的格式，","用相同的格式，","保持相同的格式：","保持之前的要求，","在相同的限制下，",
+        "उसी प्रारूप में,","उसी प्रारूप में:","समान प्रारूप में,","पिछली शर्तों को बनाए रखते हुए,"
+    };
     const char *a=input;if(at(a,"please "))a+=7;
     for(size_t i=0;i<sizeof wrappers/sizeof *wrappers;i++)if(at(a,wrappers[i])){
         const char *body=a+strlen(wrappers[i]);while(isspace((unsigned char)*body))body++;

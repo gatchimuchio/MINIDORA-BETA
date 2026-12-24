@@ -1068,6 +1068,15 @@ static void retained_writer_acceptance(void){
        explicit format dimension replaces that axis without affecting the rest. */
     check(c,"Answer in uppercase. What is the capital of France?","FRANCE / CAPITAL: PARIS",true);
     check(c,"Same format: What is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    check(c,"With the previous requirements, what is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    check(c,"Dans le même format, what is the capital of France?","FRANCE / CAPITAL: PARIS",true);
+    check(c,"Con las mismas restricciones, what is the capital of Japan?","JAPAN / CAPITAL: TOKYO",true);
+    check(c,"使用相同的格式，what is the capital of France?","FRANCE / CAPITAL: PARIS",true);
+    assert(contract_continuation_body("Nello stesso formato, descrivi il paesaggio."));
+    assert(contract_continuation_body("В том же формате, опишите пейзаж."));
+    assert(contract_continuation_body("उसी प्रारूप में, एक कहानी लिखें।"));
+    assert(!contract_continuation_body("With the same requirements, the prior document was approved."));
+    assert(!contract_continuation_body("Quote: Same format: write a poem."));
     check(c,"Same format: Write a poem about a fern in exactly 4 lines.","FERN",true);
     assert(md_chat_turn(c,"In the same format, write a poem about a lighthouse in exactly 6 lines.",&r)&&r.resolved&&strstr(r.text,"LIGHTHOUSE"));
     OutContract form={0};form.uppercase=true;form.range[OUT_LINES]=(OutRange){6,6,true};
@@ -3233,6 +3242,10 @@ int main(void){
     check(extended,"When?","cannot be established",false);
     check(extended,"Passage: Dr. Vega repaired a valve. The gardener worked at the clinic.\nQuestion: What did Dr. Vega repair?","valve",true);
     check(extended,"Where did the gardener work?","clinic",true);
+    check(extended,"Passage: \"The hatch is jammed,\" said Daria, and Emil repaired a valve.\nQuestion: What did Daria say?","hatch is jammed",true);
+    check(extended,"Passage: Daria said, \"The hatch is jammed,\" and Emil repaired a valve.\nQuestion: What did Emil repair?","valve",true);
+    check(extended,"Passage: Daria said, \"Emil broke a lens,\" and Emil repaired a valve.\nQuestion: Did Emil break a lens?","cannot be established",false);
+    check(extended,"Passage: Daria said, \"The hatch is jammed,\" and Emil repaired a valve.\nQuestion: Who said the hatch is jammed?","Daria",true);
     check(extended,"Passage: The courier worked at the clinic on Tuesday.\nQuestion: Did the courier work at the clinic?","Yes",true);
     check(extended,"When","Tuesday",true);
 

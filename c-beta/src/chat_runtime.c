@@ -1744,7 +1744,12 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 cursor=identity.cursor;cursor_value=chat_dup(ie.e[0].value);ok=cursor_value!=NULL;cursor_polar=identity.polar;
                 for(size_t i=1;i<ie.n;i++)if(!chat_equal(ie.e[i].value,ie.e[0].value))cursor.valid=false;
             }
-            if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)){
+            /* 構文・意味解析器が経路を観測したことと、その経路が
+               回答・停止根拠を確定したことは別。根拠が一件もなく
+               競合・曖昧性・適用域停止もない観測だけでは、後続の
+               原文検証経路を遮断しない。 */
+            if(ok&&(identity.identity_used||identity.identity_blocked||identity.lexical_used||identity.semantic_used)&&
+                    (ie.n||identity.blocked||identity.conflict||identity.identity_blocked)){
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));

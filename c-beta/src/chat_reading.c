@@ -4089,8 +4089,23 @@ static bool reading_causal_edge(const Knowledge*k,const char*body,const char*que
  * a conjecture may still contain another independently asserted
  * coordinate. Quotes and parenthetical scopes are not sentence breaks.
  * Evidence always retains the complete original sentence. */
+static bool reading_asserted_attribution(const Knowledge*k,const char*s);
 static bool reading_independent_clause(const Knowledge*k,const char*source,const char*a,const char*z,const char*q,Evidence*out,bool*polar){
     char*clause=span(a,z);if(!clause)return false;
+    /* 引用を伴う独立節は発話関係としてだけ評価する。
+       同じ節の引用内容を独立した世界事実には昇格させない。 */
+    bool quoted=strchr(clause,'"')||strstr(clause,"“");
+    if(quoted){
+        if(!reading_asserted_attribution(k,clause)){free(clause);return true;}
+        Evidence local={0};bool ok=reading_dialogue_quote(k,clause,q,&local);
+        if(ok&&!local.n){char*focus=NULL;ok=reading_speech_gap(k,clause,q,&local,&focus);free(focus);}
+        if(ok&&local.n&&out->n&&*polar){evidence_free(out);evidence_free(&local);free(clause);return true;}
+        for(size_t j=0;j<local.n&&ok;j++){
+            if(out->n==CHAT_EVIDENCE_MAX){evidence_free(out);break;}
+            ok=evidence_add(out,local.e[j].value,"提示資料（独立した発話・引用関係）",source,local.e[j].version);
+        }
+        evidence_free(&local);free(clause);return ok;
+    }
     char*actor=local_proposition(clause)?projection_actor(k,clause):NULL;
     if(!actor){free(clause);return true;}
     free(actor);
@@ -4109,6 +4124,30 @@ static bool reading_independent_clause(const Knowledge*k,const char*source,const
         ok=evidence_add(out,local.e[j].value,"提示資料（独立節の意味射影）",source,local.e[j].version);
     }
     evidence_free(&local);free(clause);return ok;
+}
+/* A quoted complement may contain arbitrary modality; validate only
+ * the external attribution before treating coordination as independent. */
+static bool reading_asserted_attribution(const Knowledge*k,const char*s){
+    const char*open=strchr(s,'"'),*curly=strstr(s,"“");size_t width=1;
+    if(curly&&(!open||curly<open)){open=curly;width=3;}
+    if(!open)return false;
+    const char*close=width==1?strchr(open+1,'"'):strstr(open+3,"”");
+    if(!close||strchr(close+width,'"')||strstr(close+width,"“"))return false;
+    char*pre=span(s,open),*post=span(close+width,s+strlen(s));
+    if(!pre||!post){free(pre);free(post);return false;}
+    bool valid=true;const char*parts[]={pre,post};
+    for(size_t i=0;i<2;i++){
+        SpanWord words[48];size_t n=span_words(parts[i],words,48);
+        if(n==48)valid=false;
+        for(size_t j=0;j<n;j++){
+            static const char *const barred[]={"if","unless","whether","although","because","before","after","when","while","that","not","never","may","might","could","would","should","must","probably","possibly","perhaps","allegedly","reported"};
+            for(size_t k2=0;k2<sizeof barred/sizeof *barred;k2++)if(span_raw_is(words+j,barred[k2]))valid=false;
+        }
+    }
+    ReadSpeech a={0},b={0};
+    if(valid)valid=read_speech_roles(k,s,open,"say",&a)&&read_speech_roles(k,close+width,s+strlen(s),"say",&b)&&
+        ((a.speaker&&!*post&&!b.speaker)||(b.speaker&&!*pre&&!a.speaker));
+    read_speech_free(&a);read_speech_free(&b);free(pre);free(post);return valid;
 }
 static bool reading_independent_matrices(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar){
     char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts)return false;
@@ -4129,7 +4168,7 @@ static bool reading_independent_matrices(const Knowledge*k,const char*body,const
                coordinate clauses. Require an asserted matrix and both
                sides to carry their own nominal actor before splitting. */
             size_t conjunction=0;
-            if(cursor>s&&isspace((unsigned char)cursor[-1])&&(at(cursor,"and ")||at(cursor,"but ")||at(cursor,"yet "))&&projection_scope(s)){
+            if(cursor>s&&isspace((unsigned char)cursor[-1])&&(at(cursor,"and ")||at(cursor,"but ")||at(cursor,"yet "))){
                 if(at(cursor,"and "))conjunction=4;
                 else if(at(cursor,"but "))conjunction=4;
                 else if(at(cursor,"yet "))conjunction=4;
@@ -4138,9 +4177,10 @@ static bool reading_independent_matrices(const Knowledge*k,const char*body,const
             const char*next=cursor+(conjunction?conjunction:1);while(isspace((unsigned char)*next))next++;
             if(conjunction){
                 char*left=span(start,cursor);if(!left){ok=false;break;}
-                char*actor=projection_actor(k,left);free(left);
-                if(!actor)continue;
-                free(actor);
+                char*actor=projection_scope(s)?projection_actor(k,left):NULL;
+                bool assertion=actor||reading_asserted_attribution(k,left);
+                free(left);free(actor);
+                if(!assertion)continue;
             }
             if(*cursor==','){
                 size_t lead=at(next,"and ")?4:at(next,"but ")?4:at(next,"yet ")?4:0;
