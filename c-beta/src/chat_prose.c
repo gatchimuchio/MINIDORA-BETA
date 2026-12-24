@@ -51,8 +51,28 @@ static const ProseLocale prose_locales[]={
     {"लिखें |लिखिए |बनाएँ |बनाइए |रचें ","वाक्य|उदाहरण","वाक्य|उदाहरण","मौलिक |रचनात्मक |काल्पनिक "," के बारे में ",{"शून्य","एक","दो","तीन","चार","पाँच|पांच","छह","सात","आठ","नौ","दस"}}
 };
 static bool localized_prose_parse(const char*input,WritePlan*p){
-    size_t len=strlen(input);char*fold=chat_uc_map(input,len,UC_TO_FOLD);if(!fold)return false;
+    size_t len=strlen(input);if(len>=3&&(!strcmp(input+len-3,"。")||!strcmp(input+len-3,"।")))len-=3;
+    char*fold=chat_uc_map(input,len,UC_TO_FOLD);if(!fold)return false;
     if(strlen(fold)!=len){free(fold);return true;}
+    /* Hindi commonly places the imperative at the end. Recognize only
+       an entire subject + count + sentence request. */
+    const char*hindi_end[]={" वाक्य लिखें"," वाक्य लिखिए"," वाक्य बनाइए"," वाक्य बनाएँ"};
+    for(size_t j=0;j<sizeof hindi_end/sizeof *hindi_end;j++)if(ends(fold,hindi_end[j])){
+        size_t stop=len-strlen(hindi_end[j]);const char*count=fold;const char*topic_end=strstr(fold," के बारे में ");
+        if(topic_end)count=topic_end+strlen(" के बारे में ");
+        bool valid=count<fold+stop;size_t n=0;const char*q=count;
+        if(valid&&isdigit((unsigned char)*q)){while(isdigit((unsigned char)*q)&&n<=PROSE_MAX)n=n*10+(size_t)(*q++-'0');}
+        else if(valid)for(size_t k=1;k<11;k++){const char*z=prose_take(q,prose_locales[6].numbers[k]);if(z==fold+stop){q=z;n=k;break;}}
+        if(n&&n<=PROSE_MAX&&q==fold+stop){
+            char*topic=topic_end?chat_slice(input,(size_t)(topic_end-fold)):chat_dup("");
+            if(!topic){free(fold);return false;}
+            if(topic_safe(topic)){
+                p->topic=topic;p->kind=WP_PROSE;p->handled=p->document=p->valid=true;p->prose_units=n;p->prose_unit=OUT_SENTENCES;
+                p->prose_count_explicit=true;p->prose_locale=7;p->english=false;free(fold);return true;
+            }
+            free(topic);
+        }
+    }
     for(size_t l=0;l<sizeof prose_locales/sizeof *prose_locales;l++){
         const ProseLocale*g=prose_locales+l;const char*a=fold,*q=prose_take(a,g->verb);if(!q)continue;
         a=q;while(*a==' ')a++;
@@ -71,7 +91,7 @@ static bool localized_prose_parse(const char*input,WritePlan*p){
             q=prose_take(a,g->topic);if(!q)continue;
             a=q;if(!*a)continue;
         }
-        char*topic=chat_dup(input+(a-fold));if(!topic){free(fold);return false;}
+        char*topic=chat_slice(input+(a-fold),len-(size_t)(a-fold));if(!topic){free(fold);return false;}
         if(!topic_safe(topic)||!n||n>PROSE_MAX){free(topic);continue;}
         p->topic=topic;p->kind=WP_PROSE;p->handled=p->document=p->valid=true;
         p->prose_units=n;p->prose_unit=OUT_SENTENCES;p->prose_count_explicit=counted;
@@ -407,7 +427,7 @@ static bool leaf(ProseSearch *s){
         if(i){
             if(first&&g*s->paragraphs/s->groups!=s->group[i-1]*s->paragraphs/s->groups)ok=cb_add(&b,"\n\n");
             else if(first&&(s->lines>1||s->list))ok=cb_add(&b,"\n");
-            else if(s->p->english)ok=cb_add(&b," ");
+            else if(s->p->english||(s->p->prose_locale&&s->p->prose_locale!=6))ok=cb_add(&b," ");
         }
         if(ok&&first&&s->list)ok=s->numbered?cb_fmt(&b,"%zu. ",g+1):cb_add(&b,"- ");
         if(ok)ok=cb_add(&b,s->pools[i].v[s->pick[i]].s);
@@ -439,7 +459,7 @@ static bool walk(ProseSearch *s,size_t i,const size_t totals[3]){
 static bool build_search(const Knowledge*k,ProseSearch *s){
     if(!allocate_terms(s))return true;
     for(size_t i=0;i<s->count;i++)if(!sentence_pool(k,s,i))return false;else if(!s->pools[i].n)return true;
-    const OutContract *c=s->format;bool additive=s->p->english&&!s->list&&!c->json&&!c->prefix&&!c->suffix;
+    const OutContract *c=s->format;bool additive=(s->p->english||(s->p->prose_locale&&s->p->prose_locale!=6))&&!s->list&&!c->json&&!c->prefix&&!c->suffix;
     for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure>=OM_PREFIX)additive=false;
     for(size_t j=0;j<3;j++)s->prune[j]=additive&&c->range[additive_metrics[j]].active;
     for(size_t i=s->count;i>0;i--)for(size_t j=0;j<3;j++){

@@ -3426,6 +3426,11 @@ int main(void){
     {WritePlan p={0};assert(writeplan_parse("Напиши три предложения о насосах.",&p)&&p.handled&&p.valid&&p.prose_locale==5&&p.prose_units==3);writeplan_free(&p);}
     check(extended,"Écris trois phrases sur les pompes.","les pompes",true);
     check(extended,"Escribe dos frases sobre las válvulas.","las válvulas",true);
+    check(extended,"Scrivi due frasi su le pompe.","pompe",true);
+    check(extended,"Escreva duas frases sobre as bombas.","as bombas",true);
+    check(extended,"Напиши три предложения о насосах.","насосах",true);
+    check(extended,"写三句话关于水泵。","水泵",true);
+    check(extended,"पंप के बारे में तीन वाक्य लिखें।","पंप",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
