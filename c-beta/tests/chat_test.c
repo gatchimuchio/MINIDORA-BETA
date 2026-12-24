@@ -3427,6 +3427,10 @@ int main(void){
     check(extended,"Passage: The valve was red.\nQuestion: What color was the valve?","red",true);
     check(extended,"Passage: Mina inspected the blue gauge.\nQuestion: What colour was the gauge?","blue",true);
     check(extended,"Passage: Mina closed the hatch because Taro sounded the alarm.\nQuestion: Why did Mina close the hatch?","Taro sounded the alarm",true);
+    check(extended,"Passage: Mina walked to the station, which was near the river.\nQuestion: Where was the station?","near the river",true);
+    check(extended,"Passage: The technician was 23 years old.\nQuestion: Was the technician 24 years old?","No",true);
+    check(extended,"Passage: The tower was 10 meters tall.\nQuestion: Was the tower 11 meters tall?","No",true);
+    check(extended,"Passage: The tower was about 10 meters tall.\nQuestion: Was the tower 11 meters tall?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
