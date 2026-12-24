@@ -4124,8 +4124,24 @@ static bool reading_independent_matrices(const Knowledge*k,const char*body,const
             if(quoted)continue;
             if(*cursor=='('||*cursor=='['){brackets++;continue;}
             if(*cursor==')'||*cursor==']'){if(brackets)brackets--;continue;}
-            if(brackets||(*cursor!=';'&&*cursor!=','))continue;
-            const char*next=cursor+1;while(isspace((unsigned char)*next))next++;
+            if(brackets)continue;
+            /* Explicit independent subjects do not need a comma to
+               coordinate clauses. Require an asserted matrix and both
+               sides to carry their own nominal actor before splitting. */
+            size_t conjunction=0;
+            if(cursor>s&&isspace((unsigned char)cursor[-1])&&(at(cursor,"and ")||at(cursor,"but ")||at(cursor,"yet "))&&projection_scope(s)){
+                if(at(cursor,"and "))conjunction=4;
+                else if(at(cursor,"but "))conjunction=4;
+                else if(at(cursor,"yet "))conjunction=4;
+            }
+            if(*cursor!=';'&&*cursor!=','&&!conjunction)continue;
+            const char*next=cursor+(conjunction?conjunction:1);while(isspace((unsigned char)*next))next++;
+            if(conjunction){
+                char*left=span(start,cursor);if(!left){ok=false;break;}
+                char*actor=projection_actor(k,left);free(left);
+                if(!actor)continue;
+                free(actor);
+            }
             if(*cursor==','){
                 size_t lead=at(next,"and ")?4:at(next,"but ")?4:at(next,"yet ")?4:0;
                 if(!lead)continue;

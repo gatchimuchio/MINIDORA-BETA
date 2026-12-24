@@ -1679,6 +1679,21 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
+    /* Normalize only explicitly equivalent temporal interrogatives.
+       Their requested temporal coordinate remains unchanged. Other
+       fronted prepositions (from, to, by, etc.) retain their role. */
+    if(en){
+        static const struct {const char *prefix;size_t skip;} temporal[]={
+            {"for how long ",4},{"in what year ",3},{"in which year ",3},
+            {"on what day ",3},{"on which day ",3},{"at what time ",3}
+        };
+        for(size_t i=0;i<sizeof temporal/sizeof *temporal;i++)
+            {
+            const char *a=q,*b=temporal[i].prefix;
+            while(*a&&*b&&tolower((unsigned char)*a)==tolower((unsigned char)*b)){a++;b++;}
+            if(!*b){q+=temporal[i].skip;break;}
+        }
+    }
     bool ok=true;char *resolved_q=reading_resolve_question(index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
@@ -2486,8 +2501,16 @@ static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool 
 static bool source_interrogative(const char *input){
     const char *a=input;while(isspace((unsigned char)*a))a++;
     char first[16]={0};size_t n=0;while(isalpha((unsigned char)*a)&&n<sizeof first-1)first[n++]=(char)tolower((unsigned char)*a++);
-    static const char *const heads[]={"what","who","where","when","why","which","how","did","does","do","is","are","was","were","has","have","and"};
+    static const char *const heads[]={"what","who","whom","whose","where","when","why","which","how","did","does","do","is","are","was","were","has","have","had","can","could","would","will","should","and"};
     for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])&&!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your"))return true;
+    if(!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your")){
+        static const char *const fronted[]={"for how long ","in what year ","in which year ","on what day ","on which day ","at what time ","to whom ","from whom ","from where ","by whom ","with what ","with which "};
+        for(size_t i=0;i<sizeof fronted/sizeof *fronted;i++){
+            const char *a=input,*b=fronted[i];
+            while(*a&&*b&&tolower((unsigned char)*a)==tolower((unsigned char)*b)){a++;b++;}
+            if(!*b)return true;
+        }
+    }
     return false;
 }
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){

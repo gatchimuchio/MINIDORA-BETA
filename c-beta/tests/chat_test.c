@@ -3206,6 +3206,13 @@ int main(void){
     check(extended,"Passage: The city expanded its rail network. The new line connects the airport to the central station.\nQuestion: What is this article about?","The city expanded its rail network.",true);
     check(extended,"Passage: Riverport[1] is the capital and main port of County V.\nQuestion: What is the capital of County V?","Riverport",true);
     check(extended,"Passage: Riverport is the former capital of County V.\nQuestion: What is the capital of County V?","cannot be established",false);
+    check(extended,"Passage: Mira inspected a valve and Dario polished a rail.\nQuestion: Did Dario polish a rail?","Yes",true);
+    check(extended,"Passage: Mira thought that Dario repaired a stand and Emil cleaned a lens.\nQuestion: Did Emil clean a lens?","cannot be established",false);
+    check(extended,"Passage: On 15 May 1987, Mira left the station.\nQuestion: What year did Mira leave the station?","1987",true);
+    check(extended,"In what year did Mira leave the station?","1987",true);
+    check(extended,"Passage: The courier worked at the clinic on Tuesday.\nQuestion: Did the courier work at the clinic?","Yes",true);
+    check(extended,"When","Tuesday",true);
+
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
