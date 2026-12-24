@@ -3311,6 +3311,13 @@ int main(void){
     check(extended,"Passage: Although the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did the courier inspect?","parcel",true);
     check(extended,"Passage: Mira repaired the copper latch whereas Dario polished the rail.\nQuestion: What did Dario polish?","rail",true);
     check(extended,"Passage: If the courier inspected the parcel, Mira repaired the copper latch.\nQuestion: What did Mira repair?","cannot be established",false);
+    check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira 24 years old?","No",true);
+    check(extended,"Passage: Mira was 23 years old.\nQuestion: Was Mira less than 24 years old?","Yes",true);
+    check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower 40 metres high?","No",true);
+    check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower at least 35 metres high?","Yes",true);
+    check(extended,"Passage: The tower is about 36 metres high.\nQuestion: Is the tower 35 metres high?","cannot be established",false);
+    check(extended,"Passage: The tower is 36 metres high. The tower is 40 metres high.\nQuestion: Is the tower 38 metres high?","cannot be established",false);
+    check(extended,"Passage: The tower is 36 metres high.\nQuestion: Is the tower 36 feet high?","cannot be established",false);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */

@@ -2909,7 +2909,7 @@ static bool local_predicate_align(const Knowledge*k,const SpanWord*query,const S
     uint32_t chosen=0;bool found=false;
     for(size_t i=0;i<a.count;i++)for(size_t j=0;j<b.count;j++){
         if(!a.candidates[i].known||!b.candidates[j].known)continue;
-        if(local_event_subtype(a.candidates[i].lemma,b.candidates[j].lemma))return true;
+        if(local_event_subtype(a.candidates[i].lemma,b.candidates[j].lemma)||lexicon_verb_entails(k->lexicon,b.candidates[j].lemma,a.candidates[i].lemma))return true;
         LexSenses as={0},bs={0};
         if(!lexicon_senses(k->lexicon,a.candidates[i].lemma,LEX_EN,LEX_VERB,&as)||!lexicon_senses(k->lexicon,b.candidates[j].lemma,LEX_EN,LEX_VERB,&bs)||as.limited||bs.limited)continue;
         for(size_t u=0;u<as.n;u++)for(size_t v=0;v<bs.n;v++)if(as.id[u]==bs.id[v]){
@@ -3927,6 +3927,74 @@ static bool reading_measure_query(const Knowledge*k,const char*body,const char*q
     free(parts);if(limited)evidence_free(e);return ok;
 }
 
+/* A scalar polar question is a value comparison on a functional
+ * coordinate. Compile it into a missing-value query, then compare only
+ * source-backed values with identical units and conditions. An unknown
+ * value, approximate value, or competing values do not prove "No". */
+typedef enum { SCALAR_EXACT,SCALAR_GT,SCALAR_GE,SCALAR_LT,SCALAR_LE } ScalarCompare;
+static bool scalar_number(const SpanWord*w,size_t a,size_t z,double*out){
+    if(a>=z)return false;
+    char*surface=span(w[a].a,w[z-1].z);if(!surface)return false;
+    bool ok=false;double v=0;
+    if(isdigit((unsigned char)*surface)){
+        char clean[128];size_t n=0,digits=0;bool bounded=true;
+        for(const char*p=surface;*p;p++)if(*p!=','){
+            if(n+1>=sizeof clean){bounded=false;break;}
+            if(isdigit((unsigned char)*p))digits++;
+            clean[n++]=*p;
+        }
+        clean[n]=0;char*end=NULL;v=strtod(clean,&end);ok=bounded&&digits<=15&&end&&*clean&&!*end&&isfinite(v);
+    }else{
+        ChatBuf b={0};if(cb_fmt(&b,"%s units",surface)){
+            size_t amount=0;char*value=NULL;const char*rest=NULL;
+            ok=quantity_prefix(b.s,&amount,&rest,&value)&&rest&&chat_equal(rest,"units");
+            if(ok&&amount>9007199254740991ULL)ok=false;
+            if(ok)v=(double)amount;
+            free(value);
+        }
+        free(b.s);
+    }
+    free(surface);if(ok)*out=v;return ok;
+}
+static bool scalar_compare(double actual,double requested,ScalarCompare op){
+    switch(op){case SCALAR_GT:return actual>requested;case SCALAR_GE:return actual>=requested;
+        case SCALAR_LT:return actual<requested;case SCALAR_LE:return actual<=requested;default:return actual==requested;}
+}
+static bool scalar_polar_measure(const Knowledge*k,const char*body,const char*question,Evidence*e){
+    SpanWord q[96];size_t n=span_words(question,q,96);
+    if(n<5||n==96||!read_aux_be(q)||!measure_dimension(q+n-1)||span_raw_is(q+n-1,"much")||span_raw_is(q+n-1,"often"))return true;
+    for(size_t i=1;i<n;i++)if(span_raw_is(q+i,"or")||span_raw_is(q+i,"not")||span_raw_is(q+i,"about")||span_raw_is(q+i,"approximately")||span_raw_is(q+i,"nearly")||span_raw_is(q+i,"if")||span_raw_is(q+i,"unless"))return true;
+    /* [aux] [subject] [comparison] [quantity] [unit] [dimension] */
+    size_t number=2;
+    while(number+2<n&&measure_number_end(q,number,n)==number)number++;
+    if(number+2>=n)return true;
+    size_t unit=measure_number_end(q,number,n);
+    if(unit+2!=n||!(measure_unit(q+unit)&measure_dimension(q+n-1)))return true;
+    ScalarCompare op=SCALAR_EXACT;size_t subject_end=number;
+    if(number>=4){
+        if(span_raw_is(q+number-2,"more")&&span_raw_is(q+number-1,"than")){op=SCALAR_GT;subject_end-=2;}
+        else if(span_raw_is(q+number-2,"less")&&span_raw_is(q+number-1,"than")){op=SCALAR_LT;subject_end-=2;}
+        else if(span_raw_is(q+number-2,"at")&&span_raw_is(q+number-1,"least")){op=SCALAR_GE;subject_end-=2;}
+        else if(span_raw_is(q+number-2,"at")&&span_raw_is(q+number-1,"most")){op=SCALAR_LE;subject_end-=2;}
+    }
+    if(subject_end<=1)return true;
+    char*subject=span(q[1].a,q[subject_end-1].z);if(!subject)return false;
+    bool valid=safe_subject(subject)&&!pronoun(subject);
+    double requested=0;if(!valid||!scalar_number(q,number,unit,&requested)){free(subject);return true;}
+    ChatBuf ask={0};bool ok=cb_fmt(&ask,"How %.*s %.*s %s?",(int)(q[n-1].z-q[n-1].a),q[n-1].a,(int)(q[0].z-q[0].a),q[0].a,subject);
+    free(subject);Evidence values={0};if(ok)ok=reading_measure_query(k,body,ask.s,&values);free(ask.s);
+    double actual=0;bool established=false,ambiguous=false;
+    for(size_t i=0;i<values.n&&ok;i++){
+        SpanWord w[96];size_t z=span_words(values.e[i].value,w,96);size_t u=measure_number_end(w,0,z);double v=0;
+        if(!u||u+1!=z||!lexical_noun_equal(w[u].stem,q[unit].stem)||!scalar_number(w,0,u,&v)){ambiguous=true;break;}
+        if(established&&actual!=v){ambiguous=true;break;}
+        actual=v;established=true;
+    }
+    if(ok&&established&&!ambiguous)for(size_t i=0;i<values.n&&ok;i++)
+        ok=evidence_add(e,scalar_compare(actual,requested,op)?"一致":"反証","提示資料（同一主体・次元・単位の数値比較）",values.e[i].document,"reading-scalar-polar-v1");
+    evidence_free(&values);return ok;
+}
+
 /* 年齢条件付き事象は年齢・主体・事象・時点を一つの座標に
  * まとめる。年齢が別人物や別事象に帰属する場合は採用しない。 */
 static bool reading_event_age(const Knowledge*k,const char*body,const char*question,Evidence*e){
@@ -4117,7 +4185,7 @@ static bool reading_local_polar(const Knowledge*k,const char*body,const char*que
                             if(!word||!asked){free(word);free(asked);ok=false;break;}
                             LexVerbs forms={0};bool finite=false;
                             if(lexical_verbs(k,word,&forms)&&!forms.limited)
-                                for(size_t i=0;i<forms.count;i++)if(forms.candidates[i].known&&(forms.candidates[i].forms&actual)&&local_event_subtype(asked,forms.candidates[i].lemma))finite=true;
+                                for(size_t i=0;i<forms.count;i++)if(forms.candidates[i].known&&(forms.candidates[i].forms&actual)&&(local_event_subtype(asked,forms.candidates[i].lemma)||lexicon_verb_entails(k->lexicon,forms.candidates[i].lemma,asked)))finite=true;
                             free(word);free(asked);if(!finite)continue;
                         }
                     }
@@ -4624,6 +4692,7 @@ bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*b
     if(!ok||e->n||r->blocked||r->conflict)return ok;
     free(r->focus);*r=(DocAnswer){0};
     ok=reading_local_polar(k,body,q,e);
+    if(ok&&!e->n)ok=scalar_polar_measure(k,body,q,e);
     if(ok&&e->n){r->handled=r->polar=true;return true;}
     if(ok)ok=reading_local_query(k,body,q,e);
     if(ok&&!e->n)ok=doc_graph_aux_polar_query(k,g,q,e,r);
