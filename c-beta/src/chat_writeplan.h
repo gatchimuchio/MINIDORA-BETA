@@ -11,6 +11,7 @@ typedef struct {
     char *axes[WRITE_AXES];
     size_t count;
     size_t prose_units;int prose_unit;bool prose_count_explicit;
+    unsigned prose_locale; /* 0 existing JP/EN; 1 FR 2 ES 3 IT 4 PT 5 RU 6 ZH 7 HI */
     bool handled,valid,english,document,session_scope,automatic,auto_axes,brief;
 } WritePlan;
 /* Original example/prose construction: content is intentionally

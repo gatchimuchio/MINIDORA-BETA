@@ -3421,6 +3421,11 @@ int main(void){
     check(extended,"Passage: Mina was a mechanic. Taro was a teacher.\nQuestion: Was Mina a teacher or a mechanic?","mechanic",true);
     check(extended,"Passage: Mina bought a gauge.\nQuestion: Did Mina buy a valve or a gauge?","gauge",true);
     check(extended,"Passage: Mina did not buy a valve.\nQuestion: Did Mina buy a valve or a gauge?","cannot be established",false);
+    {WritePlan p={0};assert(writeplan_parse("Écris trois phrases sur les pompes.",&p)&&p.handled&&p.valid&&p.prose_locale==1&&p.prose_units==3);writeplan_free(&p);}
+    {WritePlan p={0};assert(writeplan_parse("Escribe dos frases sobre las válvulas.",&p)&&p.handled&&p.valid&&p.prose_locale==2&&p.prose_units==2);writeplan_free(&p);}
+    {WritePlan p={0};assert(writeplan_parse("Напиши три предложения о насосах.",&p)&&p.handled&&p.valid&&p.prose_locale==5&&p.prose_units==3);writeplan_free(&p);}
+    check(extended,"Écris trois phrases sur les pompes.","les pompes",true);
+    check(extended,"Escribe dos frases sobre las válvulas.","las válvulas",true);
     md_chat_close(extended);
     /* Representation regression must not depend on an uncontrolled search
        provider returning a particular diagnostic or excerpt. */
