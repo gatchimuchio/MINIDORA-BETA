@@ -52,6 +52,10 @@ bool reading_document_overview(const Knowledge*k,const char*body,const char*q,Ev
 bool reading_temporal_reason(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
 bool reading_quote_roles(const Knowledge*k,const char*body,const char*q,Evidence*e);
 size_t reading_lexical_alternatives(const Knowledge*k,const char*body,const char*question,char**out,size_t cap);
+bool reading_spatial_reason(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+bool reading_semantic_polar(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+bool reading_numeric_truth(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+size_t reading_source_reference_alternatives(const Knowledge*k,const char*body,const char*q,char**out,size_t cap);
 bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only);
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);

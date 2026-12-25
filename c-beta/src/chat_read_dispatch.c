@@ -100,7 +100,7 @@ static bool extra_lexical(const Knowledge*k,const char*body,const char*q,const R
     for(size_t i=0;i<n;i++)free(alts[i]);
     return ok;
 }
-bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,
+static bool expanded_fallback(const Knowledge*k,const char*body,const ReadIndex*index,
                               const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only){
     if(!established_fallback(k,body,index,original,resolved,e,polar,context_only))return false;
     if(!body||!index||!original||!*original||e->n||index->limited||context_only)return true;
@@ -120,6 +120,41 @@ bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*
         for(size_t i=0;i<n&&ok&&!conflict;i++)ok=extra_lexical(k,body,alts[i],index,&pick,&p,&conflict);
     }
     for(size_t i=0;i<n;i++)free(alts[i]);
+    if(ok&&!conflict&&pick.n){*e=pick;*polar=p;return true;}
+    evidence_free(&pick);return ok;
+}
+
+/* 資料内同一性・位置・測定値の独立作用を続けて拡張する。
+ * 既存の読解作用が供給した根拠は置換しない。 */
+static bool relation_direct(const Knowledge*k,const char*body,const char*q,Evidence*out,bool*polar,bool*conflict){
+    Evidence x={0};bool p=false;
+    if(!reading_spatial_reason(k,body,q,&x,&p)){evidence_free(&x);return false;}
+    merge_extra(out,polar,&x,p,conflict);
+    p=false;if(!reading_semantic_polar(k,body,q,&x,&p)){evidence_free(&x);return false;}
+    merge_extra(out,polar,&x,p,conflict);
+    p=false;if(!reading_numeric_truth(k,body,q,&x,&p)){evidence_free(&x);return false;}
+    return merge_extra(out,polar,&x,p,conflict);
+}
+bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,
+                              const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only){
+    if(!expanded_fallback(k,body,index,original,resolved,e,polar,context_only))return false;
+    if(!body||!index||!original||!*original||e->n||index->limited||context_only)return true;
+    Evidence pick={0};bool p=false,conflict=false;
+    bool ok=relation_direct(k,body,original,&pick,&p,&conflict);
+    char*source[8]={0};size_t n=0;
+    if(ok&&!conflict&&!pick.n){
+        n=reading_source_reference_alternatives(k,body,original,source,8);
+        for(size_t j=0;j<n&&ok&&!conflict;j++){
+            Evidence x={0};bool xp=false;
+            ok=expanded_fallback(k,body,index,source[j],source[j],&x,&xp,false);
+            if(ok&&!x.n)ok=relation_direct(k,body,source[j],&x,&xp,&conflict);
+            if(ok)merge_extra(&pick,&p,&x,xp,&conflict);
+            evidence_free(&x);
+        }
+    }
+    if(ok&&!conflict&&!pick.n&&resolved&&!chat_equal(original,resolved))
+        ok=relation_direct(k,body,resolved,&pick,&p,&conflict);
+    for(size_t i=0;i<n;i++)free(source[i]);
     if(ok&&!conflict&&pick.n){*e=pick;*polar=p;return true;}
     evidence_free(&pick);return ok;
 }
