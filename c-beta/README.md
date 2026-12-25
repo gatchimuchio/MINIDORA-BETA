@@ -51,6 +51,10 @@ Four reusable providers under `src/` now supplement the existing document reader
 
 Four more independent providers: `chat_document_overview.c` (document overview and metadata), `chat_temporal_reason.c` (explicit time coordinates, order and date comparisons), `chat_read_paraphrase.c` (source-supported dictionary sense alternatives), and `chat_quote_roles.c` (speaker/content/recipient). The dispatch module preserves established answer paths before considering new evidence; competing candidates are reconciled rather than decided by a separate core. Japanese title/author metadata is connected through the ordinary reference path. The [official CoQA measurement](BENCHMARKS.md#follow-up--document-overview-temporal-semantics-and-quotation-2026-12-26-jst) rose to 5.5032% F1 and 3.8050% EM. Next modules continue to expand generic capabilities; BETA_COMPLETE=false.
 
+## Source relations and identity (2026-12-26 JST)
+
+Additional reusable providers: `chat_spatial_reason.c`, `chat_semantic_polar.c`, `chat_source_reference.c`, `chat_numeric_truth.c`. These independently extract location/containment/direction, premise-supported alias/polarity, local identity, and measurement equality. See the [official CoQA comparison](BENCHMARKS.md#follow-up--spatial-relations-and-source-identity-2026-12-26-jst). F1 increased slightly to 5.5533%; broad reading and discourse capabilities still require substantial implementation.
+
 ## Whole-system construction and completion
 
 [System completion contract and functional coverage ledger](SYSTEM_COMPLETION.md)

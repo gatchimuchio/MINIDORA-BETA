@@ -133,4 +133,165 @@ printf("%s %s -> %s (%s)\n",pass?"PASS":"FAIL",tests[i].q,v?v:"<none>",tests[i].
 kb_close(&k);return failures?1:0;
 }
 
-int main(void){return (quote_tests()+paraphrase_tests()+temporal_tests()+overview_tests())!=0;}
+
+static int numeric_tests(void){
+ struct{const char*b,*q,*v;} t[]={
+ {"Mira was 16 years old.","Was Mira 16 years old?","一致"},
+ {"Mira was 16 years old.","Was Mira 15 years old?","反証"},
+ {"The tree is 2 meters tall.","Is the tree 200 cm tall?","一致"},
+ {"The box is 40 cm wide.","Is the box 60 cm wide?","反証"},
+ {"The tower is 36 metres high.","Is the tower 36 feet high?",NULL},
+ {"Mira weighed 50 kg.","Did Mira weigh 50 kg?","一致"},
+ {"Mira weighs 50 kg.","Does Mira weigh 50000 grams?","一致"},
+ {"Mira is 16 years old.","Was Mira 16 years old?",NULL},
+ {"Mira is 16 years old. Mira is 17 years old.","Is Mira 15 years old?",NULL},
+ {"Mira is about 16 years old.","Is Mira 16 years old?",NULL},
+ {"Mira is 16 years old.","Is Dario 16 years old?",NULL},
+ {"The tree is 16 kilograms tall.","Is the tree 10 kilograms tall?",NULL},
+ {"She is 16 years old.","Is she 16 years old?",NULL},
+ {"If Mira is 16 years old, she can come.","Is Mira 16 years old?",NULL},
+ {"Nora said, \"Hello. Mira is 16 years old.\"","Is Mira 16 years old?",NULL}
+ };
+ int err=0;for(size_t i=0;i<sizeof t/sizeof*t;i++){Evidence e={0};bool p=false;bool ok=reading_numeric_truth(NULL,t[i].b,t[i].q,&e,&p);const char*v=e.n?e.e[0].value:NULL;bool pass=ok&&((!v&&!t[i].v)||(v&&t[i].v&&p&&!strcmp(v,t[i].v)));printf("%s %s -> %s\n",pass?"PASS":"FAIL",t[i].q,v?v:"none");err+=!pass;evidence_free(&e);}return !!err;
+}
+
+static int semantic_polar_tests(void){
+ Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+ struct{const char *body,*q,*expected;} cases[]={
+ {"The Western Survey Agency (WSA) launched a probe.","Did WSA launch a probe?","一致"},
+ {"WSA stands for Western Survey Agency. The Western Survey Agency launched a probe.","Did WSA launch a probe?","一致"},
+ {"Jon repaired a valve. Jon is also known as Raven","Did Raven repair a valve?","一致"},
+ {"The Western Survey Agency (WSA) did not launch a probe.","Did WSA launch a probe?","反証"},
+ {"The Western Survey Agency (WSA) did not launch a probe.","Didn't WSA launch a probe?","一致"},
+ {"WSA (Western Survey Agency) launched a probe.","Did the Western Survey Agency launch a probe?","一致"},
+ {"Jon is also known as Raven. Jon repaired a valve.","Did Raven repair a valve?","一致"},
+ {"Jon, also known as Raven, did not repair a valve.","Did Raven repair a valve?","反証"},
+ {"Jon, also known as Raven, repaired a valve.","Didn't Raven repair a valve?","反証"},
+ {"Rita, the station manager, inspected a gate.","Did the station manager inspect a gate?","一致"},
+ {"Rita, a station manager, inspected a gate.","Did a station manager inspect a gate?",NULL},
+ {"Mira is not also known as Raven. Mira repaired a valve.","Did Raven repair a valve?",NULL},
+ {"If Mira were also known as Raven, she would repair a valve. Mira repaired a valve.","Did Raven repair a valve?",NULL},
+ {"Jon is also known as Raven. Kim is also known as Raven. Jon repaired a valve.","Did Raven repair a valve?",NULL},
+ {"Jon is also known as Raven. Jon repaired a valve. Raven did not repair a valve.","Did Raven repair a valve?",NULL},
+ {"Rita, the station manager, met a friend. Rita inspected a gate.","Did the station manager inspect a gate?",NULL},
+ {"The aeroplane landed safely.","Did the airplane land safely?","一致"},
+ {"The aeroplane did not land safely.","Did the airplane land safely?","反証"},
+ {"The riverbank flooded.","Did the bank flood?",NULL},
+ {"The Western Survey Agency (USA) launched a probe.","Did USA launch a probe?",NULL},
+ {"The Western Survey Agency (WSA) wanted to launch a probe.","Did WSA launch a probe?",NULL},
+ {"The Western Survey Agency (WSA) launched a probe or a rocket.","Did WSA launch a probe?",NULL}
+ };
+ size_t fail=0;
+ for(size_t i=0;i<sizeof cases/sizeof*cases;i++){
+   Evidence e={0};bool polar=false;
+   bool ok=reading_semantic_polar(&k,cases[i].body,cases[i].q,&e,&polar);
+   const char*v=e.n?e.e[0].value:NULL;
+   bool pass=ok&&(cases[i].expected?(v&&polar&&chat_equal(v,cases[i].expected)):!e.n);
+   printf("%s %s => %s / expected %s\n",pass?"PASS":"FAIL",cases[i].q,v?v:"none",cases[i].expected?cases[i].expected:"none");
+   fail+=!pass;evidence_free(&e);
+ }
+ kb_close(&k);return fail!=0;
+}
+
+static int source_reference_tests(void){
+ Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
+ const struct{const char*body,*q,*expect;} t[]={
+ {"Nora traveled to Rome. She stayed for weeks.","Where did she travel?","Where did Nora travel?"},
+ {"Nora traveled to Rome. She stayed for weeks.","How long did she stay?","How long did Nora stay?"},
+ {"Nora walked in a forest. She stayed for weeks.","How long did she stay?","How long did Nora stay?"},
+ {"Nora met a woman. She stayed home.","Where did she stay?",NULL},
+ {"Nora met Edith. She stayed home.","Where did she stay?",NULL},
+ {"The ball was red. It fell.","What color was it?","What color was the ball?"},
+ {"The ball hit a truck. It rolled.","What did it do?",NULL},
+ {"Nora and Tim built a cabin. They lived there.","Where did they live?","Where did Nora and Tim live?"},
+ {"My name is Nina. I work in a library.","Where do I work?","Where does Nina work?"},
+ {"My name is Nina. I work in a library.","Where does Nina work?","Where do I work?"},
+ {"My name is Nina. I work in a library.","Where did my brother work?","Where did Nina's brother work?"},
+ {"\"My name is Nina. I work in a library,\" said a guest.","Where do I work?",NULL},
+ {"My name is Nina. My name is Elsa. I work in a library.","Where do I work?",NULL},
+ {"Ada, a doctor, worked at a clinic. She moved away.","Where did the doctor work?","Where did Ada work?"},
+ {"Ada, a doctor, worked at a clinic. She moved away.","Where did Ada work?","Where did the doctor work?"},
+ {"A worker named Eli was hired yesterday.","When was the worker hired?","When was Eli hired?"},
+ {"Ada, also known as Amy, worked at a clinic.","Where did Amy work?","Where did Ada work?"},
+ {"Ada, a doctor, worked at a clinic. Ben, a doctor, worked at a hospital.","Where did the doctor work?",NULL},
+ {"Ben repaired the radio. Ben lived in Paris.","Where did the person who repaired the radio live?","Where did Ben live?"},
+ {"Ben repaired the radio. Dan repaired the radio.","Where did the person who repaired the radio live?",NULL},
+ {"Nora walked. She laughed.","Did he laugh?",NULL},
+ {"Nora walked. She laughed. Tim walked. He laughed.","Did she laugh?","Did Nora laugh?"},
+ {"Nora talked with a student. She laughed.","Did she laugh?",NULL},
+ {"Ada, a doctor, worked at a clinic. A doctor worked elsewhere.","Where did the doctor work?",NULL},
+ {"Ada, also known as Amy, worked at a clinic.","Where did Amy Smith work?",NULL},
+ {"Ada, a doctor, worked at a clinic. She moved away.","Where did she work?","Where did Ada work?"}
+ };
+ size_t f=0;
+ for(size_t i=0;i<sizeof t/sizeof *t;i++){
+ char*alts[12]={0};size_t n=reading_source_reference_alternatives(&k,t[i].body,t[i].q,alts,12);
+ bool found=false;for(size_t j=0;j<n;j++)if(t[i].expect&&!strcmp(alts[j],t[i].expect))found=true;
+ bool ok=t[i].expect?found:n==0;f+=!ok;printf("%s %s ->",ok?"PASS":"FAIL",t[i].q);for(size_t j=0;j<n;j++){printf(" [%s]",alts[j]);free(alts[j]);}printf(" expect [%s]\n",t[i].expect?t[i].expect:"<none>");}
+ kb_close(&k);return f!=0;
+}
+
+typedef struct {const char*s,*q,*want;} SpatialCase;
+static int spatial_tests(void){
+    Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+    SpatialCase cases[]={
+      {"The keys are in a box. The box is in the kitchen.","Are the keys in the kitchen?","一致"},
+      {"The keys are in a box. The box is in the kitchen.","Which room are the keys in?","the kitchen"},
+      {"The keys are in a box. The box is in the kitchen.","Where are the keys?","a box"},
+      {"The keys are in the box, which is in the kitchen.","Are the keys in the kitchen?","一致"},
+      {"The keys are in the box and the box is in the kitchen.","Are the keys in the kitchen?","一致"},
+      {"The keys are in the box. The box is not in the kitchen.","Are the keys in the kitchen?",NULL},
+      {"The keys are in the box. The box is in the kitchen. The keys are outside the kitchen.","Are the keys in the kitchen?",NULL},
+      {"The keys are in a box. A box is in the kitchen.","Are the keys in the kitchen?",NULL},
+      {"The keys are in the box. The box was in the kitchen.","Are the keys in the kitchen?",NULL},
+      {"The box is near the kitchen. The keys are in the box.","Are the keys in the kitchen?",NULL},
+      {"The station is near the museum.","Is the museum near the station?","一致"},
+      {"The station is near the museum. The museum is near the park.","Is the station near the park?",NULL},
+      {"The station is north of the museum. The museum is north of the park.","Is the station north of the park?","一致"},
+      {"The station is north of the museum. The museum is north of the park.","Is the station south of the park?","反証"},
+      {"The station is north of the museum.","Which direction is the museum from the station?","south of The station"},
+      {"The station is above the museum.","Is the museum below the station?","一致"},
+      {"The keys are outside the kitchen.","Are the keys in the kitchen?","反証"},
+      {"The keys are outside the kitchen.","Are the keys not in the kitchen?","一致"},
+      {"The keys are in the kitchen.","What is in the kitchen?","The keys"},
+      {"The keys are in the kitchen. The books are in the kitchen.","What is in the kitchen?",NULL},
+      {"Alice lives in Eastport. Eastport is in the country of Cordania.","Which country does Alice live in?","Cordania"},
+      {"Alice lives in Eastport. Eastport is in the country of Cordania.","Does Alice live in Cordania?","一致"},
+      {"Alice lives in Eastport. Eastport is in the country of Cordania.","Is Alice in Cordania?",NULL},
+      {"Alice is at Eastport Station. Eastport Station is in the city of Eastport.","Which city is Alice in?","Eastport"},
+      {"Alice traveled from Rome to Paris.","Where did Alice travel from?","Rome"},
+      {"Alice traveled from Rome to Paris.","Where did Alice travel to?","Paris"},
+      {"Alice drove to Paris.","Where did Alice go?","Paris"},
+      {"Alice put the book in the drawer.","Where did Alice put the book?","the drawer"},
+      {"Alice went to Paris. Alice went to Rome.","Where did Alice go?",NULL},
+      {"If the keys are in the box, the box is in the kitchen.","Are the keys in the kitchen?",NULL},
+      {"Alice said the keys are in the box. The box is in the kitchen.","Are the keys in the kitchen?",NULL},
+      {"The keys are in the box. The box is in the kitchen. The keys are not in the box.","Are the keys in the box?",NULL},
+      {"The hotel is in the city of Eastport. Eastport is in the province of Northland.","Which province is the hotel in?","Northland"},
+      {"The hotel is in the city of Eastport. Eastport is in the province of Northland.","Where is the hotel located?","Eastport"},
+      {"The box is on the table.","What is on the table?","The box"},
+      {"The ship arrived in Port Azure.","Where did the ship arrive?","Port Azure"},
+      {"The train left Port Azure. Port Azure is a city.","Where did the train leave from?","Port Azure"},
+      {"Alice visited Westport. Westport is a city.","Where did Alice visit?","Westport"},
+      {"Alice visited the city of Westport.","Where did Alice visit?","Westport"},
+      {"Mira visited a nurse.","Where did Mira visit?",NULL},
+      {"Alice visited Bob.","Where did Alice visit?",NULL},
+      {"Alice left Bob.","Where did Alice leave from?",NULL},
+      {"Alice sent the letter to Bob.","Where did Alice send the letter?",NULL},
+      {"Alice sent the letter to the city of Westport.","Where did Alice send the letter?","Westport"},
+      {"Alice took the book from Bob.","Where did Alice take the book from?",NULL}
+    };
+    int err=0;
+    for(size_t i=0;i<sizeof(cases)/sizeof(*cases);i++){
+        Evidence e={0};bool polar=false;
+        bool ok=reading_spatial_reason(&k,cases[i].s,cases[i].q,&e,&polar);
+        const char *got=e.n?e.e[0].value:NULL;
+        if(!ok||(!got!=!cases[i].want)||(got&&cases[i].want&&strcmp(got,cases[i].want))){
+            fprintf(stderr,"%zu %s: want=%s got=%s\n",i,cases[i].q,cases[i].want?cases[i].want:"NULL",got?got:"NULL");err++;
+        }
+        evidence_free(&e);
+    }
+    kb_close(&k);printf("%zu checks, %d failures\n",sizeof(cases)/sizeof(*cases),err);return err?1:0;
+}
+
+int main(void){return (quote_tests()+paraphrase_tests()+temporal_tests()+overview_tests()+numeric_tests()+semantic_polar_tests()+source_reference_tests()+spatial_tests())!=0;}
