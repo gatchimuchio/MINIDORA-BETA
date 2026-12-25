@@ -47,6 +47,10 @@ decision core. See the [official measurement and limitations](BENCHMARKS.md#foll
 
 Four reusable providers under `src/` now supplement the existing document reader: `chat_read_retrieval.c` (source sentence and typed spans), `chat_context_expand.c` (reference and ellipsis candidates), `chat_grounded_reason.c` (literal propositions, causality, purpose, choices and quantities), and `chat_read_dispatch.c` (evidence reconciliation). The existing HDS decision boundary remains authoritative. The [CoQA official evaluation](BENCHMARKS.md#follow-up--modular-retrieval-context-and-reasoning-2026-12-25-jst) rose to 5.3% F1; further substantial expansion is necessary.
 
+## Further reading expansion (2026-12-26 JST)
+
+Four more independent providers: `chat_document_overview.c` (document overview and metadata), `chat_temporal_reason.c` (explicit time coordinates, order and date comparisons), `chat_read_paraphrase.c` (source-supported dictionary sense alternatives), and `chat_quote_roles.c` (speaker/content/recipient). The dispatch module preserves established answer paths before considering new evidence; competing candidates are reconciled rather than decided by a separate core. Japanese title/author metadata is connected through the ordinary reference path. The [official CoQA measurement](BENCHMARKS.md#follow-up--document-overview-temporal-semantics-and-quotation-2026-12-26-jst) rose to 5.5032% F1 and 3.8050% EM. Next modules continue to expand generic capabilities; BETA_COMPLETE=false.
+
 ## Whole-system construction and completion
 
 [System completion contract and functional coverage ledger](SYSTEM_COMPLETION.md)
