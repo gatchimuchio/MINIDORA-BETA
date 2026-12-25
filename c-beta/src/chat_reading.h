@@ -44,6 +44,11 @@ bool reading_reference_candidates(const Knowledge*k,const char*body,const char*q
 bool reading_semantic_candidates(const Knowledge*k,const DocGraph*g,const char*body,const char*q,Evidence*e,DocAnswer*r);
 bool reading_count_enumeration(const Knowledge*k,const char*theme,const char*noun,const char*doc,Evidence*out);
 bool reading_quantity_reason(const Knowledge*k,ReadIndex*index,const EventGraph*events,const char*question,Evidence*out);
+/* Independent grounded reading providers; only the existing HDS adopts. */
+bool reading_retrieval_query(const Knowledge*k,const char*body,const char*question,const char*previous_question,const char*previous_answer,Evidence*out,bool*polar);
+size_t reading_context_alternatives(const Knowledge*k,const char*body,const ReadIndex*index,const char*question,char**out,size_t cap);
+bool reading_grounded_reason(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only);
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);

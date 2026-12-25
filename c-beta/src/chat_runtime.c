@@ -1951,6 +1951,14 @@ reading_decide:
         typed_read=e->n>0;polar=extracted.polar;use_event=false;
         rd.conflict=extracted.conflict;rd.blocked=extracted.blocked;rd.focus=extracted.focus;
     }
+    if(ok&&en&&!e->n&&!rd.conflict&&!rd.blocked){
+        bool projected_polar=false;
+        ok=reading_modular_fallback(&c->knowledge,doc->text,index,question,q,e,&projected_polar,rd.blocked);
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;
