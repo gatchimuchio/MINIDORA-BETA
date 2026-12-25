@@ -12,12 +12,12 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 
 ### Latest verified C BETA development build
 
-Implementation [4e0b2fc](https://github.com/gatchimuchio/MINIDORA-BETA/commit/4e0b2fcf4d9a80d967c81c0d3c5a82ae2a117ed5) extends explicit same-dimension scalar comparisons and source-grounded proposition binding for role-only conversational continuations, preserving terminal source delimiters. The HDS decision core, official checkers and frozen implementations are unchanged.
+Implementation [72562ab](https://github.com/gatchimuchio/MINIDORA-BETA/commit/72562ab3f39708b1e2d66ccb5a4bd3c149c4506f) adds four independent source-grounded reading providers: document sentence/span retrieval, conversational reference/ellipsis expansion, explicit causal/polar/choice/scalar inference, and candidate reconciliation. These modules supply evidence to the unchanged HDS decision core and preserve the existing accepted-answer path.
 
-- Native [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51518139910) and [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51518139904) passed; [fixed official oracle](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51518509977) measured this exact product revision.
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51518139904/artifacts/17740223750) (GitHub sign-in may be required).
-- [Aggregate evidence](c-beta/evidence/oracle-observation-20261224-comparison-role-continuity/aggregate.json): CoQA official EM 2.2%, F1 3.3%; [exact C225 comparison](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51519491051) EM 2.2234748841287737% → 2.236001503194288%, F1 3.2665653676145707% → 3.279091986680085%, one improved and zero regressed across 7,983 turns. Multi-IF pooled **21.317441519187376%** unchanged across every aggregate language/turn and instruction-ID group. COLLIE **100%** (2,080/2,080). All 23,510 turns returned. CoQA and Multi-IF targets remain substantially unmet; BETA_COMPLETE=false.
-- [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md) and [system completion ledger](c-beta/SYSTEM_COMPLETION.md).
+- Native [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51713087180) and [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51713087185) passed; 2,279 existing dialogue turns and 58 independent new module checks passed locally. The [unchanged official oracles and exact previous-revision comparison](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51713087239) completed successfully.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51713087185/artifacts/17820525916) (GitHub sign-in may be required).
+- [Aggregate evidence](c-beta/evidence/oracle-observation-20261225-modular-reading/aggregate.json): CoQA EM **2.2360% → 3.6045%**, F1 **3.2791% → 5.2574%** (official rounded 3.6%/5.3%). All five populated source domains improved, 338 answer texts changed, 196 per-turn scores improved and four decreased; zero previously resolved answer texts changed. Multi-IF pooled **21.3174%** and COLLIE **100%** (2,080/2,080) unchanged. All 23,510 inputs returned. CoQA still requires substantial capability expansion.
+- [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md) and [system completion ledger](c-beta/SYSTEM_COMPLETION.md). BETA_COMPLETE=false.
 
 
 ### Quick start (Linux, local PC with network access)

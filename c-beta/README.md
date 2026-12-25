@@ -43,6 +43,10 @@ The grounded quantity provider composes ordinary evidence-backed quantities
 into totals, differences, comparisons and enumerated counts without a second
 decision core. See the [official measurement and limitations](BENCHMARKS.md#follow-up--grounded-quantity-composition-and-enumeration-2026-12-24-jst).
 
+## Modular reading expansion (2026-12-25 JST)
+
+Four reusable providers under `src/` now supplement the existing document reader: `chat_read_retrieval.c` (source sentence and typed spans), `chat_context_expand.c` (reference and ellipsis candidates), `chat_grounded_reason.c` (literal propositions, causality, purpose, choices and quantities), and `chat_read_dispatch.c` (evidence reconciliation). The existing HDS decision boundary remains authoritative. The [CoQA official evaluation](BENCHMARKS.md#follow-up--modular-retrieval-context-and-reasoning-2026-12-25-jst) rose to 5.3% F1; further substantial expansion is necessary.
+
 ## Whole-system construction and completion
 
 [System completion contract and functional coverage ledger](SYSTEM_COMPLETION.md)
