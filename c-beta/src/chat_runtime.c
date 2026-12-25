@@ -1959,6 +1959,13 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
+        ok=reading_document_overview(&c->knowledge,doc->text,question,e);
+        if(ok&&e->n){
+            typed_read=true;polar=false;use_event=false;unbound_projection=true;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;

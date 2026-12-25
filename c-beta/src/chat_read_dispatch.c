@@ -24,7 +24,7 @@ static bool same_candidate(const Evidence *a,const Evidence *b){
     for(size_t i=0;i<b->n;i++)if(!chat_equal(v,b->e[i].value))return false;
     return true;
 }
-bool reading_modular_fallback(const Knowledge *k,const char *body,const ReadIndex *index,
+static bool established_fallback(const Knowledge *k,const char *body,const ReadIndex *index,
                               const char *original,const char *resolved,Evidence *e,
                               bool *polar,bool context_only){
     if(!body||!index||!original||!*original||e->n||index->limited)return true;
@@ -63,6 +63,63 @@ bool reading_modular_fallback(const Knowledge *k,const char *body,const ReadInde
         evidence_free(&x);
     }
     for(size_t j=0;j<n;j++)free(alternatives[j]);
+    if(ok&&!conflict&&pick.n){*e=pick;*polar=p;return true;}
+    evidence_free(&pick);return ok;
+}
+
+/* 既存の候補とその採用順序を先行させる。新規の読解作用は、
+ * 既確定の回答ではなく未確定の意味座標だけを拡張する。 */
+static bool merge_extra(Evidence *pick,bool *p,Evidence *x,bool xp,bool *conflict){
+    if(x->n){
+        if(!pick->n){*pick=*x;*x=(Evidence){0};*p=xp;}
+        else if(*p!=xp||!same_candidate(pick,x))*conflict=true;
+    }
+    evidence_free(x);return true;
+}
+static bool extra_direct(const Knowledge*k,const char*body,const char*q,Evidence *out,bool *polar,bool *conflict){
+    Evidence x={0};bool p=false;
+    if(!reading_document_overview(k,body,q,&x)){evidence_free(&x);return false;}
+    merge_extra(out,polar,&x,false,conflict);
+    if(!reading_temporal_reason(k,body,q,&x,&p)){evidence_free(&x);return false;}
+    merge_extra(out,polar,&x,p,conflict);
+    if(!reading_quote_roles(k,body,q,&x)){evidence_free(&x);return false;}
+    return merge_extra(out,polar,&x,false,conflict);
+}
+static bool extra_lexical(const Knowledge*k,const char*body,const char*q,const ReadIndex*index,
+                          Evidence *out,bool *polar,bool *conflict){
+    char*alts[8]={0};size_t n=reading_lexical_alternatives(k,body,q,alts,8);
+    bool ok=true;
+    for(size_t i=0;i<n&&ok&&!*conflict;i++){
+        Evidence x={0};bool p=false;
+        ok=candidate(k,body,alts[i],index,&x,&p);
+        if(ok&&x.n&&p)evidence_free(&x);
+        if(ok&&!x.n)ok=extra_direct(k,body,alts[i],&x,&p,conflict);
+        if(ok&&!p)merge_extra(out,polar,&x,false,conflict);
+        evidence_free(&x);
+    }
+    for(size_t i=0;i<n;i++)free(alts[i]);
+    return ok;
+}
+bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,
+                              const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only){
+    if(!established_fallback(k,body,index,original,resolved,e,polar,context_only))return false;
+    if(!body||!index||!original||!*original||e->n||index->limited||context_only)return true;
+    Evidence pick={0};bool p=false,conflict=false;
+    bool ok=extra_direct(k,body,original,&pick,&p,&conflict);
+    char*alts[12]={0};size_t n=0;
+    if(ok&&!conflict&&!pick.n){
+        n=reading_context_alternatives(k,body,index,original,alts,12);
+        if(resolved&&!chat_equal(original,resolved)&&n<12){
+            bool duplicate=false;for(size_t j=0;j<n;j++)if(chat_equal(resolved,alts[j]))duplicate=true;
+            if(!duplicate){alts[n]=chat_dup(resolved);if(!alts[n])ok=false;else n++;}
+        }
+        for(size_t i=0;i<n&&ok&&!conflict;i++)ok=extra_direct(k,body,alts[i],&pick,&p,&conflict);
+    }
+    if(ok&&!conflict&&!pick.n){
+        ok=extra_lexical(k,body,original,index,&pick,&p,&conflict);
+        for(size_t i=0;i<n&&ok&&!conflict;i++)ok=extra_lexical(k,body,alts[i],index,&pick,&p,&conflict);
+    }
+    for(size_t i=0;i<n;i++)free(alts[i]);
     if(ok&&!conflict&&pick.n){*e=pick;*polar=p;return true;}
     evidence_free(&pick);return ok;
 }
