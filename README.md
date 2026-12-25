@@ -6,11 +6,11 @@
 
 ### Latest verified C BETA development build
 
-Implementation [6984be0](https://github.com/gatchimuchio/MINIDORA-BETA/commit/6984be068a9fd5aa10fb154902a2de4f0182c6d1) adds source-internal identity resolution, spatial and containment relations, source-supported semantic polarity and exact numeric equality providers. Existing HDS decision machinery remains unchanged.
+Implementation [8701039](https://github.com/gatchimuchio/MINIDORA-BETA/commit/8701039a4a8f57f74deac59bceee67ef31dc035d) adds seven cooperative reading modules (3,195 C17 source lines): 16-coordinate grounded extraction, proposition and polarity verification, discourse reconstruction, query projection, causal/purpose/method extraction, source-clause projection, and independent evidence coordination. Existing HDS decision machinery remains unchanged.
 
-- Native [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51863745550), [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51863745488), and [unchanged official oracles](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51863745507) passed; 2,279 dialogue turns and 190 cumulative independent module checks passed locally.
-- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51863745488/artifacts/17878528742).
-- [Aggregate evidence](c-beta/evidence/oracle-observation-20261226-relational-reading/aggregate.json): CoQA EM **3.8050% → 3.8551%**, F1 **5.5032% → 5.5533%** (rounded 3.9%/5.6%); eight changed predictions, four scores improved, zero decreased and zero previously resolved answer changes. Multi-IF **21.3174%** and COLLIE **100%** (2,080/2,080) unchanged across aggregate groups. All 23,510 inputs returned. The remaining CoQA capability gap is substantial.
+- Native [Linux/Windows/sanitizer](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51866613801), [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51866613827), and [unchanged official oracles](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51866613783) passed; all 2,279 existing dialogue turns and 250 new module/integration checks passed locally.
+- [Download native Windows portable build](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51866613827/artifacts/17879938822).
+- [Aggregate evidence](c-beta/evidence/oracle-observation-20261226-wide-reading/aggregate.json): CoQA EM **3.8551% → 6.5671%**, F1 **5.5533% → 9.1785%**, 653 changed predictions, 360 improved and two decreased among previously unresolved turns; **zero previously resolved answer changes**. Internal closure increased from 825 to 1,478 of 7,983. Multi-IF **21.3174%** and COLLIE **100%** (2,080/2,080) unchanged across all aggregate groups; all 23,510 inputs returned. CoQA remains below target; continue expanding reusable capabilities.
 - [Japanese canonical meaning coordinates](c-beta/JAPANESE_BASIS.md) and [system completion ledger](c-beta/SYSTEM_COMPLETION.md). BETA_COMPLETE=false.
 
 

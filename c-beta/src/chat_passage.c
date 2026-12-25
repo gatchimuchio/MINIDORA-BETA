@@ -197,6 +197,11 @@ bool passage_request(const char *input,char **body,char **question,bool *handled
 bool passage_question(const char *input){
     const char *const heads[]={"what ","who ","whom ","whose ","where ","when ","why ","which ","how ","did ","does ","do ","is ","are ","was ","were ","has ","have ","had ","can ","could ","would ","will ","should ","for how long ","in what year ","in which year ","on what day ","on which day ","at what time ","and what ","and who ","and where ","and when ","and why ","to whom ","to who ","from whom ","from where ","by whom ","with what ","with which ","question:"};
     for(size_t i=0;i<sizeof(heads)/sizeof(*heads);i++)if(at(input,heads[i]))return true;
+    const char *const wrappers[]={"according to the story,","according to the passage,","according to the text,","according to the article,","according to the document,","based on the passage,","in the passage,","in the story,","can you tell me ","could you tell me ","please tell me "};
+    for(size_t i=0;i<sizeof wrappers/sizeof *wrappers;i++)if(at(input,wrappers[i])){
+        const char *q=input+strlen(wrappers[i]);
+        if(chat_ascii_word_match(q,"what")||chat_ascii_word_match(q,"who")||chat_ascii_word_match(q,"where")||chat_ascii_word_match(q,"when")||chat_ascii_word_match(q,"why")||chat_ascii_word_match(q,"which")||chat_ascii_word_match(q,"how"))return true;
+    }
     const char *const fragments[]={"why","where","when","how"};
     for(size_t i=0;i<sizeof fragments/sizeof *fragments;i++)if(chat_equal(input,fragments[i]))return true;
     size_t n=strlen(input);return n&& (input[n-1]=='?'||(n>=3&&!strcmp(input+n-3,"？")));

@@ -1,0 +1,106 @@
+#include "../src/chat_internal.h"
+bool reading_broad_polar(const Knowledge*,const char*,const char*,Evidence*,bool*);
+typedef struct {const char *s,*q,*a;} PCase;
+int broad_polar_tests(void){
+ Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
+ const PCase cases[]={
+ {"Mira purchased a blue bicycle in town.","Did Mira buy a bicycle?",NULL},
+ {"Mira purchased a blue bicycle in town.","Did Mira purchase a bicycle?","一致"},
+ {"A tall boy repaired the clock.","Did the boy fix the clock?",NULL},
+ {"A tall boy repaired the clock.","Did the boy repair the clock?","一致"},
+ {"Alice and Boris planted flowers.","Did Alice plant flowers?","一致"},
+ {"The cottage was built by Mira.","Did Mira construct the cottage?",NULL},
+ {"The cottage was built by Mira.","Did Mira build the cottage?","一致"},
+ {"Mira constructed the cottage.","Was the cottage built by Mira?",NULL},
+ {"Mira constructed the cottage.","Was the cottage constructed by Mira?","一致"},
+ {"The gate is closed.","Is the gate open?","反証"},
+ {"The gate is not open.","Is the gate open?","反証"},
+ {"The cat never climbed the tree.","Did the cat climb the tree?","反証"},
+ {"Omar cannot swim in deep water.","Can Omar swim in deep water?","反証"},
+ {"Omar was able to swim in deep water.","Could Omar swim in deep water?","一致"},
+ {"Jane is unable to climb the ladder.","Can Jane climb the ladder?","反証"},
+ {"Mira has three cats.","Does Mira have a cat?","一致"},
+ {"Mira has three cats.","Does Mira have two cats?","反証"},
+ {"Mira has no cats.","Does Mira have any cats?","反証"},
+ {"Mira owns a cat.","Does Mira have a cat?","一致"},
+ {"Mira bought a coat and shoes.","Did Mira purchase shoes?",NULL},
+ {"Mira bought a coat and shoes.","Did Mira buy shoes?","一致"},
+ {"Mira bought a coat and shoes.","Did Mira purchase a coat?",NULL},
+ {"Mira bought a coat and shoes.","Did Mira buy a coat?","一致"},
+ {"Adam walked to town and sang loudly.","Did Adam sing?","一致"},
+ {"Eva arrived last night. She danced.","Did Eva dance?","一致"},
+ {"Eva met Jane. She danced.","Did Eva dance?",NULL},
+ {"The door opened. It was wet.","Was the door wet?","一致"},
+ {"There were several buses.","Were there any buses?","一致"},
+ {"There were no buses.","Were there any buses?","反証"},
+ {"Nora walked with a friend to London.","Did Nora walk to London?","一致"},
+ {"Nora walked from London.","Did Nora walk to London?",NULL},
+ {"Nora went home because Sam was sick.","Was Sam sick?","一致"},
+ {"If Sam were sick, Nora would go home.","Was Sam sick?",NULL},
+ {"Nora thought Sam was sick.","Was Sam sick?",NULL},
+ {"Nora may visit town.","Did Nora visit town?",NULL},
+ {"Nora wanted to visit town.","Did Nora visit town?",NULL},
+ {"Nora visited town.","Did Sam visit town?",NULL},
+ {"Nora bought apples or pears.","Did Nora buy pears?",NULL},
+ {"Nora didn't buy apples and pears.","Did Nora buy pears?",NULL},
+ {"Nora bought a red coat.","Did Nora buy a blue coat?",NULL},
+ {"Nora is building a house.","Did Nora build a house?",NULL},
+ {"Nora is building a house.","Is Nora building a house?","一致"},
+ {"Mira has finished a painting.","Did Mira finish a painting?","一致"},
+ {"Mira has not finished a painting.","Did Mira finish a painting?",NULL},
+ {"Mira was asleep.","Was Mira awake?","反証"},
+ {"Mira has no cats. Mira has two cats.","Does Mira have cats?",NULL},
+ {"The stock is available.","Is the stock unavailable?","反証"},
+ {"Mira bought a bicycle yesterday.","Does Mira buy a bicycle?",NULL},
+ {"Mira bought a bicycle yesterday.","Did Mira purchase a bicycle?",NULL},
+ {"Mira bought a bicycle yesterday.","Did Mira buy a bicycle?","一致"},
+ {"Jack does not like swimming.","Does Jack like swimming?","反証"},
+ {"Jack cannot swim.","Can't Jack swim?","一致"},
+ {"Nora was not absent.","Was Nora present?",NULL},
+ {"The dog chased a rabbit and the rabbit ran away.","Did the rabbit run away?","一致"},
+ {"Nora sent a package to Julia.","Did Nora send a package?","一致"},
+ {"Nora sent a package to Julia.","Did Julia send a package?",NULL},
+ {"There are dogs and cats in the room.","Are there any cats?","一致"},
+ {"Mira saw a doctor.","Did Mira see a person?","一致"},
+ {"Mira saw a nurse.","Did Mira see a doctor?",NULL},
+ {"Mira does not own a cat.","Does Mira have a cat?",NULL},
+ {"Mira has a cat.","Does Mira own a cat?",NULL},
+ {"Mira does not own a cat.","Does Mira own a cat?","反証"},
+ {"Mira has no cats.","Does Mira have two cats?","反証"},
+ {"Mira has two cats.","Does Mira have three cats?","反証"},
+ {"Mira bought not only a coat but shoes.","Did Mira buy only a coat?",NULL},
+ {"Nora met a visitor. She sang.","Did Nora sing?",NULL},
+ {"The employee repaired the door.","Did the owner repair the door?",NULL},
+ {"The guide saw the doctor leave.","Did the guide leave?",NULL},
+ {"Mira planted two flowers.","Did Mira plant three flowers?",NULL},
+ {"Mira planted exactly two flowers.","Did Mira plant three flowers?","反証"},
+ {"Mira opened no windows.","Did Mira open any windows?","反証"},
+ {"The gallery acquired a sculpture. It was damaged.","Was the gallery damaged?",NULL},
+ {"The gallery acquired a sculpture. It was damaged.","Was the sculpture damaged?",NULL},
+ {"A gallery acquired a sculpture. It was damaged.","Was the gallery damaged?",NULL},
+ {"The gallery acquired sculpture. It was damaged.","Was the gallery damaged?",NULL},
+ {"The boat carried cargo. It sank.","Did the boat sink?",NULL},
+ {"The engine stopped. It was hot.","Was the engine hot?","一致"},
+ {"The window was closed. It was wet.","Was the window wet?","一致"},
+ {"Mira bought a red scarf.","Did Mira purchase a red scarf?",NULL},
+ {"Mira did not buy a red scarf.","Did Mira purchase a red scarf?",NULL},
+ {"The elderly red-haired gardener carried a watering can. The young red-haired gardener carried a suitcase.","Did the red-haired gardener carry a watering can?",NULL},
+ {"The elderly red-haired gardener carried a watering can. The young red-haired gardener packed a suitcase.","Did the red-haired gardener carry a watering can?",NULL},
+ {"The elderly red-haired gardener carried a watering can. The young red-haired gardener carried a suitcase.","Did the elderly red-haired gardener carry a watering can?","一致"},
+ {"The elderly red-haired gardener carried a watering can. The elderly red-haired gardener carried a suitcase.","Did the red-haired gardener carry a watering can?","一致"},
+ {"The old brown dog ran across the yard. The young brown dog slept.","Did the brown dog run?",NULL},
+ {"The old brown dog ran across the yard. The young brown dog slept.","Did the old brown dog run?","一致"},
+ {"The old brown dog did not run. The young brown dog slept.","Did the brown dog run?",NULL}
+ };
+ size_t fail=0;
+ for(size_t i=0;i<sizeof cases/sizeof cases[0];i++){
+    Evidence e={0};bool p=false;bool ok=reading_broad_polar(&k,cases[i].s,cases[i].q,&e,&p);
+    const char*g=e.n?e.e[0].value:NULL;
+    if(!ok||((g!=NULL)!=(cases[i].a!=NULL))||(g&&cases[i].a&&strcmp(g,cases[i].a))||(g!=NULL)!=p){
+        printf("%zu %s // %s : expected %s got %s\n",i,cases[i].s,cases[i].q,cases[i].a?cases[i].a:"NULL",g?g:"NULL");fail++;
+    }
+    evidence_free(&e);
+ }
+ kb_close(&k);printf("%zu checks %zu failures\n",sizeof cases/sizeof cases[0],fail);return fail?1:0;
+}
+int main(void){return broad_polar_tests();}

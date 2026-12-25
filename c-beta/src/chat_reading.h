@@ -57,6 +57,13 @@ bool reading_semantic_polar(const Knowledge*k,const char*body,const char*q,Evide
 bool reading_numeric_truth(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
 size_t reading_source_reference_alternatives(const Knowledge*k,const char*body,const char*q,char**out,size_t cap);
 bool reading_modular_fallback(const Knowledge*k,const char*body,const ReadIndex*index,const char*original,const char*resolved,Evidence*e,bool*polar,bool context_only);
+bool reading_broad_extract(const Knowledge*k,const char*body,const char*q,Evidence*e);
+bool reading_broad_polar(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+size_t reading_discourse_alternatives(const Knowledge*k,const char*body,const ReadIndex*index,const char*q,char**out,size_t cap);
+size_t reading_query_projections(const Knowledge*k,const char*q,char**out,size_t cap);
+bool reading_explanation_query(const Knowledge*k,const char*body,const char*q,Evidence*e);
+bool reading_source_projection_query(const Knowledge*k,const char*body,const char*q,Evidence*e,bool*polar);
+bool reading_wide_fallback(const Knowledge*k,const char*body,const ReadIndex*index,const char*q,Evidence*e,bool*polar,bool context_only);
 bool reading_object_role_mismatch(const Knowledge*k,const char*q,const Evidence*e);
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer);
 char *reading_question_reference(const Knowledge*k,const ReadIndex*index,const char*question);

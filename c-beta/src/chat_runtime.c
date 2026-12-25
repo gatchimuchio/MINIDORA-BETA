@@ -1677,7 +1677,7 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * concise answer is not polluted with a diagnostic transcript. */
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
-    DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false;
+    DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false,recover_context=false,recover_reference=false;
     const char *q=question;if(en&&strlen(q)>4&&!strncmp(q,"And ",4))q+=4;
     /* Normalize only explicitly equivalent temporal interrogatives.
        Their requested temporal coordinate remains unchanged. Other
@@ -1709,6 +1709,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&context.handled){
             rd.handled=true;rd.conflict=context.conflict;rd.blocked=context.blocked;rd.focus=context.focus;context.focus=NULL;
             polar=context.polar;typed_read=context_used=true;cursor=context.cursor;
+            recover_context=context.blocked&&!context.conflict&&!context.identity_blocked&&!index->limited;
             if((cursor.valid||cursor.ambiguous)&&!context.blocked&&!context.conflict&&e->n){
                 cursor_value=chat_dup(e->e[0].value);ok=cursor_value!=NULL;cursor_polar=polar;
                 for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
@@ -1754,6 +1755,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
                 if(en&&identity.reference_incomplete&&!identity.identity_blocked&&!identity.conflict&&!index->limited&&!e->n&&!identity.context_used){
+                    recover_reference=true;
                     ok=reading_reference_candidates(&c->knowledge,doc->text,q,e);
                     if(ok&&!e->n)ok=reading_anaphoric_candidates(&c->knowledge,doc->text,q,e,&polar);
                     if(ok&&e->n){rd.blocked=false;typed_read=true;unbound_projection=true;}
@@ -1954,6 +1956,14 @@ reading_decide:
     if(ok&&en&&!e->n&&!rd.conflict&&!rd.blocked){
         bool projected_polar=false;
         ok=reading_modular_fallback(&c->knowledge,doc->text,index,question,q,e,&projected_polar,rd.blocked);
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
+    if(ok&&en&&!e->n&&!rd.conflict&&(!rd.blocked||recover_reference||recover_context)){
+        bool projected_polar=false;
+        ok=reading_wide_fallback(&c->knowledge,doc->text,index,question,e,&projected_polar,rd.blocked&&recover_context);
         if(ok&&e->n){
             typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
@@ -2615,6 +2625,13 @@ static bool dictionary_turn(MdChat *c,const char *input,MdChatReply *reply,bool 
 static bool source_interrogative(const char *input){
     const char *a=input;while(isspace((unsigned char)*a))a++;
     char first[16]={0};size_t n=0;while(isalpha((unsigned char)*a)&&n<sizeof first-1)first[n++]=(char)tolower((unsigned char)*a++);
+    static const char *const wrappers[]={"according to the story,","according to the passage,","according to the text,","according to the article,","according to the document,","based on the passage,","in the passage,","in the story,","can you tell me ","could you tell me ","please tell me "};
+    for(size_t j=0;j<sizeof wrappers/sizeof *wrappers;j++){
+        const char *x=input,*y=wrappers[j];while(*x&&*y&&tolower((unsigned char)*x)==(unsigned char)*y){x++;y++;}
+        if(!*y){while(isspace((unsigned char)*x))x++;
+            if(chat_ascii_word_match(x,"what")||chat_ascii_word_match(x,"who")||chat_ascii_word_match(x,"where")||chat_ascii_word_match(x,"when")||chat_ascii_word_match(x,"why")||chat_ascii_word_match(x,"which")||chat_ascii_word_match(x,"how"))return true;
+        }
+    }
     static const char *const heads[]={"what","who","whom","whose","where","when","why","which","how","did","does","do","is","are","was","were","has","have","had","can","could","would","will","should","and"};
     for(size_t j=0;j<sizeof heads/sizeof *heads;j++)if(chat_equal(first,heads[j])&&!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your"))return true;
     if(!chat_ascii_word_match(input,"you")&&!chat_ascii_word_match(input,"your")){
