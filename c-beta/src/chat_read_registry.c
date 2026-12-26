@@ -40,6 +40,22 @@ bool reading_reference_alignment(const Knowledge*,const char*,const ReadIndex*,c
 static bool rp_reference(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
     return reading_reference_alignment(k,b,i,q,e,p);
 }
+bool reading_polar_frame(const Knowledge*,const char*,const char*,Evidence*,bool*);
+bool reading_polar_verbframe(const Knowledge*,const char*,const char*,Evidence*,bool*);
+bool reading_semantic_retrieval(const Knowledge*,const char*,const char*,Evidence*);
+bool reading_report_projection(const Knowledge*,const char*,const char*,Evidence*,bool*);
+static bool rp_frame(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
+    (void)i;return reading_polar_frame(k,b,q,e,p);
+}
+static bool rp_verbframe(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
+    (void)i;return reading_polar_verbframe(k,b,q,e,p);
+}
+static bool rp_report(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
+    (void)i;return reading_report_projection(k,b,q,e,p);
+}
+static bool rp_retrieval(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
+    (void)i;*p=false;return reading_semantic_retrieval(k,b,q,e);
+}
 /* 順序は登録時の契約。既存の確定経路は前に置き、追加作用は
  * 未確定座標だけを処理する。文脈限定の呼出しでは明示質問用の
  * 作用を起動しない。 */
@@ -55,6 +71,12 @@ static const ReadProvider advanced[]={
     {"semantic-entailment",rp_inference,RP_EXPLICIT},
     {"nominal-relations",rp_nominal,RP_EXPLICIT},
     {"reference-alignment",rp_reference,RP_EXPLICIT|RP_CONTEXT}
+};
+static const ReadProvider extensions[]={
+    {"polar-frame",rp_frame,RP_EXPLICIT},
+    {"verb-frame",rp_verbframe,RP_EXPLICIT},
+    {"reported-content",rp_report,RP_EXPLICIT},
+    {"semantic-retrieval",rp_retrieval,RP_EXPLICIT}
 };
 static bool rp_run(const ReadProvider*providers,size_t n,unsigned scope,const Knowledge*k,
                    const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
@@ -72,4 +94,8 @@ bool reading_registry_direct(const Knowledge*k,const char*b,const char*q,Evidenc
 }
 bool reading_registry_advanced(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p,bool context_only){
     return rp_run(advanced,sizeof advanced/sizeof *advanced,context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,e,p);
+}
+
+bool reading_registry_extensions(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p,bool context_only){
+    return rp_run(extensions,sizeof extensions/sizeof *extensions,context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,e,p);
 }
