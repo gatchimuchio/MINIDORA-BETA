@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp_repair.h"
 /* 既存回答は変えず、完全原文へ独立照合した証拠を追加する。 */
+bool reading_registry_exp2(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool*);
 bool reading_registry_expanded(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool*);
 bool reading_exp_query_repair(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_exp_query_lexical(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
@@ -25,6 +26,7 @@ bool reading_exp_route(const Knowledge*k,const char*body,const ReadIndex*i,const
     if(ok&&!conflict&&!e.n&&!context_only)ok=reading_exp_typography(k,body,i,q,&e,&polar);
     if(ok&&!conflict&&!e.n&&!context_only)ok=reading_exp_query_lexical(k,body,i,q,&e,&polar);
     if(ok&&!conflict&&!e.n&&!context_only)ok=reading_exp_source_view(k,body,i,q,&e,&polar);
+    if(ok&&!conflict&&!e.n)ok=reading_registry_exp2(k,body,i,q,&e,&polar,context_only,&conflict);
     if(ok&&!conflict&&e.n&&reading_raw_proof_valid(body,&e))ok=exr_prior(k,i,q,&e,polar,&conflict);
     else if(e.n)evidence_free(&e);
     if(ok&&!conflict&&e.n){*out=e;e=(Evidence){0};*p=polar;}

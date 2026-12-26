@@ -30,7 +30,7 @@ static bool ecr_backward(NDSpan s){
     return n&&ND_IS(w[0].key,"earlier","previously","before")&&ecr_skip_order(w,n);
 }
 static bool ecr_event(const Knowledge*k,NDSpan s,ECAEvent*out){
-    NDWord w[EC_LIMIT];size_t n=nd_words(s,w,EC_LIMIT),a=ecr_skip_order(w,n);
+    NDWord w[EC_LIMIT];size_t n=nd_words(s,w,EC_LIMIT);if(!n)return false;size_t a=ecr_skip_order(w,n);
     if(!n||a+2>n||nd_suffix(s,"?"))return false;
     for(const char*j=s.a;j<s.z;j++)if(*j=='"'||*j=='?'||*j=='('||*j==')')return false;
     for(size_t j=a;j<n;j++)if(ND_IS(w[j].key,"if","unless","whether","might","could","would","perhaps","probably","allegedly","claimed","reported","not","never","said","thought","supposed"))return false;

@@ -53,10 +53,11 @@ static bool rs_noun_fragment(const Knowledge*k,const char*s,size_t n){
     return words>0;
 }
 bool reading_next_partial_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
+bool reading_exp2_context_polar_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
 bool reading_exp_context_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
 bool reading_scope_continuation(const Knowledge*k,const char*body,const ReadIndex*i,const char*input){
     if(!k||!body||!*body||!i||!i->recent_question||!input)return false;
-    if(i->limited)return reading_next_partial_scope(k,body,i,input)||(!i->hard_limited&&reading_exp_context_scope(k,body,i,input));
+    if(i->limited)return reading_next_partial_scope(k,body,i,input)||(!i->hard_limited&&(reading_exp_context_scope(k,body,i,input)||reading_exp2_context_polar_scope(k,body,i,input)));
     const char*s=rs_skip(input);size_t n=rs_length(s);if(!n||n>256)return false;
     static const char*const roles[]={"who","whom","whose","whose name","what next","what else","when exactly","where exactly","how exactly","why exactly",
        "誰","何","なに","どこ","いつ","なぜ","どうして","どうやって","それはいつ","それはどこ","それはなぜ","それは誰",NULL};
@@ -74,5 +75,5 @@ bool reading_scope_continuation(const Knowledge*k,const char*body,const ReadInde
         static const char*const prior[]={"what ","who ","where ","when ","which ","how ","did ","does ","is ","was ","are ","were ","has ","have ",NULL};
         for(size_t j=0;prior[j];j++)if(rs_prefix(i->recent_question,prior[j]))return true;
     }
-    return reading_exp_context_scope(k,body,i,input);
+    return reading_exp_context_scope(k,body,i,input)||reading_exp2_context_polar_scope(k,body,i,input);
 }

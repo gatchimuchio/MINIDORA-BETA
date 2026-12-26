@@ -273,3 +273,69 @@ bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*o
     if(ok&&!conflict&&!out->n)ok=reading_registry_expanded_raw(k,b,q,out,p,&conflict);
     return ok;
 }
+
+
+
+/* Independent second-stage expansion: preserve every earlier accepted answer. */
+bool reading_exp2_context_choice(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_collective(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_compare(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_coreference(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_nominal(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_pair(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_context_polar(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_actions(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_circumstance(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_modifier(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_parallel(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_paraphrase(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_possession(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_predicate(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_extract_splitquote(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_actuality(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_boolean(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_counterfactual(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_order(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_particle(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_polar_time(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_query_coordinates(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp2_source_parenthesis(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+static const ReadProvider expanded2[]={
+    {"exp2-context-choice",reading_exp2_context_choice,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-collective",reading_exp2_context_collective,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-compare",reading_exp2_context_compare,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-coreference",reading_exp2_context_coreference,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-nominal",reading_exp2_context_nominal,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-pair",reading_exp2_context_pair,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-context-polar",reading_exp2_context_polar,RP_EXPLICIT|RP_CONTEXT},
+    {"exp2-extract-actions",reading_exp2_extract_actions,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-circumstance",reading_exp2_extract_circumstance,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-modifier",reading_exp2_extract_modifier,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-parallel",reading_exp2_extract_parallel,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-paraphrase",reading_exp2_extract_paraphrase,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-possession",reading_exp2_extract_possession,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-predicate",reading_exp2_extract_predicate,RP_EXPLICIT|RP_RAW},
+    {"exp2-extract-splitquote",reading_exp2_extract_splitquote,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-actuality",reading_exp2_polar_actuality,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-boolean",reading_exp2_polar_boolean,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-counterfactual",reading_exp2_polar_counterfactual,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-order",reading_exp2_polar_order,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-particle",reading_exp2_polar_particle,RP_EXPLICIT|RP_RAW},
+    {"exp2-polar-time",reading_exp2_polar_time,RP_EXPLICIT|RP_RAW},
+    {"exp2-query-coordinates",reading_exp2_query_coordinates,RP_EXPLICIT|RP_RAW},
+    {"exp2-source-parenthesis",reading_exp2_source_parenthesis,RP_EXPLICIT|RP_RAW},
+};
+bool reading_registry_exp2(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*p,bool context_only,bool*contrary){
+    if(contrary)*contrary=false;
+    if(out->n)return true;
+    unsigned scope=context_only?RP_CONTEXT:RP_EXPLICIT;ErPick pick={0};bool ok=true;
+    for(size_t j=0;j<sizeof expanded2/sizeof *expanded2&&ok&&!pick.conflict;j++){
+        if(!(expanded2[j].scope&scope))continue;
+        Evidence e={0};bool polar=false;
+        ok=expanded2[j].action(k,b,i,q,&e,&polar);
+        if(ok)er_offer(&pick,b,&e,polar);
+        evidence_free(&e);
+    }
+    if(contrary)*contrary=pick.conflict;
+    *p=false;return er_finish(&pick,out,p,ok);
+}
