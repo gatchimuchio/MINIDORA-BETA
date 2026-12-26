@@ -135,6 +135,11 @@ bool hm_lists_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool
 bool hm_count_list_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_conjunction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_source_coordinate_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_semantic_reconstruction_legacy_rejected(const Knowledge*,const HmGraph*,const char*,const char*);
+bool hm_semantic_reconstruction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_narrative_quote_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_document_meaning_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_relation_chain_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_observe_constructions(const Knowledge*,const char*,HmGraph*);
 bool hm_constructed_time_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);

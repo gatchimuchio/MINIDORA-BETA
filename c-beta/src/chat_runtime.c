@@ -2204,7 +2204,10 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
             }else index->meaning_legacy_different++;
         }
         bool complete_chain=ok&&index->meaning_complete_operation&&common.n==1&&!conflict&&
-            common.e[0].version&&(chat_equal(common.e[0].version,"hds-relation-chain-v1")||chat_equal(common.e[0].version,"hds-mental-report-v1")||chat_equal(common.e[0].version,"hds-calendar-unit-conversion-v1")||chat_equal(common.e[0].version,"hds-causal-growth-v2")||chat_equal(common.e[0].version,"hds-context-reference-v2"))&&
+            common.e[0].version&&(chat_equal(common.e[0].version,"hds-relation-chain-v1")||chat_equal(common.e[0].version,"hds-mental-report-v1")||chat_equal(common.e[0].version,"hds-calendar-unit-conversion-v1")||chat_equal(common.e[0].version,"hds-causal-growth-v2")||chat_equal(common.e[0].version,"hds-context-reference-v2")||
+            chat_equal(common.e[0].version,"hds-document-meaning-v2")||
+            (chat_equal(common.e[0].version,"hds-semantic-reconstruction-v1")&&
+             hm_semantic_reconstruction_legacy_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)))&&
             hm_source_valid(doc->text,common.e[0].document);
         /* Preserve a semantically identical accepted infinitive surface.
            The complete mental operation establishes its role, not a

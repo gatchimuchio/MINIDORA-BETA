@@ -282,3 +282,584 @@ bool reading_quote_roles(const Knowledge*k,const char*body,const char*q,Evidence
     }
     hm_requests_free(&r);return ok;
 }
+
+/* Narrative quotation is an event coordinate, not a search term. The
+ * bounded scanner below treats a quoted region as opaque, observes explicit
+ * reporting clauses and derives a response link only between neighbouring
+ * dialogue turns. A proposition contained in a report is never an assertion
+ * by the document narrator. */
+typedef struct {
+    const char *base,*past,*present,*gerund;
+    bool receiver,reply;
+} NQVerb;
+static const NQVerb nq_verbs[]={
+    {"say","said","says","saying",false,false},
+    {"tell","told","tells","telling",true,false},
+    {"ask","asked","asks","asking",true,false},
+    {"reply","replied","replies","replying",false,true},
+    {"answer","answered","answers","answering",true,true},
+    {"respond","responded","responds","responding",false,true},
+    {"add","added","adds","adding",false,false},
+    {"continue","continued","continues","continuing",false,false},
+    {"whisper","whispered","whispers","whispering",false,false},
+    {"shout","shouted","shouts","shouting",false,false},
+    {"yell","yelled","yells","yelling",false,false},
+    {"exclaim","exclaimed","exclaims","exclaiming",false,false},
+    {"cry","cried","cries","crying",false,false},
+    {"remark","remarked","remarks","remarking",false,false},
+    {"mutter","muttered","mutters","muttering",false,false},
+    {"murmur","murmured","murmurs","murmuring",false,false},
+    {"announce","announced","announces","announcing",false,false},
+    {"explain","explained","explains","explaining",false,false},
+    {"admit","admitted","admits","admitting",false,false},
+    {"complain","complained","complains","complaining",false,false},
+    {"warn","warned","warns","warning",true,false},
+    {"promise","promised","promises","promising",true,false},
+    {"reassure","reassured","reassures","reassuring",true,false},
+    {"repeat","repeated","repeats","repeating",false,false},
+    {"insist","insisted","insists","insisting",false,false},
+    {"suggest","suggested","suggests","suggesting",false,false},
+    {"inquire","inquired","inquires","inquiring",false,false},
+    {"enquire","enquired","enquires","enquiring",false,false},
+    {"report","reported","reports","reporting",false,false},
+    {"declare","declared","declares","declaring",false,false},
+    {"remind","reminded","reminds","reminding",true,false},
+    {"urge","urged","urges","urging",true,false},
+    {"beg","begged","begs","begging",true,false},
+    {"order","ordered","orders","ordering",true,false},
+    {"command","commanded","commands","commanding",true,false},
+    {"request","requested","requests","requesting",false,false},
+    {"interrupt","interrupted","interrupts","interrupting",true,false},
+};
+static const NQVerb*nq_verb(const char*s,HmTime*tense,bool*nonfinite){
+    for(size_t i=0;i<sizeof nq_verbs/sizeof *nq_verbs;i++){
+        const NQVerb*v=nq_verbs+i;
+        if(qr_eq(s,v->base)||qr_eq(s,v->present)){if(tense)*tense=HM_PRESENT;return v;}
+        if(qr_eq(s,v->past)){if(tense)*tense=HM_PAST;return v;}
+        if(qr_eq(s,v->gerund)){if(nonfinite)*nonfinite=true;return v;}
+    }
+    return NULL;
+}
+static bool nq_same_verb(const NQVerb*q,const NQVerb*a){
+    if(!q||!a)return false;
+    return q==a||qr_eq(q->base,"say")||
+        ((qr_eq(q->base,"reply")||qr_eq(q->base,"respond"))&&a->reply)||
+        ((qr_eq(q->base,"inquire")||qr_eq(q->base,"enquire"))&&(qr_eq(a->base,"inquire")||qr_eq(a->base,"enquire")||qr_eq(a->base,"ask")));
+}
+typedef struct {QRSpan content,whole;const char*close;size_t width;} NQRegion;
+static bool nq_apos_boundary(const char*p,const char*lo,const char*hi,bool opening){
+    if(opening)return (p==lo||!qr_word((unsigned char)p[-1]))&&p+1<hi&&!isspace((unsigned char)p[1]);
+    return p>lo&&!isspace((unsigned char)p[-1])&&(p+1==hi||!qr_word((unsigned char)p[1]));
+}
+static const char*nq_find_open(const char*lo,const char*hi,const char**close,size_t*w){
+    for(const char*p=lo;p<hi;p++){
+        if(*p=='"'||(*p=='\''&&nq_apos_boundary(p,lo,hi,true))){*close=*p=='"'?"\"":"'";*w=1;return p;}
+        if(hi-p<3)continue;
+        if(!memcmp(p,"“",3)){*close="”";*w=3;return p;}
+        if(!memcmp(p,"‘",3)&&(p==lo||!qr_word((unsigned char)p[-1]))){*close="’";*w=3;return p;}
+        if(!memcmp(p,"「",3)){*close="」";*w=3;return p;}
+        if(!memcmp(p,"『",3)){*close="』";*w=3;return p;}
+    }return NULL;
+}
+static bool nq_region(const char*lo,const char*hi,NQRegion*r){
+    const char*close=NULL;size_t w=0;const char*p=nq_find_open(lo,hi,&close,&w);
+    if(!p)return false;
+    const char*z=p+w;
+    for(;hi-z>=(ptrdiff_t)w;z++){
+        if(memcmp(z,close,w))continue;
+        if(w==1&&*close=='\''&&!nq_apos_boundary(z,p+w,hi,false))continue;
+        if(w==3&&!strcmp(close,"’")&&z+3<hi&&isalnum((unsigned char)z[3]))continue;
+        break;
+    }
+    r->whole=(QRSpan){p,hi};
+    if(hi-z<(ptrdiff_t)w)return true; /* Unclosed region blocks nested interpretation. */
+    r->whole.z=z+w;r->content=(QRSpan){p+w,z};r->close=close;r->width=w;return true;
+}
+static QRSpan nq_trim(QRSpan s){
+    if(!s.a)return s;
+    while(s.a<s.z&&isspace((unsigned char)*s.a))s.a++;
+    while(s.z>s.a&&isspace((unsigned char)s.z[-1]))s.z--;
+    return s.a<s.z?s:(QRSpan){0};
+}
+static QRSpan nq_words(const QRTokens*t,size_t lo,size_t hi){
+    return lo<hi?(QRSpan){t->w[lo].a,t->w[hi-1].z}:(QRSpan){0};
+}
+static bool nq_adverb(const QRWord*w){
+    size_t n=strlen(w->key);
+    return (n>3&&n<25&&!strcmp(w->key+n-2,"ly")&&islower((unsigned char)*w->a))||
+        qr_in(w->key,(const char*const[]){"then","finally","again","aloud","still","quietly","just","also","immediately","gently","softly","quickly","suddenly","later","first","once","now",NULL});
+}
+static bool nq_forbidden(const char*s){
+    return qr_aux(s)||strchr(s,'\'')||
+        qr_in(s,(const char*const[]){"because","although","while","unless","when","before","after","that","whether","which","who","whom","and","or","but","as","believed","thought","claimed","heard","pretended","seemed","hoped","supposed","imagined","dreamed","planned","maybe","perhaps","suppose","imagine",NULL});
+}
+static bool nq_nominal(const QRTokens*t,size_t lo,size_t hi,QRSpan*out){
+    if(lo>=hi||hi-lo>7)return false;
+    /* Pronouns are kept as coordinates; never answer a named-actor query
+       from them without a separate local antecedent proof. */
+    if(hi-lo==1&&qr_pron(t->w[lo].key)){*out=nq_words(t,lo,hi);return true;}
+    bool nominal=qr_in(t->w[lo].key,(const char*const[]){"the","a","an","my","his","her","their","our","your",NULL});
+    if(nominal&&hi-lo<2)return false;
+    for(size_t i=lo;i<hi;i++){
+        if(nq_forbidden(t->w[i].key)||nq_verb(t->w[i].key,NULL,NULL)||nq_adverb(t->w+i)||qr_pron(t->w[i].key))return false;
+        if(i>lo&&qr_break(t->w+i-1,t->w+i))return false;
+        if(!nominal&&!isupper((unsigned char)*t->w[i].a))return false;
+        if(i>lo&&strchr(t->w[i].key,'\''))return false;
+    }
+    *out=nq_words(t,lo,hi);return true;
+}
+typedef struct {
+    QRSpan actor,recipient,content,second,source,prior,before_action,after_action;
+    const NQVerb*verb;
+    HmTime tense;HmScope scope;
+    bool negative,direct;
+} NQEvent;
+#define NQ_MAX 192u
+typedef struct{NQEvent e[NQ_MAX];size_t n;bool limited;}NQEvents;
+
+/* A reporting tag is parsed as finite verb + constrained participant
+ * structure, with a same-subject coordinated action as an optional
+ * preceding event. No nearest-name or bag-of-words attribution. */
+static bool nq_tag(const QRTokens*t,size_t lo,size_t hi,bool inverted,NQEvent*e){
+    if(lo>=hi||hi-lo>32)return false;
+    size_t v=hi;HmTime tense=HM_TENSE_ANY;const NQVerb*verb=NULL;
+    for(size_t i=lo;i<hi;i++){
+        HmTime tm=HM_TENSE_ANY;bool nf=false;const NQVerb*k=nq_verb(t->w[i].key,&tm,&nf);
+        if(k&&!nf){if(verb)return false;verb=k;v=i;tense=tm;}
+    }
+    if(!verb)return false;
+    size_t actor_end=v;
+    for(size_t i=lo;i<hi;i++)if(qr_in(t->w[i].key,(const char*const[]){"allegedly","supposedly","reportedly","apparently","possibly","perhaps",NULL}))e->scope=HM_REPORT;
+    while(actor_end>lo&&nq_adverb(t->w+actor_end-1))actor_end--;
+    if(actor_end>lo&&qr_in(t->w[actor_end-1].key,(const char*const[]){"not","never","didn't","doesn't","don't",NULL})){
+        e->negative=true;
+        if(qr_eq(t->w[actor_end-1].key,"didn't"))tense=HM_PAST;
+        actor_end--;
+    }
+    if(actor_end>lo&&qr_in(t->w[actor_end-1].key,(const char*const[]){"did","do","does",NULL})){
+        if(!qr_eq(t->w[v].key,verb->base))return false;
+        tense=qr_eq(t->w[actor_end-1].key,"did")?HM_PAST:HM_PRESENT;actor_end--;
+    }
+    if(actor_end>lo&&qr_in(t->w[actor_end-1].key,(const char*const[]){"might","may","could","would","will","can","should","must",NULL})){
+        if(!qr_eq(t->w[v].key,verb->base))return false;
+        e->scope=HM_MODAL;if(qr_eq(t->w[actor_end-1].key,"will"))tense=HM_FUTURE;actor_end--;
+    }
+    while(actor_end>lo&&nq_adverb(t->w+actor_end-1))actor_end--;
+    while(lo<actor_end&&nq_adverb(t->w+lo))lo++;
+    size_t tail=v+1,end=hi;
+    while(tail<end&&nq_adverb(t->w+tail))tail++;
+    while(end>tail&&nq_adverb(t->w+end-1))end--;
+    if(v==lo&&inverted){
+        if(e->negative||e->scope!=HM_ASSERT)return false;
+        size_t to=end;for(size_t i=tail;i<end;i++)if(qr_eq(t->w[i].key,"to")){to=i;break;}
+        if(!nq_nominal(t,tail,to,&e->actor))return false;
+        if(to<end&&!nq_nominal(t,to+1,end,&e->recipient))return false;
+    }else{
+        if(!nq_nominal(t,lo,actor_end,&e->actor)){
+            /* Explicit coordination preserves the earlier actor; the suffix
+               must end at the conjunction, and cannot add a second subject. */
+            if(actor_end<=lo+2||!qr_eq(t->w[actor_end-1].key,"and"))return false;
+            size_t a=lo+1;while(a<actor_end-1&&isupper((unsigned char)*t->w[a].a))a++;
+            for(;a<actor_end-1;a++){
+                QRSpan actor={0};if(!nq_nominal(t,lo,a,&actor))continue;
+                const char*action=t->w[a].key;size_t len=strlen(action);
+                if(len<3||(!(len>2&&!strcmp(action+len-2,"ed"))&&!qr_in(action,(const char*const[]){"stood","sat","smiled","laughed","took","looked","turned","went","came","rose","nodded","paused","opened","closed","shook","ran","stopped",NULL})))continue;
+                bool blocked=false;for(size_t j=a;j<actor_end-1;j++)blocked|=nq_forbidden(t->w[j].key)&&!qr_in(t->w[j].key,(const char*const[]){"to","and",NULL});
+                if(blocked)continue;
+                e->actor=actor;
+                for(size_t j=actor_end;j<v;j++)if(qr_eq(t->w[j].key,"then"))e->before_action=nq_words(t,a,actor_end-1);
+                break;
+            }
+            if(!e->actor.a)return false;
+        }
+        if(tail<end&&qr_eq(t->w[tail].key,"to"))tail++;
+        else if(tail<end&&!verb->receiver)return false;
+        if(tail<end&&!nq_nominal(t,tail,end,&e->recipient))return false;
+    }
+    e->verb=verb;e->tense=tense;e->source=nq_words(t,lo,hi);return true;
+}
+static bool nq_report(QRSpan s,bool after,NQEvent*e){
+    if(!s.a)return false;
+    QRTokens t=qr_tokens(s.a,s.z);
+    if(!t.n||t.n==96)return false;
+    size_t lo=0,hi=t.n;
+    if(after){
+        /* Report tag ends at an explicit narrative adjunct or a clause
+           boundary; the succeeding action is a different event. */
+        for(size_t i=1;i<hi;i++){
+            if(qr_break(t.w+i-1,t.w+i)){hi=i;break;}
+            if(qr_in(t.w[i].key,(const char*const[]){"before","after","while","as","then","and",NULL})){
+                size_t action=i+1;
+                if(qr_eq(t.w[i].key,"and")&&action<hi&&qr_eq(t.w[action].key,"then"))action++;
+                if((qr_eq(t.w[i].key,"then")||(qr_eq(t.w[i].key,"and")&&action==i+2))&&action<hi){
+                    size_t end=action+1;while(end<hi&&!qr_break(t.w+end-1,t.w+end))end++;
+                    e->after_action=nq_words(&t,action,end);
+                }
+                hi=i;break;
+            }
+        }
+    }else{
+        for(size_t i=1;i<t.n;i++)if(qr_break(t.w+i-1,t.w+i))lo=i;
+    }
+    return nq_tag(&t,lo,hi,after,e);
+}
+static void nq_add(NQEvents*set,const NQEvent*e){
+    if(set->n==NQ_MAX){set->limited=true;return;}
+    set->e[set->n++]=*e;
+}
+static bool nq_sentence_end(const char*a,const char*z){
+    for(;a<z;a++)if(strchr(".!?;\n",*a))return true;
+    return false;
+}
+static QRSpan nq_source_join(QRSpan a,QRSpan b){
+    if(!a.a)return b;
+    if(!b.a)return a;
+    return (QRSpan){a.a<b.a?a.a:b.a,a.z>b.z?a.z:b.z};
+}
+static void nq_collect_direct(const char*body,NQEvents*set){
+    const char*end=body+strlen(body),*p=body;
+    NQRegion r={0};
+    while(nq_region(p,end,&r)){
+        if(!r.content.a){set->limited=true;break;}
+        const char*l=r.whole.a;
+        while(l>p&&r.whole.a-l<512&&!strchr(".!?;\n",l[-1]))l--;
+        const char*z=r.whole.z,*next_end=end;
+        const char*cl=NULL;size_t w=0;const char*next=nq_find_open(z,end,&cl,&w);
+        if(next)next_end=next;
+        while(z<next_end&&z-r.whole.z<512&&*z!='\n'&&!strchr(".!?;",*z))z++;
+        NQEvent before={0},after={0};
+        bool b=nq_report((QRSpan){l,r.whole.a},false,&before);
+        bool a=false;
+        if(r.content.z>r.content.a&&r.content.z[-1]!='.'&&
+           r.whole.z<end&&!strchr(".!?;",*r.whole.z)){
+            a=nq_report((QRSpan){r.whole.z,z},true,&after);
+            /* A tag ahead of the next opening delimiter can introduce
+               that quotation. A closing comma inside the previous quote
+               permits a split utterance only when the tag ends with comma. */
+            if(a&&next&&z==next&&r.content.z[-1]!=','&&!nq_sentence_end(after.source.z,next))a=false;
+        }
+        if(b&&a&&(!qr_equal_span(before.actor,after.actor)||before.verb!=after.verb||
+                   before.tense!=after.tense||before.negative!=after.negative||before.scope!=after.scope||
+                   (before.recipient.a&&after.recipient.a&&!qr_equal_span(before.recipient,after.recipient)))){
+            p=r.whole.z;continue;
+        }
+        if(!a&&!b){p=r.whole.z;continue;}
+        NQEvent e=a?after:before;
+        if(b&&!e.recipient.a)e.recipient=before.recipient;
+        e.direct=true;e.content=nq_trim(r.content);
+        if(e.content.a&&e.content.z[-1]==',')e.content.z--;
+        e.source=nq_source_join(r.whole,e.source);
+        if(b)e.source=nq_source_join(e.source,before.source);
+        if(e.after_action.a)e.source=nq_source_join(e.source,e.after_action);
+        p=r.whole.z;
+        /* Split reporting clause: "...," actor said, "...". The
+           following segment stays within the same utterance coordinate. */
+        if(a&&!b&&next&&z==next&&r.content.z[-1]==','&&after.source.z<next){
+            QRSpan gap=nq_trim((QRSpan){after.source.z,next});
+            NQRegion tail={0};
+            if(gap.a&&gap.z-gap.a==1&&*gap.a==','&&nq_region(next,end,&tail)&&tail.content.a){
+                e.second=nq_trim(tail.content);e.source=nq_source_join(e.source,tail.whole);
+                p=tail.whole.z;
+            }
+        }
+        if(e.content.a&&e.content.z>e.content.a&&e.source.z-e.source.a<=2048)nq_add(set,&e);
+        if(set->limited)break;
+    }
+}
+static void nq_collect_indirect(const char*body,NQEvents*set){
+    const char*end=body+strlen(body),*a=body;
+    NQRegion region={0};bool has=nq_region(body,end,&region);
+    while(a<end){
+        const char*z=a;while(z<end&&!strchr(".!?;\n",*z))z++;
+        while(has&&region.whole.z<=a)has=nq_region(region.whole.z,end,&region);
+        /* Quotes, including unmatched quotation starts, reserve this
+           clause for the direct-quotation scanner. */
+        if(!has||region.whole.a>=z){
+            QRTokens t=qr_tokens(a,z);
+            for(size_t i=2;i+1<t.n&&t.n<96;i++){
+                bool that=qr_eq(t.w[i].key,"that");
+                bool question=qr_in(t.w[i].key,(const char*const[]){"whether","if","where","when","why","how","what","who",NULL});
+                bool infinitive=qr_eq(t.w[i].key,"to");
+                if(!that&&!question&&!infinitive)continue;
+                NQEvent e={0};
+                if(nq_tag(&t,0,i,false,&e)){
+                    if(question&&!qr_in(e.verb->base,(const char*const[]){"ask","inquire","enquire",NULL}))continue;
+                    if(infinitive&&(!qr_in(e.verb->base,(const char*const[]){"ask","tell","promise","warn","remind","urge","beg","order","command",NULL})||
+                       (!e.recipient.a&&!qr_eq(e.verb->base,"promise"))))continue;
+                    e.content=(QRSpan){t.w[that?i+1:i].a,t.w[t.n-1].z};
+                    e.source=nq_source_join(e.source,e.content);nq_add(set,&e);break;
+                }
+            }
+        }
+        a=z<end?z+1:end;
+        /* Never tokenize an inner sentence of an opaque direct quote. */
+        if(has&&a>region.whole.a&&a<region.whole.z){
+            a=region.whole.z;
+            while(a<end&&!strchr(".!?;\n",*a))a++;
+            if(a<end)a++;
+        }
+        if(set->limited)break;
+    }
+}
+static void nq_link(NQEvents*s){
+    /* Direct turns were observed in textual order. Link only an immediately
+       following reply to a question, without intervening narrative content.
+       An inferred receiver is not an assertion from the quoted proposition. */
+    for(size_t i=1;i<s->n;i++){
+        NQEvent*e=s->e+i,*p=s->e+i-1;
+        if(!e->direct||!p->direct||!e->verb->reply||e->scope!=HM_ASSERT||p->scope!=HM_ASSERT||
+           e->negative||p->negative||e->recipient.a||!p->actor.a||qr_equal_span(p->actor,e->actor)||
+           e->source.a<p->source.z||e->source.a-p->source.z>64)continue;
+        if(!qr_eq(p->verb->base,"ask")&&!qr_eq(p->verb->base,"inquire")&&p->content.z[-1]!='?')continue;
+        QRTokens gap=qr_tokens(p->source.z,e->source.a);
+        if(gap.n)continue;
+        if(p->recipient.a&&!qr_equal_span(p->recipient,e->actor))continue;
+        e->recipient=p->actor;e->prior=p->source;
+    }
+}
+
+/* Reuse the structured dialogue observer's script validation. Role spans
+ * are reattached to the exact original row, never to an arbitrary match
+ * elsewhere in the passage. */
+static QRSpan nq_locate(QRSpan source,const char*value,const char*start){
+    if(!value||!*value||!source.a)return (QRSpan){0};
+    if(!start)start=source.a;
+    const char*p=strstr(start,value);size_t n=strlen(value);
+    if(!p||p<source.a||p+n>source.z)return (QRSpan){0};
+    return (QRSpan){p,p+n};
+}
+static bool nq_collect_scripts(const Knowledge*k,const HmGraph*g,NQEvents*s){
+    HmGraph local={.body=g->body};const HmGraph*frames=g;
+    bool script=false;
+    for(size_t j=0;j<g->n;j++)if(g->v[j].qualifier&&qr_eq(g->v[j].qualifier,"dialogue-script")){script=true;break;}
+    if(!script&&strchr(g->body,':')){
+        if(!hm_observe_dialogue(k,g->body,&local)){hm_graph_free(&local);return false;}
+        frames=&local;
+    }
+    size_t begin=s->n;
+    for(size_t j=0;j<frames->n;j++){
+        const HmFrame*f=frames->v+j;
+        if(!f->qualifier||!qr_eq(f->qualifier,"dialogue-script")||f->scope!=HM_ASSERT||!f->source_positioned||
+            !f->source||!f->role[HM_SUBJECT]||!f->role[HM_COMPLEMENT])continue;
+        size_t n=strlen(f->source),m=strlen(g->body);
+        if(f->source_offset>m||n>m-f->source_offset||memcmp(g->body+f->source_offset,f->source,n))continue;
+        NQEvent e={0};e.source=(QRSpan){g->body+f->source_offset,g->body+f->source_offset+n};
+        e.actor=nq_locate(e.source,f->role[HM_SUBJECT],NULL);
+        e.recipient=nq_locate(e.source,f->role[HM_RECIPIENT],e.actor.z);
+        const char*colon=memchr(e.source.a,':',n);
+        if(!colon||!e.actor.a)continue;
+        e.content=nq_locate(e.source,f->role[HM_COMPLEMENT],colon+1);
+        if(!e.content.a)continue;
+        e.verb=nq_verb(f->predicate,NULL,NULL);if(!e.verb)continue;
+        e.tense=HM_PAST;e.direct=true;
+        if(s->n>begin){
+            NQEvent*p=s->e+s->n-1;
+            if(!e.recipient.a&&p->content.z[-1]=='?'&&p->source.z<=e.source.a&&e.source.a-p->source.z<8&&
+                !qr_equal_span(e.actor,p->actor)&&(!p->recipient.a||qr_equal_span(e.actor,p->recipient))){
+                QRTokens reply=qr_tokens(e.content.a,e.content.z),gap=qr_tokens(p->source.z,e.source.a);
+                if(!gap.n&&reply.n&&qr_in(reply.w[0].key,(const char*const[]){"yes","no","certainly","sure","absolutely",NULL})){
+                    e.verb=nq_verb("answer",NULL,NULL);e.recipient=p->actor;e.prior=p->source;
+                }
+            }
+        }
+        nq_add(s,&e);
+    }
+    hm_graph_free(&local);return true;
+}
+
+typedef struct {
+    QRSpan actor,recipient,content;
+    const NQVerb*verb;
+    HmTime tense;
+    int role; /* HM_SUBJECT/HM_RECIPIENT/HM_COMPLEMENT, -1 polar, -2 action */
+    bool direct,negative,response,fragment,sequence,before,order_last;
+} NQQuery;
+static bool nq_query(const char*q,NQQuery*r){
+    const char*z=q+strlen(q);NQRegion quote={0};bool quoted=nq_region(q,z,&quote);
+    if(quoted&&!quote.content.a)return false;
+    QRTokens t=qr_tokens(q,quoted?quote.whole.a:z);
+    if(t.n<2||t.n==96)return false;
+    bool who=qr_eq(t.w[0].key,"who")||qr_eq(t.w[0].key,"whom");
+    bool what=qr_eq(t.w[0].key,"what");
+    bool polar=!who&&!what;
+    size_t aux=polar?0:1;
+    bool finite=aux<t.n&&qr_in(t.w[aux].key,(const char*const[]){"did","do","does","didn't","doesn't","don't",NULL});
+    if(polar&&!finite)return false;
+    r->role=polar?-1:what?HM_COMPLEMENT:finite?HM_RECIPIENT:HM_SUBJECT;
+    r->tense=finite&&qr_in(t.w[aux].key,(const char*const[]){"did","didn't",NULL})?HM_PAST:HM_PRESENT;
+    r->negative=finite&&strchr(t.w[aux].key,'\'');
+    size_t start=finite?aux+1:1,v=start;
+    bool gerund=false;
+    for(;v<t.n;v++){
+        HmTime tm=HM_TENSE_ANY;bool nf=false;const NQVerb*verb=nq_verb(t.w[v].key,&tm,&nf);
+        if(verb){r->verb=verb;gerund=nf;if(!finite)r->tense=tm;break;}
+    }
+    if(!r->verb)return false;
+    if(finite){
+        /* "What did Nora do before/after saying ‘...’?" retains the
+           requested action and the separate speech anchor. */
+        if(what&&gerund&&quoted&&v>=start+3&&qr_eq(t.w[v-2].key,"do")&&
+           qr_in(t.w[v-1].key,(const char*const[]){"before","after",NULL})){
+            r->role=-2;r->before=qr_eq(t.w[v-1].key,"before");
+            if(!nq_nominal(&t,start,v-2,&r->actor))return false;
+        }else{
+            bool negative=v>start&&qr_eq(t.w[v-1].key,"not");
+            if(negative)r->negative=true;
+            if(gerund||!qr_eq(t.w[v].key,r->verb->base)||!nq_nominal(&t,start,v-(size_t)negative,&r->actor))return false;
+        }
+    }else if(v!=1||gerund)return false;
+    size_t a=v+1,b=t.n;
+    if(quoted){r->direct=true;r->content=nq_trim(quote.content);if(!r->content.a)return false;}
+    if(a<b&&qr_eq(t.w[a].key,"in")&&a+2<b&&qr_eq(t.w[a+1].key,"response")&&qr_eq(t.w[a+2].key,"to")){
+        r->response=true;a+=3;
+        if(a==b||!nq_nominal(&t,a,b,&r->recipient))return false;
+    }else if(r->role==HM_COMPLEMENT&&a<b&&qr_eq(t.w[a].key,"back")&&a+1<b&&qr_eq(t.w[a+1].key,"to")){
+        r->response=true;a+=2;
+        if(!nq_nominal(&t,a,b,&r->recipient))return false;
+    }else if(r->role==HM_SUBJECT&&!quoted&&a+1==b&&qr_in(t.w[a].key,(const char*const[]){"first","last",NULL})){
+        r->sequence=true;r->order_last=qr_eq(t.w[a].key,"last");
+    }else if(quoted&&a+2==b&&qr_eq(t.w[a].key,"the")&&qr_in(t.w[a+1].key,(const char*const[]){"words","phrase","sentence","question",NULL})){
+        r->fragment=qr_eq(t.w[a+1].key,"words")||qr_eq(t.w[a+1].key,"phrase");
+    }else if(a<b&&qr_eq(t.w[a].key,"to")){
+        a++;
+        if(a==b){if(r->role!=HM_RECIPIENT)return false;}
+        else if(!nq_nominal(&t,a,b,&r->recipient))return false;
+    }else if(a<b&&qr_eq(t.w[a].key,"that")&&!quoted){
+        if(a+1==b)return false;
+        r->content=nq_words(&t,a+1,b);
+    }else if(a<b){
+        if(r->verb->receiver&&(r->role==HM_COMPLEMENT||r->role==HM_SUBJECT||polar)){
+            /* "Did Mira tell Theo that ...?" */
+            size_t split=b;
+            if(!quoted)for(size_t i=a;i<b;i++)if(qr_eq(t.w[i].key,"that")){split=i;break;}
+            if(!nq_nominal(&t,a,split,&r->recipient))return false;
+            if(split<b){if(split+1==b)return false;r->content=nq_words(&t,split+1,b);}
+        }else return false;
+    }
+    if(quoted){
+        QRTokens suffix=qr_tokens(quote.whole.z,z);
+        if(suffix.n){
+            if(suffix.n==1&&r->role==HM_RECIPIENT&&qr_eq(suffix.w[0].key,"to")){}
+            else if(r->recipient.a||suffix.n<2||!qr_eq(suffix.w[0].key,"to")||!nq_nominal(&suffix,1,suffix.n,&r->recipient))return false;
+        }
+    }
+    if(r->role==HM_SUBJECT&&!r->recipient.a&&!r->content.a&&!r->sequence)return false;
+    if(r->role==HM_RECIPIENT&&r->recipient.a)return false;
+    if(r->negative&&!polar)return false;
+    return true;
+}
+static bool nq_named(QRSpan s){
+    if(!s.a)return false;
+    QRTokens t=qr_tokens(s.a,s.z);
+    return t.n>0&&!(t.n==1&&qr_pron(t.w[0].key));
+}
+static char*nq_content(const NQEvent*e){
+    char*a=qr_copy(e->content);
+    if(!e->second.a)return a;
+    char*b=qr_copy(e->second);ChatBuf out={0};
+    bool ok=a&&b&&cb_add(&out,a)&&cb_add(&out," ")&&cb_add(&out,b);
+    free(a);free(b);
+    if(!ok){free(out.s);return NULL;}return out.s;
+}
+static bool nq_match_content(const NQQuery*r,const NQEvent*e){
+    if(!r->content.a)return true;
+    if(r->direct!=e->direct)return false;
+    char*q=qr_copy(r->content),*a=nq_content(e);
+    bool same=q&&a&&qr_quoted_match(q,a,r->fragment);
+    free(q);free(a);return same;
+}
+static bool nq_matches(const NQQuery*r,const NQEvent*e){
+    if(e->scope!=HM_ASSERT||e->tense!=r->tense||!nq_same_verb(r->verb,e->verb))return false;
+    if(r->actor.a&&(!nq_named(e->actor)||!qr_equal_span(r->actor,e->actor)))return false;
+    if(r->recipient.a&&(!nq_named(e->recipient)||!qr_equal_span(r->recipient,e->recipient)))return false;
+    if(r->response&&(!e->verb->reply||!e->recipient.a))return false;
+    return nq_match_content(r,e);
+}
+static bool nq_action(QRSpan a){
+    if(!a.a)return false;
+    QRTokens t=qr_tokens(a.a,a.z);
+    if(!t.n||isupper((unsigned char)*t.w[0].a)||qr_pron(t.w[0].key)||nq_forbidden(t.w[0].key))return false;
+    size_t n=strlen(t.w[0].key);
+    return (n>=3&&!strcmp(t.w[0].key+n-2,"ed"))||
+        qr_in(t.w[0].key,(const char*const[]){"stood","sat","took","went","came","rose","shook","ran","picked","put","left","held","swept","slid","began","saw","gave","got","turned","walked",NULL});
+}
+static bool nq_reporter(const char*q,QRSpan*reporter,const char**inner){
+    const char*end=q+strlen(q),*comma=strchr(q,',');
+    if(!comma)return false;
+    QRTokens t=qr_tokens(q,comma);
+    if(t.n<3||!qr_eq(t.w[0].key,"according")||!qr_eq(t.w[1].key,"to")||!nq_nominal(&t,2,t.n,reporter))return false;
+    *inner=comma+1;while(*inner<end&&isspace((unsigned char)**inner))(*inner)++;
+    return *inner<end;
+}
+static bool nq_nested_project(const NQEvents*outer,QRSpan reporter,const NQQuery*r,const HmGraph*g,Evidence*out,bool*polar){
+    char*best=NULL,*proof=NULL;bool conflict=false,ok=true;
+    if(!r->content.a||(r->role!=HM_SUBJECT&&r->role!=-1))return true;
+    for(size_t i=0;i<outer->n&&ok;i++){
+        const NQEvent*p=outer->e+i;
+        if(!p->direct||p->scope!=HM_ASSERT||p->negative||!qr_equal_span(reporter,p->actor))continue;
+        char*text=nq_content(p);if(!text){ok=false;break;}
+        NQEvents inside={0};nq_collect_direct(text,&inside);
+        if(!inside.limited)for(size_t j=0;j<inside.n;j++){
+            const NQEvent*e=inside.e+j;
+            if(!nq_matches(r,e)||!nq_named(e->actor))continue;
+            char*answer=r->role==-1?chat_dup(r->negative==e->negative?"一致":"反証"):e->negative?NULL:qr_copy(e->actor);
+            if(!answer)continue;
+            if(best&&!hm_same(best,answer))conflict=true;
+            if(!best){best=answer;proof=qr_copy(p->source);if(!proof)ok=false;}else free(answer);
+        }
+        free(text);
+    }
+    if(ok&&best&&!conflict&&hm_source_valid(g->body,proof)){*polar=r->role==-1;ok=evidence_add(out,best,"提示資料内の入れ子の発話関係",proof,"hds-narrative-quote-v3");}
+    free(best);free(proof);return ok;
+}
+bool hm_narrative_quote_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    (void)k;
+    if(!g||!g->body||!q||!out||!polar||out->n)return true;
+    *polar=false;
+    if(strlen(g->body)>65536||strlen(q)>CHAT_QUERY_MAX)return true;
+    NQQuery r={0};QRSpan reporter={0};const char*inner=q;
+    (void)nq_reporter(q,&reporter,&inner);
+    if(!nq_query(inner,&r))return true;
+    NQEvents set={0};nq_collect_direct(g->body,&set);nq_link(&set);nq_collect_indirect(g->body,&set);
+    if(!nq_collect_scripts(k,g,&set))return false;
+    if(set.limited)return true;
+    if(reporter.a)return nq_nested_project(&set,reporter,&r,g,out,polar);
+    char*best=NULL,*proof=NULL;
+    const NQEvent*order=NULL;QRSpan order_proof={0};size_t ordered=0;bool conflict=false;
+    if(r.sequence){
+        for(size_t j=0;j<set.n;j++){
+            const NQEvent*e=set.e+j;
+            if(!nq_matches(&r,e)||e->negative||!nq_named(e->actor))continue;
+            order_proof=nq_source_join(order_proof,e->source);ordered++;
+            if(!order||(r.order_last?e->source.a>order->source.a:e->source.a<order->source.a))order=e;
+        }
+    }
+    for(size_t i=0;i<set.n;i++){
+        const NQEvent*e=set.e+i;
+        if((r.sequence&&(ordered<2||e!=order))||!nq_matches(&r,e))continue;
+        char*answer=NULL;
+        QRSpan source=nq_source_join(e->source,e->prior);
+        if(r.sequence)source=nq_source_join(source,order_proof);
+        if(r.role==-1)answer=chat_dup(r.negative==e->negative?"一致":"反証");
+        else if(e->negative)continue;
+        else if(r.role==HM_SUBJECT&&nq_named(e->actor))answer=qr_copy(e->actor);
+        else if(r.role==HM_RECIPIENT&&nq_named(e->recipient))answer=qr_copy(e->recipient);
+        else if(r.role==HM_COMPLEMENT)answer=nq_content(e);
+        else if(r.role==-2){
+            QRSpan action=r.before?e->before_action:e->after_action;
+            if(nq_action(action))answer=qr_copy(action);
+        }
+        if(!answer)continue;
+        char*doc=qr_copy(source);
+        if(!doc){free(answer);free(best);free(proof);return false;}
+        if(!hm_source_valid(g->body,doc)){free(doc);free(answer);continue;}
+        if(best&&!hm_same(best,answer))conflict=true;
+        if(!best){best=answer;proof=doc;}else{free(doc);free(answer);}
+    }
+    bool ok=true;
+    if(best&&!conflict){
+        *polar=r.role==-1;
+        ok=evidence_add(out,best,"提示資料の発話・対話関係",proof,"hds-narrative-quote-v3");
+    }
+    free(best);free(proof);return ok;
+}

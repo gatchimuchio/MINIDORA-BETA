@@ -208,7 +208,7 @@ static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Ev
           hm_conditional_project,hm_time_project,hm_frequency_project,
           hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project,
           hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project,hm_polar_growth_project,hm_wh_growth_project};
-    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project,hm_mental_growth_project,complete_conversion,hm_causal_growth_project,hm_polar_compound_project,hm_constructed_time_project};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project,hm_semantic_reconstruction_project,hm_narrative_quote_project,hm_document_meaning_project,hm_mental_growth_project,complete_conversion,hm_causal_growth_project,hm_polar_compound_project,hm_constructed_time_project};
     const HmSurfaceOp*actions=composite?compound:ops;
     size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;
@@ -279,5 +279,11 @@ bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventG
         else if(ok&&out->n>1)*conflict=true;
     }
     if(ok&&!out->n&&!*conflict&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,false);
+    /* Preserve established projections, but reconstruct exact original
+       source coordinates when the derived graph has no requested event. */
+    if(ok&&!out->n&&!*conflict&&!r.limited){
+        ok=hm_source_coordinate_project(k,i->meaning,q,out,polar);
+        if(ok&&out->n==1)i->meaning_complete_operation=true;
+    }
     hm_requests_free(&r);return ok;
 }
