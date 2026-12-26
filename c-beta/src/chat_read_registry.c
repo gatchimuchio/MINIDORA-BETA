@@ -95,6 +95,44 @@ static const ReadProvider later[]={
     {"clause-views",rp_views,RP_EXPLICIT|RP_RAW},
     {"explanation-composition",rp_explanation_compose,RP_EXPLICIT|RP_CONTEXT}
 };
+bool reading_next_relation_structured(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_anchor(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_followup(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_conditional(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_compare(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_quantities(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_time(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_logic(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_relation_relative(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_relation_roles(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_relation_nominal(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_activity(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_assertion(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_projection(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+/* 根拠を確定できなかった場合の独立能力群。既存の経路を変更しない。 */
+bool reading_next_relation_lists(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_infer_state(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_dialogue(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+
+static const ReadProvider next[]={
+    {"next-role-enumeration",reading_next_relation_lists,RP_EXPLICIT|RP_RAW},
+    {"next-state-transition",reading_next_infer_state,RP_EXPLICIT|RP_RAW},
+    {"next-speech-attribution",reading_next_discourse_dialogue,RP_EXPLICIT|RP_RAW},
+    {"next-structured",reading_next_relation_structured,RP_EXPLICIT|RP_RAW},
+    {"next-source-region",reading_next_discourse_anchor,RP_EXPLICIT|RP_RAW},
+    {"next-conversation-coordinate",reading_next_discourse_followup,RP_EXPLICIT|RP_CONTEXT},
+    {"next-conditional",reading_next_infer_conditional,RP_EXPLICIT|RP_RAW},
+    {"next-comparative",reading_next_infer_compare,RP_EXPLICIT|RP_RAW},
+    {"next-quantities",reading_next_infer_quantities,RP_EXPLICIT|RP_RAW},
+    {"next-calendar",reading_next_infer_time,RP_EXPLICIT|RP_RAW},
+    {"next-quantified-logic",reading_next_infer_logic,RP_EXPLICIT|RP_RAW},
+    {"next-relative-clause",reading_next_relation_relative,RP_EXPLICIT|RP_RAW},
+    {"next-event-role",reading_next_relation_roles,RP_EXPLICIT|RP_RAW},
+    {"next-nominal-property",reading_next_relation_nominal,RP_EXPLICIT|RP_RAW},
+    {"next-activity",reading_next_discourse_activity,RP_EXPLICIT|RP_RAW},
+    {"next-finite-assertion",reading_next_assertion,RP_EXPLICIT|RP_RAW},
+    {"next-discourse-projection",reading_next_discourse_projection,RP_EXPLICIT|RP_RAW},
+};
 static bool rp_run(const ReadProvider*providers,size_t n,unsigned scope,const Knowledge*k,
                    const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
     if(e->n)return true;
@@ -120,6 +158,10 @@ bool reading_registry_later(const Knowledge*k,const char*b,const ReadIndex*i,con
     return rp_run(later,sizeof later/sizeof *later,context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,e,p);
 }
 
+bool reading_registry_next(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p,bool context_only){
+    return rp_run(next,sizeof next/sizeof *next,context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,e,p);
+}
+
 /* The source is complete, but an older derived index did not parse a
  * coordination. Such a local failure must not disable unrelated proof
  * providers. A separate empty index cannot contribute inferred facts. */
@@ -137,7 +179,8 @@ static const char *raw_surface(const char*s){
 bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p){
     const struct{const ReadProvider*v;size_t n;} sets[]={
         {direct,sizeof direct/sizeof*direct},{advanced,sizeof advanced/sizeof*advanced},
-        {extensions,sizeof extensions/sizeof*extensions},{later,sizeof later/sizeof*later}
+        {extensions,sizeof extensions/sizeof*extensions},{later,sizeof later/sizeof*later},
+        {next,sizeof next/sizeof*next}
     };
     ReadIndex empty={0};Evidence pick={0};bool pp=false,conflict=false;
     for(size_t i=0;i<sizeof sets/sizeof*sets&&!conflict;i++)for(size_t j=0;j<sets[i].n&&!conflict;j++){

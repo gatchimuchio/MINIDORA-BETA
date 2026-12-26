@@ -1675,6 +1675,9 @@ static bool content_turn(MdChat *c,const char *input,const OutContract *format,M
  * Resolve a requested coordinate rather than requiring every irrelevant
  * sentence in the passage to be understood. Evidence stays in HDS; the
  * concise answer is not polluted with a diagnostic transcript. */
+bool reading_next_discourse_scope(const char*);
+bool reading_next_discourse_anchor(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false,recover_context=false,recover_reference=false;
@@ -1697,6 +1700,14 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     bool ok=true;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
+    /* Explicit source region is part of the requested coordinate, not
+       an optional lexical modifier. Never fall through to the full
+       document when that selected region cannot establish the answer. */
+    if(ok&&en&&reading_next_discourse_scope(question)){
+        ok=reading_next_discourse_anchor(&c->knowledge,doc->text,index,question,e,&polar);
+        typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
+        goto reading_adopt;
+    }
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
         DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
         if(ok&&context.handled&&context.blocked&&!context.conflict&&!index->recent_answer&&!chat_equal(question,q)){
@@ -1709,7 +1720,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&context.handled){
             rd.handled=true;rd.conflict=context.conflict;rd.blocked=context.blocked;rd.focus=context.focus;context.focus=NULL;
             polar=context.polar;typed_read=context_used=true;cursor=context.cursor;
-            recover_context=context.blocked&&!context.conflict&&!context.identity_blocked&&!index->limited;
+            recover_context=context.blocked&&!context.conflict&&!context.identity_blocked&&!index->hard_limited;
             if((cursor.valid||cursor.ambiguous)&&!context.blocked&&!context.conflict&&e->n){
                 cursor_value=chat_dup(e->e[0].value);ok=cursor_value!=NULL;cursor_polar=polar;
                 for(size_t i=1;i<e->n;i++)if(!chat_equal(e->e[i].value,e->e[0].value))cursor.valid=false;
@@ -1977,6 +1988,16 @@ reading_decide:
             free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    if(ok&&en&&e->n&&!polar&&!rd.conflict&&!rd.blocked){
+        Evidence corrected={0};
+        ok=reading_next_role_correction(&c->knowledge,doc->text,index,question,e,&corrected);
+        if(ok&&corrected.n){
+            evidence_free(e);*e=corrected;corrected=(Evidence){0};typed_read=true;use_event=false;unbound_projection=true;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+        evidence_free(&corrected);
+    }
+reading_adopt:
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;

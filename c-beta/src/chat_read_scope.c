@@ -52,8 +52,10 @@ static bool rs_noun_fragment(const Knowledge*k,const char*s,size_t n){
     }
     return words>0;
 }
+bool reading_next_partial_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
 bool reading_scope_continuation(const Knowledge*k,const char*body,const ReadIndex*i,const char*input){
-    if(!k||!body||!*body||!i||!i->recent_question||!input||i->limited)return false;
+    if(!k||!body||!*body||!i||!i->recent_question||!input)return false;
+    if(i->limited)return reading_next_partial_scope(k,body,i,input);
     const char*s=rs_skip(input);size_t n=rs_length(s);if(!n||n>256)return false;
     static const char*const roles[]={"who","whom","whose","whose name","what next","what else","when exactly","where exactly","how exactly","why exactly",
        "誰","何","なに","どこ","いつ","なぜ","どうして","どうやって","それはいつ","それはどこ","それはなぜ","それは誰",NULL};

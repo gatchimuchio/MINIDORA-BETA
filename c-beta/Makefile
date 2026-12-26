@@ -6,7 +6,7 @@ ifeq ($(WEB),1)
 CPPFLAGS += -DMD_WITH_CURL $(shell pkg-config --cflags libcurl)
 WEBLIBS = $(shell pkg-config --libs libcurl)
 endif
-CHAT = build/chat_text.o build/chat_knowledge.o build/chat_lexicon.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_openverb.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_docplan.o build/chat_task.o build/chat_content.o build/chat_author.o build/chat_reading.o build/chat_read_retrieval.o build/chat_context_expand.o build/chat_grounded_reason.o build/chat_read_dispatch.o build/chat_document_overview.o build/chat_temporal_reason.o build/chat_read_paraphrase.o build/chat_quote_roles.o build/chat_spatial_reason.o build/chat_semantic_polar.o build/chat_source_reference.o build/chat_numeric_truth.o build/chat_broad_extract.o build/chat_broad_polar.o build/chat_discourse_expand.o build/chat_read_explanation.o build/chat_read_query_projection.o build/chat_read_source_projection.o build/chat_read_wide_dispatch.o build/chat_read_registry.o build/chat_read_completeness.o build/chat_semantic_query.o build/chat_explanation_composition.o build/chat_source_continuity.o build/chat_polar_semantic_graph.o build/chat_document_semantics.o build/chat_read_clause_views.o build/chat_read_scope.o build/chat_polar_frame.o build/chat_polar_verbframe.o build/chat_semantic_retrieval.o build/chat_discourse_reformulate.o build/chat_read_report.o build/chat_read_request_forms.o build/chat_polar_inference.o build/chat_nominal_relations.o build/chat_reference_alignment.o build/chat_event_chain.o build/chat_broad_choice.o build/chat_read_composition.o build/chat_quantity_reason.o build/chat_request.o build/chat_revision.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_scene.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_http.o build/chat_retrieve.o build/chat_contract.o build/chat_form.o build/chat_unicode.o build/chat_lexical.o build/chat_docgraph.o build/chat_converse.o build/chat_meaning.o build/chat_sessionfact.o build/chat_concept.o build/chat_textplan.o build/chat_discussion.o build/chat_deliberate.o build/chat_goalplan.o build/chat_infer.o build/chat_categorical.o build/chat_ground.o build/chat_synthesis.o build/chat_writeplan.o build/chat_prose.o build/chat_constraintgen.o build/chat_runtime.o
+CHAT = build/chat_text.o build/chat_knowledge.o build/chat_lexicon.o build/chat_language.o build/chat_semantic.o build/chat_surface.o build/chat_translate.o build/chat_morph.o build/chat_openverb.o build/chat_event.o build/chat_explain.o build/chat_compose.o build/chat_docplan.o build/chat_task.o build/chat_content.o build/chat_author.o build/chat_reading.o build/chat_read_retrieval.o build/chat_context_expand.o build/chat_grounded_reason.o build/chat_read_dispatch.o build/chat_document_overview.o build/chat_temporal_reason.o build/chat_read_paraphrase.o build/chat_quote_roles.o build/chat_spatial_reason.o build/chat_semantic_polar.o build/chat_source_reference.o build/chat_numeric_truth.o build/chat_broad_extract.o build/chat_broad_polar.o build/chat_discourse_expand.o build/chat_read_explanation.o build/chat_read_query_projection.o build/chat_read_source_projection.o build/chat_read_wide_dispatch.o build/chat_read_registry.o build/chat_next_relation_lists.o build/chat_next_infer_state.o build/chat_next_discourse_dialogue.o build/chat_next_assertion.o build/chat_next_partial_context.o build/chat_next_discourse_activity.o build/chat_next_discourse_anchor.o build/chat_next_discourse_followup.o build/chat_next_discourse_projection.o build/chat_next_infer_compare.o build/chat_next_infer_conditional.o build/chat_next_infer_logic.o build/chat_next_infer_quantities.o build/chat_next_infer_time.o build/chat_next_relation_nominal.o build/chat_next_relation_relative.o build/chat_next_relation_roles.o build/chat_next_relation_structured.o build/chat_read_completeness.o build/chat_semantic_query.o build/chat_explanation_composition.o build/chat_source_continuity.o build/chat_polar_semantic_graph.o build/chat_document_semantics.o build/chat_read_clause_views.o build/chat_read_scope.o build/chat_polar_frame.o build/chat_polar_verbframe.o build/chat_semantic_retrieval.o build/chat_discourse_reformulate.o build/chat_read_report.o build/chat_read_request_forms.o build/chat_polar_inference.o build/chat_nominal_relations.o build/chat_reference_alignment.o build/chat_event_chain.o build/chat_broad_choice.o build/chat_read_composition.o build/chat_quantity_reason.o build/chat_request.o build/chat_revision.o build/chat_logic.o build/chat_relation.o build/chat_plan.o build/chat_narrative.o build/chat_scene.o build/chat_passage.o build/chat_compute.o build/chat_web.o build/chat_http.o build/chat_retrieve.o build/chat_contract.o build/chat_form.o build/chat_unicode.o build/chat_lexical.o build/chat_docgraph.o build/chat_converse.o build/chat_meaning.o build/chat_sessionfact.o build/chat_concept.o build/chat_textplan.o build/chat_discussion.o build/chat_deliberate.o build/chat_goalplan.o build/chat_infer.o build/chat_categorical.o build/chat_ground.o build/chat_synthesis.o build/chat_writeplan.o build/chat_prose.o build/chat_constraintgen.o build/chat_runtime.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
@@ -22,7 +22,7 @@ build/state.o: src/状態.c src/観測施工.inc src/判断包装.inc src/Unicod
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-port.a build/libminidora-decision.a: build/port.o build/value.o build/state.o
 	$(AR) rcs $@ $^
-build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_lexicon.h src/chat_semantic.h src/chat_event.h src/chat_openverb.h src/chat_discourse.h src/chat_task.h src/chat_content.h src/chat_author.h src/chat_reading.h src/chat_request.h src/chat_revision.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_scene.h src/chat_retrieve.h src/chat_contract.h src/chat_unicode.h src/chat_unicode_data.h src/chat_lexical.h src/chat_lexical_data.h src/chat_docgraph.h src/chat_converse.h src/chat_meaning.h src/chat_sessionfact.h src/chat_concept.h src/chat_textplan.h src/chat_discussion.h src/chat_deliberate.h src/chat_goalplan.h src/chat_infer.h src/chat_categorical.h src/chat_ground.h src/chat_synthesis.h src/chat_writeplan.h include/対話.h include/判断.h build/.web-$(WEB) | build
+build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_lexicon.h src/chat_semantic.h src/chat_event.h src/chat_openverb.h src/chat_discourse.h src/chat_task.h src/chat_content.h src/chat_author.h src/chat_reading.h src/chat_next_infer_private.h src/chat_next_discourse.h src/chat_next_relation_private.h src/chat_request.h src/chat_revision.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_scene.h src/chat_retrieve.h src/chat_contract.h src/chat_unicode.h src/chat_unicode_data.h src/chat_lexical.h src/chat_lexical_data.h src/chat_docgraph.h src/chat_converse.h src/chat_meaning.h src/chat_sessionfact.h src/chat_concept.h src/chat_textplan.h src/chat_discussion.h src/chat_deliberate.h src/chat_goalplan.h src/chat_infer.h src/chat_categorical.h src/chat_ground.h src/chat_synthesis.h src/chat_writeplan.h include/対話.h include/判断.h build/.web-$(WEB) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 build/libminidora-chat.a: $(CHAT)
 	$(AR) rcs $@ $^
@@ -96,7 +96,31 @@ build/semantic_query_test: tests/semantic_query_test.c build/libminidora-chat.a 
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
 build/explanation_composition_test: tests/explanation_composition_test.c build/libminidora-chat.a build/libminidora-decision.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
-test: all build/semantic_query_test build/explanation_composition_test build/partial_runtime_test build/raw_completion_test build/source_continuity_test build/semantic_views_runtime_test build/polar_semantic_graph_test build/document_semantics_test build/clause_views_test build/read_scope_test build/expanded_semantics_runtime_test build/polar_frame_test build/polar_verbframe_test build/semantic_retrieval_test build/discourse_reformulate_test build/report_projection_test build/request_forms_test build/reference_alignment_test build/polar_inference_test build/nominal_relations_test build/event_chain_test build/broad_choice_test build/reading_composition_test build/wide_runtime_test build/broad_extract_test build/broad_polar_test build/discourse_expand_test build/wide_reading_test build/reading-expansion-test build/port-test build/value-test build/state-test build/chat-test build/modular-reading-test
+build/next_assertion_test: tests/next_assertion_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_discourse_activity_test: tests/next_discourse_activity_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_discourse_test: tests/next_discourse_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_infer_conditional_test: tests/next_infer_conditional_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_infer_test: tests/next_infer_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_relation_structured_test: tests/next_relation_structured_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_relation_test: tests/next_relation_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_partial_context_test: tests/next_partial_context_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_runtime_test: tests/next_runtime_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_relation_lists_test: tests/next_relation_lists_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_infer_state_test: tests/next_infer_state_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+build/next_discourse_dialogue_test: tests/next_discourse_dialogue_test.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+test: all build/next_relation_lists_test build/next_infer_state_test build/next_discourse_dialogue_test build/next_runtime_test build/next_partial_context_test build/next_assertion_test build/next_discourse_activity_test build/next_discourse_test build/next_infer_conditional_test build/next_infer_test build/next_relation_structured_test build/next_relation_test build/semantic_query_test build/explanation_composition_test build/partial_runtime_test build/raw_completion_test build/source_continuity_test build/semantic_views_runtime_test build/polar_semantic_graph_test build/document_semantics_test build/clause_views_test build/read_scope_test build/expanded_semantics_runtime_test build/polar_frame_test build/polar_verbframe_test build/semantic_retrieval_test build/discourse_reformulate_test build/report_projection_test build/request_forms_test build/reference_alignment_test build/polar_inference_test build/nominal_relations_test build/event_chain_test build/broad_choice_test build/reading_composition_test build/wide_runtime_test build/broad_extract_test build/broad_polar_test build/discourse_expand_test build/wide_reading_test build/reading-expansion-test build/port-test build/value-test build/state-test build/chat-test build/modular-reading-test
 	./build/port-test
 	./build/value-test
 	./build/state-test
@@ -131,5 +155,17 @@ test: all build/semantic_query_test build/explanation_composition_test build/par
 	./build/explanation_composition_test
 	./build/raw_completion_test
 	./build/partial_runtime_test
+	./build/next_assertion_test
+	./build/next_partial_context_test
+	./build/next_relation_lists_test
+	./build/next_infer_state_test
+	./build/next_discourse_dialogue_test
+	./build/next_runtime_test
+	./build/next_discourse_activity_test
+	./build/next_discourse_test
+	./build/next_infer_conditional_test
+	./build/next_infer_test
+	./build/next_relation_structured_test
+	./build/next_relation_test
 clean:
 	rm -rf build
