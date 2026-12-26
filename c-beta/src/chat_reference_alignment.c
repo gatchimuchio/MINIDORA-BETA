@@ -2,6 +2,7 @@
 #include "chat_internal.h"
 #include "chat_hds_meaning.h"
 #include "chat_exp5_ref_private.h"
+#include "chat_exp4_source_private.h"
 
 /* Independent source/question reference alignment. Resolve candidate
  * participants through grammatical roles and explicit type observations,
@@ -578,6 +579,98 @@ static bool hc_raw(HmGraph*g,const HmFrame*f,NDSpan s,const char*copy,size_t lim
     if(!hm_graph_add(g,&x))return false;
     *out=hm_graph_locate(g,&x);return true;
 }
+static bool hc_apply_frame(const Knowledge*k,HmGraph*g,const HmFrame*f,size_t raw,const HcWindow*prior,HcWindow*current,size_t unit,bool*barrier){
+    HcBinding bind[HM_ROLES]={0};size_t actor=SIZE_MAX,result=raw;bool unresolved=false,changed=false,ok=true;
+    for(size_t r=0;r<HM_ROLES;r++)if(hc_role(r)){
+        bind[r]=hc_bind(prior,f->role[r],f->tense,r==HM_SUBJECT?SIZE_MAX:actor);
+        if(bind[r].failed)ok=false;
+        if(r==HM_SUBJECT){if(bind[r].m)actor=bind[r].m->root;else actor=hc_mention_root(prior,hc_entity(f->role[r]));}
+    }
+    /* Non-reflexive argument and actor cannot be one referent.
+       A uniquely bound argument can disambiguate an otherwise
+       ambiguous actor through this relation, not textual recency. */
+    if(bind[HM_SUBJECT].ambiguous&&bind[HM_SUBJECT].ref){
+        for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive){
+            HcBinding actor_bind=hc_bind(prior,f->role[HM_SUBJECT],f->tense,bind[r].m->root);
+            if(actor_bind.failed){ok=false;break;}
+            if(actor_bind.m){bind[HM_SUBJECT]=actor_bind;break;}
+            free(actor_bind.value);
+        }
+    }
+    if(bind[HM_SUBJECT].m){
+        size_t selected=bind[HM_SUBJECT].m->root;
+        for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive&&bind[r].m->root==selected){
+            free(bind[r].value);bind[r]=hc_bind(prior,f->role[r],f->tense,selected);if(bind[r].failed)ok=false;
+        }
+    }
+    for(size_t r=0;r<HM_ROLES;r++){if(bind[r].ambiguous)unresolved=true;if(bind[r].value)changed=true;}
+    if(!unresolved&&changed&&ok){result=SIZE_MAX;ok=hc_derive(g,f,raw,bind,&result);}
+    if(!unresolved&&result!=SIZE_MAX&&ok)ok=hc_collect(k,current,prior,g,result,unit,bind);
+    else *barrier=true;
+    if(f->negative)*barrier=true;
+    for(size_t r=0;r<HM_ROLES;r++)free(bind[r].value);
+    return ok;
+}
+static bool hc_merge(HcWindow*prior,const HcWindow*current){
+    for(size_t j=0;j<current->n;j++){
+        for(size_t z=0;z<prior->n;z++)if(prior->m[z].root==current->m[j].root)prior->m[z].type=current->m[j].type;
+        if(!hc_push(prior,current->m[j]))return false;
+    }
+    return true;
+}
+/* A sequence of licensed grammar views has independently observed
+   clause roles. The reconstructed surfaces are parser-only; each
+   frame's source coordinate is the same original sentence occurrence.
+   Process explicit serial clauses in their written order. In particular,
+   an overt actor and theme can license pronouns in the next conjunct;
+   bound pronouns are never guessed from a later clause. */
+static bool hc_sequence(const Knowledge*k,HmGraph*g,NDSpan s,HcWindow*prior,size_t unit,bool*handled){
+    *handled=false;NrxTokens t=nrx_tokenize(s.a,s.z);
+    if(t.overflow||t.n<5||nrx_risky(&t))return true;
+    SX4Views views={0};bool ok=sx4_coord(k,&t,&views);
+    if(ok&&!views.count)ok=sx4_supplement(k,&t,&views);
+    if(!ok||views.limited||views.count<2){
+        for(size_t j=0;j<views.count;j++)free(views.text[j]);
+        return ok;
+    }
+    HmGraph local[SX4_MAX]={{0}};bool valid=true;
+    for(size_t j=0;j<views.count&&ok&&valid;j++){
+        DocGraph*d=NULL;local[j].body=views.text[j];
+        ok=doc_graph_build_observed(k,views.text[j],&d)&&hm_observe_docgraph(d,local+j);doc_graph_free(d);d=NULL;
+        /* A licensed single finite clause may require the complete
+           lexical parser (e.g. an irregular verb). A second parse of
+           this isolated clause cannot import another document sentence. */
+        if(ok&&!local[j].limited&&!local[j].n){
+            ok=doc_graph_build(k,views.text[j],&d)&&hm_observe_docgraph(d,local+j);doc_graph_free(d);
+        }
+        if(local[j].limited||!local[j].n)valid=false;
+        for(size_t z=0;z<local[j].n&&valid;z++){const HmFrame*f=local[j].v+z;
+            if(!hc_plain(f)||f->projection||f->derived||f->negative||!f->role[HM_SUBJECT])valid=false;
+        }
+    }
+    if(ok&&valid){
+        *handled=true;
+        char*proof=nd_slice(s);if(!proof)ok=false;
+        bool barrier=false;HcWindow running=*prior;
+        for(size_t j=0;j<views.count&&ok&&!barrier;j++){
+            HcWindow current={0};
+            for(size_t z=0;z<local[j].n&&ok&&!barrier;z++){
+                HmFrame f=local[j].v[z];f.source=proof;f.source_positioned=true;f.source_offset=(size_t)(s.a-g->body);f.projection=true;
+                ok=hm_graph_add(g,&f);
+                size_t raw=ok?hm_graph_locate(g,&f):SIZE_MAX;
+                if(raw==SIZE_MAX){barrier=true;break;}
+                ok=hc_apply_frame(k,g,&f,raw,&running,&current,unit,&barrier);
+            }
+            if(current.limited||running.limited){barrier=true;break;}
+            if(ok&&!barrier)ok=hc_merge(&running,&current);
+        }
+        if(ok&&!barrier&&!running.limited)*prior=running;
+        else *prior=(HcWindow){0};
+        free(proof);
+    }
+    for(size_t j=0;j<views.count;j++){hm_graph_free(local+j);free(views.text[j]);}
+    return ok;
+}
 static bool hc_quote_next(const char**cursor,const char*end,NDSpan*out){
     const char*p=*cursor;
     while(p<end){
@@ -619,6 +712,9 @@ bool hm_expand_source_continuity(const Knowledge*k,HmGraph*g){
         prev=s;hc_prune(&prior,unit);
         while(quoted&&quote.z<=s.a)quoted=hc_quote_next(&qp,end,&quote);
         if((quoted&&quote.a<s.z&&s.a<quote.z)||s.z-s.a>1800||!r5_assertive(s)){prior=(HcWindow){0};continue;}
+        bool coordinated=false;ok=hc_sequence(k,g,s,&prior,unit,&coordinated);
+        if(!ok)return false;
+        if(coordinated)continue;
         char*copy=nd_slice(s);if(!copy)return false;
         DocGraph*d=NULL;HmGraph local={.body=copy};
         ok=doc_graph_build(k,copy,&d)&&hm_observe_docgraph(d,&local);doc_graph_free(d);
@@ -630,35 +726,7 @@ bool hm_expand_source_continuity(const Knowledge*k,HmGraph*g){
             }
             plain_seen=true;only_views=false;
             size_t raw=SIZE_MAX;ok=hc_raw(g,&f,s,copy,before,&raw);if(!ok||raw==SIZE_MAX){barrier=true;break;}
-            HcBinding bind[HM_ROLES]={0};size_t actor=SIZE_MAX,result=raw;bool unresolved=false,changed=false;
-            for(size_t r=0;r<HM_ROLES;r++)if(hc_role(r)){
-                bind[r]=hc_bind(&prior,f.role[r],f.tense,r==HM_SUBJECT?SIZE_MAX:actor);
-                if(bind[r].failed)ok=false;
-                if(r==HM_SUBJECT){if(bind[r].m)actor=bind[r].m->root;else actor=hc_mention_root(&prior,hc_entity(f.role[r]));}
-            }
-            /* Non-reflexive argument and actor cannot be one referent.
-               A uniquely bound argument can disambiguate an otherwise
-               ambiguous actor through this relation, not textual recency. */
-            if(bind[HM_SUBJECT].ambiguous&&bind[HM_SUBJECT].ref){
-                for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive){
-                    HcBinding actor_bind=hc_bind(&prior,f.role[HM_SUBJECT],f.tense,bind[r].m->root);
-                    if(actor_bind.failed){ok=false;break;}
-                    if(actor_bind.m){bind[HM_SUBJECT]=actor_bind;break;}
-                    free(actor_bind.value);
-                }
-            }
-            if(bind[HM_SUBJECT].m){
-                size_t selected=bind[HM_SUBJECT].m->root;
-                for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive&&bind[r].m->root==selected){
-                    free(bind[r].value);bind[r]=hc_bind(&prior,f.role[r],f.tense,selected);if(bind[r].failed)ok=false;
-                }
-            }
-            for(size_t r=0;r<HM_ROLES;r++){if(bind[r].ambiguous)unresolved=true;if(bind[r].value)changed=true;}
-            if(!unresolved&&changed&&ok){result=SIZE_MAX;ok=hc_derive(g,&f,raw,bind,&result);}
-            if(!unresolved&&result!=SIZE_MAX&&ok)ok=hc_collect(k,&current,&prior,g,result,unit,bind);
-            else barrier=true;
-            if(f.negative)barrier=true;
-            for(size_t r=0;r<HM_ROLES;r++)free(bind[r].value);
+            ok=hc_apply_frame(k,g,&f,raw,&prior,&current,unit,&barrier);
         }
         /* A restrictive relative observation can be the only explicit
            finite source view. Reuse its exact original position, rather
@@ -674,10 +742,7 @@ bool hm_expand_source_continuity(const Knowledge*k,HmGraph*g){
         }
         hm_graph_free(&local);free(copy);
         if(barrier||current.limited){prior=(HcWindow){0};continue;}
-        for(size_t j=0;j<current.n&&ok;j++){
-            for(size_t z=0;z<prior.n;z++)if(prior.m[z].root==current.m[j].root)prior.m[z].type=current.m[j].type;
-            ok=hc_push(&prior,current.m[j]);
-        }
+        ok=ok&&hc_merge(&prior,&current);
         if(prior.limited)prior=(HcWindow){0};
     }
     return ok&&hc_quarantine(g,before);

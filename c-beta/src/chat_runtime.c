@@ -2058,6 +2058,12 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    if(ok&&en&&!e->n&&!rd.conflict&&!rd.blocked&&!identity_stop&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_polar_growth(&c->knowledge,doc->text,question,e,&projected_polar);
+        if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};}
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2188,7 +2194,10 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
                 else index->meaning_legacy_different++;
             }else index->meaning_legacy_different++;
         }
-        bool correction=ok&&hm_reference_correction(index,&common,polar,conflict,legacy_reply.text);
+        bool complete_chain=ok&&index->meaning_complete_operation&&common.n==1&&!conflict&&
+            common.e[0].version&&chat_equal(common.e[0].version,"hds-relation-chain-v1")&&
+            hm_source_valid(doc->text,common.e[0].document);
+        bool correction=ok&&(hm_reference_correction(index,&common,polar,conflict,legacy_reply.text)||complete_chain);
         evidence_free(&common);
         if(correction){
             ok=scoped_read_answer(c,input,question,doc,index,events,reply,true,legacy_reply.text);

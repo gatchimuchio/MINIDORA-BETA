@@ -51,6 +51,29 @@ static HmcFragment fragment(const char *question){
         else if(!strcmp(w[a].key,"who")){f.ask=HM_SUBJECT;f.person=true;}
         if(f.ask>=0){f.kind=HMC_NEW_ASK;return f;}
     }
+    /* Explicit stranded/initial prepositions are role operators, not a
+       generic place question. They retain the existing event identity. */
+    if(z==a+2){
+        const char *prep=w[a].key,*wh=w[a+1].key;
+        if(!strcmp(prep,"to")&&ND_IS(wh,"who","whom")){f.ask=HM_RECIPIENT;f.person=true;}
+        else if(!strcmp(prep,"from")&&!strcmp(wh,"where"))f.ask=HM_ORIGIN;
+        else if(!strcmp(prep,"to")&&!strcmp(wh,"where"))f.ask=HM_DESTINATION;
+        else if(!strcmp(prep,"for")&&!strcmp(wh,"what"))f.ask=HM_PURPOSE;
+        else if(!strcmp(prep,"about")&&!strcmp(wh,"what"))f.ask=HM_TOPIC;
+        if(f.ask>=0){f.kind=HMC_NEW_ASK;return f;}
+    }
+    if(z==a+2&&!strcmp(w[a].key,"what")&&!strcmp(w[a+1].key,"with")){
+        f.ask=HM_INSTRUMENT;f.kind=HMC_NEW_ASK;return f;
+    }
+    if(z==a+2&&!strcmp(w[a].key,"what")&&!strcmp(w[a+1].key,"for")){
+        f.ask=HM_PURPOSE;f.kind=HMC_NEW_ASK;return f;
+    }
+    if(z==a+2&&ND_IS(w[a].key,"who","whom")&&!strcmp(w[a+1].key,"to")){
+        f.ask=HM_RECIPIENT;f.person=true;f.kind=HMC_NEW_ASK;return f;
+    }
+    if(z==a+2&&!strcmp(w[a].key,"where")&&ND_IS(w[a+1].key,"from","to")){
+        f.ask=!strcmp(w[a+1].key,"from")?HM_ORIGIN:HM_DESTINATION;f.kind=HMC_NEW_ASK;return f;
+    }
     /* A continuation explicitly introduced by "about"/a conjunction can
        designate a replacement participant, but not silently replace a
        predicate, temporal condition, or a different explicit participant. */
@@ -71,6 +94,16 @@ static HmcFragment fragment(const char *question){
         f.kind=HMC_PARALLEL;f.preserve_ask=true;f.participant=(NDSpan){w[a].s.a,w[n-1].s.z};
     }
     return f;
+}
+/* Keep the topic across a role request even when a compatibility lane
+ * chooses the established surface rendering of its answer. No new
+ * participant is introduced by these fragments. */
+bool hm_context_role_fragment(const char *question){
+    if(!question)return false;
+    if(fragment(question).kind==HMC_NEW_ASK)return true;
+    NDWord w[8];size_t n=nd_words(nd_question(nd_text(question)),w,8),a=0;
+    if(n&&ND_IS(w[0].key,"and","also"))a++;
+    return n==a+2&&!strcmp(w[a].key,"with")&&!strcmp(w[a+1].key,"what");
 }
 static bool inherit_previous(const HmGraph *g,const HmRequest *old,const HmFrame *event,
                              const HmcAccepted *a,int next_ask,HmRequest *q,ChatBuf *proof){
@@ -186,7 +219,8 @@ static bool event_demonstrative(const HmGraph *g,const HmRequest *q){
     if(!q->frame.predicate||q->ask<0||q->ask>=HM_ROLES||
        q->polar||q->open||q->count||q->class_name||q->measure||
        q->frame.negative||q->frame.modal||q->frame.qualifier)return false;
-    if(q->ask!=HM_CAUSE&&q->ask!=HM_TIME&&q->ask!=HM_PLACE&&q->ask!=HM_MANNER)return false;
+    if(q->ask!=HM_CAUSE&&q->ask!=HM_TIME&&q->ask!=HM_PLACE&&q->ask!=HM_MANNER&&
+       q->ask!=HM_INSTRUMENT&&q->ask!=HM_PURPOSE&&q->ask!=HM_ORIGIN&&q->ask!=HM_DESTINATION)return false;
     bool happen=hmc_same(q->frame.predicate,"happen")||hmc_same(q->frame.predicate,"occur");
     bool perform=hmc_same(q->frame.predicate,"do");
     if(!happen&&!perform)return false;
@@ -290,5 +324,57 @@ bool hm_context_requests(const Knowledge *k,const ReadIndex *i,const HmGraph *g,
     bool ok=hm_request_docgraph(k,doc,i->recent_question,&prior);
     HmcAccepted a=hmc_accepted(i,g);
     if(ok)ok=hmc_context_apply(k,g,&prior,&a,question,out);
-    hm_requests_free(&prior);return ok;
+    hm_requests_free(&prior);
+    /* An unanswered role-only follow-up does not discard the last proved
+       operation. Recover that exact event if the current question is a
+       different role-only request and the explicit source-local topic
+       still agrees. An intervening explicit topic or unadopted referent
+       cannot restore an older event. */
+    HmcFragment prev=fragment(i->recent_question),next=fragment(question);
+    if(!ok||out->n||a.accepted||a.ambiguous||i->hard_limited||!i->accepted.complete||
+       !i->accepted.n||!i->question_focus||prev.kind!=HMC_NEW_ASK||next.kind!=HMC_NEW_ASK||
+       prev.ask==next.ask||next.negative_only)return ok;
+    /* Resolve a trailing run of accepted role fragments back to its
+       explicit source-backed antecedent. Those fragments identify the
+       same event only if each retained proof covers that occurrence. */
+    size_t base=i->accepted.n;
+    for(;base;base--){
+        const ResultItem*r=i->accepted.items+base-1;
+        if(r->kind!=RESULT_SOURCE_ANSWER||!r->supplied||!r->subject||!r->value||!r->document||
+           !hm_source_valid(g->body,r->document)||strlen(r->subject)>2048)return true;
+        if(!hm_context_role_fragment(r->subject))break;
+    }
+    if(!base)return true;
+    const ResultItem *last=i->accepted.items+base-1;
+    /* Archive is insertion ordered, not a last-use LRU. Restrict to a
+       unique matching event, and reject even an earlier competing event
+       involving this same topic. */
+    HmRequests old={0};ok=hm_request_docgraph(k,doc,last->subject,&old);
+    HmcAccepted adopted={.answer=last->value,.proof=last->document,.accepted=true};
+    const HmFrame *anchor=NULL;
+    for(size_t j=0;j<old.n&&ok;j++){
+        const HmFrame *e=hmc_event(k,g,old.v+j,&adopted);
+        if(!e||!hmc_same(i->question_focus,e->role[HM_SUBJECT]))continue;
+        if(anchor&&anchor!=e){anchor=NULL;break;}anchor=e;
+    }
+    for(size_t j=base;j<i->accepted.n&&anchor;j++){
+        const ResultItem*r=i->accepted.items+j;
+        if(!hm_source_valid(r->document,anchor->source)){anchor=NULL;break;}
+    }
+    if(anchor){
+        for(size_t j=0;j+1<base&&anchor&&ok;j++){
+            const ResultItem*r=i->accepted.items+j;
+            if(r->kind!=RESULT_SOURCE_ANSWER||!r->supplied||!r->subject||!r->value||!r->document||
+               !hm_source_valid(g->body,r->document))continue;
+            HmRequests other={0};ok=hm_request_docgraph(k,doc,r->subject,&other);
+            HmcAccepted candidate={.answer=r->value,.proof=r->document,.accepted=true};
+            for(size_t m=0;m<other.n;m++){
+                const HmFrame*e=hmc_event(k,g,other.v+m,&candidate);
+                if(e&&e!=anchor&&hmc_same(i->question_focus,e->role[HM_SUBJECT])){anchor=NULL;break;}
+            }
+            hm_requests_free(&other);
+        }
+        if(ok&&anchor)ok=hmc_context_apply(k,g,&old,&adopted,question,out);
+    }
+    hm_requests_free(&old);return ok;
 }

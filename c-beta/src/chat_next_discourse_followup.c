@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "chat_next_discourse.h"
+#include "chat_exp_context_private.h"
 
 /* 先行採用回答の根拠・問い・補集合を保持する。
  * 「ほかには？」は話題を新規生成する要求ではない。同一疑問の
@@ -96,11 +96,204 @@ static bool ndf_sentence_risk(NDSpan s){
     }
     return false;
 }
+
+/* 対話履歴の再参照。質問の主体と回答の座標を区別し、採用回答の
+ * 役割・出現順・原文を一緒に保存する。資料中の出現順に置換しない。 */
+typedef enum {NDA_NONE,NDA_PERSON,NDA_THING,NDA_PLACE,NDA_TIME} NDAType;
+typedef enum {NDA_FIRST,NDA_SECOND,NDA_THIRD,NDA_LAST,NDA_OTHER,NDA_UNIQUE} NDASelect;
+typedef struct {NDAType type;NDASelect select;size_t a,z;bool valid;} NDARef;
+typedef struct {const ResultItem *item;NDSpan value;} NDAItem;
+static size_t ndfa_lead(const NDWord*w,size_t n){return n&&ND_IS(w[0].key,"and","also")?1:0;}
+static NDAType ndfa_type(const char*s){
+    if(ND_IS(s,"person","individual","man","woman","character","participant"))return NDA_PERSON;
+    if(ND_IS(s,"item","object","thing","artifact"))return NDA_THING;
+    if(ND_IS(s,"place","location","city"))return NDA_PLACE;
+    if(ND_IS(s,"time","date","day"))return NDA_TIME;
+    return NDA_NONE;
+}
+static bool ndfa_mention(const char*s){return ND_IS(s,"mentioned","discussed","identified","named","answered");}
+static NDARef ndfa_reference(const NDWord*w,size_t n){
+    NDARef out={0};
+    if(!n||(!ec_wh(w[0].key)&&!ec_aux(w[0].key)))return out;
+    for(size_t j=1;j+2<n;j++)if(!strcmp(w[j].key,"the")){
+        size_t a=j+1;NDASelect select=NDA_UNIQUE;bool marker=false;
+        if(ND_IS(w[a].key,"first","second","third","last","other","earlier","previous")){
+            if(!strcmp(w[a].key,"first"))select=NDA_FIRST;
+            else if(!strcmp(w[a].key,"second"))select=NDA_SECOND;
+            else if(!strcmp(w[a].key,"third"))select=NDA_THIRD;
+            else if(!strcmp(w[a].key,"last"))select=NDA_LAST;
+            else if(!strcmp(w[a].key,"other"))select=NDA_OTHER;
+            else select=NDA_UNIQUE;
+            a++;
+        }
+        if(a+1<n&&ND_IS(w[a].key,"previously","earlier")&&ndfa_mention(w[a+1].key)){marker=true;a+=2;}
+        if(a>=n)continue;
+        NDAType type=ndfa_type(w[a].key);
+        /* Generic 'first person' can mean source order rather than
+           dialogue order. Require an explicit dialogue mention marker. */
+        if(!type)continue;
+        size_t z=a+1;
+        if(z+1<n&&ND_IS(w[z].key,"you","we")&&ndfa_mention(w[z+1].key)){z+=2;marker=true;}
+        else if(z+1<n&&ndfa_mention(w[z].key)&&ND_IS(w[z+1].key,"earlier","before","previously")){z+=2;marker=true;}
+        if(!marker)continue;
+        if(out.valid)return (NDARef){0};
+        out=(NDARef){.type=type,.select=select,.a=j,.z=z,.valid=true};
+        j=z-1;
+    }
+    return out;
+}
+static bool ndfa_value(const Knowledge*k,const char*b,const ResultItem*r,NDAType type,NDSpan*out){
+    if(r->kind!=RESULT_SOURCE_ANSWER||!r->supplied||!r->subject||!r->value||!r->document||
+       !*r->value||strlen(r->value)>240||strlen(r->document)>EC_PROOF_LIMIT||!nd_proof_in(b,r->document))return false;
+    ECPrior p={.question=r->subject,.answer=r->value,.proof=r->document,.accepted=true};
+    NDWord w[EC_LIMIT],answer[EC_LIMIT];size_t n=nd_words(nd_question(nd_text(r->subject)),w,EC_LIMIT),a=ndfa_lead(w,n);
+    if(a>=n)return false;
+    NDSpan value=nd_question(nd_text(r->value));size_t m=nd_words(value,answer,EC_LIMIT);
+    if(!m)return false;
+    if(type==NDA_PLACE||type==NDA_TIME){
+        if(strcmp(w[a].key,type==NDA_PLACE?"where":"when"))return false;
+        /* The place/time may have an explicit preposition already; the
+           receiving question owns that syntactic role. Keep its value. */
+        if(m>1&&ec_prep(answer[0].key)){value.a=answer[1].s.a;answer[0]=answer[1];m=nd_words(value,answer,EC_LIMIT);}
+        if(!m||(!ndf_entity(r->value)&&type!=NDA_TIME))return false;
+    }else{
+        if(type==NDA_PERSON&&!ND_IS(w[a].key,"who","whom"))return false;
+        if(type==NDA_THING&&!ND_IS(w[a].key,"what","which"))return false;
+        ECEntity e={0};
+        if(!ec_accepted_entity(&p,k,b,&e))return false;
+        if(type==NDA_THING&&(e.type==EC_HUMAN||e.type==EC_UNKNOWN))return false;
+        if(type==NDA_PERSON&&e.type==EC_INANIMATE)return false;
+        value=e.text;
+    }
+    if(!ec_literal(nd_text(r->document),value))return false;
+    *out=value;return true;
+}
+static bool ndfa_same_span(NDSpan a,NDSpan b){return ec_exact(a,b);}
+static bool ndfa_unique(const NDAItem*v,size_t n,NDSpan s){
+    for(size_t j=0;j<n;j++)if(ndfa_same_span(v[j].value,s))return false;
+    return true;
+}
+static bool ndfa_join_proofs(const NDAItem*v,size_t n,ChatBuf*proof){
+    for(size_t j=0;j<n;j++){
+        if(proof->s&&strstr(proof->s,v[j].item->document))continue;
+        if(!ec_proof_append(proof,nd_text(v[j].item->document)))return false;
+    }
+    return true;
+}
+static bool ndf_archive_reference(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*p){
+    if(!i||!i->accepted.complete||i->hard_limited||!i->accepted.n||strlen(q)>1024)return true;
+    NDWord w[EC_LIMIT];size_t n=nd_words(nd_question(nd_text(q)),w,EC_LIMIT),a=ndfa_lead(w,n);
+    if(a>=n)return true;
+    NDARef r=ndfa_reference(w+a,n-a);if(!r.valid)return true;r.a+=a;r.z+=a;
+    NDAItem items[RESULT_MAX]={0};size_t count=0;
+    for(size_t j=0;j<i->accepted.n;j++){
+        const ResultItem*x=i->accepted.items+j;NDSpan val={0};
+        /* A missing source proof is an incomplete archive observation,
+           never permission to make a later answer the first member. */
+        if(x->kind==RESULT_SOURCE_ANSWER&&x->supplied&&(!x->document||!nd_proof_in(b,x->document)))return true;
+        if(!ndfa_value(k,b,x,r.type,&val))continue;
+        if(!ndfa_unique(items,count,val)){
+            /* An indefinite object of the same description at another
+               occurrence may be a distinct entity; do not collapse it. */
+            if(r.type==NDA_THING)for(size_t l=0;l<count;l++){
+                if(ndfa_same_span(items[l].value,val)&&!chat_equal(items[l].item->document,x->document))return true;
+            }
+            continue;
+        }
+        if(count==RESULT_MAX)return true;
+        items[count++]=(NDAItem){x,val};
+    }
+    if(!count)return true;
+    size_t selected=0;
+    if(r.select==NDA_SECOND){if(count<2)return true;selected=1;}
+    else if(r.select==NDA_THIRD){if(count<3)return true;selected=2;}
+    else if(r.select==NDA_LAST||r.select==NDA_OTHER){
+        /* Actual recent question must be the selected typed answer —
+           archive insertion order does not encode the last repeat. */
+        size_t recent=count;
+        /* Read the matching latest accepted question even when the same
+           entity was already mentioned through another earlier query. */
+        for(size_t j=0;j<i->accepted.n;j++){
+            const ResultItem*x=i->accepted.items+j;NDSpan value={0};
+            if(!chat_equal(x->subject,i->recent_question)||!chat_equal(x->value,i->recent_answer)||
+               !ndfa_value(k,b,x,r.type,&value))continue;
+            for(size_t l=0;l<count;l++)if(ndfa_same_span(items[l].value,value))recent=l;
+        }
+        if(recent==count)return true;
+        if(r.select==NDA_OTHER){if(count!=2)return true;selected=recent^1u;}else selected=recent;
+    }else if(r.select==NDA_UNIQUE&&count!=1)return true;
+    /* A qualifier naming a type must be established, not flattened into
+       another class. 'City' and 'character' are narrower than place and
+       person; only the general type names are accepted here. */
+    for(size_t j=r.a;j<r.z;j++)if(ND_IS(w[j].key,"man","woman","city","character","artifact"))return true;
+    ChatBuf expanded={0},proof={0};
+    bool ok=ndfa_join_proofs(items,count,&proof);
+    if(ok&&(proof.n>EC_PROOF_LIMIT||!nd_proof_in(b,proof.s))){free(proof.s);return true;}
+    if(ok)ok=cb_addn(&expanded,w[a].s.a,(size_t)(w[r.a].s.a-w[a].s.a))&&
+       ec_add_name(&expanded,items[selected].value)&&cb_add(&expanded,w[r.z-1].s.z);
+    if(ok)ok=ec_take_read(k,b,expanded.s,nd_text(proof.s),out,p);
+    free(expanded.s);free(proof.s);return ok;
+}
+
+/* A requested complement cardinality makes a set result, not a choice
+ * among independently proved additional members. Only an explicit
+ * finite count licenses more than the existing unique 'else' result. */
+static size_t ndf_requested_count(const NDPrior*prior,const char*q){
+    NDWord w[EC_LIMIT];size_t n=nd_words(nd_question(nd_text(q)),w,EC_LIMIT),a=ndfa_lead(w,n);
+    if(a+5!=n||!ND_IS(w[a+1].key,"are","were")||strcmp(w[a+2].key,"the")||strcmp(w[a+3].key,"other"))return 0;
+    const char *head=prior->words[0].key;
+    if(strcmp(w[a].key,head)&&!(ND_IS(head,"what","which")&&ND_IS(w[a].key,"what","which")))return 0;
+    static const char*const numbers[]={"two","three","four","five","six","seven","eight"};
+    if(strlen(w[a+4].key)==1&&w[a+4].key[0]>='2'&&w[a+4].key[0]<='8')return (size_t)(w[a+4].key[0]-'0');
+    for(size_t j=0;j<sizeof numbers/sizeof *numbers;j++)if(!strcmp(w[a+4].key,numbers[j]))return j+2;
+    return 0;
+}
+static bool ndf_complement(const Knowledge*k,const char*body,const NDPrior*prior,size_t expected,Evidence*out){
+    const char*cur=body,*end=body+strlen(body);NDSpan s;
+    char*values[8]={0};char*proofs[8]={0};size_t n=0,units=0;bool complete=true,ok=true;
+    while(ok&&complete&&nd_next_sentence(&cur,end,&s)){
+        if(++units>ND_UNIT_LIMIT){complete=false;break;}
+        if((size_t)(s.z-s.a)>4096||ndf_sentence_risk(s))continue;
+        char*line=nd_slice(s);if(!line){ok=false;break;}
+        Evidence e={0};
+        ok=reading_semantic_retrieval(k,line,prior->question,&e);
+        if(ok&&e.n==1&&e.e[0].value&&ndf_entity(e.e[0].value)&&nd_proof_in(line,e.e[0].document)&&
+           nd_text_contains(s,nd_text(e.e[0].value))&&!ndf_same(prior->value,e.e[0].value)){
+            bool same=false;for(size_t j=0;j<n;j++)if(ndf_same(values[j],e.e[0].value))same=true;
+            if(!same){
+                if(n==expected||n==8)complete=false;
+                else{values[n]=chat_dup(e.e[0].value);proofs[n]=chat_dup(e.e[0].document);ok=values[n]&&proofs[n];n++;}
+            }else if(ND_IS(prior->words[0].key,"what","which")){
+                /* Even if a renderer omitted the indefinite article,
+                   separate descriptions need not identify one object. */
+                for(size_t j=0;j<n;j++)if(ndf_same(values[j],e.e[0].value)&&
+                    !chat_equal(proofs[j],e.e[0].document))complete=false;
+            }
+        }else if(ok&&e.n>1)complete=false;
+        evidence_free(&e);free(line);
+    }
+    if(ok&&complete&&n==expected){
+        ChatBuf answer={0},proof={0};ok=cb_add(&proof,prior->proof);
+        for(size_t j=0;j<n&&ok;j++){
+            if(j)ok=cb_add(&answer,j+1==n?" and ":", ");
+            if(ok)ok=cb_add(&answer,values[j]);
+            if(ok&&!strstr(proof.s,proofs[j]))ok=cb_add(&proof,"\n")&&cb_add(&proof,proofs[j]);
+        }
+        if(ok&&proof.n<=EC_PROOF_LIMIT&&nd_proof_in(body,proof.s))
+            ok=evidence_add(out,answer.s,"採用値を除く明示個数の集合",proof.s,"reading-next-discourse-complement-v1");
+        free(answer.s);free(proof.s);
+    }
+    for(size_t j=0;j<n;j++){free(values[j]);free(proofs[j]);}return ok;
+}
 bool reading_next_discourse_followup(const Knowledge*k,const char*body,const ReadIndex*idx,const char*q,Evidence*out,bool*polar){
     if(!k||!body||!q||!out||!polar||out->n)return true;
     *polar=false;
+    if(!ndf_archive_reference(k,body,idx,q,out,polar))return false;
+    if(out->n)return true;
     NDPrior prior;
     if(!ndf_prior(idx,body,&prior)||!ndf_entity(prior.value))return true;
+    size_t requested=ndf_requested_count(&prior,q);
+    if(requested)return ndf_complement(k,body,&prior,requested,out);
     NDFRequest r=ndf_request(&prior,q);
     if(r.kind==NDF_NONE)return true;
     if(r.kind==NDF_CONFIRM){

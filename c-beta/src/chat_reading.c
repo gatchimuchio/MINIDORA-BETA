@@ -5542,7 +5542,7 @@ bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const cha
     char*topic=chat_is_english(question)?question_topic(k,body,question):NULL;
     if(topic){free(index->question_focus);index->question_focus=topic;}
     else{
-        SpanWord w[96];size_t n=span_words(question,w,96);bool reference=n==1;
+        SpanWord w[96];size_t n=span_words(question,w,96);bool reference=n==1||hm_context_role_fragment(question);
         /* Preserve the explicitly identified discourse subject only
            across a pronominal/elliptical continuation. */
         for(size_t j=0;j<n&&j<5;j++)if(pronoun(w[j].stem)||span_raw_is(w+j,"his")||span_raw_is(w+j,"her")||span_raw_is(w+j,"its")||span_raw_is(w+j,"their"))reference=true;

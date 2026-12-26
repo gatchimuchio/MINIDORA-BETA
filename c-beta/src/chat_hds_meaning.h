@@ -87,6 +87,7 @@ bool hm_relation_view(const Knowledge*,const HmFrame*,HmFrame*);
    coordinates. May append source-proven explicit request hypotheses. */
 bool hm_project_requests(const Knowledge*,const HmGraph*,const HmRequests*,Evidence*,bool*,bool*);
 bool hm_context_requests(const Knowledge*,const ReadIndex*,const HmGraph*,const DocGraph*,const char*,HmRequests*);
+bool hm_context_role_fragment(const char*);
 /* Meaning operation bridge: graph and typed query hypotheses -> proof candidates. */
 bool hm_reading_query(const Knowledge*,const char*,ReadIndex*,const EventGraph*,const char*,Evidence*,bool*,bool*);
 /* Nominal observations and owner/property/value transformations. */
@@ -134,6 +135,9 @@ bool hm_lists_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool
 bool hm_count_list_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_conjunction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_relation_chain_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_polar_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool reading_polar_growth(const Knowledge*,const char*,const char*,Evidence*,bool*);
 bool hm_observe_space(const Knowledge*,const char*,HmGraph*);
 bool hm_space_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_observe_spatial(const Knowledge*,const char*,HmGraph*);

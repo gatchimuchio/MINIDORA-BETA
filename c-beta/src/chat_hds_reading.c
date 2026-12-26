@@ -48,6 +48,50 @@ static bool literal_reference(const char*s,HmRole r){
     for(size_t j=0;v[j];j++)if(chat_equal(s,v[j]))return true;
     return false;
 }
+/* A clause projected at an exact original region is an independent role
+   observation. Refute old spans only on a verified requested coordinate. */
+static bool correction_prefix(const char*a,const char*b,size_t n){
+    for(size_t j=0;j<n;j++)if(tolower((unsigned char)a[j])!=tolower((unsigned char)b[j]))return false;
+    return true;
+}
+static bool correction_action(const char*a,const char*b){
+    if(!a||!b)return false;
+    if(hm_same(a,b))return true;
+    /* Old projection may have omitted the aspect auxiliary. */
+    const char*z=strchr(b,' ');
+    return z&&hm_same(a,z+1);
+}
+static bool source_role_correction(const HmGraph*g,const HmContextState*s,const HmFrame*f,int ask,const char*old){
+    if(!f->projection||!f->source_positioned)return false;
+    bool bound=false;
+    for(size_t j=0;j<s->requests.n;j++){
+        const HmRequest*q=s->requests.v+j;const HmFrame*x=&q->frame;
+        if(q->ask!=ask||q->polar||q->open||q->count||q->measure||q->edge_query||!x->predicate||
+           !chat_equal(x->predicate,f->predicate)||x->scope!=f->scope||
+           (x->tense!=HM_TENSE_ANY&&x->tense!=f->tense)||(x->aspect&~HM_PASSIVE)!=(f->aspect&~HM_PASSIVE))continue;
+        bool same=true;
+        for(size_t h=0;h<HM_ROLES;h++)if((int)h!=ask&&x->role[h]&&!hm_same(x->role[h],f->role[h]))same=false;
+        if(same)bound=true;
+    }
+    if(!bound)return false;
+    for(size_t r=0;r<HM_ROLES;r++)if((int)r!=ask&&f->role[r]&&!literal_reference(f->role[r],(HmRole)r)&&
+        hm_same(role_content(f->role[r],(HmRole)r),old))return true;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(x==f||x->scope!=HM_ASSERT||x->negative||x->speech||x->qualifier||x->relation!=HM_PREDICATE||
+           !x->source_positioned||x->source_offset!=f->source_offset||strcmp(x->source,f->source)||
+           chat_equal(f->predicate,x->predicate)||!hm_same(f->role[HM_SUBJECT],x->role[HM_SUBJECT]))continue;
+        if(correction_action(old,x->action)||(x->role[ask]&&hm_same(role_content(x->role[ask],(HmRole)ask),old)))return true;
+        /* The old answer crossed the object/matrix-verb boundary. */
+        if(ask==HM_OBJECT&&f->role[ask]&&x->action){
+            const char*v=f->role[ask];if(!strncmp(v,"the ",4))v+=4;
+            size_t n=strlen(v),tail=strlen(old)>n?strlen(old+n+1):0;
+            if(tail&&old[n]==' '&&correction_prefix(v,old,n)&&strlen(x->action)>=tail&&
+               correction_prefix(old+n+1,x->action,tail)&&(!x->action[tail]||isspace((unsigned char)x->action[tail])))return true;
+        }
+    }
+    return false;
+}
 /* Replace a compatibility answer only on a positive role correction
    proof. The original referent and the incorrect other role must both
    belong to the same independently verified source event. */
@@ -65,10 +109,11 @@ bool hm_reference_correction(const ReadIndex*i,const Evidence*e,bool polar,bool 
     for(size_t j=0;j<g->n;j++){
         const HmFrame*f=g->v+j;
         if(f->relation!=HM_PREDICATE||f->scope!=HM_ASSERT||f->negative||f->speech||
-           !f->projection||!f->derived||!f->source_positioned||f->qualifier||
-           f->parent[0]>=j||f->parent[1]>=j||!f->role[ask]||
+           !f->projection||!f->source_positioned||f->qualifier||!f->role[ask]||
            !hm_same(role_content(f->role[ask],(HmRole)ask),role_content(e->e[0].value,(HmRole)ask))||
            !hm_source_valid(e->e[0].document,f->source))continue;
+        if(source_role_correction(g,s,f,ask,old))return true;
+        if(!f->derived||f->parent[0]>=j||f->parent[1]>=j)continue;
         const HmFrame*raw=g->v+f->parent[0];
         if(!hm_same(raw->predicate,f->predicate)||!literal_reference(raw->role[ask],(HmRole)ask))continue;
         for(size_t r=0;r<HM_ROLES;r++){
@@ -155,8 +200,8 @@ static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Ev
     static const HmSurfaceOp ops[]={hm_quantity_surface_project,hm_compare_surface_project,hm_causal_project,hm_logic_project,
           hm_conditional_project,hm_time_project,hm_frequency_project,
           hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project,
-          hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project};
-    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project};
+          hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project,hm_polar_growth_project};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project};
     const HmSurfaceOp*actions=composite?compound:ops;
     size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;

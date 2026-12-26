@@ -126,8 +126,15 @@ static bool remap_view(const Knowledge*k,HmGraph*g,const char*v,const char*a,con
         f.source_offset=(size_t)(a-g->body);
         bool duplicate=false;
         for(size_t h=0;h<g->n;h++){
-            const HmFrame*x=g->v+h;
-            if(x->source&&!strcmp(x->source,proof)&&close_frame(&f,x)){
+            HmFrame*x=g->v+h;
+            if(x->derived||!x->source||strcmp(x->source,proof)||!close_frame(&f,x))continue;
+            if(x->source_positioned){
+                if(x->source_offset==f.source_offset){duplicate=true;break;}
+            }else if(strstr(g->body,proof)==a&&!strstr(a+1,proof)){
+                /* Independently replicated exact projection certifies
+                   the old parser's single occurrence. Repeated identical
+                   text cannot certify an arbitrary old occurrence. */
+                x->source_positioned=true;x->source_offset=f.source_offset;
                 duplicate=true;break;
             }
         }
