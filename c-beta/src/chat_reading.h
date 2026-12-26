@@ -23,7 +23,8 @@ typedef struct {
     char *recent_question,*recent_answer,*question_focus;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
-    bool limited;
+    bool limited;       /* existing observation index is incomplete */
+    bool hard_limited;  /* actual source/index capacity exhausted */
 } ReadIndex;
 typedef struct {bool handled,polar,conflict,focus_ambiguous,blocked,event_focus_valid;size_t event_focus;char *focus;} ReadResult;
 void reading_index_free(ReadIndex *r);

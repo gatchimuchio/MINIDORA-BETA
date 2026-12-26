@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+bool reading_raw_completion(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_registry_later(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_registry_extensions(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 size_t reading_discourse_reformulations(const Knowledge*,const char*,const ReadIndex*,const char*,char**,size_t);
+size_t reading_semantic_query_views(const Knowledge*,const char*,const char*,char**,size_t);
 size_t reading_request_projections(const Knowledge*,const char*,char**,size_t);
 bool reading_registry_direct(const Knowledge*k,const char*b,const char*q,Evidence*e,bool*p);
 bool reading_registry_advanced(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p,bool context_only);
@@ -58,6 +60,22 @@ static bool wide_extended_collect(const Knowledge*k,const char*body,const ReadIn
     }
     return ok;
 }
+static bool wide_semantic_collect(const Knowledge*k,const char*body,const ReadIndex*index,char**alts,size_t n,Evidence*out,bool*p,bool*conflict){
+    bool ok=true;
+    for(size_t j=0;j<n&&ok&&!*conflict;j++){
+        Evidence x={0};bool xp=false;
+        ok=wide_variant(k,body,alts[j],&x,&xp);
+        if(ok&&!x.n)ok=reading_registry_advanced(k,body,index,alts[j],&x,&xp,false);
+        if(ok&&!x.n)ok=reading_registry_extensions(k,body,index,alts[j],&x,&xp,false);
+        if(ok&&!x.n)ok=reading_registry_later(k,body,index,alts[j],&x,&xp,false);
+        if(ok&&x.n){
+            if(!out->n){*out=x;x=(Evidence){0};*p=xp;}
+            else if(*p!=xp||!wide_agree(out,&x))*conflict=true;
+        }
+        evidence_free(&x);
+    }
+    return ok;
+}
 static bool wide_new_collect(const Knowledge*k,const char*body,const ReadIndex*index,char**alts,size_t n,Evidence*out,bool*p,bool*conflict){
     bool ok=true;
     for(size_t j=0;j<n&&ok&&!*conflict;j++){
@@ -73,7 +91,8 @@ static bool wide_new_collect(const Knowledge*k,const char*body,const ReadIndex*i
 }
 bool reading_wide_fallback(const Knowledge*k,const char*body,const ReadIndex*index,
                            const char*question,Evidence*out,bool*p,bool context_only){
-    if(!body||!index||index->limited||!question||!*question||out->n)return true;
+    if(!body||!index||!question||!*question||out->n)return true;
+    if(index->limited)return reading_raw_completion(k,body,index,question,out,p,context_only);
     bool ok=true,polar=false,conflict=false;
     Evidence pick={0};
     if(!context_only){
@@ -128,6 +147,11 @@ bool reading_wide_fallback(const Knowledge*k,const char*body,const ReadIndex*ind
     }
     if(ok&&!conflict&&!pick.n)
         ok=reading_registry_later(k,body,index,question,&pick,&polar,context_only);
+    if(ok&&!conflict&&!pick.n&&!context_only){
+        n=reading_semantic_query_views(k,body,question,alts,12);
+        ok=wide_semantic_collect(k,body,index,alts,n,&pick,&polar,&conflict);
+        for(size_t j=0;j<n;j++)free(alts[j]);
+    }
     if(ok&&!conflict&&pick.n){*out=pick;*p=polar;return true;}
     evidence_free(&pick);return ok;
 }

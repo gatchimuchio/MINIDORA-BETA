@@ -6,7 +6,7 @@
  * 個別モジュールは互いの存在を知る必要がない。 */
 typedef bool (*ReadProviderAction)(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 typedef struct{const char*name;ReadProviderAction action;unsigned scope;} ReadProvider;
-enum {RP_EXPLICIT=1u,RP_CONTEXT=2u};
+enum {RP_EXPLICIT=1u,RP_CONTEXT=2u,RP_RAW=4u};
 static bool rp_polar(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
     (void)i;return reading_broad_polar(k,b,q,e,p);
 }
@@ -64,33 +64,36 @@ static bool rp_continuity(const Knowledge*k,const char*b,const ReadIndex*i,const
 static bool rp_polar_graph(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){(void)i;return reading_polar_semantic_graph(k,b,q,e,p);}
 static bool rp_document(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){(void)i;*p=false;return reading_document_semantics(k,b,q,e);}
 static bool rp_views(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){return reading_clause_views(k,b,i,q,e,p);}
+bool reading_explanation_composition(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+static bool rp_explanation_compose(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){return reading_explanation_composition(k,b,i,q,e,p);}
 /* 順序は登録時の契約。既存の確定経路は前に置き、追加作用は
  * 未確定座標だけを処理する。文脈限定の呼出しでは明示質問用の
  * 作用を起動しない。 */
 static const ReadProvider direct[]={
-    {"proposition",rp_polar,RP_EXPLICIT},
-    {"explanation",rp_explain,RP_EXPLICIT},
-    {"extraction",rp_extract,RP_EXPLICIT}
+    {"proposition",rp_polar,RP_EXPLICIT|RP_RAW},
+    {"explanation",rp_explain,RP_EXPLICIT|RP_RAW},
+    {"extraction",rp_extract,RP_EXPLICIT|RP_RAW}
 };
 static const ReadProvider advanced[]={
-    {"alternatives",rp_choice,RP_EXPLICIT},
-    {"composition",rp_composition,RP_EXPLICIT},
+    {"alternatives",rp_choice,RP_EXPLICIT|RP_RAW},
+    {"composition",rp_composition,RP_EXPLICIT|RP_RAW},
     {"event-chain",rp_chain,RP_EXPLICIT|RP_CONTEXT},
-    {"semantic-entailment",rp_inference,RP_EXPLICIT},
-    {"nominal-relations",rp_nominal,RP_EXPLICIT},
+    {"semantic-entailment",rp_inference,RP_EXPLICIT|RP_RAW},
+    {"nominal-relations",rp_nominal,RP_EXPLICIT|RP_RAW},
     {"reference-alignment",rp_reference,RP_EXPLICIT|RP_CONTEXT}
 };
 static const ReadProvider extensions[]={
-    {"polar-frame",rp_frame,RP_EXPLICIT},
-    {"verb-frame",rp_verbframe,RP_EXPLICIT},
-    {"reported-content",rp_report,RP_EXPLICIT},
-    {"semantic-retrieval",rp_retrieval,RP_EXPLICIT}
+    {"polar-frame",rp_frame,RP_EXPLICIT|RP_RAW},
+    {"verb-frame",rp_verbframe,RP_EXPLICIT|RP_RAW},
+    {"reported-content",rp_report,RP_EXPLICIT|RP_RAW},
+    {"semantic-retrieval",rp_retrieval,RP_EXPLICIT|RP_RAW}
 };
 static const ReadProvider later[]={
     {"source-continuity",rp_continuity,RP_EXPLICIT|RP_CONTEXT},
-    {"semantic-graph",rp_polar_graph,RP_EXPLICIT},
-    {"document-semantics",rp_document,RP_EXPLICIT},
-    {"clause-views",rp_views,RP_EXPLICIT}
+    {"semantic-graph",rp_polar_graph,RP_EXPLICIT|RP_RAW},
+    {"document-semantics",rp_document,RP_EXPLICIT|RP_RAW},
+    {"clause-views",rp_views,RP_EXPLICIT|RP_RAW},
+    {"explanation-composition",rp_explanation_compose,RP_EXPLICIT|RP_CONTEXT}
 };
 static bool rp_run(const ReadProvider*providers,size_t n,unsigned scope,const Knowledge*k,
                    const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
@@ -115,4 +118,45 @@ bool reading_registry_extensions(const Knowledge*k,const char*b,const ReadIndex*
 }
 bool reading_registry_later(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p,bool context_only){
     return rp_run(later,sizeof later/sizeof *later,context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,e,p);
+}
+
+/* The source is complete, but an older derived index did not parse a
+ * coordination. Such a local failure must not disable unrelated proof
+ * providers. A separate empty index cannot contribute inferred facts. */
+bool reading_raw_proof_valid(const char*,const Evidence*);
+static const char *raw_surface(const char*s){
+    if(!s)return "";
+    while(isspace((unsigned char)*s))s++;
+    const char*const trim[]={"the ","a ","an ","in ","on ","at ",NULL};
+    for(size_t j=0;trim[j];j++)if(strlen(s)>strlen(trim[j])&&!strncmp(s,trim[j],strlen(trim[j]))){
+        /* Exact comparison below still preserves the original returned value. */
+        s+=strlen(trim[j]);break;
+    }
+    return s;
+}
+bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p){
+    const struct{const ReadProvider*v;size_t n;} sets[]={
+        {direct,sizeof direct/sizeof*direct},{advanced,sizeof advanced/sizeof*advanced},
+        {extensions,sizeof extensions/sizeof*extensions},{later,sizeof later/sizeof*later}
+    };
+    ReadIndex empty={0};Evidence pick={0};bool pp=false,conflict=false;
+    for(size_t i=0;i<sizeof sets/sizeof*sets&&!conflict;i++)for(size_t j=0;j<sets[i].n&&!conflict;j++){
+        const ReadProvider*r=sets[i].v+j;
+        if(!(r->scope&RP_RAW))continue;
+        Evidence e={0};bool polar=false;
+        if(!r->action(k,b,&empty,q,&e,&polar)){evidence_free(&e);evidence_free(&pick);return false;}
+        if(e.n&&reading_raw_proof_valid(b,&e)){
+            if(!pick.n){pick=e;e=(Evidence){0};pp=polar;}
+            else{
+                if(pp!=polar)conflict=true;
+                for(size_t z=0;z<e.n;z++)if(!chat_equal(raw_surface(pick.e[0].value),raw_surface(e.e[z].value)))conflict=true;
+            }
+        }
+        evidence_free(&e);
+    }
+    if(!conflict&&pick.n){
+        for(size_t z=1;z<pick.n;z++)if(!chat_equal(raw_surface(pick.e[0].value),raw_surface(pick.e[z].value)))conflict=true;
+        if(!conflict){*out=pick;*p=pp;return true;}
+    }
+    evidence_free(&pick);*p=false;return true;
 }

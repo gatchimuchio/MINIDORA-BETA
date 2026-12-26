@@ -1754,10 +1754,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 *e=ie;ie=(Evidence){0};rd.handled=identity.handled;rd.conflict=identity.conflict;
                 rd.blocked=identity.blocked;rd.focus=identity.focus;identity.focus=NULL;polar=identity.polar;
                 typed_read=identity.context_used||(identity.semantic_used&&(!en||identity.identity_used));
-                if(en&&identity.reference_incomplete&&!identity.identity_blocked&&!identity.conflict&&!index->limited&&!e->n&&!identity.context_used){
+                if(en&&identity.reference_incomplete&&!identity.identity_blocked&&!identity.conflict&&!index->hard_limited&&!e->n&&!identity.context_used){
                     recover_reference=true;
-                    ok=reading_reference_candidates(&c->knowledge,doc->text,q,e);
-                    if(ok&&!e->n)ok=reading_anaphoric_candidates(&c->knowledge,doc->text,q,e,&polar);
+                    if(!index->limited)ok=reading_reference_candidates(&c->knowledge,doc->text,q,e);
+                    if(ok&&!index->limited&&!e->n)ok=reading_anaphoric_candidates(&c->knowledge,doc->text,q,e,&polar);
                     if(ok&&e->n){rd.blocked=false;typed_read=true;unbound_projection=true;}
                 }
                 evidence_free(&ie);free(identity.focus);goto reading_decide;
@@ -1818,7 +1818,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             }
             if(ok&&(e->n||da.conflict||da.blocked)){
                 rd.conflict=da.conflict;rd.blocked=da.blocked;polar=da.polar;use_event=false;
-                if(en&&da.reference_incomplete&&!da.identity_blocked&&!da.conflict&&!index->limited&&!e->n)recover_reference=true;
+                if(en&&da.reference_incomplete&&!da.identity_blocked&&!da.conflict&&!index->hard_limited&&!e->n)recover_reference=true;
                 free(rd.focus);rd.focus=da.focus;da.focus=NULL;
             }
             free(da.focus);

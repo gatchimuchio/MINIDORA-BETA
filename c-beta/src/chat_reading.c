@@ -77,7 +77,7 @@ bool reading_record_results(ReadIndex *index,const ResultSet *result){
 }
 static bool add(ReadIndex *r,ReadKind kind,const char *subject,const char *relation,const char *value,EvTense tense,bool negative,const char *source){
     if(!subject||!*subject||!value||!*value||!source||!*source)return true;
-    if(r->count==READ_OBSERVATIONS){r->limited=true;return true;}
+    if(r->count==READ_OBSERVATIONS){r->limited=r->hard_limited=true;return true;}
     ReadObservation *o=&r->items[r->count++];
     o->kind=kind;o->tense=tense;o->negative=negative;
     o->subject=chat_dup(subject);o->value=chat_dup(value);o->relation=chat_dup(relation);o->source=chat_dup(source);
@@ -177,7 +177,7 @@ static bool count_value(const Knowledge*k,const char *theme,const char *noun,con
  * main-clause. Keep original proof, not the reconstructed surface. */
 static bool add_event(const Knowledge *k,ReadIndex *r,EventGraph *events,const char *clause,const char *original,const char *reason,bool force_negative,bool *added){
     *added=false;EventFrame f={0};
-    if(events->count==EVENT_CAP){r->limited=true;return true;}
+    if(events->count==EVENT_CAP){r->limited=r->hard_limited=true;return true;}
     if(!event_parse(k,clause,&f))return true;
     if(f.ask!=-2||f.modal||!f.role[EV_AGENT]||!safe_subject(f.role[EV_AGENT])){event_frame_free(&f);return true;}
     bool resolved=false,ok=resolve_subject(r,&f.role[EV_AGENT],&resolved);
@@ -361,7 +361,7 @@ static bool read_ja_state(const Knowledge*k,ReadIndex*r,const char*clause,const 
     free(a);free(rel);free(v);return ok;
 }
 static bool ja_edge_append(ReadIndex*r,JaEdge*x){
-    if(r->ja_count==JA_EDGE_CAP){r->limited=true;return true;}
+    if(r->ja_count==JA_EDGE_CAP){r->limited=r->hard_limited=true;return true;}
     if(r->ja_count==r->ja_capacity){
         size_t n=r->ja_capacity?r->ja_capacity*2:16;if(n>JA_EDGE_CAP)n=JA_EDGE_CAP;
         JaEdge*v=realloc(r->ja_edges,n*sizeof(*v));if(!v)return false;r->ja_edges=v;r->ja_capacity=n;
@@ -456,7 +456,7 @@ bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,Ev
     *index=(ReadIndex){0};index->accepted.complete=true;index->items=calloc(READ_OBSERVATIONS,sizeof(*index->items));if(!index->items)return false;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){reading_index_free(index);return false;}
     size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
-    if(n>=CHAT_DOCUMENT_SEGMENTS)index->limited=true;
+    if(n>=CHAT_DOCUMENT_SEGMENTS)index->limited=index->hard_limited=true;
     for(size_t i=0;i<n;i++){
         bool used=false;
         if(ok&&chat_is_english(parts[i])&&safe_clause(parts[i])&&!find(parts[i]," because "))ok=coordinate_sentence(k,index,events,parts[i],&used);
