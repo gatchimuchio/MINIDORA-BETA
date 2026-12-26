@@ -35,7 +35,24 @@ int main(void){
         {"The train arrived in 2001. The plane arrived in 2010.","When did the ship arrive?",NULL},
         {"Lola bought a red bag. Lola bought a green bag.","What did Lola buy?",NULL},
         {"The child did not close the gate.","What did the child close?",NULL},
-        {"The archive stores three chairs.","How many radios are in the archive?",NULL}
+        {"The archive stores three chairs.","How many radios are in the archive?",NULL},
+        {"Dima's scarf is blue?","What color is Dima's scarf?",NULL},
+        {"Lia painted the frame purple in 1998.","What color is the frame?",NULL},
+        {"The carpenter had constructed a cabinet.","What was the carpenter constructing?",NULL},
+        {"The boy was lifting a suitcase.","What had the boy lifted?",NULL},
+        {"The box's mass is 8 grams.","What is the box's temperature?",NULL},
+        {"Yumi planned to buy a lamp.","What did Yumi buy?",NULL},
+        {"The green tent cover was packed in a bag.","What color was the tent?",NULL},
+        {"The cat was called back to the room.","What is the name of the cat?",NULL},
+        {"The wagon was cleaned by Ria and delivered a sack.","What did Ria deliver?",NULL},
+        {"Finn and Bea wrote a story.","What did Finn write?",NULL},
+        {"The worker from the terminal moved a bin.","What did the terminal move?",NULL},
+        {"Lyn gave a cup to the teacher on Friday.","When did Lyn give a book to the teacher?",NULL},
+        {"The tower is 45 meters high.","How old is the tower?",NULL},
+        {"The boat was repaired by Noel.","Who was the boat repaired with?",NULL},
+        {"Eastwood is the former capital of the region.","What is the capital of the region?",NULL},
+        {"Jia claimed that the computer failed.","What did the computer do?",NULL},
+        {"Kari, who might build a stall tomorrow, went to class.","When did Kari build a stall?",NULL}
     };
     size_t pass=0;
     for(size_t i=0;i<sizeof(cases)/sizeof(*cases);i++){

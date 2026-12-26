@@ -2036,11 +2036,13 @@ reading_done:
     return ok;
 }
 bool reading_request_form(const char*);
+bool reading_scope_acknowledgment(const char*);
+bool reading_scope_continuation(const Knowledge*,const char*,const ReadIndex*,const char*);
 static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *body=NULL,*question=NULL;bool fresh=false;
     if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)));
-    if(!*handled){c->reading_active=false;return true;}
+    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)));
+    if(!*handled){if(!reading_scope_acknowledgment(input))c->reading_active=false;return true;}
     if(!fresh){question=chat_trim(input);if(!question)return false;}
     ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
     ReferenceDoc *doc=fresh?&next:&c->reading;bool ok=events!=NULL;
@@ -2669,7 +2671,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     /* An active passage owns a subsequent explicit question until a
        new task/reference takes ownership. Do not let a generic writer
        or knowledge lookup intercept a source-bound question. */
-    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input))){
+    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input))){
         bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     }
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=false;return true;}
