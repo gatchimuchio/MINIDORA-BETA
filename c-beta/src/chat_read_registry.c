@@ -114,6 +114,11 @@ bool reading_next_relation_lists(const Knowledge*,const char*,const ReadIndex*,c
 bool reading_next_infer_state(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_next_discourse_dialogue(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 
+bool reading_next_entity_composition(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_causal_link(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_discourse_clause(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_next_manner(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+
 static const ReadProvider next[]={
     {"next-role-enumeration",reading_next_relation_lists,RP_EXPLICIT|RP_RAW},
     {"next-state-transition",reading_next_infer_state,RP_EXPLICIT|RP_RAW},
@@ -132,6 +137,10 @@ static const ReadProvider next[]={
     {"next-activity",reading_next_discourse_activity,RP_EXPLICIT|RP_RAW},
     {"next-finite-assertion",reading_next_assertion,RP_EXPLICIT|RP_RAW},
     {"next-discourse-projection",reading_next_discourse_projection,RP_EXPLICIT|RP_RAW},
+    {"next-entity-composition",reading_next_entity_composition,RP_EXPLICIT|RP_RAW},
+    {"next-causal-link",reading_next_causal_link,RP_EXPLICIT|RP_RAW},
+    {"next-discourse-clause",reading_next_discourse_clause,RP_EXPLICIT|RP_CONTEXT},
+    {"next-manner",reading_next_manner,RP_EXPLICIT|RP_RAW},
 };
 static bool rp_run(const ReadProvider*providers,size_t n,unsigned scope,const Knowledge*k,
                    const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){

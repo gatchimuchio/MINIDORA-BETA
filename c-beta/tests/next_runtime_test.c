@@ -23,5 +23,9 @@ int main(void){
     check(c,"Passage: Name: North Station\nPlatform count: 5\nOperator: Midland Transit\nQuestion: What is the operator of North Station?","Midland Transit",true);
     check(c,"Passage: Mira was a teacher and was preparing to retire. Helena lives in Paris. Helena works in a library.\nQuestion: Where does Helena live?","Paris",true);
     check(c,"Where does she work?","library",true);
+    check(c,"Passage: Mara painted the wall very carefully.\nQuestion: How did Mara paint the wall?","carefully",true);
+    check(c,"Passage: Mara washed the cup and then dried the plate.\nQuestion: What did Mara dry?","plate",true);
+    check(c,"Passage: Mira is the owner of the bakery. Mira bought a radio.\nQuestion: What did the bakery's owner buy?","radio",true);
+    check(c,"Passage: Nora failed to cross because the bridge collapsed.\nQuestion: Why did Nora fail to cross?","bridge collapsed",true);
     md_chat_close(c);printf("next runtime %zu/%zu\n",passed,count);return passed==count?0:1;
 }
