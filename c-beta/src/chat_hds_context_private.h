@@ -19,6 +19,10 @@ typedef struct {
     HmcBinding v[HMC_BINDING_CAP];
     size_t n;
     bool limited;
+    /* Explicitly adopted entity of the earlier question, not a guessed
+       recent subject. Borrowed values remain owned by the source graph. */
+    const char *focus,*focus_proof,*focus_type_proof;
+    unsigned focus_types;
 } HmcBindings;
 enum { HMC_HUMAN=1, HMC_MALE=2, HMC_FEMALE=4, HMC_NONHUMAN=8,
        HMC_GROUP=16, HMC_PLACE=32, HMC_TIME=64 };
@@ -36,6 +40,7 @@ const char *hmc_role_proof(const HmGraph *g,const char *value,HmRole role);
 bool hmc_append_proof(const HmGraph *g,ChatBuf *b,const char *proof);
 bool hmc_clone_request(HmRequest *dest,const HmRequest *src);
 void hmc_free_request(HmRequest *q);
+bool hmc_descriptive_reference(const Knowledge*,const HmGraph*,const HmcBindings*,const char*,HmcBinding*);
 bool hmc_bind_request(const Knowledge *k,const HmGraph *g,const HmcBindings *refs,
                       HmRequest *request,bool *bound,bool *unresolved);
 /* Structural core shared by the parser adapter and direct coordinate tests. */

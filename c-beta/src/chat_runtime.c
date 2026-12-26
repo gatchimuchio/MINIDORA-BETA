@@ -1725,8 +1725,13 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
     if(ok)ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&shared,&shared_polar,&shared_conflict);
-    if(ok&&legacy_rejected&&(hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_rejected))){
+    if(ok&&legacy_rejected&&(hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||hm_causal_legacy_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||reading_wh_privative_rejected(&c->knowledge,doc->text,question,legacy_rejected)||reading_wh_nonliteral_rejected(&c->knowledge,doc->text,question,legacy_rejected))){
         evidence_free(&shared);rd.blocked=true;unbound_projection=true;goto reading_adopt;
+    }
+    if(ok&&legacy_rejected){
+        ok=reading_wh_role_correction(&c->knowledge,doc->text,question,legacy_rejected,e);
+        if(ok&&e->n==1){polar=false;typed_read=true;unbound_projection=true;goto reading_adopt;}
+        if(ok&&e->n)evidence_free(e);
     }
     /* A complete collective/compound operation is itself one coordinate.
        Individual members cannot oppose that operation merely by having
@@ -2199,7 +2204,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
             }else index->meaning_legacy_different++;
         }
         bool complete_chain=ok&&index->meaning_complete_operation&&common.n==1&&!conflict&&
-            common.e[0].version&&(chat_equal(common.e[0].version,"hds-relation-chain-v1")||chat_equal(common.e[0].version,"hds-mental-report-v1")||chat_equal(common.e[0].version,"hds-calendar-unit-conversion-v1"))&&
+            common.e[0].version&&(chat_equal(common.e[0].version,"hds-relation-chain-v1")||chat_equal(common.e[0].version,"hds-mental-report-v1")||chat_equal(common.e[0].version,"hds-calendar-unit-conversion-v1")||chat_equal(common.e[0].version,"hds-causal-growth-v2")||chat_equal(common.e[0].version,"hds-context-reference-v2"))&&
             hm_source_valid(doc->text,common.e[0].document);
         /* Preserve a semantically identical accepted infinitive surface.
            The complete mental operation establishes its role, not a
@@ -2207,7 +2212,10 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         if(complete_chain&&chat_equal(common.e[0].version,"hds-mental-report-v1")&&
            legacy_reply.text&&!strncmp(legacy_reply.text,"to ",3)&&
            chat_equal(legacy_reply.text+3,common.e[0].value))complete_chain=false;
-        bool correction=ok&&(hm_reference_correction(index,&common,polar,conflict,legacy_reply.text)||complete_chain||hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_reply.text));
+        Evidence wh_correction={0};
+        if(ok)ok=reading_wh_role_correction(&c->knowledge,doc->text,question,legacy_reply.text,&wh_correction);
+        bool wh_corrected=ok&&wh_correction.n==1;evidence_free(&wh_correction);
+        bool correction=ok&&(wh_corrected||hm_reference_correction(index,&common,polar,conflict,legacy_reply.text)||complete_chain||hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_causal_legacy_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||reading_wh_privative_rejected(&c->knowledge,doc->text,question,legacy_reply.text)||reading_wh_nonliteral_rejected(&c->knowledge,doc->text,question,legacy_reply.text));
         evidence_free(&common);
         if(correction){
             ok=scoped_read_answer(c,input,question,doc,index,events,reply,true,legacy_reply.text);

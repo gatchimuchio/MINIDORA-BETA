@@ -128,7 +128,7 @@ static bool state_agrees(const HmContextState*s,const char*value){
     for(size_t j=0;j<s->requests.n;j++){
         const HmRequest*q=s->requests.v+j;
         if(q->polar||q->open||q->count||q->measure||q->ask<0)return false;
-        if(!hm_same(adjunct_value(s->answer,q->ask),adjunct_value(value,q->ask)))return false;
+        if(!hm_same(role_content(s->answer,(HmRole)q->ask),role_content(value,(HmRole)q->ask)))return false;
     }
     return s->requests.n!=0;
 }
@@ -187,7 +187,7 @@ static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const Eve
     if(ok&&alternate&&!i->extended_graph)ok=doc_graph_build_extended(k,body,&i->extended_graph);
     if(ok&&i->extended_graph)ok=hm_observe_docgraph(i->extended_graph,g);
     ok=ok&&hm_observe_index(k,i,g)&&hm_observe_events(k,events,i,g)&&hm_observe_causal(k,body,g)
-        &&hm_observe_reports(k,body,g)&&hm_observe_source_views(k,body,g)
+        &&hm_observe_reports(k,body,g)&&hm_observe_constructions(k,body,g)&&hm_observe_source_views(k,body,g)
         &&hm_observe_relative_views(k,body,g)&&hm_expand_source_continuity(k,g)&&hm_expand_nominals(k,g)&&hm_expand_relations(k,g)
         &&hm_observe_conditions(k,body,g)&&hm_observe_time(k,body,g)&&hm_observe_frequency(k,body,g)
         &&hm_observe_dialogue(k,body,g)&&hm_observe_quote_roles(k,body,g)&&hm_observe_structured(k,body,g)
@@ -208,7 +208,7 @@ static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Ev
           hm_conditional_project,hm_time_project,hm_frequency_project,
           hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project,
           hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project,hm_polar_growth_project,hm_wh_growth_project};
-    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project,hm_mental_growth_project,complete_conversion};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project,hm_mental_growth_project,complete_conversion,hm_causal_growth_project,hm_polar_compound_project,hm_constructed_time_project};
     const HmSurfaceOp*actions=composite?compound:ops;
     size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;
@@ -261,6 +261,22 @@ bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventG
         if(ok)ok=hm_project_requests(k,i->meaning,&alt,out,polar,conflict);
         if(ok&&out->n)ok=remember_candidate(k,i,q,&alt,out,*polar,*conflict);
         hm_requests_free(&alt);
+    }
+    /* An explicit, uniquely grounded adopted reference can close the
+       same coordinate even when the compatibility parser is incomplete. */
+    if(ok&&!*conflict&&!r.limited){
+        Evidence contextual={0};bool cp=false;
+        ok=hm_context_reference_project(k,i,q,&contextual,&cp);
+        if(ok&&contextual.n==1&&hm_source_valid(body,contextual.e[0].document)&&
+            (!out->n||(out->n==1&&*polar==cp&&hm_same(out->e[0].value,contextual.e[0].value)))){
+            evidence_free(out);*out=contextual;contextual=(Evidence){0};*polar=cp;i->meaning_complete_operation=true;
+        }
+        evidence_free(&contextual);
+    }
+    if(ok&&!out->n&&!*conflict&&!r.limited){
+        ok=hm_semantic_flow_project(k,i->meaning,q,out,polar);
+        if(ok&&out->n==1)i->meaning_complete_operation=true;
+        else if(ok&&out->n>1)*conflict=true;
     }
     if(ok&&!out->n&&!*conflict&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,false);
     hm_requests_free(&r);return ok;

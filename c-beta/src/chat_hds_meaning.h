@@ -136,6 +136,16 @@ bool hm_count_list_project(const Knowledge*,const HmGraph*,const char*,Evidence*
 bool hm_conjunction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_relation_chain_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_constructions(const Knowledge*,const char*,HmGraph*);
+bool hm_constructed_time_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_semantic_flow_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_polar_compound_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_context_reference_project(const Knowledge*,const ReadIndex*,const char*,Evidence*,bool*);
+bool hm_causal_legacy_rejected(const Knowledge*,const HmGraph*,const char*,const char*);
+bool hm_causal_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool reading_wh_privative_rejected(const Knowledge*,const char*,const char*,const char*);
+bool reading_wh_nonliteral_rejected(const Knowledge*,const char*,const char*,const char*);
+bool reading_wh_role_correction(const Knowledge*,const char*,const char*,const char*,Evidence*);
 bool hm_polar_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool reading_polar_growth(const Knowledge*,const char*,const char*,Evidence*,bool*);
 bool hm_wh_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
