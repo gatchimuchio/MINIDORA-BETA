@@ -339,3 +339,38 @@ bool reading_registry_exp2(const Knowledge*k,const char*b,const ReadIndex*i,cons
     if(contrary)*contrary=pick.conflict;
     *p=false;return er_finish(&pick,out,p,ok);
 }
+
+/* Third stage: source-bound higher-order and discourse operators. */
+bool reading_exp3_context_event(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_context_history(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_context_transfer(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_extract_causalchain(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_extract_classification(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_extract_total(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_polar_frequency(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_polar_measure(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp3_polar_space(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+static const ReadProvider expanded3[]={
+    {"exp3-context-event",reading_exp3_context_event,RP_EXPLICIT|RP_CONTEXT},
+    {"exp3-context-history",reading_exp3_context_history,RP_EXPLICIT|RP_CONTEXT},
+    {"exp3-context-transfer",reading_exp3_context_transfer,RP_EXPLICIT|RP_CONTEXT},
+    {"exp3-extract-causalchain",reading_exp3_extract_causalchain,RP_EXPLICIT|RP_RAW},
+    {"exp3-extract-classification",reading_exp3_extract_classification,RP_EXPLICIT|RP_RAW},
+    {"exp3-extract-total",reading_exp3_extract_total,RP_EXPLICIT|RP_RAW},
+    {"exp3-polar-frequency",reading_exp3_polar_frequency,RP_EXPLICIT|RP_RAW},
+    {"exp3-polar-measure",reading_exp3_polar_measure,RP_EXPLICIT|RP_RAW},
+    {"exp3-polar-space",reading_exp3_polar_space,RP_EXPLICIT|RP_RAW},
+};
+bool reading_registry_exp3(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*p,bool context_only,bool*contrary){
+    if(contrary)*contrary=false;
+    if(out->n)return true;
+    unsigned scope=context_only?RP_CONTEXT:RP_EXPLICIT;ErPick pick={0};bool ok=true;
+    for(size_t j=0;j<sizeof expanded3/sizeof *expanded3&&ok&&!pick.conflict;j++){
+        if(!(expanded3[j].scope&scope))continue;
+        Evidence e={0};bool polar=false;ok=expanded3[j].action(k,b,i,q,&e,&polar);
+        if(ok)er_offer(&pick,b,&e,polar);
+        evidence_free(&e);
+    }
+    if(contrary)*contrary=pick.conflict;
+    *p=false;return er_finish(&pick,out,p,ok);
+}

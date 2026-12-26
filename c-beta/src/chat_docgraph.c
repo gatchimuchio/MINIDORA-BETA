@@ -2151,6 +2151,12 @@ void doc_graph_cursor_commit(DocGraph *g,const DocCursor *cursor){
     if(cursor&&cursor->ambiguous)g->cursor.ambiguous=true;
     else if(cursor&&cursor->valid&&cursor->frame<g->n)g->cursor=*cursor;
 }
+/* Only identical independently built graphs may transfer a finite cursor. */
+void doc_graph_cursor_transfer(DocGraph *dst,const DocGraph *src){
+    if(!dst)return;
+    if(!src||dst->n!=src->n){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(dst,&blocked);return;}
+    doc_graph_cursor_commit(dst,&src->cursor);
+}
 /* Independently established answers from source-projection modules may
  * bind a continuation only when every matching evidence document is
  * exactly the source of a single graph proposition. Never reconstruct

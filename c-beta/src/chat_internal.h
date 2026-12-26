@@ -128,6 +128,7 @@ struct MdChat {
     MeaningGraph meaning;
     ReferenceStore references;ReferenceDoc reading;
     EventGraph reading_events;ReadIndex reading_index;bool reading_active,reference_control;
+    ReferenceState *legacy_reading;MdDecisionSession legacy_reading_decision;bool legacy_reading_active,legacy_reading_preview;
     ResultSet result,pending_result,answer_form_result,retry_result;
     FormSnapshot answer_form,pending_form,status_form,retry_form;
     bool retry_document;
