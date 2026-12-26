@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+bool reading_event_chain(const Knowledge*k,const char*body,const ReadIndex*index,const char*q,Evidence*out,bool*polar);
+bool reading_broad_choice(const Knowledge*k,const char*body,const char*q,Evidence*out);
+bool reading_composition_query(const Knowledge*k,const char*body,const char*q,Evidence*out);
 
 /* 資料からの意味候補を既存採否へ供給する。別の採否機構ではない。
  * 先行経路に答えがなく、競合停止でもない場合にのみ作用する。 */
@@ -65,6 +68,13 @@ bool reading_wide_fallback(const Knowledge*k,const char*body,const ReadIndex*ind
     }
     if(ok&&!conflict&&!pick.n&&!context_only)
         ok=reading_source_projection_query(k,body,question,&pick,&polar);
+    if(ok&&!conflict&&!pick.n&&!context_only){
+        ok=reading_broad_choice(k,body,question,&pick);
+        if(ok&&!pick.n)ok=reading_composition_query(k,body,question,&pick);
+        if(pick.n)polar=false;
+    }
+    if(ok&&!conflict&&!pick.n)
+        ok=reading_event_chain(k,body,index,question,&pick,&polar);
     if(ok&&!conflict&&pick.n){*out=pick;*p=polar;return true;}
     evidence_free(&pick);return ok;
 }
