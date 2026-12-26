@@ -66,7 +66,8 @@ static const Case location[]={
  C("Mira is based in Oslo. Oslo is in Norway.","Is Mira based in Norway?",Y),
  C("Mira is based in Oslo. Oslo is in Norway.","Does Mira live in Norway?",NULL),
  C("The coin might be in the box. The box is in the chest.","Is the coin in the chest?",NULL),
- C("Mira thinks Oslo is in Norway. Mira lives in Oslo.","Does Mira live in Norway?",NULL)
+ C("Mira thinks Oslo is in Norway. Mira lives in Oslo.","Does Mira live in Norway?",NULL),
+ C("The box is in the chest. The chest is in the box. The coin is in the box.","Is the coin in the chest?",NULL)
 };
 static const Case kinship[]={
  C("Mira is the mother of Niko. Niko is the father of Lina.","Is Mira the grandmother of Lina?",Y),
@@ -96,7 +97,10 @@ static const Case kinship[]={
  C("Mira and Niko are brothers.","Are Mira and Niko siblings?",Y),
  C("Mira and Niko are brothers.","Is Niko Mira's brother?",Y),
  C("Mira and Niko are cousins.","Are Niko and Mira cousins?",Y),
- C("Mira is Niko's mother. Taro is Lina's father.","Is Mira Lina's grandmother?",NULL)
+ C("Mira is Niko's mother. Taro is Lina's father.","Is Mira Lina's grandmother?",NULL),
+ C("Mira and Niko are siblings.","Are Mira and Niko not siblings?",N),
+ C("Mira is Niko's mother. Mira is not Niko's parent. Niko is Lina's parent.","Is Mira Lina's grandparent?",NULL),
+ C("Mira is Niko's mother. Niko is Mira's father. Niko is Lina's parent.","Is Mira Lina's grandparent?",NULL)
 };
 static const Case inverse[]={
  C("Mira sold the lamp to Niko.","Did Niko buy the lamp from Mira?",Y),
@@ -166,7 +170,12 @@ static const Case continuity[]={
  C("Mira used to work in Oslo.","Did Niko formerly work in Oslo?",NULL),
  C("Mira worked in Oslo previously.","Did Mira formerly work in Oslo?",Y),
  C("Mira still works in Oslo.","Does Mira still work in Bergen?",NULL),
- C("Mira has stopped working in Oslo.","Did Mira stop working in Oslo?",Y)
+ C("Mira has stopped working in Oslo.","Did Mira stop working in Oslo?",Y),
+ C("Mira began writing the novel.","Did Mira write the novel?",NULL),
+ C("Mira began repairing the radio.","Did Mira start repairing the radio?",Y),
+ C("Mira began repairing the radio.","Did Mira repair the radio?",NULL),
+ C("Mira stopped repairing the radio.","Did Mira formerly repair the radio?",NULL),
+ C("Mira no longer works in Oslo.","Does Mira still not work in Oslo?",NULL)
 };
 typedef struct{const char*name;Provider f;const Case*c;size_t n;} Suite;
 #define S(n) {#n,reading_exp5_polar_##n,n,sizeof n/sizeof*n}

@@ -71,7 +71,7 @@ static bool k5_group(const Knowledge*k,const EpTokens*t,bool q,K5Fact*f){
     size_t z=and+1;
     while(z<t->n&&!ep_be(t->w[z].k))z++;
     size_t p;
-    if(q){p=t->n-1;if(ep_eq(t,p-1,"not")){if(neg)return false;neg=true;p--;}z=p;}
+    if(q){p=t->n-1;z=p;if(ep_eq(t,p-1,"not")){if(neg)return false;neg=true;z--;}}
     else {if(z==t->n)return false;tm=p4_aux(t->w[z].k);p=z+1;if(ep_eq(t,p,"not")){neg=true;p++;}}
     if(p>=t->n||p+1!=t->n||tm.aspect!=P4_COPULA||!k5_human(k,t,(EpRange){and+1,z},f->b)||!k5_group_role(t->w[p].k,&f->role))return false;
     f->time=tm.tense;f->neg=neg;f->both=true;return strcmp(f->a,f->b)!=0;
@@ -168,6 +168,24 @@ static P5Proof k5_relation(const K5Graph*g,int r,size_t a,size_t b){
     }
     return p;
 }
+static bool k5_inconsistent(const K5Graph*g){
+    for(size_t j=0;j<g->fn;j++){
+        const K5EdgeFact*f=g->facts+j;if(!f->neg||!g->edge[f->rel][f->a][f->b].a)continue;
+        if(!f->g||g->gender[f->gender_node][f->g-1].a)return true;
+    }
+    const int rels[]={K5_PARENT,K5_GRAND,K5_GREAT,K5_ANCESTOR};
+    for(size_t a=0;a<g->n;a++){
+        bool seen[K5_N]={0};size_t queue[K5_N],head=0,tail=0;queue[tail++]=a;seen[a]=true;
+        while(head<tail){
+            size_t u=queue[head++];
+            for(size_t j=0;j<sizeof rels/sizeof*rels;j++)for(size_t v=0;v<g->n;v++)if(g->edge[rels[j]][u][v].a){
+                if(v==a)return true;
+                if(!seen[v]){seen[v]=true;queue[tail++]=v;}
+            }
+        }
+    }
+    return false;
+}
 bool reading_exp5_polar_kinship(const Knowledge*k,const char*body,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
     (void)i;if(!p4_input(k,body,q,out,polar))return true;*polar=false;
     EpTokens qt=ep_tokens((EpSpan){q,q+strlen(q)});K5Fact ask={0};
@@ -181,7 +199,7 @@ bool reading_exp5_polar_kinship(const Knowledge*k,const char*body,const ReadInde
         EpTokens t=ep_tokens(s);K5Fact f={0};if(k5_parse(k,&t,false,&f)&&f.time==ask.time)k5_add(g,f,s);
     }
     P5Result result={0};int rel=ask.role.rel,sex=ask.role.g;
-    if(!g->limited){
+    if(!g->limited&&!k5_inconsistent(g)){
         P5Proof proof=k5_relation(g,rel,a,b);
         if(proof.n){
             if(!sex)p5_note(&result,1,proof);

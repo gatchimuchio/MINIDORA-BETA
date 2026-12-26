@@ -143,6 +143,7 @@ static M5Query m5_query(const Knowledge*k,const char*q){
         }
         if(!mode)continue;
         if(mode==M5_NOLONGER&&neg)continue;
+        if(mode==M5_STILL&&ep_eq(&t,p,"not")){free(r.base.s);return(M5Query){0};}
         if(p>=z)continue;
         if(mode==M5_PRIOR&&tm.tense!=1)continue;
         if(!m5_token_add(&r.base,&t,0,j)||(mode==M5_NOLONGER&&!cb_add(&r.base," not"))||
@@ -160,8 +161,15 @@ static M5Query m5_query(const Knowledge*k,const char*q){
 }
 static bool m5_prior(int phase){return phase==M5_PRIOR||phase==M5_STILL||phase==M5_NOLONGER||phase==M5_STOP||phase==M5_CONTINUE||phase==M5_RESUME;}
 static bool m5_active(int phase){return phase==M5_STILL||phase==M5_CONTINUE||phase==M5_START||phase==M5_RESUME;}
+static bool m5_process(const M5Fact*f){
+    /* A begun or ongoing telic action need not have reached its object
+       result. Only atelic processes/states support the ordinary simple
+       action; an explicit phase question may match any lexical action. */
+    return f->cop||EP_IS(f->verb,"work","live","reside","stay","walk","run","swim","sleep","study","wait","rest","sit","stand","listen","talk","speak","exercise","practice","practise","exist","belong","own","wear","hold","have","use","operate","attend");
+}
 static bool m5_vote_mode(const M5Query*q,const M5Fact*f,bool*neg){
     *neg=false;
+    if((q->mode==M5_NORMAL||q->mode==M5_PRIOR)&&!m5_process(f))return false;
     switch(q->mode){
         case M5_PRIOR:return m5_prior(f->mode)&&q->time==1;
         case M5_STILL:case M5_NOLONGER:case M5_ANYMORE:

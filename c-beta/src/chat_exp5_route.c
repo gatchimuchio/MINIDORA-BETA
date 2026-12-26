@@ -8,9 +8,11 @@ P(polar_universal);P(polar_location);P(polar_kinship);P(polar_inverse);P(polar_c
 P(wh_attribute);P(wh_reduced);P(wh_duration);P(wh_quantity);P(wh_causal);P(wh_calendar);P(wh_classfield);
 P(ref_chain);P(ref_possessive);P(ref_definite);P(ref_ellipsis);P(ref_quote);
 #undef P
+bool reading_exp6_wh_count(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp6_wh_difference(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 typedef bool(*Provider5)(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 static const Provider5 polar5[]={reading_exp5_polar_universal,reading_exp5_polar_location,reading_exp5_polar_kinship,reading_exp5_polar_inverse,reading_exp5_polar_continuity};
-static const Provider5 wh5[]={reading_exp5_wh_attribute,reading_exp5_wh_reduced,reading_exp5_wh_duration,reading_exp5_wh_quantity,reading_exp5_wh_causal,reading_exp5_wh_calendar,reading_exp5_wh_classfield};
+static const Provider5 wh5[]={reading_exp5_wh_attribute,reading_exp5_wh_reduced,reading_exp5_wh_duration,reading_exp5_wh_quantity,reading_exp5_wh_causal,reading_exp5_wh_calendar,reading_exp5_wh_classfield,reading_exp6_wh_count,reading_exp6_wh_difference};
 static const Provider5 refs5[]={reading_exp5_ref_chain,reading_exp5_ref_possessive,reading_exp5_ref_definite,reading_exp5_ref_ellipsis,reading_exp5_ref_quote};
 bool reading_exp4_direct(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*);
 bool reading_registry_expanded_raw(const Knowledge*,const char*,const char*,Evidence*,bool*,bool*);

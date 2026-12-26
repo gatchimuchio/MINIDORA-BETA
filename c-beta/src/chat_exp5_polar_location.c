@@ -99,6 +99,19 @@ static P5Proof l5_path(const L5Graph*g,int first,int rest,size_t a,size_t b,bool
     }
     return p;
 }
+static bool l5_cycle(const L5Graph*g,int rel){
+    for(size_t a=0;a<g->n;a++){
+        bool seen[L5_N]={0};size_t queue[L5_N],head=0,tail=0;queue[tail++]=a;seen[a]=true;
+        while(head<tail){
+            size_t u=queue[head++];
+            for(size_t v=0;v<g->n;v++)if(l5_valid_edge(&g->e[rel][u][v])){
+                if(v==a)return true;
+                if(!seen[v]){seen[v]=true;queue[tail++]=v;}
+            }
+        }
+    }
+    return false;
+}
 bool reading_exp5_polar_location(const Knowledge*k,const char*body,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
     (void)i;if(!p4_input(k,body,q,out,polar))return true;*polar=false;
     EpTokens qt=ep_tokens((EpSpan){q,q+strlen(q)});L5Fact ask={0};
@@ -112,6 +125,7 @@ bool reading_exp5_polar_location(const Knowledge*k,const char*body,const ReadInd
     }
     if(g->limited){free(g);return true;}
     P5Result r={0};bool multi=ask.time==2;int rest=ask.rel==L5_PART?L5_PART:L5_IN;
+    if(multi&&l5_cycle(g,rest)){free(g);return true;}
     P5Proof yes=l5_path(g,ask.rel,rest,a,b,multi);p5_note(&r,1,yes);
     if(g->e[ask.rel][a][b].yes.a&&g->e[ask.rel][a][b].no.a)r.conflict=true;
     if(g->e[ask.rel][a][b].no.a)p5_atom(&r,-1,g->e[ask.rel][a][b].no);

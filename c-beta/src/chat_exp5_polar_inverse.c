@@ -137,8 +137,6 @@ bool reading_exp5_polar_inverse(const Knowledge*k,const char*body,const ReadInde
     /* Opposing literal evidence about the requested event, including a
        direct statement with omitted partner, must defeat an inference. */
     if((r.yes.n||r.no.n)&&!r.conflict&&!r.failed){
-        I5Fact positive=ask;
-        (void)positive;
         P5Result d={0};p5_direct(k,body,q,&d);
         if(d.failed)r.failed=true;
         if(d.conflict||(d.yes.n&&d.no.n))r.conflict=true;

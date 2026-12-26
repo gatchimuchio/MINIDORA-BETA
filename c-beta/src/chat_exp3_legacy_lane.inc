@@ -56,6 +56,7 @@ static bool reading_legacy_priority(MdChat*c,const ReferenceDoc*doc,const ReadIn
     }
     if(ok&&prior.n)ok=reading_next_role_correction(&c->knowledge,doc->text,i,q,&prior,&corrected);
     if(ok&&prior.n&&!corrected.n)ok=reading_exp5_role_correction(&c->knowledge,doc->text,i,q,&prior,&corrected);
+    if(ok&&prior.n&&!corrected.n)ok=reading_exp6_conj_correction(&c->knowledge,doc->text,i,q,&prior,&corrected);
     if(ok&&corrected.n)*use=false;
     evidence_free(&prior);evidence_free(&corrected);return ok;
 }
