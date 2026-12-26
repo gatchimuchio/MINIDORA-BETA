@@ -1,0 +1,1127 @@
+{
+  "implementation": "30cd51d12cac551ebeed3ba79c56b8f03f1fc0ce",
+  "previous_main": "6606bd53c28e0806601a710f5339ed1182b6e0ab",
+  "previous_implementation": "a60d3603534b747594917182504a8c2b04440415",
+  "verified_tree": "b9b78f9d5a93660921eba5ecfa7de746f8400306",
+  "verification_branch_commit": "f4f13fd5a1822d2b0ec26a538b7f5081fede1613",
+  "native_run": 51868286795,
+  "web_run": 51868286759,
+  "oracle_run": 51868286859,
+  "native_ci_conclusion": "success",
+  "web_ci_conclusion": "success",
+  "oracle_ci_conclusion": "success",
+  "native_dialogue_turns": 2279,
+  "new_module_source_lines": 1065,
+  "coqa_comparison": {
+    "baseline": {
+      "em": 6.567080045095828,
+      "f1": 9.178486390124432
+    },
+    "candidate": {
+      "em": 6.5921332832268575,
+      "f1": 9.214945444562481
+    },
+    "changed_predictions": 8,
+    "improved_turns": 3,
+    "regressed_turns": 0,
+    "previous_resolved_changed": 1,
+    "baseline_domains": {
+      "children_stories": {
+        "em": 9.2,
+        "f1": 12.4,
+        "turns": 1425
+      },
+      "literature": {
+        "em": 4.3,
+        "f1": 5.8,
+        "turns": 1630
+      },
+      "mid-high_school": {
+        "em": 6.3,
+        "f1": 8.8,
+        "turns": 1653
+      },
+      "news": {
+        "em": 5.3,
+        "f1": 7.8,
+        "turns": 1649
+      },
+      "wikipedia": {
+        "em": 8.1,
+        "f1": 11.5,
+        "turns": 1626
+      },
+      "reddit": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "science": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "in_domain": {
+        "em": 6.6,
+        "f1": 9.2,
+        "turns": 7983
+      },
+      "out_domain": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "overall": {
+        "em": 6.6,
+        "f1": 9.2,
+        "turns": 7983
+      }
+    },
+    "candidate_domains": {
+      "children_stories": {
+        "em": 9.2,
+        "f1": 12.4,
+        "turns": 1425
+      },
+      "literature": {
+        "em": 4.3,
+        "f1": 5.9,
+        "turns": 1630
+      },
+      "mid-high_school": {
+        "em": 6.3,
+        "f1": 8.8,
+        "turns": 1653
+      },
+      "news": {
+        "em": 5.4,
+        "f1": 7.8,
+        "turns": 1649
+      },
+      "wikipedia": {
+        "em": 8.1,
+        "f1": 11.6,
+        "turns": 1626
+      },
+      "reddit": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "science": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "in_domain": {
+        "em": 6.6,
+        "f1": 9.2,
+        "turns": 7983
+      },
+      "out_domain": {
+        "em": 0,
+        "f1": 0,
+        "turns": 0
+      },
+      "overall": {
+        "em": 6.6,
+        "f1": 9.2,
+        "turns": 7983
+      }
+    }
+  },
+  "coqa_internal_closure": {
+    "baseline": 1478,
+    "candidate": 1485
+  },
+  "benchmark_acceptance_note": "Three additional providers plus a modular registry are verified. Eight CoQA outputs changed, including one previously resolved output; zero official per-turn score decreases. This is an answer-surface change, not evidence of a score regression. The fixed baseline is preserved in the comparison. Further development remains required.",
+  "benchmarks": {
+    "coqa": [
+      {
+        "kind": "coqa",
+        "revision": "30cd51d12cac551ebeed3ba79c56b8f03f1fc0ce",
+        "dataset_sha256": "dfa367a9733ce53222918d0231d9b3bedc2b8ee831a2845f62dfc70701f2540a",
+        "driver_sha256": "f0175787079665bc9d28afaeed6983bab8fb4c9a7519570758e274b440ecf5aa",
+        "knowledge_sha256": "1b60a304b4043d9eb73db75109612756e58e04c0c49166d70ba808ef8f3c3194",
+        "vocabulary_sha256": "770bb00d93d5b0048679e0c36bfcc75cdaff59e15f225ddec64c77ff9ea73c53",
+        "response_sha256": "9b71011a116c3b811e02bce3f49de26cf98621f318ab308e8d4845aa43185457",
+        "counts": {
+          "tasks": 500,
+          "turns": 7983,
+          "returned": 7983,
+          "rejected": 0,
+          "internal_closure": 1485,
+          "web_calls": 0,
+          "transport_errors": 0
+        }
+      },
+      {
+        "aggregate_groups": {
+          "children_stories": {
+            "em": 9.2,
+            "f1": 12.4,
+            "turns": 1425
+          },
+          "literature": {
+            "em": 4.3,
+            "f1": 5.9,
+            "turns": 1630
+          },
+          "mid-high_school": {
+            "em": 6.3,
+            "f1": 8.8,
+            "turns": 1653
+          },
+          "news": {
+            "em": 5.4,
+            "f1": 7.8,
+            "turns": 1649
+          },
+          "wikipedia": {
+            "em": 8.1,
+            "f1": 11.6,
+            "turns": 1626
+          },
+          "reddit": {
+            "em": 0,
+            "f1": 0,
+            "turns": 0
+          },
+          "science": {
+            "em": 0,
+            "f1": 0,
+            "turns": 0
+          },
+          "in_domain": {
+            "em": 6.6,
+            "f1": 9.2,
+            "turns": 7983
+          },
+          "out_domain": {
+            "em": 0,
+            "f1": 0,
+            "turns": 0
+          },
+          "overall": {
+            "em": 6.6,
+            "f1": 9.2,
+            "turns": 7983
+          }
+        }
+      },
+      {
+        "capability_diagnostics": {
+          "ordinal_1": {
+            "total": 500,
+            "runtime_resolved": 181,
+            "passage_diagnostic": 317,
+            "other_unresolved": 2
+          },
+          "what": {
+            "total": 2381,
+            "runtime_resolved": 627
+          },
+          "ordinal_2": {
+            "total": 500,
+            "runtime_resolved": 124,
+            "passage_diagnostic": 375,
+            "other_unresolved": 1
+          },
+          "where": {
+            "total": 442,
+            "runtime_resolved": 127
+          },
+          "ordinal_3-5": {
+            "total": 1500,
+            "runtime_resolved": 296,
+            "passage_diagnostic": 1186,
+            "other_unresolved": 18
+          },
+          "did": {
+            "total": 638,
+            "runtime_resolved": 17
+          },
+          "who": {
+            "total": 1015,
+            "runtime_resolved": 324
+          },
+          "ordinal_6+": {
+            "total": 5483,
+            "runtime_resolved": 884,
+            "passage_diagnostic": 4280,
+            "other_unresolved": 319
+          },
+          "was": {
+            "total": 362,
+            "runtime_resolved": 10
+          },
+          "other": {
+            "total": 1090,
+            "runtime_resolved": 112
+          },
+          "source_structure": {
+            "passages": 500,
+            "contains_double_quote": 350,
+            "contains_smart_quote": 3,
+            "odd_ascii_quotes": 17
+          },
+          "were": {
+            "total": 70,
+            "runtime_resolved": 2
+          },
+          "is": {
+            "total": 215,
+            "runtime_resolved": 3
+          },
+          "do": {
+            "total": 73,
+            "runtime_resolved": 2
+          },
+          "how": {
+            "total": 731,
+            "runtime_resolved": 137
+          },
+          "has": {
+            "total": 27,
+            "runtime_resolved": 2
+          },
+          "which": {
+            "total": 117,
+            "runtime_resolved": 23
+          },
+          "does": {
+            "total": 167,
+            "runtime_resolved": 1
+          },
+          "when": {
+            "total": 207,
+            "runtime_resolved": 56
+          },
+          "and": {
+            "total": 156,
+            "runtime_resolved": 25
+          },
+          "why": {
+            "total": 145,
+            "runtime_resolved": 14
+          },
+          "are": {
+            "total": 66,
+            "runtime_resolved": 2
+          },
+          "would": {
+            "total": 16,
+            "runtime_resolved": 1
+          },
+          "will": {
+            "total": 15,
+            "runtime_resolved": 0
+          },
+          "can": {
+            "total": 32,
+            "runtime_resolved": 0
+          },
+          "could": {
+            "total": 9,
+            "runtime_resolved": 0
+          },
+          "have": {
+            "total": 9,
+            "runtime_resolved": 0
+          }
+        }
+      }
+    ],
+    "multi_if": [
+      {
+        "kind": "multi-if",
+        "revision": "30cd51d12cac551ebeed3ba79c56b8f03f1fc0ce",
+        "dataset_sha256": "6c588af031fe67b17c535b9ba0ccc14a1b9d77b4faf88c294f83aaa5a3000018",
+        "driver_sha256": "f0175787079665bc9d28afaeed6983bab8fb4c9a7519570758e274b440ecf5aa",
+        "knowledge_sha256": "1b60a304b4043d9eb73db75109612756e58e04c0c49166d70ba808ef8f3c3194",
+        "vocabulary_sha256": "770bb00d93d5b0048679e0c36bfcc75cdaff59e15f225ddec64c77ff9ea73c53",
+        "response_sha256": "a89ce8514655cd6b4795d64290d790ed5074099c0841145cdd2fd6a0cb1b506f",
+        "counts": {
+          "tasks": 4501,
+          "turns": 13447,
+          "returned": 13447,
+          "rejected": 0,
+          "internal_closure": 1089,
+          "web_calls": 0,
+          "transport_errors": 0
+        }
+      },
+      {
+        "official_checker": true,
+        "seed": 0,
+        "scored": 13447,
+        "errors": {}
+      },
+      {
+        "1": {
+          "turns": 4501,
+          "instructions": 6255,
+          "prompt_strict": 22.461675183292602,
+          "instruction_strict": 32.00639488409273,
+          "prompt_loose": 23.861364141301934,
+          "instruction_loose": 33.58912869704236,
+          "overall": 27.979640726432404
+        },
+        "2": {
+          "turns": 4501,
+          "instructions": 10756,
+          "prompt_strict": 6.709620084425683,
+          "instruction_strict": 33.981033841576796,
+          "prompt_loose": 7.065096645189958,
+          "instruction_loose": 34.39010784678319,
+          "overall": 20.536464604493908
+        },
+        "3": {
+          "turns": 4445,
+          "instructions": 15059,
+          "prompt_strict": 1.4623172103487065,
+          "instruction_strict": 30.247692409854572,
+          "prompt_loose": 1.5073115860517434,
+          "instruction_loose": 30.33401952320871,
+          "overall": 15.887835182365933
+        },
+        "ALL": {
+          "turns": 13447,
+          "instructions": 32070,
+          "prompt_strict": 10.247638878560274,
+          "instruction_strict": 31.842843779232926,
+          "prompt_loose": 10.85000371830148,
+          "instruction_loose": 32.329279700654816,
+          "overall": 21.317441519187376
+        }
+      },
+      {
+        "aggregate_groups": {
+          "ALL": {
+            "1": {
+              "turns": 4501,
+              "instructions": 6255,
+              "prompt_strict": 22.461675183292602,
+              "instruction_strict": 32.00639488409273,
+              "prompt_loose": 23.861364141301934,
+              "instruction_loose": 33.58912869704236,
+              "overall": 27.979640726432404
+            },
+            "2": {
+              "turns": 4501,
+              "instructions": 10756,
+              "prompt_strict": 6.709620084425683,
+              "instruction_strict": 33.981033841576796,
+              "prompt_loose": 7.065096645189958,
+              "instruction_loose": 34.39010784678319,
+              "overall": 20.536464604493908
+            },
+            "3": {
+              "turns": 4445,
+              "instructions": 15059,
+              "prompt_strict": 1.4623172103487065,
+              "instruction_strict": 30.247692409854572,
+              "prompt_loose": 1.5073115860517434,
+              "instruction_loose": 30.33401952320871,
+              "overall": 15.887835182365933
+            },
+            "ALL": {
+              "turns": 13447,
+              "instructions": 32070,
+              "prompt_strict": 10.247638878560274,
+              "instruction_strict": 31.842843779232926,
+              "prompt_loose": 10.85000371830148,
+              "instruction_loose": 32.329279700654816,
+              "overall": 21.317441519187376
+            }
+          },
+          "English": {
+            "1": {
+              "turns": 909,
+              "instructions": 1380,
+              "prompt_strict": 16.831683168316832,
+              "instruction_strict": 28.840579710144926,
+              "prompt_loose": 17.931793179317932,
+              "instruction_loose": 30,
+              "overall": 23.40101401444492
+            },
+            "2": {
+              "turns": 909,
+              "instructions": 2289,
+              "prompt_strict": 3.6303630363036308,
+              "instruction_strict": 30.100480559196157,
+              "prompt_loose": 3.850385038503851,
+              "instruction_loose": 30.23154215814766,
+              "overall": 16.953192698037824
+            },
+            "3": {
+              "turns": 896,
+              "instructions": 3152,
+              "prompt_strict": 0.8928571428571428,
+              "instruction_strict": 27.125634517766496,
+              "prompt_loose": 0.8928571428571428,
+              "instruction_loose": 27.157360406091367,
+              "overall": 14.017177302393039
+            },
+            "ALL": {
+              "turns": 2714,
+              "instructions": 6821,
+              "prompt_strict": 7.148120854826824,
+              "instruction_strict": 28.47089869520598,
+              "prompt_loose": 7.59027266028003,
+              "instruction_loose": 28.764110834188532,
+              "overall": 17.993350761125342
+            }
+          },
+          "French": {
+            "1": {
+              "turns": 548,
+              "instructions": 749,
+              "prompt_strict": 23.54014598540146,
+              "instruction_strict": 32.576769025367156,
+              "prompt_loose": 24.27007299270073,
+              "instruction_loose": 33.37783711615487,
+              "overall": 28.441206279906055
+            },
+            "2": {
+              "turns": 548,
+              "instructions": 1297,
+              "prompt_strict": 8.75912408759124,
+              "instruction_strict": 38.7047031611411,
+              "prompt_loose": 9.124087591240876,
+              "instruction_loose": 39.39861218195836,
+              "overall": 23.996631755482895
+            },
+            "3": {
+              "turns": 518,
+              "instructions": 1741,
+              "prompt_strict": 2.3166023166023164,
+              "instruction_strict": 32.45261344055141,
+              "prompt_loose": 2.3166023166023164,
+              "instruction_loose": 32.56748994830557,
+              "overall": 17.413327005515406
+            },
+            "ALL": {
+              "turns": 1614,
+              "instructions": 3787,
+              "prompt_strict": 11.71003717472119,
+              "instruction_strict": 34.61843147610246,
+              "prompt_loose": 12.0817843866171,
+              "instruction_loose": 35.067335621864274,
+              "overall": 23.369397164826253
+            }
+          },
+          "Hindi": {
+            "1": {
+              "turns": 542,
+              "instructions": 741,
+              "prompt_strict": 23.616236162361623,
+              "instruction_strict": 33.198380566801625,
+              "prompt_loose": 25.276752767527675,
+              "instruction_loose": 34.68286099865047,
+              "overall": 29.193557623835346
+            },
+            "2": {
+              "turns": 542,
+              "instructions": 1283,
+              "prompt_strict": 5.535055350553505,
+              "instruction_strict": 31.95635229929852,
+              "prompt_loose": 5.535055350553505,
+              "instruction_loose": 31.95635229929852,
+              "overall": 18.745703824926014
+            },
+            "3": {
+              "turns": 529,
+              "instructions": 1777,
+              "prompt_strict": 1.1342155009451798,
+              "instruction_strict": 26.280247608328644,
+              "prompt_loose": 1.1342155009451798,
+              "instruction_loose": 26.280247608328644,
+              "overall": 13.707231554636913
+            },
+            "ALL": {
+              "turns": 1613,
+              "instructions": 3801,
+              "prompt_strict": 10.167389956602605,
+              "instruction_strict": 29.54485661667982,
+              "prompt_loose": 10.725356478611284,
+              "instruction_loose": 29.83425414364641,
+              "overall": 20.06796429888503
+            }
+          },
+          "Russian": {
+            "1": {
+              "turns": 515,
+              "instructions": 697,
+              "prompt_strict": 21.74757281553398,
+              "instruction_strict": 31.420373027259686,
+              "prompt_loose": 25.436893203883493,
+              "instruction_loose": 35.724533715925396,
+              "overall": 28.58234319065064
+            },
+            "2": {
+              "turns": 515,
+              "instructions": 1212,
+              "prompt_strict": 2.912621359223301,
+              "instruction_strict": 24.504950495049506,
+              "prompt_loose": 4.077669902912621,
+              "instruction_loose": 25.825082508250823,
+              "overall": 14.330081066359062
+            },
+            "3": {
+              "turns": 515,
+              "instructions": 1727,
+              "prompt_strict": 0.3883495145631068,
+              "instruction_strict": 28.02547770700637,
+              "prompt_loose": 0.5825242718446602,
+              "instruction_loose": 28.372900984365952,
+              "overall": 14.342313119445022
+            },
+            "ALL": {
+              "turns": 1545,
+              "instructions": 3636,
+              "prompt_strict": 8.349514563106796,
+              "instruction_strict": 27.502750275027505,
+              "prompt_loose": 10.032362459546926,
+              "instruction_loose": 28.93289328932893,
+              "overall": 18.704380146752538
+            }
+          },
+          "Chinese": {
+            "1": {
+              "turns": 454,
+              "instructions": 610,
+              "prompt_strict": 27.312775330396477,
+              "instruction_strict": 36.885245901639344,
+              "prompt_loose": 29.735682819383257,
+              "instruction_loose": 40,
+              "overall": 33.483426012854764
+            },
+            "2": {
+              "turns": 454,
+              "instructions": 1064,
+              "prompt_strict": 11.45374449339207,
+              "instruction_strict": 40.6015037593985,
+              "prompt_loose": 12.114537444933921,
+              "instruction_loose": 41.35338345864661,
+              "overall": 26.380792289092774
+            },
+            "3": {
+              "turns": 454,
+              "instructions": 1518,
+              "prompt_strict": 2.4229074889867843,
+              "instruction_strict": 33.46508563899868,
+              "prompt_loose": 2.643171806167401,
+              "instruction_loose": 33.59683794466403,
+              "overall": 18.032000719704225
+            },
+            "ALL": {
+              "turns": 1362,
+              "instructions": 3192,
+              "prompt_strict": 13.729809104258445,
+              "instruction_strict": 36.49749373433584,
+              "prompt_loose": 14.831130690161526,
+              "instruction_loose": 37.40601503759399,
+              "overall": 25.616112141587454
+            }
+          },
+          "Italian": {
+            "1": {
+              "turns": 493,
+              "instructions": 661,
+              "prompt_strict": 24.137931034482758,
+              "instruction_strict": 32.37518910741301,
+              "prompt_loose": 24.94929006085193,
+              "instruction_loose": 33.43419062027231,
+              "overall": 28.724150205755
+            },
+            "2": {
+              "turns": 493,
+              "instructions": 1154,
+              "prompt_strict": 7.910750507099391,
+              "instruction_strict": 37.78162911611785,
+              "prompt_loose": 8.113590263691684,
+              "instruction_loose": 37.8682842287695,
+              "overall": 22.918563528919606
+            },
+            "3": {
+              "turns": 493,
+              "instructions": 1647,
+              "prompt_strict": 1.8255578093306288,
+              "instruction_strict": 33.02975106253795,
+              "prompt_loose": 1.8255578093306288,
+              "instruction_loose": 33.02975106253795,
+              "overall": 17.42765443593429
+            },
+            "ALL": {
+              "turns": 1479,
+              "instructions": 3462,
+              "prompt_strict": 11.291413116970926,
+              "instruction_strict": 34.48873483535528,
+              "prompt_loose": 11.629479377958079,
+              "instruction_loose": 34.719815135759674,
+              "overall": 23.032360616510992
+            }
+          },
+          "Portuguese": {
+            "1": {
+              "turns": 524,
+              "instructions": 711,
+              "prompt_strict": 22.137404580152673,
+              "instruction_strict": 30.801687763713083,
+              "prompt_loose": 22.900763358778626,
+              "instruction_loose": 31.645569620253166,
+              "overall": 26.87135633072438
+            },
+            "2": {
+              "turns": 524,
+              "instructions": 1235,
+              "prompt_strict": 7.061068702290077,
+              "instruction_strict": 34.08906882591093,
+              "prompt_loose": 7.251908396946565,
+              "instruction_loose": 34.17004048582996,
+              "overall": 20.643021602744383
+            },
+            "3": {
+              "turns": 524,
+              "instructions": 1759,
+              "prompt_strict": 1.717557251908397,
+              "instruction_strict": 32.97328027288232,
+              "prompt_loose": 1.717557251908397,
+              "instruction_loose": 32.97328027288232,
+              "overall": 17.345418762395358
+            },
+            "ALL": {
+              "turns": 1572,
+              "instructions": 3705,
+              "prompt_strict": 10.305343511450381,
+              "instruction_strict": 32.928475033738195,
+              "prompt_loose": 10.623409669211197,
+              "instruction_loose": 33.11740890688259,
+              "overall": 21.74365928032059
+            }
+          },
+          "Spanish": {
+            "1": {
+              "turns": 516,
+              "instructions": 706,
+              "prompt_strict": 25.1937984496124,
+              "instruction_strict": 33.56940509915014,
+              "prompt_loose": 25.581395348837212,
+              "instruction_loose": 34.13597733711048,
+              "overall": 29.620144058677557
+            },
+            "2": {
+              "turns": 516,
+              "instructions": 1222,
+              "prompt_strict": 9.30232558139535,
+              "instruction_strict": 38.297872340425535,
+              "prompt_loose": 9.496124031007753,
+              "instruction_loose": 38.788870703764324,
+              "overall": 23.971298164148237
+            },
+            "3": {
+              "turns": 516,
+              "instructions": 1738,
+              "prompt_strict": 1.550387596899225,
+              "instruction_strict": 31.760644418872268,
+              "prompt_loose": 1.550387596899225,
+              "instruction_loose": 31.875719217491373,
+              "overall": 16.684284707540524
+            },
+            "ALL": {
+              "turns": 1548,
+              "instructions": 3666,
+              "prompt_strict": 12.015503875968992,
+              "instruction_strict": 34.288052373158756,
+              "prompt_loose": 12.209302325581394,
+              "instruction_loose": 34.61538461538461,
+              "overall": 23.28206079752344
+            }
+          }
+        }
+      },
+      {
+        "capability_diagnostics": {
+          "change_case:english_lowercase": {
+            "total": 217,
+            "strict_pass": 11
+          },
+          "startend:end_checker": {
+            "total": 2481,
+            "strict_pass": 80
+          },
+          "length_constraints:number_words": {
+            "total": 2833,
+            "strict_pass": 1067
+          },
+          "change_case:english_capital": {
+            "total": 210,
+            "strict_pass": 18
+          },
+          "detectable_format:multiple_sections": {
+            "total": 563,
+            "strict_pass": 19
+          },
+          "detectable_content:postscript": {
+            "total": 218,
+            "strict_pass": 69
+          },
+          "keywords:existence": {
+            "total": 1941,
+            "strict_pass": 1081
+          },
+          "detectable_format:title": {
+            "total": 3651,
+            "strict_pass": 1843
+          },
+          "startend:quotation": {
+            "total": 2381,
+            "strict_pass": 939
+          },
+          "change_case:capital_word_frequency": {
+            "total": 191,
+            "strict_pass": 65
+          },
+          "length_constraints:number_paragraphs": {
+            "total": 1602,
+            "strict_pass": 90
+          },
+          "keywords:forbidden_words": {
+            "total": 2388,
+            "strict_pass": 1185
+          },
+          "combination:two_responses": {
+            "total": 1230,
+            "strict_pass": 378
+          },
+          "language:response_language": {
+            "total": 144,
+            "strict_pass": 3
+          },
+          "keywords:frequency": {
+            "total": 1781,
+            "strict_pass": 461
+          },
+          "keywords:letter_frequency": {
+            "total": 162,
+            "strict_pass": 32
+          },
+          "detectable_format:number_highlighted_sections": {
+            "total": 1758,
+            "strict_pass": 93
+          },
+          "length_constraints:nth_paragraph_first_word": {
+            "total": 749,
+            "strict_pass": 4
+          },
+          "length_constraints:number_sentences": {
+            "total": 2086,
+            "strict_pass": 1276
+          },
+          "punctuation:no_comma": {
+            "total": 1905,
+            "strict_pass": 1117
+          },
+          "detectable_content:number_placeholders": {
+            "total": 822,
+            "strict_pass": 44
+          },
+          "detectable_format:number_bullet_lists": {
+            "total": 830,
+            "strict_pass": 6
+          },
+          "combination:repeat_prompt": {
+            "total": 1098,
+            "strict_pass": 49
+          },
+          "detectable_format:json_format": {
+            "total": 829,
+            "strict_pass": 282
+          }
+        }
+      }
+    ],
+    "collie": [
+      {
+        "kind": "collie",
+        "revision": "30cd51d12cac551ebeed3ba79c56b8f03f1fc0ce",
+        "dataset_sha256": "d8cf6e5447eea9457d7691c89a773ce5b512f3da1417f3480497997cab541009",
+        "driver_sha256": "f0175787079665bc9d28afaeed6983bab8fb4c9a7519570758e274b440ecf5aa",
+        "knowledge_sha256": "1b60a304b4043d9eb73db75109612756e58e04c0c49166d70ba808ef8f3c3194",
+        "vocabulary_sha256": "770bb00d93d5b0048679e0c36bfcc75cdaff59e15f225ddec64c77ff9ea73c53",
+        "response_sha256": "4717d266051867f5669a9c745a4f43e0e536964c46ce53c36602f08a4d396567",
+        "counts": {
+          "tasks": 2080,
+          "turns": 2080,
+          "returned": 2080,
+          "rejected": 0,
+          "internal_closure": 2080,
+          "web_calls": 0,
+          "transport_errors": 0
+        }
+      },
+      {
+        "official_checker": true,
+        "instances": 2080,
+        "unique_prompts": 1435,
+        "identical_prompt_output_conflicts": 0,
+        "reference_sanity_failures": {},
+        "errors": {}
+      },
+      {
+        "total": 2080,
+        "pass": 2080,
+        "pass_percent": 100
+      },
+      {
+        "aggregate_groups": {
+          "ALL": {
+            "total": 2080,
+            "pass": 2080,
+            "pass_percent": 100
+          },
+          "wiki_c14": {
+            "total": 87,
+            "pass": 87,
+            "pass_percent": 100
+          },
+          "c14": {
+            "total": 228,
+            "pass": 228,
+            "pass_percent": 100
+          },
+          "guten_c14": {
+            "total": 68,
+            "pass": 68,
+            "pass_percent": 100
+          },
+          "ccnews_c04": {
+            "total": 36,
+            "pass": 36,
+            "pass_percent": 100
+          },
+          "c04": {
+            "total": 113,
+            "pass": 113,
+            "pass_percent": 100
+          },
+          "ccnews_c05": {
+            "total": 90,
+            "pass": 90,
+            "pass_percent": 100
+          },
+          "c05": {
+            "total": 279,
+            "pass": 279,
+            "pass_percent": 100
+          },
+          "ccnews_c06a": {
+            "total": 41,
+            "pass": 41,
+            "pass_percent": 100
+          },
+          "c06a": {
+            "total": 108,
+            "pass": 108,
+            "pass_percent": 100
+          },
+          "ccnews_c07": {
+            "total": 78,
+            "pass": 78,
+            "pass_percent": 100
+          },
+          "c07": {
+            "total": 267,
+            "pass": 267,
+            "pass_percent": 100
+          },
+          "guten_c08": {
+            "total": 11,
+            "pass": 11,
+            "pass_percent": 100
+          },
+          "c08": {
+            "total": 36,
+            "pass": 36,
+            "pass_percent": 100
+          },
+          "guten_c09": {
+            "total": 92,
+            "pass": 92,
+            "pass_percent": 100
+          },
+          "c09": {
+            "total": 274,
+            "pass": 274,
+            "pass_percent": 100
+          },
+          "guten_c10": {
+            "total": 97,
+            "pass": 97,
+            "pass_percent": 100
+          },
+          "c10": {
+            "total": 286,
+            "pass": 286,
+            "pass_percent": 100
+          },
+          "guten_c11": {
+            "total": 23,
+            "pass": 23,
+            "pass_percent": 100
+          },
+          "c11": {
+            "total": 55,
+            "pass": 55,
+            "pass_percent": 100
+          },
+          "guten_c12": {
+            "total": 59,
+            "pass": 59,
+            "pass_percent": 100
+          },
+          "c12": {
+            "total": 229,
+            "pass": 229,
+            "pass_percent": 100
+          },
+          "wiki_c08": {
+            "total": 9,
+            "pass": 9,
+            "pass_percent": 100
+          },
+          "wiki_c09": {
+            "total": 94,
+            "pass": 94,
+            "pass_percent": 100
+          },
+          "wiki_c10": {
+            "total": 93,
+            "pass": 93,
+            "pass_percent": 100
+          },
+          "wiki_c11": {
+            "total": 18,
+            "pass": 18,
+            "pass_percent": 100
+          },
+          "wiki_c12": {
+            "total": 89,
+            "pass": 89,
+            "pass_percent": 100
+          },
+          "english_c01": {
+            "total": 100,
+            "pass": 100,
+            "pass_percent": 100
+          },
+          "c01": {
+            "total": 100,
+            "pass": 100,
+            "pass_percent": 100
+          },
+          "english_c02": {
+            "total": 98,
+            "pass": 98,
+            "pass_percent": 100
+          },
+          "c02": {
+            "total": 98,
+            "pass": 98,
+            "pass_percent": 100
+          },
+          "english_c03": {
+            "total": 7,
+            "pass": 7,
+            "pass_percent": 100
+          },
+          "c03": {
+            "total": 7,
+            "pass": 7,
+            "pass_percent": 100
+          },
+          "ccnews_c08": {
+            "total": 16,
+            "pass": 16,
+            "pass_percent": 100
+          },
+          "ccnews_c09": {
+            "total": 88,
+            "pass": 88,
+            "pass_percent": 100
+          },
+          "ccnews_c10": {
+            "total": 96,
+            "pass": 96,
+            "pass_percent": 100
+          },
+          "ccnews_c11": {
+            "total": 14,
+            "pass": 14,
+            "pass_percent": 100
+          },
+          "ccnews_c12": {
+            "total": 81,
+            "pass": 81,
+            "pass_percent": 100
+          },
+          "guten_c04": {
+            "total": 39,
+            "pass": 39,
+            "pass_percent": 100
+          },
+          "guten_c05": {
+            "total": 91,
+            "pass": 91,
+            "pass_percent": 100
+          },
+          "guten_c06a": {
+            "total": 38,
+            "pass": 38,
+            "pass_percent": 100
+          },
+          "guten_c07": {
+            "total": 95,
+            "pass": 95,
+            "pass_percent": 100
+          },
+          "wiki_c04": {
+            "total": 38,
+            "pass": 38,
+            "pass_percent": 100
+          },
+          "wiki_c05": {
+            "total": 98,
+            "pass": 98,
+            "pass_percent": 100
+          },
+          "wiki_c06a": {
+            "total": 29,
+            "pass": 29,
+            "pass_percent": 100
+          },
+          "wiki_c07": {
+            "total": 94,
+            "pass": 94,
+            "pass_percent": 100
+          },
+          "ccnews_c14": {
+            "total": 73,
+            "pass": 73,
+            "pass_percent": 100
+          }
+        }
+      },
+      {
+        "capability_diagnostics": {}
+      }
+    ]
+  },
+  "source_policy": {
+    "decision_core_unchanged": true,
+    "frozen_implementations_unchanged": true,
+    "official_checkers_unchanged": true,
+    "no_benchmark_data_or_answers_in_product": true
+  }
+}
