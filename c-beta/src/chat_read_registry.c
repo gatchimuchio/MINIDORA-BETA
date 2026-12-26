@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_exp_repair.h"
 
 /* 読解作用の登録・順序・適用範囲を一箇所で管理する。
  * 登録器は根拠を取得するだけで、既存決定機構の採否を代替しない。
@@ -185,7 +186,8 @@ static const char *raw_surface(const char*s){
     }
     return s;
 }
-bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p){
+bool reading_registry_raw_status(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p,bool*contrary){
+    if(contrary)*contrary=false;
     const struct{const ReadProvider*v;size_t n;} sets[]={
         {direct,sizeof direct/sizeof*direct},{advanced,sizeof advanced/sizeof*advanced},
         {extensions,sizeof extensions/sizeof*extensions},{later,sizeof later/sizeof*later},
@@ -210,5 +212,64 @@ bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*o
         for(size_t z=1;z<pick.n;z++)if(!chat_equal(raw_surface(pick.e[0].value),raw_surface(pick.e[z].value)))conflict=true;
         if(!conflict){*out=pick;*p=pp;return true;}
     }
+    if(contrary)*contrary=conflict;
     evidence_free(&pick);*p=false;return true;
+}
+bool reading_exp_polar_event(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_polar_clause(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_polar_reference(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_context_binding(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_context_ellipsis(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_extract_frame(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_extract_adjunct(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_extract_description(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_context_attribute(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_context_anchor(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_extract_reason(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_extract_measure(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_polar_quantified(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_exp_polar_class(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+static const ReadProvider expanded[]={
+    {"exp-polar-event",reading_exp_polar_event,RP_EXPLICIT|RP_RAW},
+    {"exp-polar-clause",reading_exp_polar_clause,RP_EXPLICIT|RP_RAW},
+    {"exp-polar-reference",reading_exp_polar_reference,RP_EXPLICIT|RP_RAW|RP_CONTEXT},
+    {"exp-context-binding",reading_exp_context_binding,RP_EXPLICIT|RP_CONTEXT},
+    {"exp-context-ellipsis",reading_exp_context_ellipsis,RP_EXPLICIT|RP_CONTEXT},
+    {"exp-extract-frame",reading_exp_extract_frame,RP_EXPLICIT|RP_RAW},
+    {"exp-extract-adjunct",reading_exp_extract_adjunct,RP_EXPLICIT|RP_RAW},
+    {"exp-extract-description",reading_exp_extract_description,RP_EXPLICIT|RP_RAW},
+    {"exp-context-attribute",reading_exp_context_attribute,RP_EXPLICIT|RP_CONTEXT},
+    {"exp-context-anchor",reading_exp_context_anchor,RP_EXPLICIT|RP_CONTEXT},
+    {"exp-extract-reason",reading_exp_extract_reason,RP_EXPLICIT|RP_RAW},
+    {"exp-extract-measure",reading_exp_extract_measure,RP_EXPLICIT|RP_RAW},
+    {"exp-polar-quantified",reading_exp_polar_quantified,RP_EXPLICIT|RP_RAW},
+    {"exp-polar-class",reading_exp_polar_class,RP_EXPLICIT|RP_RAW},
+};
+/* New providers are source-proof checked and compete only on previously
+   unresolved coordinates. Legacy raw arbitration is retained unchanged. */
+static bool rp_expanded(unsigned scope,const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*p,bool*contrary){
+    if(contrary)*contrary=false;
+    if(out->n)return true;
+    ErPick pick={0};bool ok=true;
+    for(size_t j=0;j<sizeof expanded/sizeof *expanded&&ok&&!pick.conflict;j++){
+        if(!(expanded[j].scope&scope))continue;
+        Evidence e={0};bool polar=false;
+        ok=expanded[j].action(k,b,i,q,&e,&polar);
+        if(ok)er_offer(&pick,b,&e,polar);
+        evidence_free(&e);
+    }
+    if(contrary)*contrary=pick.conflict;
+    *p=false;return er_finish(&pick,out,p,ok);
+}
+bool reading_registry_expanded(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*p,bool context_only,bool*contrary){
+    return rp_expanded(context_only?RP_CONTEXT:RP_EXPLICIT,k,b,i,q,out,p,contrary);
+}
+bool reading_registry_expanded_raw(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p,bool*contrary){
+    ReadIndex empty={0};return rp_expanded(RP_RAW,k,b,&empty,q,out,p,contrary);
+}
+bool reading_registry_raw(const Knowledge*k,const char*b,const char*q,Evidence*out,bool*p){
+    bool conflict=false;
+    bool ok=reading_registry_raw_status(k,b,q,out,p,&conflict);
+    if(ok&&!conflict&&!out->n)ok=reading_registry_expanded_raw(k,b,q,out,p,&conflict);
+    return ok;
 }
