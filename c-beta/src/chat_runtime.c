@@ -1684,6 +1684,8 @@ bool reading_next_discourse_anchor(const Knowledge*,const char*,const ReadIndex*
 bool reading_next_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool);
 bool reading_exp4_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_exp5_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_exp5_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp4_ctx_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
@@ -2015,6 +2017,15 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    if(ok&&en&&!e->n&&!rd.conflict&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_exp5_route(&c->knowledge,doc->text,index,question,e,&projected_polar,
+            identity_stop&&!er_explicit(question));
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2025,6 +2036,15 @@ reading_decide:
     if(ok&&en&&e->n&&!polar&&!rd.conflict&&!rd.blocked){
         Evidence corrected={0};
         ok=reading_next_role_correction(&c->knowledge,doc->text,index,question,e,&corrected);
+        if(ok&&corrected.n){
+            evidence_free(e);*e=corrected;corrected=(Evidence){0};typed_read=true;use_event=false;unbound_projection=true;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+        evidence_free(&corrected);
+    }
+    if(ok&&en&&e->n&&!polar&&!rd.conflict&&!rd.blocked){
+        Evidence corrected={0};
+        ok=reading_exp5_role_correction(&c->knowledge,doc->text,index,question,e,&corrected);
         if(ok&&corrected.n){
             evidence_free(e);*e=corrected;corrected=(Evidence){0};typed_read=true;use_event=false;unbound_projection=true;
             free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};

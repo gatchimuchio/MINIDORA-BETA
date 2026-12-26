@@ -3978,8 +3978,8 @@ static unsigned comparative_kind(const Tokens*q,size_t i,bool*greater){
     return 0;
 }
 typedef struct {const Clause*c;ExactScalar scalar;bool ambiguous;} ScalarBinding;
-static ScalarBinding scalar_bind(const DocGraph*g,const Tokens*q,size_t a,size_t z,unsigned time,unsigned kind,bool short_axis){
-    ScalarBinding r={0};if(a>=z||!np(q,a,z))return r;
+static void scalar_bind(const DocGraph*g,const Tokens*q,size_t a,size_t z,unsigned time,unsigned kind,bool short_axis,ScalarBinding*r){
+    *r=(ScalarBinding){0};if(a>=z||!np(q,a,z))return;
     for(size_t i=0;i<g->n;i++){
         const Clause*c=g->v+i;
         if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->predicate_qualifier||strcmp(c->lemma,"be")||
@@ -3987,16 +3987,15 @@ static ScalarBinding scalar_bind(const DocGraph*g,const Tokens*q,size_t a,size_t
         bool qualified=false;for(size_t j=0;j<ROLE_N;j++)if(j!=ACTOR&&j!=THEME&&c->role[j])qualified=true;
         Tokens v;tokens(c->role[THEME],&v);ExactScalar actual={0};
         if(!scalar_property(&v,0,v.n,&actual)||(actual.kind!=kind&&!(short_axis&&actual.kind==4)))continue;
-        if(qualified||c->negative||opposed(g,c)||(r.c&&(!same(r.c->role[ACTOR],c->role[ACTOR])||
-           r.scalar.kind!=actual.kind||r.scalar.unit!=actual.unit||r.scalar.value!=actual.value))){r.ambiguous=true;continue;}
-        r.c=c;r.scalar=actual;
+        if(qualified||c->negative||opposed(g,c)||(r->c&&(!same(r->c->role[ACTOR],c->role[ACTOR])||
+           r->scalar.kind!=actual.kind||r->scalar.unit!=actual.unit||r->scalar.value!=actual.value))){r->ambiguous=true;continue;}
+        r->c=c;r->scalar.kind=actual.kind;r->scalar.unit=actual.unit;r->scalar.value=actual.value;
     }
-    return r;
 }
 static bool scalar_compare_pair(const DocGraph*g,const Tokens*q,size_t a,size_t az,size_t b,size_t bz,unsigned time,size_t comp,bool polar,Evidence*e){
     bool greater=false;unsigned kind=comparative_kind(q,comp,&greater);if(!kind)return true;
     bool shorter=eq(q,comp,"shorter");
-    ScalarBinding x=scalar_bind(g,q,a,az,time,kind,shorter),y=scalar_bind(g,q,b,bz,time,kind,shorter);
+    ScalarBinding x={0},y={0};scalar_bind(g,q,a,az,time,kind,shorter,&x);scalar_bind(g,q,b,bz,time,kind,shorter,&y);
     if(!x.c||!y.c||x.ambiguous||y.ambiguous||x.scalar.kind!=y.scalar.kind||x.scalar.unit!=y.scalar.unit||same(x.c->role[ACTOR],y.c->role[ACTOR]))return true;
     bool wins=greater?x.scalar.value>y.scalar.value:x.scalar.value<y.scalar.value;
     if(!polar&&x.scalar.value==y.scalar.value)return true;

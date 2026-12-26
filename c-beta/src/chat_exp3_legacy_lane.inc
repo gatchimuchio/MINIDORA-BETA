@@ -55,6 +55,7 @@ static bool reading_legacy_priority(MdChat*c,const ReferenceDoc*doc,const ReadIn
             ok=evidence_add(&prior,x->value,x->origin,x->document,"legacy-source-v1");
     }
     if(ok&&prior.n)ok=reading_next_role_correction(&c->knowledge,doc->text,i,q,&prior,&corrected);
+    if(ok&&prior.n&&!corrected.n)ok=reading_exp5_role_correction(&c->knowledge,doc->text,i,q,&prior,&corrected);
     if(ok&&corrected.n)*use=false;
     evidence_free(&prior);evidence_free(&corrected);return ok;
 }

@@ -657,7 +657,7 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Neri, the apprentice, varnished the cabinet. Question: What did the apprentice varnish?","cabinet");
     exact_document(d,"Passage: Neri varnished the cabinet and polished the handle. Question: What did Neri polish?","handle");
     exact_document(d,"Passage: Neri varnished a chair. It crumbled. Question: What crumbled?","a chair");
-    check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","cannot be established",false);
+    check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","chair",true);
     exact_document(d,"Passage: Neri varnished the cabinet. Question: What did Neri do?","varnished the cabinet");
     check(d,"Passage: Daria repaired a valve at the workshop. Question: What did Daria do?","repaired a valve",true);
     check(d,"Where did that happen?","workshop",true);
