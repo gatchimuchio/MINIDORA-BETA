@@ -185,6 +185,18 @@ static bool hr_substitute(const Knowledge*k,HmGraph*g,size_t i,size_t j){
          * the established binding, and keep every other coordinate. */
         HmFrame v=b;v.role[r]=(char*)new_name;v.action=NULL;v.alias=NULL;v.relative_head=NULL;v.relative_full=NULL;v.projection=true;
         if(v.role[HM_SUBJECT]&&v.role[HM_OBJECT]&&b.relation!=HM_PREDICATE&&hm_same(v.role[HM_SUBJECT],v.role[HM_OBJECT]))continue;
+        /* Reflexive identity derived by alias substitution adds no new
+           observation, and may otherwise compete with the requested name. */
+        if(v.relation==HM_PREDICATE&&chat_equal(v.predicate,"be")&&v.role[HM_SUBJECT]&&v.role[HM_OBJECT]&&
+           hm_same(v.role[HM_SUBJECT],v.role[HM_OBJECT]))continue;
+        /* A defining description is not the informative value of the same
+           field that defines it; keep the original relation instead. */
+        if(v.relation==HM_PROPERTY&&v.role[HM_OBJECT]&&v.role[HM_SUBJECT]){
+            char*owner=NULL,*field=NULL;bool circular=false;
+            if(hm_nominal_split(v.role[HM_OBJECT],&owner,&field))circular=hm_same(owner,v.role[HM_SUBJECT])&&
+                chat_equal(kb_alias(k,"relation",field),v.predicate);
+            free(owner);free(field);if(circular)continue;
+        }
         if(!hr_insert(g,&v,i,j))return false;
     }
     return true;

@@ -14,12 +14,15 @@ enum {PG_SIMPLE=0,PG_PROGRESS=1,PG_PERFECT=2};
 typedef struct {EpRange words;char prep[24];} PgPart;
 typedef struct {
     EpRange actor,patient;PgPart part[PG_PARTS];size_t count;
-    char verb[80];int tense,aspect;PgAux modal;
+    char verb[80],particle[24];int tense,aspect;PgAux modal;
     bool negative,passive,copula,never;
 } PgProp;
 typedef struct {PgProp v[PG_QUERIES];size_t n;bool limited;} PgProps;
 typedef struct {int tense;PgAux kind;} PgHead;
-typedef struct {EpSpan yes,no;bool failed;} PgProof;
+typedef enum {PG_WH_ACTOR,PG_WH_PATIENT,PG_WH_PLACE,PG_WH_TIME,PG_WH_MANNER,PG_WH_PREP,PG_WH_CAUSE} PgWhRole;
+typedef struct {PgProp prop;EpRange type;PgWhRole ask;char prep[24];bool person;} PgWh;
+typedef struct {PgWh v[PG_QUERIES];size_t n;bool limited;} PgWhSet;
+typedef struct {EpSpan yes,no;bool failed;const PgWhSet*wh;Evidence*answers;bool overflow;PgPart front;EpRange cause;} PgProof;
 static bool pg_nonempty(EpRange r){return r.a<r.z;}
 static bool pg_sep(const char*s){return EP_IS(s,"and","but","yet","so","because","although","though","whereas","while","when","if","unless","whether","or","nor","that","which","who","whom","whose");}
 static bool pg_risky(const char*s){return EP_IS(s,"if","unless","whether","or","nor","perhaps","maybe","possibly","probably","apparently","allegedly","supposedly","hypothetically","almost","hardly","rarely","seldom","only","former","formerly","instead","rather","except","sometimes","likely","unlikely","supposed","possible","imaginary","fake","alleged");}
@@ -76,6 +79,20 @@ static bool pg_mods(const EpTokens*t,size_t*i,size_t z,PgProp*p){
     }
     return true;
 }
+/* The particle belongs to predicate identity (not direction or manner).
+ * Both continuous and split-object inflections preserve the same pair. */
+static bool pg_particle(const char*verb,const char*part){
+    static const struct {const char*verb,*part;} known[]={
+        {"pick","up"},{"put","down"},{"put","away"},{"put","on"},{"take","off"},{"take","out"},{"take","up"},
+        {"turn","on"},{"turn","off"},{"switch","on"},{"switch","off"},{"turn","down"},{"turn","up"},
+        {"set","up"},{"look","up"},{"give","up"},{"give","back"},{"hand","in"},{"hand","out"},
+        {"bring","back"},{"call","back"},{"carry","out"},{"check","in"},{"check","out"},
+        {"break","down"},{"shut","down"},{"cut","off"},{"move","out"},{"come","back"},
+        {"go","back"},{"walk","away"},{"run","away"},{"run","out"},{"throw","away"},{"write","down"}
+    };
+    for(size_t i=0;i<sizeof known/sizeof *known;i++)if(!strcmp(known[i].verb,verb)&&!strcmp(known[i].part,part))return true;
+    return false;
+}
 static bool pg_tail(const EpTokens*t,size_t a,size_t z,PgProp*p){
     if(a>z||z>t->n)return false;
     size_t i=a;
@@ -86,6 +103,15 @@ static bool pg_tail(const EpTokens*t,size_t a,size_t z,PgProp*p){
         p->negative=true;i++;
     }
     if(!pg_mods(t,&i,z,p))return false;
+    if(!p->copula&&i<z&&pg_particle(p->verb,t->w[i].k)){
+        /* 'put on a coat' is a particle construction; 'put a coat on
+         * the table' retains an independent place when there is an NP. */
+        snprintf(p->particle,sizeof p->particle,"%s",t->w[i].k);i++;
+    }
+    if(!p->copula&&z>i&&pg_particle(p->verb,t->w[z-1].k)){
+        if(*p->particle)return false;
+        snprintf(p->particle,sizeof p->particle,"%s",t->w[z-1].k);z--;
+    }
     /* The first non-prepositional constituent is the patient / property.
        Relative/finite subordinate clauses are not accepted as its text. */
     size_t obj=i;
@@ -220,7 +246,7 @@ static bool pg_predicate_entails(const Knowledge*k,const char*actual,const char*
     return true;
 }
 static bool pg_prop_equal(const EpTokens*t,const PgProp*a,const PgProp*b){
-    if(strcmp(a->verb,b->verb)||a->tense!=b->tense||a->aspect!=b->aspect||a->modal!=b->modal||a->negative!=b->negative||a->copula!=b->copula||a->count!=b->count||
+    if(strcmp(a->verb,b->verb)||strcmp(a->particle,b->particle)||a->tense!=b->tense||a->aspect!=b->aspect||a->modal!=b->modal||a->negative!=b->negative||a->copula!=b->copula||a->count!=b->count||
        !pg_range_same(t,a->actor,t,b->actor,false)||!pg_range_same(t,a->patient,t,b->patient,false))return false;
     for(size_t j=0;j<a->count;j++)if(strcmp(a->part[j].prep,b->part[j].prep)||!pg_range_same(t,a->part[j].words,t,b->part[j].words,false))return false;
     return true;
@@ -255,7 +281,7 @@ static bool pg_question(EpTokens*t,const Knowledge*k,const char*q,PgProps*r){
  * is not licensed for negation. Missing actor is allowed only for a
  * requested agentless passive, and not for a negative agent-specific fact. */
 static bool pg_match(const Knowledge*k,const EpTokens*s,const PgProp*f,const EpTokens*q,const PgProp*r){
-    if(f->tense!=r->tense||f->aspect!=r->aspect||f->modal!=r->modal||f->copula!=r->copula||!(f->negative?hm_predicate_same(k,f->verb,r->verb):pg_predicate_entails(k,f->verb,r->verb)))return false;
+    if(strcmp(f->particle,r->particle)||f->tense!=r->tense||f->aspect!=r->aspect||f->modal!=r->modal||f->copula!=r->copula||!(f->negative?hm_predicate_same(k,f->verb,r->verb):pg_predicate_entails(k,f->verb,r->verb)))return false;
     if(pg_nonempty(r->actor)){
         if(!pg_range_same(s,f->actor,q,r->actor,true)&&(f->negative||!pg_entails_np(k,s,f->actor,q,r->actor)))return false;
     }else if(f->negative&&pg_nonempty(f->actor))return false;
@@ -279,7 +305,155 @@ static bool pg_match(const Knowledge*k,const EpTokens*s,const PgProp*f,const EpT
        it has an explicit argument and retains it as a role. */
     return true;
 }
+static bool pg_wh_add(PgWhSet*set,const EpTokens*q,const PgWh*w){
+    for(size_t j=0;j<set->n;j++)if(set->v[j].ask==w->ask&&set->v[j].person==w->person&&!strcmp(set->v[j].prep,w->prep)&&
+        pg_range_same(q,set->v[j].type,q,w->type,false)&&pg_prop_equal(q,&set->v[j].prop,&w->prop))return true;
+    if(set->n>=PG_QUERIES){set->limited=true;return true;}
+    set->v[set->n++]=*w;return true;
+}
+static bool pg_wh_kind(const char*s){return EP_IS(s,"who","whom","what","which","where","when","how","why");}
+static bool pg_wh_question(const Knowledge*k,const char*raw,EpTokens*t,PgWhSet*out){
+    *t=ep_tokens((EpSpan){raw,raw+strlen(raw)});if(t->bad||t->n<2)return false;
+    size_t a=0,z=t->n;if(ep_eq(t,a,"and"))a++;
+    if(ep_eq(t,a,"question"))a++;
+    if(ep_eq(t,a,"according")&&ep_eq(t,a+1,"to")){
+        size_t j=a+2;while(j<z&&!t->w[j].comma)j++;if(j==z)return false;a=j;
+    }
+    char prep[24]={0};
+    if(a+1<z&&pg_preposition(t->w[a].k)&&pg_wh_kind(t->w[a+1].k)){snprintf(prep,sizeof prep,"%s",t->w[a].k);a++;}
+    if(a>=z||!pg_wh_kind(t->w[a].k))return false;
+    const char*wh=t->w[a++].k;bool nominal=EP_IS(wh,"what","which","who","whom");
+    PgWhRole kind=!strcmp(wh,"where")?PG_WH_PLACE:!strcmp(wh,"when")?PG_WH_TIME:!strcmp(wh,"how")?PG_WH_MANNER:!strcmp(wh,"why")?PG_WH_CAUSE:PG_WH_PATIENT;
+    if(*prep){kind=PG_WH_PREP;}
+    if(z>a+1&&pg_preposition(t->w[z-1].k)){
+        /* A predicate particle at the end may belong to the lexical verb;
+           keep it until the parse if a known pair is present. */
+        bool particle=false;
+        for(size_t i=a;i+1<z;i++){char verb[80];if(pg_lemma(k,t->w[i].k,LX_BASE|LX_THIRD|LX_PAST,verb)&&pg_particle(verb,t->w[z-1].k))particle=true;}
+        if(!particle){if(*prep)return false;snprintf(prep,sizeof prep,"%s",t->w[z-1].k);z--;kind=PG_WH_PREP;}
+    }
+    bool person=EP_IS(wh,"who","whom");
+    if(nominal&&EP_IS(wh,"what","which")&&a+2<z&&EP_IS(t->w[a].k,"kind","type","sort")&&ep_eq(t,a+1,"of"))a+=2;
+    /* The requested class ends at a proved finite predicate or auxiliary,
+       not a fixed token count after 'which'. Every parse retains it. */
+    for(size_t j=a;j<z&&j<=a+12;j++){
+        EpRange type={a,j};
+        if(j>a&&(!nominal||person||!pg_np(t,type)))continue;
+        if(!nominal&&j!=a)continue;
+        PgHead h=pg_head(t->w[j].k);
+        if(nominal&&!*prep){
+            PgProp p={0};EpRange empty={0};
+            bool ok=h.kind?pg_chain(k,t,h,j+1,z,empty,&p):pg_simple(k,t,j,z,empty,&p);
+            if(ok){PgWh w={p,type,p.passive?PG_WH_PATIENT:PG_WH_ACTOR,{0},person};pg_wh_add(out,t,&w);}
+        }
+        if(!h.kind)continue;
+        for(size_t v=j+2;v<=z&&v<=j+19;v++){
+            EpRange actor={j+1,v};if(!pg_np(t,actor))continue;
+            PgProp p={0};bool ok=false;
+            if(v<z)ok=pg_chain(k,t,h,v,z,actor,&p);
+            else if(h.kind==PG_BE){p.actor=actor;p.tense=h.tense;p.copula=true;strcpy(p.verb,"be");ok=true;}
+            else if(h.kind==PG_HAVE){p.actor=actor;p.tense=h.tense;strcpy(p.verb,"have");ok=true;}
+            if(!ok)continue;
+            PgWhRole ask=kind;
+            if(ask==PG_WH_PREP&&p.passive&&!strcmp(prep,"by"))ask=PG_WH_ACTOR;
+            if(ask==PG_WH_PATIENT&&pg_nonempty(p.patient))continue;
+            if(ask==PG_WH_ACTOR&&pg_nonempty(p.actor))continue;
+            PgWh w={p,type,ask,{0},person};snprintf(w.prep,sizeof w.prep,"%s",prep);pg_wh_add(out,t,&w);
+        }
+        if(!nominal||person)break;
+    }
+    return out->n&&!out->limited;
+}
+static bool pg_wh_person(const Knowledge*k,const EpTokens*s,EpRange r){
+    if(!pg_nonempty(r))return false;
+    if(s->w[r.a].name&&!ep_det(s->w[r.a].k))return true;
+    const char*head=s->w[r.z-1].k;
+    if(EP_IS(head,"person","man","woman","boy","girl","student","teacher","worker","doctor","engineer","captain","driver","officer","friend","mother","father","sister","brother","son","daughter","owner","manager","director","author","writer","artist","scientist","actor","actress","leader","president","king","queen","child","technician","mechanic","nurse","clerk","guard","visitor","traveler","traveller"))return true;
+    LexClassResult c=LEX_UNOBSERVED;return k->lexicon&&lexicon_classify(k->lexicon,head,"person",&c,NULL)&&c==LEX_CONFIRMED;
+}
+static bool pg_wh_type(const Knowledge*k,const EpTokens*s,EpRange value,const EpTokens*q,const PgWh*w){
+    if(!pg_nonempty(value)||value.z>s->n)return false;
+    if(w->person&&!pg_wh_person(k,s,value))return false;
+    if(!pg_nonempty(w->type))return true;
+    EpRange a=value,b=w->type;if(ep_det(s->w[a.a].k))a.a++;
+    if(!pg_nonempty(a))return false;
+    size_t x=a.a;
+    for(size_t j=b.a;j+1<b.z;j++){
+        while(x+1<a.z&&strcmp(s->w[x].k,q->w[j].k))x++;
+        if(x+1>=a.z)return false;
+        x++;
+    }
+    const char*actual=s->w[a.z-1].k,*wanted=q->w[b.z-1].k;
+    if(chat_equal(actual,wanted))return true;
+    if(s->w[a.z-1].name||q->w[b.z-1].name||!k->lexicon)return false;
+    LexClassResult c=LEX_UNOBSERVED;return lexicon_classify(k->lexicon,actual,wanted,&c,NULL)&&c==LEX_CONFIRMED;
+}
+static bool pg_temporal_part(const EpTokens*t,const PgPart*p){
+    if(EP_IS(p->prep,"before","after","during","since","until"))return true;
+    for(size_t j=p->words.a;j<p->words.z;j++){
+        const char*s=t->w[j].k;size_t n=strlen(s);
+        if(pg_time(s)||EP_IS(s,"monday","tuesday","wednesday","thursday","friday","saturday","sunday","january","february","march","april","may","june","july","august","september","october","november","december","morning","afternoon","evening","night","noon","midnight","dawn","dusk","sunrise","sunset","spring","summer","autumn","fall","winter","day","week","month","year","hours","minutes","seconds","days","weeks","months","years","hour","minute","second","am","pm","lunch","breakfast","dinner"))return true;
+        bool number=n==4;for(size_t i=0;i<n;i++)if(!isdigit((unsigned char)s[i]))number=false;
+        if(number)return true;
+    }
+    return false;
+}
+static bool pg_place_part(const Knowledge*k,const EpTokens*s,const PgPart*p,const PgProp*f){
+    if(pg_temporal_part(s,p)||!EP_IS(p->prep,"in","on","at","inside","outside","near","beside","behind","under","over","within","across","into","onto","to","from","through","around","between","along","beyond","beneath"))return false;
+    if(pg_wh_person(k,s,p->words)&&EP_IS(p->prep,"to","from")){
+        if(!EP_IS(f->verb,"go","come","travel","move","walk","run","arrive","return","drive","fly","sail","ride","leave","visit"))return false;
+    }
+    const char*head=s->w[p->words.z-1].k;
+    return !EP_IS(head,"trouble","danger","need","love","pain","mind","hurry","doubt","addition","order","case","detail","way","time","mood","surprise","silence","public","private");
+}
+static bool pg_manner_part(const Knowledge*k,const EpTokens*s,const PgPart*p){
+    if(!strcmp(p->prep,"@modifier"))return p->words.z-p->words.a==1&&pg_adv(s->w[p->words.a].k)&&!EP_IS(s->w[p->words.a].k,"ever","actually","really","only");
+    if(!strcmp(p->prep,"by"))return lexical_verb_known(k,s->w[p->words.a].k,LX_ING);
+    if(strcmp(p->prep,"with")||pg_wh_person(k,s,p->words))return false;
+    const char*h=s->w[p->words.z-1].k;
+    if(EP_IS(h,"key","wrench","hammer","screwdriver","rope","tool","knife","brush","pen","pencil","ladder","machine","device","instrument","saw","lever","crowbar","shovel","computer","gun","motor","engine"))return true;
+    LexClassResult c=LEX_UNOBSERVED;return k->lexicon&&lexicon_classify(k->lexicon,h,"instrumentality",&c,NULL)&&c==LEX_CONFIRMED;
+}
+static bool pg_wh_emit(const EpTokens*s,EpRange v,EpSpan proof,bool include_prep,const char*prep,PgProof*p){
+    if(!pg_nonempty(v)||v.z>s->n||p->overflow)return true;
+    const char*a=s->w[v.a].raw.a,*z=s->w[v.z-1].raw.z;
+    if(include_prep&&v.a>0&&ep_eq(s,v.a-1,prep))a=s->w[v.a-1].raw.a;
+    if(a<proof.a||z>proof.z||a>=z)return true;
+    char*value=chat_slice(a,(size_t)(z-a)),*raw=chat_slice(proof.a,(size_t)(proof.z-proof.a));
+    if(!value||!raw){free(value);free(raw);return false;}
+    bool duplicate=false;for(size_t j=0;j<p->answers->n;j++)if(chat_equal(value,p->answers->e[j].value))duplicate=true;
+    if(!duplicate&&p->answers->n==CHAT_EVIDENCE_MAX){p->overflow=true;evidence_free(p->answers);}
+    bool ok=duplicate||p->overflow||evidence_add(p->answers,value,"原文内の要求された意味役割と一致する作用座標",raw,"hds-wh-growth-v1");
+    free(value);free(raw);return ok;
+}
+static void pg_wh_vote(const Knowledge*k,const EpTokens*s,const PgProp*source,const EpTokens*q,EpSpan proof,PgProof*p){
+    if(p->failed||p->overflow||source->negative)return;
+    PgProp f=*source;
+    if(pg_nonempty(p->front.words)&&f.count<PG_PARTS)f.part[f.count++]=p->front;
+    for(size_t j=0;j<p->wh->n&&!p->failed;j++){
+        const PgWh*r=p->wh->v+j;
+        if(r->prop.negative||!pg_match(k,s,&f,q,&r->prop))continue;
+        if(r->ask==PG_WH_ACTOR||r->ask==PG_WH_PATIENT){
+            EpRange v=r->ask==PG_WH_ACTOR?f.actor:f.patient;
+            if(pg_wh_type(k,s,v,q,r))p->failed=!pg_wh_emit(s,v,proof,false,"",p);
+        }else if(r->ask==PG_WH_CAUSE){
+            if(pg_nonempty(p->cause))p->failed=!pg_wh_emit(s,p->cause,proof,false,"",p);
+        }else for(size_t i=0;i<f.count&&!p->failed;i++){
+            const PgPart*x=f.part+i;bool match=false,include=false;
+            if(r->ask==PG_WH_PREP)match=!strcmp(x->prep,r->prep);
+            else if(r->ask==PG_WH_TIME)match=pg_temporal_part(s,x);
+            else if(r->ask==PG_WH_PLACE)match=pg_place_part(k,s,x,&f);
+            else if(r->ask==PG_WH_MANNER){match=pg_manner_part(k,s,x);include=strcmp(x->prep,"@modifier")!=0;}
+            if(!match||!pg_wh_type(k,s,x->words,q,r))continue;
+            /* A requested preposition's value is the role itself. Manner
+               and relative temporal expressions retain their relation. */
+            if(r->ask==PG_WH_TIME&&EP_IS(x->prep,"before","after","during","since","until"))include=true;
+            p->failed=!pg_wh_emit(s,x->words,proof,include,x->prep,p);
+        }
+    }
+}
 static void pg_vote(const Knowledge*k,const EpTokens*s,PgProp*f,const EpTokens*q,const PgProps*r,EpSpan proof,PgProof*p){
+    if(p->wh){pg_wh_vote(k,s,f,q,proof,p);return;}
     for(size_t j=0;j<r->n;j++)if(pg_match(k,s,f,q,r->v+j)){
         bool yes=f->negative==r->v[j].negative;
         if(yes&&!p->yes.a)p->yes=proof;
@@ -357,7 +531,13 @@ static void pg_segment(const Knowledge*k,const EpTokens*s,size_t a,size_t z,EpRa
         size_t c=a+1;while(c<z&&!s->w[c].comma)c++;
         if(c<z){
             bool neg=false;for(size_t j=c;j<z;j++)if(ep_neg(s->w[j].k))neg=true;
-            if(!neg)pg_segment(k,s,c,z,(EpRange){0,0},q,r,proof,p,depth+1);
+            if(!neg){
+                PgPart prior=p->front;EpRange cause=p->cause;
+                if(p->wh&&pg_preposition(s->w[a].k)&&pg_np(s,(EpRange){a+1,c})){
+                    p->front=(PgPart){.words={a+1,c}};snprintf(p->front.prep,sizeof p->front.prep,"%s",s->w[a].k);
+                }else if(p->wh&&ep_eq(s,a,"because"))p->cause=(EpRange){a,c};
+                pg_segment(k,s,c,z,(EpRange){0,0},q,r,proof,p,depth+1);p->front=prior;p->cause=cause;
+            }
             return;
         }
     }
@@ -381,7 +561,8 @@ static void pg_segment(const Knowledge*k,const EpTokens*s,size_t a,size_t z,EpRa
         }
         if(EP_IS(w,"because","although","though","when","while","whereas")){
             bool neg=false;for(size_t i=a;i<j;i++)if(ep_neg(s->w[i].k))neg=true;
-            if(!neg)pg_segment(k,s,a,j,inherit,q,r,proof,p,depth+1);
+            if(!neg){EpRange prior=p->cause;if(p->wh&&ep_eq(s,j,"because"))p->cause=(EpRange){j,z};
+                pg_segment(k,s,a,j,inherit,q,r,proof,p,depth+1);p->cause=prior;}
             return;
         }
     }
@@ -442,4 +623,23 @@ bool reading_polar_growth(const Knowledge*k,const char*body,const char*q,Evidenc
 }
 bool hm_polar_growth_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
     return g&&g->body?reading_polar_growth(k,g->body,q,out,polar):true;
+}
+
+/* Public ordinary reading and shared graph operation use the same source
+ * sentence observations and the same typed request coordinates. */
+bool reading_wh_growth(const Knowledge*k,const char*body,const char*q,Evidence*out,bool*polar){
+    if(!k||!body||!q||!out||out->n||!polar)return false;
+    *polar=false;if(strlen(body)>CHAT_DOCUMENT_MAX||strlen(q)>CHAT_TEXT_MAX||!chat_is_english(q))return true;
+    EpTokens query={0};PgWhSet requests={0};if(!pg_wh_question(k,q,&query,&requests))return true;
+    PgProps unused={0};PgProof proof={.wh=&requests,.answers=out};const char*cursor=body;EpSpan unit={0};
+    while(!proof.failed&&!proof.overflow&&pg_sentence(&cursor,&unit)){
+        if(!ep_clean(unit))continue;
+        EpTokens source=ep_tokens(unit);if(source.bad||source.n<2)continue;
+        pg_segment(k,&source,0,source.n,(EpRange){0,0},&query,&unused,unit,&proof,0);
+    }
+    if(proof.failed||proof.overflow)evidence_free(out);
+    return !proof.failed;
+}
+bool hm_wh_growth_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    return g&&g->body?reading_wh_growth(k,g->body,q,out,polar):true;
 }

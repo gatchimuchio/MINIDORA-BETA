@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include "chat_hds_meaning.h"
+#include "chat_next_discourse.h"
 
 /* 発話・認識・意図・感情の報告座標。補文を独立した事実とみなさず、
  * 報告者・述語・受け手・内容・時制・否定を保持する。 */
@@ -275,6 +276,7 @@ static bool hm_rr_compatible(const HmGraph*g,const HmFrame*x){
     }
     return true;
 }
+static bool hm_observe_mental_details(const Knowledge*,const char*,HmGraph*);
 bool hm_observe_reports(const Knowledge*k,const char*body,HmGraph*g){
     if(!k||!body||!g||!g->body)return false;
     if(strlen(body)>CHAT_DOCUMENT_MAX){g->limited=true;return true;}
@@ -305,7 +307,7 @@ bool hm_observe_reports(const Knowledge*k,const char*body,HmGraph*g){
         free(a);free(b);free(c);free(act);
     }
     for(size_t j=0;j<n;j++)free(parts[j]);
-    free(parts);return ok;
+    free(parts);return ok&&hm_observe_mental_details(k,body,g);
 }
 bool hm_report_surface_request(const Knowledge*k,const char*question,HmRequests*out){
     if(!k||!question||!out)return false;
@@ -512,4 +514,474 @@ bool hm_report_project(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evide
         free(owned);
     }
     return true;
+}
+
+/* Independent coordinates for mental state, explicit infinitive control,
+ * and prepositional speaker/addressee/topic. The finite matrix event is
+ * distinguished from the scoped content: hoping to act, ordering
+ * someone to act, and asserting that an act occurred are not equivalent.
+ * Use exact original source byte spans for every observation. */
+typedef enum { MG_STATE,MG_CONTROL,MG_SPEECH } MgKind;
+typedef struct{
+    MgKind kind;RRSpan actor,controller,content,state,topic,cause;
+    const char*verb;const char*prep;HmTime tense;unsigned aspect;
+    bool negative;
+} MgFrame;
+#define MG_IS(s,...) rr_one((s),(const char*const[]){__VA_ARGS__,NULL})
+static bool mg_span(RRSpan x){return x.a<x.z;}
+static bool mg_np(const Knowledge*k,const RRWords*t,size_t a,size_t z){
+    if(!rr_nominal(t,a,z)||rr_det(t->w[z-1].key))return false;
+    for(size_t j=a;j<z;j++){
+        const char*w=t->w[j].key;
+        if(MG_IS(w,"who","whom","which","whose","how","what","if","with","about","into","during","without","for","to"))return false;
+        if(j>a&&!isupper((unsigned char)*t->w[j].a)&&!rr_det(t->w[j-1].key)&&
+           lexical_verb_known(k,w,LX_PAST)&&!lexical_verb_known(k,w,LX_THIRD))return false;
+    }
+    return true;
+}
+static bool mg_gap(const RRWords*t,size_t j){
+    if(!j||j>=t->n)return false;
+    for(const char*p=t->w[j-1].z;p<t->w[j].a;p++)if(strchr(";:[]()\"",*p))return true;
+    return false;
+}
+static bool mg_scope(const RRWords*t,size_t a,size_t z){
+    if(!rr_scope(t,a,z))return false;
+    for(size_t j=a;j<z;j++)
+        if(mg_gap(t,j)||MG_IS(t->w[j].key,"thought","believed","said","claimed","according","supposed","pretended","alleged","perhaps","seem","seemed","appeared"))return false;
+    return true;
+}
+static bool mg_emotion(const char*s){
+    return MG_IS(s,"afraid","alarmed","amazed","amused","angry","annoyed","anxious","ashamed","astonished","bitter","bored","calm","cheerful","confident","confused","content","delighted","depressed","disappointed","discouraged","disgusted","distressed","embarrassed","envious","excited","exhausted","frightened","frustrated","furious","glad","grateful","guilty","happy","heartbroken","helpless","homesick","hopeful","horrified","impatient","insecure","irritated","jealous","joyful","lonely","miserable","nervous","offended","overjoyed","panicked","pleased","proud","regretful","relieved","resentful","restless","sad","satisfied","scared","shocked","sorry","stressed","surprised","terrified","thrilled","uneasy","unhappy","upset","worried","wonderful","joy","fear","sadness","anger","happiness","grief","disappointment","relief","excitement","shame","anxiety","pride","sorrow","guilt");
+}
+static bool mg_intensity(const char*s){
+    return MG_IS(s,"very","rather","quite","really","extremely","deeply","slightly","somewhat","particularly","especially","so","truly","terribly","incredibly","absolutely","utterly","too","completely","a","little");
+}
+static bool mg_state_value(const RRWords*t,size_t a,size_t z){
+    if(a>=z||z-a>11)return false;
+    while(a<z){
+        while(a<z&&mg_intensity(t->w[a].key))a++;
+        if(a>=z||!mg_emotion(t->w[a++].key))return false;
+        if(a==z)return true;
+        if(!rr_eq(t,a,"and"))return false;
+        a++;
+    }
+    return false;
+}
+static const char*mg_prep(const char*s){
+    static const char*const x[]={"about","of","at","by","for","with","over","to","from","because","that",NULL};
+    for(size_t j=0;x[j];j++)if(!strcmp(s,x[j]))return x[j];
+    return NULL;
+}
+static bool mg_inf(const Knowledge*k,const RRWords*t,size_t a,size_t z){
+    if(a>=z)return false;
+    if(rr_eq(t,a,"not"))a++;
+    if(a>=z||!rr_eq(t,a,"to"))return false;
+    if(++a<z&&rr_eq(t,a,"not"))a++;
+    if(a>=z)return false;
+    /* 'to' must introduce lexical action, not a destination or topic. */
+    return lexical_verb_known(k,t->w[a].key,LX_BASE);
+}
+static bool mg_control_verb(const char*s){
+    return MG_IS(s,"want","hope","wish","expect","prefer","need","intend","plan","decide","try","attempt","promise","agree","refuse","choose","offer","volunteer","ask","tell","order","instruct","request","urge","encourage","advise","remind","warn","invite","beg","command","require","allow","permit","persuade","convince","force","help","teach");
+}
+static bool mg_recipient_verb(const char*s){
+    return MG_IS(s,"ask","tell","order","instruct","request","urge","encourage","advise","remind","warn","invite","beg","command","require","allow","permit","persuade","convince","force","help","teach");
+}
+static bool mg_speech_verb(const char*s){
+    return MG_IS(s,"say","tell","speak","talk","report","mention","announce","explain","describe","reply","answer","respond","warn","inform","remind","complain","apologize","apologise","thank","congratulate","praise","criticize","criticise","discuss","argue","chat","whisper","shout","yell","call","write","read","confess","recommend","suggest","promise","ask","advise","request","invite","agree","disagree","boast","laugh");
+}
+static bool mg_direct_person(const char*s){
+    return MG_IS(s,"tell","warn","inform","remind","thank","congratulate","praise","criticize","criticise","ask","advise","invite");
+}
+static const char*mg_lemma(const Knowledge*k,const RRWords*t,size_t a,unsigned forms){
+    if(a>=t->n)return NULL;
+    static const char*const all[]={"want","hope","wish","expect","prefer","need","intend","plan","decide","try","attempt","promise","agree","refuse","choose","offer","volunteer","ask","tell","order","instruct","request","urge","encourage","advise","remind","warn","invite","beg","command","require","allow","permit","persuade","convince","force","help","teach",
+        "say","speak","talk","report","mention","announce","explain","describe","reply","answer","respond","inform","complain","apologize","apologise","thank","congratulate","praise","criticize","criticise","discuss","argue","chat","whisper","shout","yell","call","write","read","confess","recommend","suggest","disagree","boast","laugh",
+        "feel","be","become","grow","get","make",NULL};
+    LexVerbs v={0};if(!lexical_verbs(k,t->w[a].key,&v)||v.limited)return NULL;
+    for(size_t j=0;all[j];j++){LexVerb chosen={0};if(lexical_select(&v,forms,all[j],&chosen))return all[j];}
+    return NULL;
+}
+static bool mg_aux_do(const RRWords*t,size_t j,HmTime*time,bool*negative){
+    if(j>=t->n)return false;
+    const char*s=t->w[j].key;
+    if(!MG_IS(s,"do","does","did","don't","doesn't","didn't"))return false;
+    *time=MG_IS(s,"did","didn't")?HM_PAST:HM_PRESENT;
+    *negative=MG_IS(s,"don't","doesn't","didn't");return true;
+}
+static bool mg_source_state(const RRWords*t,size_t a,size_t z,MgFrame*f){
+    if(a>=z)return false;
+    size_t m=a;while(m<z&&!mg_prep(t->w[m].key))m++;
+    if(!mg_state_value(t,a,m))return false;
+    f->state=(RRSpan){a,m};
+    if(m==z)return true;
+    const char*prep=mg_prep(t->w[m].key);size_t b=m+1,c=z;
+    if(b>=z)return false;
+    if(!strcmp(prep,"because")){f->cause=(RRSpan){m,z};return true;}
+    if(!strcmp(prep,"that")){f->content=(RRSpan){m,z};return true;}
+    for(size_t j=b+1;j<z;j++)if(rr_eq(t,j,"because")){c=j;break;}
+    if(c==b)return false;
+    f->topic=(RRSpan){b,c};f->prep=prep;
+    if(c<z)f->cause=(RRSpan){c,z};
+    return true;
+}
+static bool mg_source_control(const Knowledge*k,const RRWords*t,size_t a,size_t z,MgFrame*f){
+    for(size_t m=a;m+1<z;m++){
+        if(!mg_inf(k,t,m,z))continue;
+        if(m>a&&!mg_np(k,t,a,m))continue;
+        /* Recipient-oriented speech with no recipient is accepted only
+           when the syntax explicitly permits the speaker's request. */
+        if(m==a&&mg_recipient_verb(f->verb)&&!MG_IS(f->verb,"ask","request","beg"))continue;
+        f->controller=(RRSpan){a,m};f->content=(RRSpan){m,z};
+        return true;
+    }
+    return false;
+}
+static bool mg_source_speech(const Knowledge*k,const RRWords*t,size_t a,size_t z,MgFrame*f){
+    if(a>=z)return false;
+    size_t m=z;
+    for(size_t j=a;j<z;j++)if(MG_IS(t->w[j].key,"about","for","of","over","to","with")){m=j;break;}
+    if(m==z)return false; /* ordinary explicit report already covered */
+    const char*prep=mg_prep(t->w[m].key);if(m+1>=z)return false;
+    if(MG_IS(prep,"to","with")&&mg_inf(k,t,m,z))return false;
+    if(m==a&&MG_IS(prep,"to","with")){
+        size_t end=z;
+        for(size_t j=m+2;j<z;j++)if(MG_IS(t->w[j].key,"about","for","that","over")){end=j;break;}
+        if(!mg_np(k,t,m+1,end))return false;
+        f->controller=(RRSpan){m+1,end};
+        if(end<z){if(end+1>=z)return false;f->prep=mg_prep(t->w[end].key);f->topic=(RRSpan){end+1,z};}
+        else f->prep=prep;
+        return true;
+    }
+    if(MG_IS(prep,"to","with")){
+        if(!mg_np(k,t,m+1,z)||m==a)return false;
+        f->content=(RRSpan){a,m};f->controller=(RRSpan){m+1,z};f->prep=prep;return true;
+    }
+    if(m>a){
+        if(mg_direct_person(f->verb)&&mg_np(k,t,a,m))f->controller=(RRSpan){a,m};
+        else return false;
+    }
+    f->prep=prep;f->topic=(RRSpan){m+1,z};return true;
+}
+static bool mg_observation(const Knowledge*k,const RRWords*t,MgFrame*f){
+    if(t->n<3||t->limited)return false;
+    for(size_t j=1;j+1<t->n&&j<14;j++){
+        HmTime time=HM_PRESENT;bool neg=false,aux=mg_aux_do(t,j,&time,&neg);
+        size_t v=j;unsigned aspect=0;
+        if(aux){v++;if(v<t->n&&rr_eq(t,v,"not")){neg=true;v++;}}
+        bool perfect=!aux&&MG_IS(t->w[j].key,"has","have","had")&&j+2<t->n;
+        if(perfect){time=rr_eq(t,j,"had")?HM_PAST:HM_PRESENT;v=j+1;aspect=HM_PERFECT;if(rr_eq(t,v,"not")){v++;neg=true;}}
+        if(v+1>=t->n||!mg_np(k,t,0,j)||!mg_scope(t,0,j))continue;
+        const char*base=mg_lemma(k,t,v,aux?LX_BASE:perfect?LX_PART:LX_PAST|LX_THIRD|LX_BASE);
+        if(!base)continue;
+        if(!aux&&!perfect)time=lexical_verb_known(k,t->w[v].key,LX_PAST)&&!lexical_verb_known(k,t->w[v].key,LX_THIRD)?HM_PAST:HM_PRESENT;
+        size_t a=v+1,z=t->n;if(rr_eq(t,a,"not")&&MG_IS(base,"be","feel")){neg=true;a++;}
+        MgFrame x={.actor={0,j},.verb=base,.tense=time,.negative=neg,.aspect=aspect};
+        if(MG_IS(base,"be","feel","become","grow","get")){
+            x.kind=MG_STATE;x.verb="feel";
+            if(mg_source_state(t,a,z,&x)){*f=x;return true;}
+        }else if(!strcmp(base,"make")&&!neg){
+            size_t e=z;while(e>a&&mg_emotion(t->w[e-1].key)==false)e--;
+            if(e==z&&e>a+1&&mg_np(k,t,a,e-1)&&mg_state_value(t,e-1,e)){
+                x.kind=MG_STATE;x.verb="feel";x.cause=(RRSpan){0,j};x.actor=(RRSpan){a,e-1};x.state=(RRSpan){e-1,e};*f=x;return true;
+            }
+        }else{
+            x.kind=MG_CONTROL;
+            if(mg_control_verb(base)&&mg_source_control(k,t,a,z,&x)){*f=x;return true;}
+            x.kind=MG_SPEECH;
+            if(mg_speech_verb(base)&&mg_source_speech(k,t,a,z,&x)){*f=x;return true;}
+        }
+    }
+    return false;
+}
+static const char*mg_kind(MgKind k){return k==MG_STATE?"mental-state":k==MG_CONTROL?"mental-control":"speech-role";}
+static bool hm_observe_mental_details(const Knowledge*k,const char*body,HmGraph*g){
+    const char*p=g->body,*end=p+strlen(p);NDSpan s;
+    if(strcmp(body,g->body))return false;
+    while(nd_next_sentence(&p,end,&s)){
+        if(s.z-s.a>2048||nd_suffix(s,"?")||memchr(s.a,'"',(size_t)(s.z-s.a))||
+           memchr(s.a,':',(size_t)(s.z-s.a))||memchr(s.a,';',(size_t)(s.z-s.a))||
+           memchr(s.a,'(',(size_t)(s.z-s.a)))continue;
+        char*source=nd_slice(s);if(!source)return false;
+        if(hm_rr_quoted(source)||strstr(source,"‘")||strstr(source,"’ ")){free(source);continue;}
+        RRWords t=rr_words(s.a,s.z);MgFrame x={0};
+        if(!hm_rr_tokens(&t)||!mg_observation(k,&t,&x)){free(source);continue;}
+        HmFrame f={.predicate=(char*)x.verb,.source=source,.source_offset=(size_t)(s.a-g->body),.source_positioned=true,
+            .scope=HM_ASSERT,.relation=HM_PREDICATE,.tense=x.tense,.aspect=x.aspect,.negative=x.negative,.projection=true,
+            .speech=x.kind==MG_SPEECH||(x.kind==MG_CONTROL&&mg_recipient_verb(x.verb)),
+            .qualifier=(char*)mg_kind(x.kind),.alias=(char*)x.prep};
+        f.role[HM_SUBJECT]=rr_span(&t,x.actor);
+        f.role[x.kind==MG_STATE?HM_OBJECT:HM_RECIPIENT]=rr_span(&t,x.kind==MG_STATE?x.state:x.controller);
+        f.role[HM_COMPLEMENT]=rr_span(&t,x.content);f.role[HM_TOPIC]=rr_span(&t,x.topic);f.role[HM_CAUSE]=rr_span(&t,x.cause);
+        bool ok=f.role[HM_SUBJECT]&&hm_graph_add(g,&f);
+        for(size_t r=0;r<HM_ROLES;r++)free(f.role[r]);
+        free(source);if(!ok)return false;
+    }
+    return true;
+}
+
+typedef enum { MQA_NONE,MQA_ACTOR,MQA_CONTROLLER,MQA_CONTENT,MQA_STATE,MQA_TOPIC,MQA_CAUSE,MQA_POLAR } MgAsk;
+typedef struct{
+    MgKind kind;MgAsk ask;RRSpan actor,controller,content,state,topic;
+    const char*verb,*prep;HmTime tense;unsigned aspect;
+    bool negative,person,strip_inf;
+} MgQuery;
+static bool mg_qstate(const Knowledge*k,const RRWords*t,MgQuery*q){
+    if(t->n<3)return false;
+    bool how=rr_eq(t,0,"how"),why=rr_eq(t,0,"why"),what=rr_eq(t,0,"what"),who=rr_eq(t,0,"who");
+    if(!how&&!why&&!what&&!who)return false;
+    /* What made the participant emotional? The state and cause are
+       separate coordinates, with no implicit actual event asserted. */
+    if((what||who)&&rr_eq(t,1,"made")&&t->n>3&&mg_emotion(t->w[t->n-1].key)&&mg_np(k,t,2,t->n-1)){
+        *q=(MgQuery){.kind=MG_STATE,.ask=MQA_CAUSE,.actor={2,t->n-1},.state={t->n-1,t->n},.verb="feel",.tense=HM_PAST,.person=who};
+        return true;
+    }
+    size_t a=1;HmTime time=HM_PRESENT;bool neg=false,aux=mg_aux_do(t,a,&time,&neg);
+    bool cop=MG_IS(t->w[a].key,"is","are","was","were","am");
+    if(!aux&&!cop)return false;
+    if(cop)time=MG_IS(t->w[a].key,"was","were")?HM_PAST:HM_PRESENT;
+    size_t b=a+1,v=t->n;
+    for(size_t j=b+1;j<t->n;j++){
+        if(aux?rr_eq(t,j,"feel"):mg_emotion(t->w[j].key)||mg_intensity(t->w[j].key)){
+            if(mg_np(k,t,b,j)){v=j;break;}
+        }
+    }
+    if(v==t->n)return false;
+    size_t e=aux?v+1:v;const char*prep=NULL;
+    if(e<t->n&&mg_prep(t->w[e].key))prep=mg_prep(t->w[e].key);
+    else if(e<t->n){
+        size_t z=e;while(z<t->n&&!mg_prep(t->w[z].key))z++;
+        if(!mg_state_value(t,e,z))return false;
+        q->state=(RRSpan){e,z};e=z;
+        if(e<t->n)prep=mg_prep(t->w[e].key);
+    }
+    q->kind=MG_STATE;q->actor=(RRSpan){b,v};q->verb="feel";q->tense=time;q->negative=neg;
+    if(how&&aux){
+        q->ask=MQA_STATE;
+        if(prep){if(e+1>=t->n)return false;q->prep=prep;q->topic=(RRSpan){e+1,t->n};}
+        return true;
+    }
+    if(why&&mg_span(q->state)&&!prep){q->ask=MQA_CAUSE;return true;}
+    if((who||what)&&prep&&e+1==t->n&&mg_span(q->state)){
+        q->ask=MQA_TOPIC;q->prep=prep;q->person=who;return true;
+    }
+    return false;
+}
+static bool mg_qparse(const Knowledge*k,const RRWords*t,MgQuery*q){
+    if(t->n<3||t->limited)return false;
+    if(mg_qstate(k,t,q))return true;
+    *q=(MgQuery){0};bool who=rr_eq(t,0,"who")||rr_eq(t,0,"whom"),what=rr_eq(t,0,"what"),why=rr_eq(t,0,"why");
+    size_t j=who||what||why?1:0;
+    HmTime time=HM_PRESENT;bool neg=false,inv=mg_aux_do(t,j,&time,&neg),actor_gap=false;
+    unsigned aspect=0;
+    bool perfect=MG_IS(t->w[j].key,"has","have","had");
+    if(perfect){inv=true;time=rr_eq(t,j,"had")?HM_PAST:HM_PRESENT;aspect=HM_PERFECT;}
+    size_t a=j+(inv?1:0),v=t->n;const char*base=NULL;
+    if(!inv){if(!who)return false;base=mg_lemma(k,t,a,LX_PAST|LX_THIRD|LX_BASE);v=a;actor_gap=true;
+        if(base)time=lexical_verb_known(k,t->w[a].key,LX_PAST)&&!lexical_verb_known(k,t->w[a].key,LX_THIRD)?HM_PAST:HM_PRESENT;
+    }else{
+        for(size_t h=a+1;h<t->n;h++){
+            size_t end=h;bool n=neg;
+            if(h>a+1&&rr_eq(t,h-1,"not")){end--;n=true;}
+            const char*b=mg_lemma(k,t,h,perfect?LX_PART:LX_BASE);
+            if(!b||!mg_np(k,t,a,end))continue;
+            base=b;v=h;neg=n;q->actor=(RRSpan){a,end};break;
+        }
+    }
+    if(!base||v>=t->n||(!mg_control_verb(base)&&!mg_speech_verb(base)))return false;
+    q->verb=base;q->tense=time;q->negative=neg;q->aspect=aspect;
+    size_t b=v+1,z=t->n,m=z;
+    if(mg_control_verb(base)){
+        for(size_t h=b;h<z;h++)if(mg_inf(k,t,h,z)){m=h;break;}
+        bool do_gap=what&&z>=b+2&&rr_eq(t,z-2,"to")&&rr_eq(t,z-1,"do");
+        if(do_gap){
+            m=z-2;if(m>b&&!mg_np(k,t,b,m))return false;
+            if(m==b&&!MG_IS(base,"hope","plan","want","intend","try","decide","choose","attempt","promise","agree","refuse","offer","prefer","need"))return false;
+            q->kind=MG_CONTROL;q->ask=MQA_CONTENT;q->controller=(RRSpan){b,m};q->strip_inf=true;return true;
+        }
+        if(m<z){
+            q->kind=MG_CONTROL;q->content=(RRSpan){m,z};
+            if(actor_gap){if(m>b&&!mg_np(k,t,b,m))return false;q->controller=(RRSpan){b,m};q->ask=MQA_ACTOR;q->person=true;return true;}
+            if(who&&m==b){q->ask=MQA_CONTROLLER;q->person=true;return true;}
+            if(!who&&!what&&!why&&m>b&&mg_np(k,t,b,m)){
+                q->controller=(RRSpan){b,m};q->ask=MQA_POLAR;return true;
+            }
+        }
+    }
+    if(!mg_speech_verb(base))return false;
+    q->kind=MG_SPEECH;
+    const char*tail=z>b?mg_prep(t->w[z-1].key):NULL;
+    if((who||what)&&tail&&MG_IS(tail,"to","with","about","for","of","over")){
+        q->prep=tail;
+        if(who&&MG_IS(tail,"to","with")){
+            if(z-1>b)q->content=(RRSpan){b,z-1};
+            q->ask=MQA_CONTROLLER;q->person=true;return true;
+        }
+        size_t a=b,end=z-1;
+        if(a<end&&MG_IS(t->w[a].key,"to","with"))a++;
+        if(a<end){
+            if(!mg_np(k,t,a,end))return false;
+            q->controller=(RRSpan){a,end};
+        }
+        q->ask=MQA_TOPIC;q->person=who;return true;
+    }
+    if(what&&b+1<z&&MG_IS(t->w[b].key,"to","with")&&mg_np(k,t,b+1,z)){
+        q->controller=(RRSpan){b+1,z};q->ask=MQA_CONTENT;return true;
+    }
+    if(why&&mg_np(k,t,b,z)&&MG_IS(base,"thank","apologize","apologise","praise","criticize","criticise","complain")){
+        q->controller=(RRSpan){b,z};q->ask=MQA_TOPIC;q->prep="for";return true;
+    }
+    return false;
+}
+static bool mg_match_span(const RRWords*t,RRSpan x,const char*s,bool nominal){
+    if(!mg_span(x))return true;
+    if(!s)return false;
+    RRWords w=rr_words(s,s+strlen(s));
+    return !w.limited&&rr_equal(t,x,&w,(RRSpan){0,w.n},nominal);
+}
+static bool mg_bound(const char*s){
+    if(!s||!*s)return false;
+    RRWords t=rr_words(s,s+strlen(s));
+    return !(t.n==1&&rr_pron(t.w[0].key));
+}
+static bool mg_cause_answer(const HmFrame*f,const char**v){
+    const char*s=f->role[HM_CAUSE];
+    if(!s||!*s)return false;
+    RRWords t=rr_words(s,s+strlen(s));
+    if(rr_eq(&t,0,"because")&&t.n>1)s=t.w[1].a;
+    *v=s;return true;
+}
+static bool mg_state_match(const RRWords*t,RRSpan x,const char*s){
+    if(!mg_span(x))return true;
+    if(!s)return false;
+    if(mg_match_span(t,x,s,false))return true;
+    /* An intensifier preserves the state but a compound or a different
+       affect does not establish the requested exact state. */
+    RRWords w=rr_words(s,s+strlen(s));size_t a=0,b=x.a;
+    while(a<w.n&&mg_intensity(w.w[a].key))a++;
+    while(b<x.z&&mg_intensity(t->w[b].key))b++;
+    return a<w.n&&b<x.z&&rr_equal(t,(RRSpan){b,x.z},&w,(RRSpan){a,w.n},false);
+}
+bool hm_mental_growth_project(const Knowledge*k,const HmGraph*g,const char*question,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!question||!out||!polar)return false;
+    *polar=false;if(out->n||strlen(question)>1024)return true;
+    RRWords t=rr_words(question,question+strlen(question));MgQuery q={0};
+    if(!hm_rr_tokens(&t)||!mg_qparse(k,&t,&q))return true;
+    Evidence found={0};bool limited=false;bool ok=true;
+    for(size_t j=0;j<g->n&&ok&&!limited;j++){
+        const HmFrame*f=g->v+j;
+        if(!f->qualifier||!chat_equal(f->qualifier,mg_kind(q.kind))||!f->source_positioned||
+           f->scope!=HM_ASSERT||!chat_equal(q.verb,f->predicate)||f->tense!=q.tense||f->aspect!=q.aspect||
+           (q.ask!=MQA_POLAR&&f->negative!=q.negative))continue;
+        const char*actor=f->role[HM_SUBJECT],*controller=f->role[HM_RECIPIENT],
+            *content=f->role[HM_COMPLEMENT],*state=f->role[HM_OBJECT],*topic=f->role[HM_TOPIC];
+        if(!mg_bound(actor)||!mg_match_span(&t,q.actor,actor,true)||!mg_match_span(&t,q.controller,controller,true)||
+           !mg_match_span(&t,q.content,content,false)||!mg_match_span(&t,q.topic,topic,true)||
+           !mg_state_match(&t,q.state,state))continue;
+        if(q.prep&&q.kind==MG_STATE&&(!f->alias||strcmp(q.prep,f->alias)))continue;
+        if(q.prep&&q.kind==MG_SPEECH&&q.ask==MQA_TOPIC&&(!f->alias||strcmp(q.prep,f->alias)))continue;
+        if(q.kind==MG_CONTROL&&q.ask==MQA_CONTENT&&!mg_span(q.controller)&&controller)continue;
+        const char*answer=NULL;
+        if(q.ask==MQA_ACTOR)answer=actor;
+        else if(q.ask==MQA_CONTROLLER)answer=mg_bound(controller)?controller:NULL;
+        else if(q.ask==MQA_STATE)answer=state;
+        else if(q.ask==MQA_TOPIC)answer=topic;
+        else if(q.ask==MQA_CAUSE){
+            if(!mg_cause_answer(f,&answer)&&f->role[HM_COMPLEMENT]){
+                const char*x=f->role[HM_COMPLEMENT];
+                if(!strncmp(x,"that ",5))answer=x+5; /* stated reason, not an independent fact */
+            }
+        }else if(q.ask==MQA_POLAR)answer=f->negative==q.negative?"一致":"反証";
+        else if(q.ask==MQA_CONTENT){
+            answer=content?content:topic;
+            if(q.strip_inf&&answer){
+                if(!strncmp(answer,"to ",3))answer+=3;
+                else if(strncmp(answer,"not to ",7))answer=NULL;
+            }
+        }
+        if(!answer||!*answer||(q.person&&!hm_rr_person(k,answer)))continue;
+        bool duplicate=false;for(size_t n=0;n<found.n;n++)if(chat_equal(found.e[n].value,answer))duplicate=true;
+        if(duplicate)continue;
+        if(found.n==CHAT_EVIDENCE_MAX){limited=true;break;}
+        ok=evidence_add(&found,answer,"提示資料（心的状態・制御補文・発話役割）",f->source,"hds-mental-report-v1");
+    }
+    if(ok&&!limited&&found.n==1){*out=found;*polar=q.ask==MQA_POLAR;return true;}
+    evidence_free(&found);return ok;
+}
+
+/* A legacy result may accidentally treat the object of a controlled
+ * infinitive as the object of an actual event. Reject only when the
+ * exact old answer comes from that explicit non-factive scope and
+ * there is no independent mention of the queried event in the source.
+ * Lack of actuality evidence is not negative actuality evidence. */
+static bool mg_nonfactive(const char*s){
+    return s&&MG_IS(s,"want","hope","wish","expect","prefer","need","intend","plan","decide",
+        "try","attempt","promise","agree","refuse","choose","offer","volunteer","ask","tell",
+        "order","instruct","request","urge","encourage","advise","remind","warn","invite","beg",
+        "command","require","allow","permit");
+}
+static bool mg_action_word(const Knowledge*k,const char*s,const char*base,unsigned forms,bool related){
+    LexVerbs verbs={0};if(!lexical_verbs(k,s,&verbs)||verbs.limited)return false;
+    LexVerb chosen={0};
+    if(lexical_select(&verbs,forms,base,&chosen)&&chosen.known)return true;
+    if(related)for(size_t j=0;j<verbs.count;j++){
+        const LexVerb*x=verbs.candidates+j;
+        if(x->known&&(x->forms&forms)&&hm_predicate_same(k,x->lemma,base))return true;
+    }
+    return false;
+}
+static bool mg_action_unique(const Knowledge*k,const HmGraph*g,const HmFrame*f,const char*base){
+    size_t n=strlen(g->body),m=strlen(f->source);
+    if(f->source_offset>n||m>n-f->source_offset||
+       memcmp(g->body+f->source_offset,f->source,m))return false;
+    const char*p=g->body,*end=p+n,*a=g->body+f->source_offset,*z=a+m;
+    NDSpan s;size_t matches=0;
+    while(nd_next_sentence(&p,end,&s)){
+        RRWords t=rr_words(s.a,s.z);if(!hm_rr_tokens(&t))return false;
+        for(size_t j=0;j<t.n;j++)if(mg_action_word(k,t.w[j].key,base,LX_BASE|LX_PAST|LX_THIRD|LX_PART|LX_ING,true)){
+            if(t.w[j].a<a||t.w[j].z>z||++matches>1)return false;
+        }
+    }
+    return matches==1;
+}
+static bool mg_frame_actor(const RRWords*t,RRSpan s,const HmFrame*f){
+    if(!mg_span(s))return false;
+    return mg_match_span(t,s,f->role[HM_SUBJECT],true)||mg_match_span(t,s,f->role[HM_RECIPIENT],true);
+}
+bool hm_mental_actuality_rejected(const Knowledge*k,const HmGraph*g,const char*question,const char*old){
+    if(!k||!g||!g->body||g->limited||!question||!old||strlen(question)>1024)return false;
+    RRWords q=rr_words(question,question+strlen(question)),o=rr_words(old,old+strlen(old));
+    if(!hm_rr_tokens(&q)||!hm_rr_tokens(&o)||q.n<3||!o.n)return false;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(!f->source_positioned||f->scope!=HM_ASSERT||!f->qualifier||
+           !chat_equal(f->qualifier,"mental-control")||!mg_nonfactive(f->predicate)||
+           !f->role[HM_COMPLEMENT]||!mg_bound(f->role[HM_SUBJECT]))continue;
+        const char*s=f->role[HM_COMPLEMENT];RRWords c=rr_words(s,s+strlen(s));
+        if(!hm_rr_tokens(&c))continue;
+        size_t v=0;if(rr_eq(&c,v,"not"))v++;
+        if(!rr_eq(&c,v,"to"))continue;
+        if(rr_eq(&c,++v,"not"))v++;
+        if(v+1>=c.n||!mg_np(k,&c,v+1,c.n)||
+           !lexical_verb_known(k,c.w[v].key,LX_BASE))continue;
+        /* Compound source clauses are not interpreted as a single
+           controlled action by the refusal proof. */
+        RRWords source=rr_words(f->source,f->source+strlen(f->source));bool compound=false;
+        for(size_t h=0;h<source.n;h++)if(MG_IS(source.w[h].key,"and","or","but","though","although","while","after","before","then","when"))compound=true;
+        if(compound)continue;
+        char*obj=rr_span(&c,(RRSpan){v+1,c.n});if(!obj)continue;
+        const char*base=c.w[v].key;bool matches=false;
+        if(rr_eq(&q,0,"what")&&rr_eq(&q,1,"did")&&q.n>=4&&
+           rr_eq(&q,q.n-1,base)&&mg_frame_actor(&q,(RRSpan){2,q.n-1},f)&&
+           mg_match_span(&o,(RRSpan){0,o.n},obj,true))matches=true;
+        else if(rr_eq(&q,0,"who")&&mg_action_word(k,q.w[1].key,base,LX_PAST|LX_THIRD|LX_BASE,false)&&
+           mg_match_span(&q,(RRSpan){2,q.n},obj,true)&&mg_frame_actor(&o,(RRSpan){0,o.n},f))matches=true;
+        else if(rr_eq(&q,0,"did")&&chat_equal(old,"Yes")){
+            for(size_t h=2;h+1<q.n;h++)if(rr_eq(&q,h,base)&&mg_frame_actor(&q,(RRSpan){1,h},f)&&
+                mg_match_span(&q,(RRSpan){h+1,q.n},obj,true))matches=true;
+        }
+        free(obj);
+        if(matches&&mg_action_unique(k,g,f,base))return true;
+    }
+    return false;
 }

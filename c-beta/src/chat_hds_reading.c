@@ -196,12 +196,19 @@ static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const Eve
     i->meaning=g;return true;
 }
 typedef bool(*HmSurfaceOp)(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+/* Explicit dimensional conversion is a complete operation, not a
+   competing literal quantity. Only a proved conversion can enter this lane. */
+static bool complete_conversion(const Knowledge*k,const HmGraph*g,const char*q,Evidence*e,bool*p){
+    bool ok=hm_time_project(k,g,q,e,p);
+    if(ok&&(e->n!=1||*p||!e->e[0].version||!chat_equal(e->e[0].version,"hds-calendar-unit-conversion-v1")))evidence_free(e);
+    return ok;
+}
 static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar,bool*conflict,bool composite){
     static const HmSurfaceOp ops[]={hm_quantity_surface_project,hm_compare_surface_project,hm_causal_project,hm_logic_project,
           hm_conditional_project,hm_time_project,hm_frequency_project,
           hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project,
-          hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project,hm_polar_growth_project};
-    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project};
+          hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project,hm_polar_growth_project,hm_wh_growth_project};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project,hm_relation_chain_project,hm_mental_growth_project,complete_conversion};
     const HmSurfaceOp*actions=composite?compound:ops;
     size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;

@@ -5,7 +5,7 @@
  * Missing quantities and inconsistent sources never become zero. */
 typedef struct{long double lo,hi;bool valid,upper;NiSpan proof;} NqBounds;
 typedef struct{NiSpan actor,noun;char verb[80];int tense;bool location;} NqCoord;
-typedef enum{NQ_COUNT,NQ_POLAR,NQ_TOTAL,NQ_DIFF,NQ_SELECT} NqMode;
+typedef enum{NQ_COUNT,NQ_POLAR,NQ_TOTAL,NQ_DIFF,NQ_SELECT,NQ_RATIO,NQ_TIMES,NQ_COMPARE} NqMode;
 typedef struct{NqCoord c[8];size_t n;NqMode mode;NqBounds wanted;int dir;bool neg;} NqQuery;
 static bool nq_integer(long double x){return isfinite(x)&&x>=0&&x<=1.0e15L&&floorl(x)==x;}
 static bool nq_count(const NiText*t,size_t a,size_t z,NqBounds*out,size_t*next){
@@ -42,9 +42,80 @@ static bool nq_verb(const Knowledge*k,const NiWord*w,unsigned forms,char dest[80
     if(NI_IS(w,"have","has","had")){strcpy(dest,"have");return true;}
     return ni_verb(k,w,forms,dest);
 }
+static bool nq_surface_actor(const Knowledge*k,const NiText*t,size_t a,size_t z,NiSpan noun,NqCoord*out){
+    if(z<=a+1)return false;
+    const NiWord*w=t->w+z-1;char pa[80],pr[80];int tense=0;char*verb=NULL;
+    if(NI_IS(w,"had","has","have")){strcpy(pa,"have");verb=pa;tense=ni_eq(w,"had")?1:2;}
+    else{
+        bool past=nq_verb(k,w,LX_PAST,pa),present=nq_verb(k,w,LX_BASE|LX_THIRD,pr);
+        if(past==present)return false;
+        verb=past?pa:pr;tense=past?1:2;
+    }
+    NiSpan actor=ni_range(t,a,z-1);if(!nq_nominal(actor)||!nq_nominal(noun))return false;
+    *out=(NqCoord){actor,noun,"",tense,false};strcpy(out->verb,verb);return true;
+}
+static bool nq_factor(const NiText*t,size_t a,size_t z,long double*out,size_t*next){
+    if(a>=z)return false;
+    if(ni_eq(t->w+a,"twice")){*out=2;*next=a+1;return true;}
+    if(ni_eq(t->w+a,"half")){*out=0.5L;*next=a+1;return true;}
+    long double n;size_t end;
+    if(!ni_read_number(t,a,z,&n,&end)||end>=z||!ni_eq(t->w+end,"times")||n<=0||!nq_integer(n*2))return false;
+    *out=n;*next=end+1;return true;
+}
+static bool nq_pair_query(const Knowledge*k,const NiText*t,NqQuery*out){
+    const NiWord*w=t->w;size_t n=t->n;
+    if(n<7)return false;
+    NqQuery r={0};r.n=2;r.dir=1;
+    /* Ratio of two independently attributed finite counts, each noun
+       and predicate explicit. Do not collapse arbitrary equal units. */
+    if(ni_eq(w,"what")&&ni_be(w+1)&&ni_eq(w+2,"the")&&ni_eq(w+3,"ratio")&&ni_eq(w+4,"of")){
+        for(size_t sep=8;sep+3<=n;sep++)if(ni_eq(w+sep,"to")){
+            for(size_t v=6;v+1<sep;v++)for(size_t y=sep+2;y+1<n;y++){
+                NiSpan left=ni_range(t,5,v),right=ni_range(t,sep+1,y);
+                if(!nq_nominal(left)||!ni_noun_same(left,right)||!nq_surface_actor(k,t,v,sep,left,r.c)||
+                   !nq_surface_actor(k,t,y,n,right,r.c+1))continue;
+                if(ni_same(r.c[0].actor,r.c[1].actor)||r.c[0].tense!=r.c[1].tense||strcmp(r.c[0].verb,r.c[1].verb))continue;
+                r.mode=NQ_RATIO;*out=r;return true;
+            }
+        }
+        return false;
+    }
+    if(n>=10&&ni_eq(w,"how")&&ni_eq(w+1,"many")&&ni_eq(w+2,"times")&&ni_eq(w+3,"as")&&ni_eq(w+4,"many")){
+        for(size_t a=6;a+4<n;a++)if(NI_IS(w+a,"did","do","does")){
+            NiSpan noun=ni_range(t,5,a);if(!nq_nominal(noun))continue;
+            for(size_t j=a+3;j+1<n;j++)if(ni_eq(w+j,"as")){
+                NiSpan p=ni_range(t,a+1,j-1),q=ni_range(t,j+1,n);char verb[80];
+                if(!nq_nominal(p)||!nq_nominal(q)||ni_same(p,q)||!nq_verb(k,w+j-1,LX_BASE,verb))continue;
+                r.mode=NQ_TIMES;r.c[0]=(NqCoord){p,noun,"",ni_tense(w+a),false};r.c[1]=(NqCoord){q,noun,"",ni_tense(w+a),false};
+                strcpy(r.c[0].verb,verb);strcpy(r.c[1].verb,verb);*out=r;return true;
+            }
+        }
+        return false;
+    }
+    if(NI_IS(w,"did","do","does")){
+        for(size_t v=2;v+4<n;v++){
+            NiSpan p=ni_range(t,1,v);char verb[80];
+            if(!nq_nominal(p)||!nq_verb(k,w+v,LX_BASE,verb))continue;
+            size_t a=v+1,sep=0;long double factor=0;bool times=false;
+            int dir=1;
+            if(NI_IS(w+a,"more","fewer","less")){dir=ni_eq(w+a,"more")?1:-1;a++;}
+            else if(nq_factor(t,a,n,&factor,&a)&&a+2<n&&ni_eq(w+a,"as")&&ni_eq(w+a+1,"many")){a+=2;times=true;}
+            else continue;
+            for(size_t j=a+1;j+1<n;j++)if(ni_eq(w+j,times?"as":"than")){sep=j;break;}
+            if(!sep)continue;
+            NiSpan noun=ni_range(t,a,sep),q=ni_range(t,sep+1,n);
+            if(!nq_nominal(noun)||!nq_nominal(q)||ni_same(p,q))continue;
+            r.mode=NQ_COMPARE;r.dir=dir;r.wanted=(NqBounds){factor,factor,times,times,{0}};
+            r.c[0]=(NqCoord){p,noun,"",ni_tense(w),false};r.c[1]=(NqCoord){q,noun,"",ni_tense(w),false};
+            strcpy(r.c[0].verb,verb);strcpy(r.c[1].verb,verb);*out=r;return true;
+        }
+    }
+    return false;
+}
 static bool nq_query(const Knowledge*k,const char*q,NqQuery*out){
     NiText t=ni_tokens(ni_str(q));const NiWord*w=t.w;
     if(t.bad||t.n<4)return false;
+    if(nq_pair_query(k,&t,out))return true;
     if(ni_eq(w,"how")&&ni_eq(w+1,"many")){
         size_t a=2;
         bool diff=NI_IS(w+a,"more","fewer","less");int dir=diff&&NI_IS(w+a,"fewer","less")?-1:1;
@@ -57,6 +128,7 @@ static bool nq_query(const Knowledge*k,const char*q,NqQuery*out){
             }
             if(!NI_IS(w+ax,"did","do","does"))continue;
             size_t end=t.n;bool total=end>=2&&ni_eq(w+end-2,"in")&&ni_eq(w+end-1,"total");if(total)end-=2;
+            else if(NI_IS(w+end-1,"altogether","together","combined")){total=true;end--;}
             if(diff){
                 size_t sep=ax+3;
                 while(sep<end&&!ni_eq(w+sep,"than"))sep++;
@@ -185,6 +257,43 @@ static bool nq_entails(NqBounds have,NqBounds want){
 static bool nq_excludes(NqBounds have,NqBounds want){
     return (have.upper&&have.hi<want.lo)||(want.upper&&want.hi<have.lo);
 }
+/* Compare finite/count intervals in source coordinates. An exact
+ * multiplicative claim is true only when both intervals collapse to
+ * the claimed value; a disjoint interval is a proof of its negation. */
+static int nq_compare_pair(NqBounds a,NqBounds b,const NqBounds*wanted,int dir){
+    if(wanted->valid){
+        long double factor=wanted->lo,lo=b.lo*factor,hi=b.hi*factor;
+        if(a.upper&&b.upper&&a.lo==a.hi&&b.lo==b.hi&&a.lo==lo)return 1;
+        if((a.upper&&a.hi<lo)||(b.upper&&a.lo>hi))return -1;
+        return 0;
+    }
+    if(dir<0){NqBounds temp=a;a=b;b=temp;}
+    if(b.upper&&a.lo>b.hi)return 1;
+    if(a.upper&&a.hi<=b.lo)return -1;
+    return 0;
+}
+static unsigned long long nq_gcd(unsigned long long a,unsigned long long b){
+    while(b){unsigned long long r=a%b;a=b;b=r;}
+    return a;
+}
+static bool nq_ratio_answer(long double a,long double b,NqMode mode,char*raw,size_t cap){
+    if(!nq_integer(a)||!nq_integer(b)||b==0)return false;
+    unsigned long long x=(unsigned long long)a,y=(unsigned long long)b,d=nq_gcd(x,y);
+    x/=d;y/=d;
+    int n;
+    if(mode==NQ_RATIO)n=snprintf(raw,cap,"%llu:%llu",x,y);
+    else if(y==1)n=snprintf(raw,cap,"%llu",x);
+    else{
+        /* Emit finite decimals without approximation when reasonably
+         * short; otherwise preserve the exact rational coordinate. */
+        unsigned long long v=y;
+        while(v%2==0)v/=2;
+        while(v%5==0)v/=5;
+        if(v==1&&y<=1000000ULL&&x<=100000000ULL)n=snprintf(raw,cap,"%.15Lg",(long double)x/y);
+        else n=snprintf(raw,cap,"%llu/%llu",x,y);
+    }
+    return n>0&&(size_t)n<cap;
+}
 bool reading_next_infer_quantities(const Knowledge*k,const char*body,const ReadIndex*idx,const char*q,Evidence*out,bool*polar){
     (void)idx;*polar=false;
     if(!ni_safe_source(body,q))return true;
@@ -206,6 +315,9 @@ bool reading_next_infer_quantities(const Knowledge*k,const char*body,const ReadI
         int v=nq_entails(values[0],query.wanted)?1:nq_excludes(values[0],query.wanted)?-1:0;
         return ni_polar(out,v,proof,label,version,polar);
     }
+    if(query.mode==NQ_COMPARE){
+        return ni_polar(out,nq_compare_pair(values[0],values[1],&query.wanted,query.dir),proof,label,version,polar);
+    }
     if(query.mode==NQ_SELECT){
         size_t winner=SIZE_MAX;
         for(size_t j=0;j<query.n;j++){
@@ -220,6 +332,12 @@ bool reading_next_infer_quantities(const Knowledge*k,const char*body,const ReadI
         return true;
     }
     for(size_t j=0;j<query.n;j++)if(!values[j].upper||values[j].lo!=values[j].hi)return true;
+    if(query.mode==NQ_RATIO||query.mode==NQ_TIMES){
+        char raw[160];
+        if(!nq_ratio_answer(values[0].lo,values[1].lo,query.mode,raw,sizeof raw))return true;
+        char*doc=chat_slice(proof.a,(size_t)(proof.z-proof.a));if(!doc)return false;
+        bool ok=evidence_add(out,raw,label,doc,version);free(doc);return ok;
+    }
     long double value=values[0].lo;
     if(query.mode==NQ_TOTAL){for(size_t j=1;j<query.n;j++)value+=values[j].lo;}
     else if(query.mode==NQ_DIFF){value=(values[0].lo-values[1].lo)*query.dir;if(value<0)return true;}
@@ -396,6 +514,9 @@ static bool hn_evaluate(const Knowledge *k,const HmGraph *g,const HnOperation *o
         int truth=nq_entails(v[0].bounds,o->wanted)?1:nq_excludes(v[0].bounds,o->wanted)?-1:0;
         if(o->negative)truth=-truth;
         if(truth){value=truth>0?"一致":"反証";output_polar=true;}
+    }else if(o->mode==NQ_COMPARE){
+        int truth=nq_compare_pair(v[0].bounds,v[1].bounds,&o->wanted,o->dir);
+        if(truth){value=truth>0?"一致":"反証";output_polar=true;}
     }else if(o->mode==NQ_SELECT){
         size_t winner=SIZE_MAX;
         for(size_t j=0;j<o->n;j++){
@@ -416,10 +537,15 @@ static bool hn_evaluate(const Knowledge *k,const HmGraph *g,const HnOperation *o
     }else{
         for(size_t j=0;j<o->n;j++)if(!v[j].bounds.upper||v[j].bounds.lo!=v[j].bounds.hi)goto done;
         long double n=v[0].bounds.lo;
+        if(o->mode==NQ_RATIO||o->mode==NQ_TIMES){
+            if(nq_ratio_answer(n,v[1].bounds.lo,o->mode,raw,sizeof raw))value=raw;
+            goto emit;
+        }
         if(o->mode==NQ_TOTAL)for(size_t j=1;j<o->n;j++)n+=v[j].bounds.lo;
         if(o->mode==NQ_DIFF)n=(n-v[1].bounds.lo)*o->dir;
         if(nq_integer(n)){snprintf(raw,sizeof raw,"%.0Lf",n);value=raw;}
     }
+emit:
     if(value){
         ChatBuf proof={0};
         for(size_t j=0;j<o->n&&ok;j++)ok=hn_append(&proof,g,v[j].proof.s);

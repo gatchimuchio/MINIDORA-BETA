@@ -45,6 +45,38 @@ static bool hm_nominal_class(const Knowledge*k,const char*actual,const char*want
     LexClassResult c=LEX_UNOBSERVED;
     return lexicon_classify(k->lexicon,actual,wanted,&c,NULL)&&c==LEX_CONFIRMED;
 }
+/* A descriptive noun phrase can establish its head's class without
+   dropping the actual answer phrase. Qualifiers that change the kind
+   (model, toy, imitation, hypothetical entity) are not ordinary modifiers. */
+static bool hm_descriptive_class(const Knowledge*k,const char*actual,const char*wanted){
+    if(!k||!k->lexicon||!actual||!wanted||ref(actual))return false;
+    NrxTokens t=nrx_tokenize(actual,actual+strlen(actual));NrxSpan s=nrx_strip(&t,(NrxSpan){0,t.n});
+    if(t.overflow||s.z==s.a||s.z-s.a>10||!nrx_np(&t,s))return false;
+    size_t head=s.z-1;
+    for(size_t j=s.a;j<s.z;j++)if(nrx_eq(&t,j,"of")&&j>s.a){head=j-1;break;}
+    if(t.w[head].name)return false;
+    for(size_t j=s.a;j<=head;j++){
+        const char*w=t.w[j].k;
+        if(NRX_IS(w,"toy","fake","false","imitation","model","mock","former","alleged","imaginary","fictional","possible","potential","would-be","pretend","virtual","artificial","replica","counterfeit","statue","picture","photograph","drawing","not","no","never"))return false;
+        if(nrx_prep(w)||nrx_conj(w)||nrx_aux(w)||ex_pronoun(w))return false;
+        if(j<head){
+            LexSenses adj={0};
+            /* Multiword proper names, noun compounds and genitives are
+               not assumed to have the simple adjective/head structure. */
+            if(t.w[j].name||!lexicon_senses(k->lexicon,w,LEX_EN,LEX_ADJ,&adj)||!adj.n||adj.limited)return false;
+        }
+    }
+    if(hm_nominal_class(k,t.w[head].k,wanted))return true;
+    if(hm_same(wanted,"person")){
+        ExQuery person={0};person.who=true;ExText proof={actual,actual+strlen(actual)};
+        if(ex_type_match(k,&t,(NrxSpan){head,head+1},&person,actual,&proof))return true;
+        /* Human role nouns with nonhuman secondary lexical senses are
+           admissible in an asserted person role only after checking the
+           full phrase for kind-changing or nonliteral modifiers. */
+        return NRX_IS(t.w[head].k,"painter","carpenter","electrician","plumber","librarian","cashier","mechanic","technician","architect","surgeon","dentist","lawyer","accountant","journalist","photographer","researcher","scientist","farmer","gardener","porter","courier","baker","chef","sailor","fisherman","administrator","programmer","translator","interpreter","coach","trainer","merchant","shopkeeper","receptionist","inspector","tailor","weaver","potter","blacksmith","jeweler","jeweller","builder","clerk","bartender","waiter","waitress","editor","poet","novelist","musician","composer","dancer","firefighter","paramedic","veterinarian","pilot");
+    }
+    return false;
+}
 /* Explicit class/identity observations yield a proof only under the
  * relevant tense and with no opposed or competing identity assignment.
  * Lexical class subsumption can constrain a requested type, never assert
@@ -97,7 +129,7 @@ static bool role_match(const Knowledge*k,const HmGraph*g,const HmFrame*f,const H
        an explicitly typed member, not the inverse. Never generalize a
        negative statement to a broader class. */
     if(participant&&!f->negative&&!q->frame.negative&&(prefix(b,"a ")||prefix(b,"an "))){
-        if(hm_nominal_class(k,a,b))return true;
+        if(hm_nominal_class(k,a,b)||hm_descriptive_class(k,a,b))return true;
         if(class_in_graph(k,g,a,b,f->tense,s,false))return true;
     }
     if(role==HM_OBJECT&&!f->negative&&!q->frame.negative&&chat_equal(f->predicate,"be")&&
@@ -138,16 +170,36 @@ static bool shape_match(const Knowledge*k,const HmGraph*g,const HmFrame*f,const 
 static bool entity_type(const Knowledge*k,const HmGraph*g,const HmFrame*f,const char*v,const HmRequest*q,HmSupports*p){
     if(!v||!*v||ref(v))return false;
     if(q->class_name&&!q->count){
-        if(!hm_nominal_class(k,v,q->class_name)&&!class_in_graph(k,g,v,q->class_name,f->tense,p,false))return false;
+        if(!hm_nominal_class(k,v,q->class_name)&&!hm_descriptive_class(k,v,q->class_name)&&!class_in_graph(k,g,v,q->class_name,f->tense,p,false))return false;
     }
     if(q->person){
-        if(hm_nominal_class(k,v,"person")||class_in_graph(k,g,v,"person",f->tense,p,false))return true;
+        if(hm_nominal_class(k,v,"person")||hm_descriptive_class(k,v,"person")||class_in_graph(k,g,v,"person",f->tense,p,false))return true;
         if(!proper(v))return false;
         /* The question explicitly requests a person; a named participant
            is admissible absent an explicitly contrary observed type. */
         if(class_in_graph(k,g,v,"location",f->tense,p,false))return false;
     }
     return true;
+}
+/* Explicit unique identity makes a descriptive answer and a named answer
+   two realizations of the very same entity, not conflicting values. A
+   person request may use the explicit name, with its binding proof. */
+static const char*person_name(const Knowledge*k,const HmGraph*g,const HmFrame*f,const char*v,HmSupports*support){
+    if(!v||!prefix(v,"the "))return v;
+    const char*name=NULL,*proof=NULL;bool opposed=false;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(x->relation!=HM_EQUAL||!plain(x)||!time_compatible(f->tense,x->tense)||x->speech||!x->role[HM_SUBJECT]||!x->role[HM_OBJECT])continue;
+        const char*y=NULL;
+        if(hm_same(x->role[HM_SUBJECT],v))y=x->role[HM_OBJECT];
+        else if(hm_same(x->role[HM_OBJECT],v))y=x->role[HM_SUBJECT];
+        if(!y||!proper(y)||!hm_source_valid(g->body,x->source))continue;
+        if(x->negative){opposed=true;continue;}
+        if(name&&!hm_same(name,y))return v;
+        name=y;proof=x->source;
+    }
+    if(!name||opposed||class_in_graph(k,g,name,"location",f->tense,support,false))return v;
+    support_add(support,proof);return name;
 }
 static char*quantity_projection(const Knowledge*k,const HmGraph*g,const HmFrame*f,const HmRequest*q,const char*v,HmSupports*p){
     (void)g;(void)f;(void)p;
@@ -257,6 +309,20 @@ static bool project_one(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evid
         }else{
             const char*v=q->open?f->action:q->ask>=0?f->role[q->ask]:NULL;
             if(!v||!*v||ref(v))continue;
+            if(f->derived&&!q->open&&!q->count){
+                bool circular=false;char*owner=NULL,*field=NULL;
+                if(f->relation==HM_PREDICATE&&chat_equal(f->predicate,"be")&&f->role[HM_SUBJECT]&&f->role[HM_OBJECT])
+                    circular=hm_same(f->role[HM_SUBJECT],f->role[HM_OBJECT]);
+                if(!circular&&hm_nominal_split(v,&owner,&field)){
+                    if(f->relation==HM_PROPERTY&&q->ask==HM_OBJECT)circular=hm_same(owner,f->role[HM_SUBJECT])&&chat_equal(kb_alias(k,"relation",field),f->predicate);
+                    if(f->relation==HM_PREDICATE&&q->ask==HM_SUBJECT&&chat_equal(f->predicate,"own"))circular=hm_same(owner,f->role[HM_OBJECT])&&chat_equal(kb_alias(k,"relation",field),kb_alias(k,"relation","owner"));
+                }
+                free(owner);free(field);if(circular)continue;
+            }
+            /* Preserve the literal entity kind while using an explicitly
+               identified name for an interrogative person role. */
+            if(!q->open&&!q->count&&q->person&&(q->ask==HM_SUBJECT||q->ask==HM_OBJECT||q->ask==HM_RECIPIENT))
+                v=person_name(k,g,f,v,&support);
             if(!q->open&&!entity_type(k,g,f,v,q,&support))continue;
             char*n=q->count?quantity_projection(k,g,f,q,v,&support):NULL;
             if(!q->count||n)ok=candidate_add(out,g,f,q,&support,n?n:v,limited);
@@ -301,4 +367,46 @@ bool hm_project_requests(const Knowledge*k,const HmGraph*g,const HmRequests*r,Ev
     if(!ok||limited){evidence_free(out);return ok;}
     *p=kind;*conf=out->n>1;
     return ok;
+}
+/* A typed affirmative is not established by a toy/model/imitation of the
+   requested class. This check invalidates a specific compatibility result,
+   rather than manufacturing a negative world fact from missing evidence. */
+bool hm_legacy_class_rejected(const Knowledge*k,const HmGraph*g,const char*q,const char*old){
+    if(!k||!g||g->limited||!q||!old)return false;
+    bool positive=chat_equal(old,"Yes");HmRequests r={0};
+    bool ok=hm_retrieval_requests(k,q,&r);if(ok&&!r.n)ok=hm_request_docgraph(k,NULL,q,&r);
+    bool invalid=false,valid=false;
+    for(size_t i=0;i<r.n&&ok&&!r.limited;i++){
+        const HmRequest*x=r.v+i;int slot=positive?HM_OBJECT:x->ask;
+        if(x->frame.scope!=HM_ASSERT||x->frame.negative||x->open||x->count||x->measure||x->edge_query||slot<0||slot>=HM_ROLES)continue;
+        if(positive&&(!x->polar||!x->frame.role[HM_SUBJECT]||!x->frame.role[HM_OBJECT]||
+           !(prefix(x->frame.role[HM_OBJECT],"a ")||prefix(x->frame.role[HM_OBJECT],"an "))))continue;
+        if(!positive&&(x->polar||!x->person))continue;
+        HmRequest bare_request=*x;bare_request.frame.role[slot]=NULL;
+        for(size_t j=0;j<g->n;j++){
+            const HmFrame*f=g->v+j;HmSupports support={0};const char*v=f->role[slot];
+            if(!v||f->negative||f->speech||!shape_match(k,g,f,&bare_request,&support)||!hm_source_valid(g->body,f->source))continue;
+            if(positive){
+                const char*cls=x->frame.role[HM_OBJECT];
+                if(hm_same(v,cls)||hm_nominal_class(k,v,cls)||hm_descriptive_class(k,v,cls)||class_in_graph(k,g,v,cls,f->tense,&support,false)){valid=true;continue;}
+                NrxTokens t=nrx_tokenize(v,v+strlen(v));NrxSpan s=nrx_strip(&t,(NrxSpan){0,t.n});
+                if(t.overflow||s.z==s.a||!nrx_np(&t,s))continue;
+                LexClassResult observed=LEX_UNOBSERVED;
+                bool potential=hm_nominal_class(k,t.w[s.z-1].k,cls)||(k->lexicon&&
+                    lexicon_classify(k->lexicon,t.w[s.z-1].k,bare(cls),&observed,NULL)&&observed!=LEX_UNOBSERVED);
+                if(!potential)continue;
+                bool nonliteral=false;
+                for(size_t h=s.a;h+1<s.z;h++)if(NRX_IS(t.w[h].k,"toy","fake","imitation","artificial","replica","mock","model","pretend","virtual","counterfeit"))nonliteral=true;
+                if(nonliteral)invalid=true;else valid=true;
+            }else{
+                if(entity_type(k,g,f,v,x,&support)){valid=true;continue;}
+                if(!hm_same(v,old))continue;
+                NrxTokens t=nrx_tokenize(v,v+strlen(v));NrxSpan s=nrx_strip(&t,(NrxSpan){0,t.n});
+                if(t.overflow||s.a==s.z)continue;
+                for(size_t h=s.a;h<s.z;h++)if(NRX_IS(t.w[h].k,"photograph","photo","picture","statue","portrait","drawing","painting","sculpture","replica")&&
+                    (h+1==s.z||nrx_eq(&t,h+1,"of")))invalid=true;
+            }
+        }
+    }
+    bool rejected=ok&&!r.limited&&invalid&&!valid;hm_requests_free(&r);return rejected;
 }

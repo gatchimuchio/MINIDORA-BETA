@@ -138,6 +138,11 @@ bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence
 bool hm_relation_chain_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_polar_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool reading_polar_growth(const Knowledge*,const char*,const char*,Evidence*,bool*);
+bool hm_wh_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool reading_wh_growth(const Knowledge*,const char*,const char*,Evidence*,bool*);
+bool hm_mental_actuality_rejected(const Knowledge*,const HmGraph*,const char*,const char*);
+bool hm_legacy_class_rejected(const Knowledge*,const HmGraph*,const char*,const char*);
+bool hm_mental_growth_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_observe_space(const Knowledge*,const char*,HmGraph*);
 bool hm_space_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_observe_spatial(const Knowledge*,const char*,HmGraph*);
