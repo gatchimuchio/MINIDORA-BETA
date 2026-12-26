@@ -346,6 +346,9 @@ bool hmc_bind_request(const Knowledge *k,const HmGraph *g,const HmcBindings *ref
     for(size_t j=0;ok&&j<HM_ROLES;j++){
         if((int)j==q->ask)continue;
         char *role=q->frame.role[j];if(!role||!hmc_reference(role))continue;
+        /* Existential "there" is a grammatical subject, not the previous
+           spatial referent. It cannot replace an explicitly requested place. */
+        if(j==HM_SUBJECT&&hmc_same(role,"there")&&hmc_same(q->frame.predicate,"be"))continue;
         NDWord w[64];size_t n=nd_words(nd_text(role),w,64);
         unsigned type=n==1?ref_word(w[0].key):n>1?possessive(w[0].key):0;
         /* Reflexives bind locally to the explicit grammatical actor,

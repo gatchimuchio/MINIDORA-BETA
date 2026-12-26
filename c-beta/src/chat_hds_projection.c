@@ -114,7 +114,9 @@ static bool shape_match(const Knowledge*k,const HmGraph*g,const HmFrame*f,const 
     if(x->complement&&x->complement!=f->complement)return false;
     if(q->open){
         if(f->negative||(f->speech&&!f->action))return false;
-    }else if(!hm_predicate_same(k,f->predicate,x->predicate)){
+    }else if(!(f->relation==HM_PROPERTY?
+        (chat_equal(f->predicate,x->predicate)||(k->lexicon&&lexicon_equivalent(k->lexicon,f->predicate,x->predicate,LEX_EN,LEX_NOUN))):
+        hm_predicate_same(k,f->predicate,x->predicate))){
         /* One-way entailment is only sound from an asserted positive
          * action toward a positive requested action with the same roles. */
         if(f->negative||x->negative||f->scope!=HM_ASSERT||
@@ -158,7 +160,8 @@ static char*quantity_projection(const Knowledge*k,const HmGraph*g,const HmFrame*
         long double num=0;char*u=NULL;bool exact=n&&unit&&hm_nominal_class(k,unit,q->class_name)&&quantity_read(n,&num,&u)&&(!u||!*u);
         if(!exact&&n&&unit&&hm_nominal_class(k,unit,q->class_name)){
             NiText nt=ni_tokens((NiSpan){n,n+strlen(n)});size_t next=0;
-            exact=!nt.bad&&ni_read_number(&nt,0,nt.n,&num,&next)&&next==nt.n;
+            exact=!nt.bad&&nt.n&&nt.w[0].s.a==n&&nt.w[nt.n-1].s.z==n+strlen(n)&&
+                ni_read_number(&nt,0,nt.n,&num,&next)&&next==nt.n;
         }
         free(n);free(unit);free(u);
         if(exact&&num>=0&&num<=1000000000000.0L&&num==(long double)(uint64_t)num){
@@ -232,6 +235,11 @@ static bool project_edge(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evi
 static bool project_one(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evidence*out,bool*limited){
     if(!q->frame.predicate||q->ask>=HM_ROLES)return true;
     if(q->edge_query)return project_edge(k,g,q,out,limited);
+    if(hm_report_applicable(q))return hm_report_project(k,g,q,out,limited);
+    /* Typed aggregate/comparative operations consume all observations,
+       including opposing constraints, before any single-value projection. */
+    if(hm_quantity_applicable(q)){bool p=q->polar;return hm_quantity_project(k,g,q,out,&p);}
+    if(hm_compare_applicable(q)){bool p=q->polar;return hm_compare_project(k,g,q,out,&p);}
     bool ok=true;
     for(size_t j=0;j<g->n&&ok&&!*limited;j++){
         const HmFrame*f=g->v+j;HmSupports support={0};

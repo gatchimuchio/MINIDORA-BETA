@@ -9,7 +9,7 @@ static void ask(const Knowledge*k,const char*b,ReadIndex*i,EventGraph*ev,const c
     bool result=false;
     for(size_t j=0;j<e.n;j++){
         CHECK(hm_source_valid(b,e.e[j].document));
-        CHECK(strstr(e.e[j].origin,"共通意味座標")!=NULL);
+        CHECK(strstr(e.e[j].version,"hds-")!=NULL);
         if(want&&strstr(e.e[j].value,want))result=true;
         if(!want)fprintf(stderr,"unexpected: %s => %s\n",q,e.e[j].value);
     }
@@ -47,6 +47,16 @@ int main(void){
     b="Vera left because Galen called.";
     CHECK(reading_index_build(&k,b,&i,ev));
     ask(&k,b,&i,ev,"What happened because Galen called?","Vera left",false);
+    reading_index_free(&i);event_graph_free(ev);
+    /* An existential grammatical subject must not substitute an earlier
+       location for a different explicitly requested location. */
+    b="There are seventeen cabinets in the archive.";
+    CHECK(reading_index_build(&k,b,&i,ev));
+    CHECK(evidence_add(&proof,"17","fixture",b,"fixture"));
+    CHECK(reading_record(&i,"How many cabinets are there in the archive?","17","17",&proof));
+    CHECK(reading_recent(&k,&i,b,"How many cabinets are there in the archive?","17"));
+    evidence_free(&proof);
+    ask(&k,b,&i,ev,"How many cabinets are there in the garage?",NULL,false);
     reading_index_free(&i);event_graph_free(ev);free(ev);kb_close(&k);
     printf("HDS integrated source/query/proof %u/%u\n",pass,checks);
     return pass==checks?0:1;

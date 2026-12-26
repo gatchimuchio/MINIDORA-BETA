@@ -2952,6 +2952,7 @@ bool hm_request_docgraph(const Knowledge *k,const DocGraph *g,const char *questi
     if(ok&&out->n==n)ok=en?query_run(k,view,question,&e,&r,NULL,&collector):
         ja_query_run(k,view,question,&e,&r,NULL,&collector);
     if(ok&&en)ok=hm_nominal_surface_request(k,question,out);
+    if(ok&&en)ok=hm_report_surface_request(k,question,out);
     evidence_free(&e);free(r.focus);return ok;
 }
 static bool reading_name_question(const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){

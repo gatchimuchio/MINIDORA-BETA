@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
 
 /* 発話・認識・意図・感情の報告座標。補文を独立した事実とみなさず、
  * 報告者・述語・受け手・内容・時制・否定を保持する。 */
@@ -200,4 +201,315 @@ bool reading_report_projection(const Knowledge*k,const char*body,const char*ques
     }
     if(ok&&!conflict&&value){ok=evidence_add(out,value,"提示資料（報告・認識・意図の補文）",source,"reading-report-projection-v1");if(ok)*polar=r.ask==RR_POLAR;}
     free(value);free(source);return ok;
+}
+
+/* HDS input adapter. The existing RR parser supplies source coordinates;
+ * the new operation consumes those coordinates, never re-retrieves an
+ * answer by running the legacy text-to-answer provider. */
+enum { HRC_NONE=0,HRC_INFINITIVE=1,HRC_DECLARATIVE=2,HRC_INTERROGATIVE=3,HRC_QUOTATION=4 };
+static const RRVerb*hm_rr_verb(const char*s){
+    if(!s)return NULL;
+    for(size_t j=0;j<sizeof verbs/sizeof *verbs;j++)if(chat_equal(s,verbs[j].base))return verbs+j;
+    return NULL;
+}
+static bool hm_rr_speech(const RRVerb*v){return v&&(v->kind&(RR_REPORT|RR_ASK));}
+static HmTime hm_rr_time(unsigned form){return form==LX_PAST?HM_PAST:HM_PRESENT;}
+static bool hm_rr_tokens(const RRWords*t){
+    if(t->limited)return false;
+    for(size_t j=0;j<t->n;j++)if((size_t)(t->w[j].z-t->w[j].a)>=sizeof t->w[j].key)return false;
+    return true;
+}
+static bool hm_rr_quoted(const char*s){
+    return strpbrk(s,"\"?")||strstr(s,"“")||strstr(s,"”")||strstr(s,"「")||strstr(s,"『")||strstr(s,"？");
+}
+static bool hm_rr_subject(const RRWords*t,RRSpan s){
+    if(s.a==s.z)return true;
+    for(size_t j=s.a;j<s.z;j++){
+        if(rr_eq(t,j,"who")||rr_eq(t,j,"which")||rr_eq(t,j,"whose")||rr_eq(t,j,"though"))return false;
+        if(j>s.a)for(const char*p=t->w[j-1].z;p<t->w[j].a;p++)if(!isspace((unsigned char)*p))return false;
+    }
+    return true;
+}
+static unsigned hm_rr_content(const RRWords*t,const RRFrame*f,RRSpan*span){
+    *span=f->content;
+    if(span->a==span->z)return HRC_NONE;
+    if(span->a&&rr_eq(t,span->a-1,"that")){span->a--;return HRC_DECLARATIVE;}
+    if(rr_eq(t,span->a,"to"))return HRC_INFINITIVE;
+    if(rr_eq(t,span->a,"whether")||rr_eq(t,span->a,"if")||
+       ((f->v->kind&RR_ASK)&&(rr_eq(t,span->a,"what")||rr_eq(t,span->a,"who")||
+         rr_eq(t,span->a,"where")||rr_eq(t,span->a,"when")||rr_eq(t,span->a,"why")||rr_eq(t,span->a,"how"))))
+        return HRC_INTERROGATIVE;
+    return HRC_NONE;
+}
+static bool hm_rr_infinitive(const Knowledge*k,const RRWords*t,size_t a){
+    if(a>=t->n||!rr_eq(t,a,"to"))return false;
+    if(++a>=t->n)return false;
+    if(rr_eq(t,a,"not")&&++a>=t->n)return false;
+    LexVerbs v={0};
+    if(!lexical_verbs(k,t->w[a].key,&v)||v.limited)return false;
+    for(size_t j=0;j<v.count;j++)if(v.candidates[j].forms&LX_BASE)return true;
+    return false;
+}
+static bool hm_rr_source_equal(const char*a,const char*b){
+    if(!a||!b)return false;
+    while(isspace((unsigned char)*a))a++;
+    while(isspace((unsigned char)*b))b++;
+    size_t x=strlen(a),y=strlen(b);
+    while(x&&(isspace((unsigned char)a[x-1])||a[x-1]=='.'||a[x-1]=='!'||a[x-1]==';'))x--;
+    while(y&&(isspace((unsigned char)b[y-1])||b[y-1]=='.'||b[y-1]=='!'||b[y-1]==';'))y--;
+    return x==y&&!memcmp(a,b,x);
+}
+/* Prefer the independently parsed grammatical receiver and scope when
+ * the common DocGraph already contains the same source proposition.
+ * This prevents treating a perfect auxiliary or a destination as a
+ * plain asserted report. Do not publish conflicting narrower parses. */
+static bool hm_rr_compatible(const HmGraph*g,const HmFrame*x){
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_PREDICATE||!hm_rr_source_equal(f->source,x->source))continue;
+        if(!chat_equal(f->predicate,x->predicate))continue;
+        if(f->scope!=HM_ASSERT||f->aspect||f->modal||f->qualifier||f->negative!=x->negative||
+           f->tense!=x->tense)return false;
+        if(f->role[HM_SUBJECT]&&!hm_same(f->role[HM_SUBJECT],x->role[HM_SUBJECT]))return false;
+        if(f->role[HM_RECIPIENT]&&!hm_same(f->role[HM_RECIPIENT],x->role[HM_RECIPIENT]))return false;
+    }
+    return true;
+}
+bool hm_observe_reports(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g||!g->body)return false;
+    if(strlen(body)>CHAT_DOCUMENT_MAX){g->limited=true;return true;}
+    char**parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof *parts);if(!parts)return false;
+    size_t n=lang_notes(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
+    if(n==CHAT_DOCUMENT_SEGMENTS)g->limited=true;
+    if(!n){const char*p=body;while(isspace((unsigned char)*p))p++;if(*p)g->limited=true;}
+    for(size_t j=0;j<n&&ok;j++){
+        const char*s=parts[j];
+        /* The quote-aware existing segmenter never emits a report inside
+           quoted material as another top-level sentence. DocGraph's
+           attributed quotation coordinate is retained independently. */
+        if(!chat_is_english(s)||hm_rr_quoted(s))continue;
+        RRWords t=rr_words(s,s+strlen(s));RRFrame f={0};
+        if(!hm_rr_tokens(&t)){g->limited=true;continue;}
+        if(!rr_frame(&t,&f)||!hm_rr_subject(&t,f.actor)||!hm_rr_subject(&t,f.receiver))continue;
+        if(f.receiver.a<f.receiver.z&&rr_eq(&t,f.content.a,"to")&&!hm_rr_infinitive(k,&t,f.content.a))continue;
+        RRSpan comp;unsigned kind=hm_rr_content(&t,&f,&comp);
+        char*a=rr_span(&t,f.actor),*b=rr_span(&t,f.receiver),*c=rr_span(&t,comp),
+            *act=rr_span(&t,(RRSpan){f.actor.z,t.n});
+        if(!a||!c||!act||(f.receiver.a<f.receiver.z&&!b)){free(a);free(b);free(c);free(act);ok=false;break;}
+        HmFrame x={0};
+        x.predicate=(char*)f.v->base;x.relation=HM_PREDICATE;x.source=(char*)s;
+        x.role[HM_SUBJECT]=a;x.role[HM_RECIPIENT]=b;x.role[HM_COMPLEMENT]=c;x.action=act;
+        x.scope=HM_ASSERT;x.tense=hm_rr_time(f.form);x.negative=f.negative;x.speech=hm_rr_speech(f.v);
+        x.complement=kind;x.projection=true;x.parent[0]=x.parent[1]=SIZE_MAX;
+        if(hm_rr_compatible(g,&x))ok=hm_graph_add(g,&x);
+        free(a);free(b);free(c);free(act);
+    }
+    for(size_t j=0;j<n;j++)free(parts[j]);
+    free(parts);return ok;
+}
+bool hm_report_surface_request(const Knowledge*k,const char*question,HmRequests*out){
+    if(!k||!question||!out)return false;
+    if(hm_rr_quoted(question)){ /* trailing '?' is ordinary interrogative punctuation */
+        size_t n=strlen(question);if(!n||question[n-1]!='?'||strpbrk(question,"\"")||
+            strstr(question,"“")||strstr(question,"”")||strstr(question,"「")||strstr(question,"『")||
+            strstr(question,"？")||strchr(question,'?')!=question+n-1)return true;
+    }
+    RRWords t=rr_words(question,question+strlen(question));RRQuery q={0};
+    if(!hm_rr_tokens(&t)||!rr_query(&t,&q)||!hm_rr_subject(&t,q.f.actor)||!hm_rr_subject(&t,q.f.receiver))return true;
+    RRSpan span;unsigned kind=hm_rr_content(&t,&q.f,&span);
+    /* Actor interrogative replaces (rather than includes) the finite
+       predicate in the logical subject slot. */
+    char*a=q.ask!=RR_ACTOR?rr_span(&t,q.f.actor):NULL;
+    char*b=rr_span(&t,q.f.receiver),*c=rr_span(&t,span);
+    if((q.ask!=RR_ACTOR&&!a)||(q.f.receiver.a<q.f.receiver.z&&!b)||(span.a<span.z&&!c)){
+        free(a);free(b);free(c);return false;
+    }
+    HmRequest r={0};r.frame.predicate=(char*)q.f.v->base;r.frame.source=(char*)question;
+    r.frame.relation=HM_PREDICATE;r.frame.role[HM_SUBJECT]=a;r.frame.role[HM_RECIPIENT]=b;r.frame.role[HM_COMPLEMENT]=c;
+    r.frame.scope=HM_ASSERT;r.frame.tense=hm_rr_time(q.f.form);r.frame.negative=q.f.negative;
+    r.frame.speech=hm_rr_speech(q.f.v);r.frame.complement=q.do_only?HRC_INFINITIVE:kind;
+    r.frame.projection=true;r.frame.parent[0]=r.frame.parent[1]=SIZE_MAX;
+    r.polar=q.ask==RR_POLAR;r.person=q.ask==RR_ACTOR||q.ask==RR_RECIPIENT;
+    r.ask=q.ask==RR_POLAR?-1:q.ask==RR_ACTOR?HM_SUBJECT:q.ask==RR_RECIPIENT?HM_RECIPIENT:HM_COMPLEMENT;
+    bool ok=hm_request_add(out,&r);free(a);free(b);free(c);return ok;
+}
+
+/* Matrix/content observations remain distinct. Content is normalized
+ * only for the explicit complementizer and outer quotation delimiters. */
+typedef struct {const char*a;size_t n;bool quoted;} HmRrText;
+static HmRrText hm_rr_text(const char*s,bool quote){
+    HmRrText v={s,s?strlen(s):0,quote};
+    while(v.n&&isspace((unsigned char)*v.a)){v.a++;v.n--;}
+    while(v.n&&isspace((unsigned char)v.a[v.n-1]))v.n--;
+    if(v.n>=2&&v.a[0]=='"'&&v.a[v.n-1]=='"'){v.a++;v.n-=2;v.quoted=true;}
+    else if(v.n>=6&&!strncmp(v.a,"“",3)&&!memcmp(v.a+v.n-3,"”",3)){v.a+=3;v.n-=6;v.quoted=true;}
+    if(!v.quoted&&v.n>5&&tolower((unsigned char)v.a[0])=='t'&&tolower((unsigned char)v.a[1])=='h'&&
+       tolower((unsigned char)v.a[2])=='a'&&tolower((unsigned char)v.a[3])=='t'&&isspace((unsigned char)v.a[4])){
+        v.a+=5;v.n-=5;
+    }
+    while(v.n&&isspace((unsigned char)*v.a)){v.a++;v.n--;}
+    while(v.n&&isspace((unsigned char)v.a[v.n-1]))v.n--;
+    return v;
+}
+static HmRrText hm_rr_observed_content(const HmFrame*f){
+    const char*c=f->role[HM_COMPLEMENT],*o=f->role[HM_OBJECT];
+    if(c&&o&&!f->speech&&!f->role[HM_RECIPIENT]&&f->source){
+        /* An explicit controller may join the infinitive only when its
+           original source spans are adjacent. */
+        const char*a=strstr(f->source,o);
+        if(a){const char*z=a+strlen(o);while(isspace((unsigned char)*z))z++;
+            if(z>a+strlen(o)&&!strncmp(z,c,strlen(c))){
+                HmRrText v={a,(size_t)(z-a)+strlen(c),false};return v;
+            }}
+    }
+    if(!c)c=f->role[HM_TOPIC];
+    if(!c)c=o;
+    return hm_rr_text(c,f->complement==HRC_QUOTATION);
+}
+static bool hm_rr_text_equal(HmRrText a,HmRrText b){
+    if(!a.n||!b.n||a.quoted!=b.quoted)return false;
+    size_t i=0,j=0;
+    while(i<a.n&&j<b.n){
+        if(isspace((unsigned char)a.a[i])&&isspace((unsigned char)b.a[j])){
+            while(i<a.n&&isspace((unsigned char)a.a[i]))i++;
+            while(j<b.n&&isspace((unsigned char)b.a[j]))j++;
+        }else if(tolower((unsigned char)a.a[i++])!=tolower((unsigned char)b.a[j++]))return false;
+    }
+    return i==a.n&&j==b.n;
+}
+static bool hm_rr_null_content(HmRrText c){
+    /* Explicit zero speech content does not establish that someone
+       uttered something. Keep the literal quantifier in a content
+       answer, but don't infer affirmative existential report activity. */
+    if(!c.n||c.quoted)return false;
+    RRWords t=rr_words(c.a,c.a+c.n);
+    return (t.n==1&&rr_eq(&t,0,"nothing"))||
+        (t.n==2&&rr_eq(&t,0,"no")&&(rr_eq(&t,1,"words")||rr_eq(&t,1,"word")))||
+        (t.n==3&&rr_eq(&t,0,"not")&&rr_eq(&t,1,"a")&&rr_eq(&t,2,"word"));
+}
+static bool hm_rr_exact(const char*a,const char*b){return a&&b?chat_equal(a,b):a==b;}
+static bool hm_rr_unbound(const char*s){
+    if(!s||!*s)return true;
+    RRWords t=rr_words(s,s+strlen(s));
+    return !t.n||(t.n==1&&rr_pron(t.w[0].key));
+}
+static bool hm_rr_role(const char*a,const char*b){
+    return !b||(!hm_rr_unbound(a)&&!hm_rr_unbound(b)&&hm_same(a,b));
+}
+static bool hm_rr_person(const Knowledge*k,const char*s){
+    if(hm_rr_unbound(s))return false;
+    const char*p=s;RRWords t=rr_words(s,s+strlen(s));
+    if(t.n>1&&rr_det(t.w[0].key))p=t.w[1].a;
+    LexClassResult r=LEX_UNOBSERVED;
+    if(lexicon_classify(k->lexicon,p,"person",&r,NULL)&&r==LEX_CONFIRMED)return true;
+    if(p!=s||!isupper((unsigned char)*p))return false;
+    if(lexicon_classify(k->lexicon,p,"location",&r,NULL)&&r==LEX_CONFIRMED)return false;
+    return !strpbrk(s,"\r\n;:!?()[]\"");
+}
+static bool hm_rr_class(const Knowledge*k,const HmGraph*g,const char*v,const char*name,HmTime t,const char**proof){
+    *proof=NULL;if(!name)return true;
+    if(hm_same(v,name)||lexical_noun_equal(v,name))return true;
+    LexClassResult r=LEX_UNOBSERVED;
+    if(lexicon_classify(k->lexicon,v,name,&r,NULL)&&r==LEX_CONFIRMED)return true;
+    bool negative=false;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_CLASS||f->scope!=HM_ASSERT||f->tense!=t||!hm_same(f->role[HM_SUBJECT],v)||!f->role[HM_OBJECT])continue;
+        const char*s=f->role[HM_OBJECT];RRWords a=rr_words(s,s+strlen(s));
+        if(a.n>1&&rr_det(a.w[0].key))s=a.w[1].a;
+        if(!hm_same(s,name)&&!lexical_noun_equal(s,name)&&
+           !(lexicon_classify(k->lexicon,s,name,&r,NULL)&&r==LEX_CONFIRMED))continue;
+        if(f->negative)negative=true;else *proof=f->source;
+    }
+    return *proof&&!negative;
+}
+bool hm_report_applicable(const HmRequest*q){
+    if(!q||!q->frame.predicate||q->frame.japanese||q->edge_query||q->open||q->count||q->measure||q->containment||
+       q->frame.relation!=HM_PREDICATE||(q->frame.aspect&HM_PASSIVE))return false;
+    const RRVerb*v=hm_rr_verb(q->frame.predicate);
+    if(!v&&!q->frame.speech)return false;
+    return q->polar||q->ask==HM_SUBJECT||q->ask==HM_RECIPIENT||q->ask==HM_OBJECT||
+        q->ask==HM_COMPLEMENT||q->ask==HM_TOPIC||(q->ask==HM_MANNER&&v&&(v->kind&RR_FEEL));
+}
+static bool hm_rr_add(const HmGraph*g,const HmFrame*f,const HmRequest*q,const char*type_proof,
+                      const char*value,Evidence*out,bool*limited){
+    if(!value||!*value||!hm_source_valid(g->body,f->source))return true;
+    if(q->context_proof&&!hm_source_valid(g->body,q->context_proof))return true;
+    if(type_proof&&!hm_source_valid(g->body,type_proof))return true;
+    for(size_t j=0;j<out->n;j++)if(chat_equal(out->e[j].value,value))return true;
+    if(out->n==CHAT_EVIDENCE_MAX){*limited=true;return true;}
+    ChatBuf b={0};bool ok=cb_add(&b,f->source);
+    if(ok&&q->context_proof&&!chat_equal(q->context_proof,f->source))ok=cb_add(&b,"\n")&&cb_add(&b,q->context_proof);
+    if(ok&&type_proof&&!chat_equal(type_proof,f->source)&&!hm_rr_exact(type_proof,q->context_proof))ok=cb_add(&b,"\n")&&cb_add(&b,type_proof);
+    if(ok)ok=evidence_add(out,value,"提示資料（共通報告主体・受け手・内容）",b.s,"hds-report-projection-v1");
+    free(b.s);return ok;
+}
+bool hm_report_project(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evidence*out,bool*limited){
+    if(!k||!g||!g->body||!q||!out||!limited)return false;
+    if(!hm_report_applicable(q))return true;
+    const HmFrame*x=&q->frame;const RRVerb*v=hm_rr_verb(x->predicate);
+    bool receiver_verb=v&&(v->kind&RR_RECEIVER);
+    for(size_t j=0;j<g->n&&!*limited;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_PREDICATE||f->japanese||!hm_rr_exact(f->predicate,x->predicate)||
+           f->scope!=x->scope||f->scope==HM_REPORT||f->scope==HM_CONDITION||
+           (x->tense!=HM_TENSE_ANY&&x->tense!=f->tense)||f->aspect!=x->aspect||
+           !hm_rr_exact(f->modal,x->modal)||!hm_rr_exact(f->qualifier,x->qualifier)||
+           (!q->polar&&f->negative!=x->negative))continue;
+        int ask=q->ask;
+        if(!q->polar&&ask==HM_OBJECT&&q->person&&receiver_verb&&!x->role[HM_RECIPIENT]&&
+           !x->role[HM_COMPLEMENT]&&!x->role[HM_TOPIC]&&!x->role[HM_OBJECT])ask=HM_RECIPIENT;
+        HmRrText content=hm_rr_observed_content(f);
+        const char*actor=f->role[HM_SUBJECT],*recipient=f->role[HM_RECIPIENT];
+        if(hm_rr_unbound(actor)||!hm_rr_role(actor,x->role[HM_SUBJECT]))continue;
+        const char*b=x->role[HM_RECIPIENT];
+        bool object_as_receiver=q->polar&&receiver_verb&&!b&&!x->role[HM_COMPLEMENT]&&
+            x->role[HM_OBJECT]&&hm_rr_person(k,x->role[HM_OBJECT])&&recipient;
+        if(object_as_receiver)b=x->role[HM_OBJECT];
+        if(!hm_rr_role(recipient,b))continue;
+        const char*c=x->role[HM_COMPLEMENT]?x->role[HM_COMPLEMENT]:x->role[HM_TOPIC];
+        bool object_as_content=!object_as_receiver&&!c&&x->role[HM_OBJECT]&&
+            !f->role[HM_OBJECT]&&content.n;
+        if(object_as_content)c=x->role[HM_OBJECT];
+        if(c&&!hm_rr_text_equal(content,hm_rr_text(c,x->complement==HRC_QUOTATION)))continue;
+        if(x->complement&&c&&f->complement&&x->complement!=f->complement&&
+           !(x->complement==HRC_DECLARATIVE||f->complement==HRC_DECLARATIVE))continue;
+        bool match=true;
+        for(size_t r=0;r<HM_ROLES;r++){
+            if(r==HM_SUBJECT||r==HM_RECIPIENT||r==HM_COMPLEMENT||r==HM_TOPIC||
+               (r==HM_OBJECT&&(object_as_content||object_as_receiver)))continue;
+            if(x->role[r]&&!hm_rr_role(f->role[r],x->role[r])){match=false;break;}
+        }
+        if(!match)continue;
+        if(q->polar){
+            if(!x->role[HM_SUBJECT])continue;
+            if(!c&&!x->role[HM_OBJECT]&&hm_rr_null_content(content))continue;
+            /* Denial of one content or addressee does not refute an
+               unrestricted question about report activity. */
+            if(f->negative){
+                if((content.n&&!c&&!x->role[HM_OBJECT])||(recipient&&!b))continue;
+                for(size_t r=0;r<HM_ROLES;r++)if(r!=HM_SUBJECT&&r!=HM_RECIPIENT&&r!=HM_COMPLEMENT&&r!=HM_TOPIC&&r!=HM_OBJECT&&f->role[r]&&!x->role[r])match=false;
+                if(!match)continue;
+            }
+            if(!hm_rr_add(g,f,q,NULL,f->negative==x->negative?"一致":"反証",out,limited))return false;
+            continue;
+        }
+        const char*answer=NULL;char*owned=NULL;const char*class_proof=NULL;
+        if(ask==HM_SUBJECT)answer=actor;
+        else if(ask==HM_RECIPIENT)answer=recipient;
+        else if(content.n){
+            if(receiver_verb&&!recipient&&!f->role[HM_COMPLEMENT]&&!f->role[HM_TOPIC])continue;
+            if(x->complement==HRC_INFINITIVE&&!c){
+                if(content.n<=3||tolower((unsigned char)content.a[0])!='t'||tolower((unsigned char)content.a[1])!='o'||!isspace((unsigned char)content.a[2]))continue;
+                content.a+=3;content.n-=3;while(content.n&&isspace((unsigned char)*content.a)){content.a++;content.n--;}
+            }
+            owned=chat_slice(content.a,content.n);if(!owned)return false;answer=owned;
+        }
+        if(answer&&*answer&&(!(ask==HM_SUBJECT||ask==HM_RECIPIENT)||!hm_rr_unbound(answer))&&
+           (!q->person||hm_rr_person(k,answer))&&hm_rr_class(k,g,answer,q->class_name,f->tense,&class_proof)){
+            if(!hm_rr_add(g,f,q,class_proof,answer,out,limited)){free(owned);return false;}
+        }
+        free(owned);
+    }
+    return true;
 }

@@ -243,3 +243,223 @@ bool reading_next_infer_compare(const Knowledge*k,const char*body,const ReadInde
     }
     free(g);return ok;
 }
+
+/* 共通意味座標上の順序・計測比較。軸の字義、単位変換と既存演算を
+ * 再利用し、観測フレームの主体・比較項・時制・範囲だけを入力にする。
+ * 根拠は独立した原文断片の集合（ポインタ区間の連結ではない）。 */
+#include "chat_hds_meaning.h"
+#define HC_PROOFS 128u
+typedef struct {uint64_t bits[2];} HcProof;
+typedef struct{
+    NcNode nodes[NC_N];HcProof measure[NC_N],edge[NC_N][NC_N],opposed[NC_N][NC_N];
+    size_t n,np;const char *proof[HC_PROOFS];bool limited,conflict;
+} HcGraph;
+typedef struct{NcQuery op;const char *context;bool negative;} HcRequest;
+
+static bool hc_empty(HcProof p){return !p.bits[0]&&!p.bits[1];}
+static HcProof hc_union(HcProof a,HcProof b){
+    return(HcProof){{a.bits[0]|b.bits[0],a.bits[1]|b.bits[1]}};
+}
+static HcProof hc_proof(HcGraph *g,const char *proof){
+    HcProof p={0};size_t j=0;
+    if(!proof||!*proof)return p;
+    for(;j<g->np;j++)if(!strcmp(g->proof[j],proof))break;
+    if(j==g->np){
+        if(g->np==HC_PROOFS){g->limited=true;return p;}
+        g->proof[g->np++]=proof;
+    }
+    p.bits[j/64]|=UINT64_C(1)<<(j%64);return p;
+}
+static size_t hc_node(HcGraph *g,NiSpan entity){
+    for(size_t j=0;j<g->n;j++)if(ni_same(g->nodes[j].entity,entity))return j;
+    if(g->n==NC_N){g->limited=true;return SIZE_MAX;}
+    size_t j=g->n++;g->nodes[j].entity=entity;return j;
+}
+static size_t hc_find(const HcGraph *g,NiSpan entity){
+    for(size_t j=0;j<g->n;j++)if(ni_same(g->nodes[j].entity,entity))return j;
+    return SIZE_MAX;
+}
+static void hc_edge(HcGraph *g,size_t a,size_t b,HcProof proof,bool negative){
+    if(a==SIZE_MAX||b==SIZE_MAX||hc_empty(proof))return;
+    if(a==b&&!negative){g->conflict=true;return;}
+    HcProof *dst=negative?&g->opposed[a][b]:&g->edge[a][b];
+    if(hc_empty(*dst))*dst=proof;
+}
+static bool hc_frame(const HmFrame *f){
+    if(f->scope!=HM_ASSERT||f->relation!=HM_PREDICATE||f->japanese||f->speech||
+       f->modal||f->qualifier||f->relative_full||f->aspect||f->complement)return false;
+    for(size_t r=0;r<HM_ROLES;r++)if(r!=HM_SUBJECT&&r!=HM_OBJECT&&r!=HM_COMPLEMENT&&f->role[r])return false;
+    return !(f->role[HM_OBJECT]&&f->role[HM_COMPLEMENT]);
+}
+static int hc_tense(HmTime t){return t==HM_PAST?1:t==HM_PRESENT?2:0;}
+/* A shared adjective can denote distinct axes ("shorter" = height or
+ * length). Such a source is not silently forced onto the first dictionary
+ * sense. This migration does not introduce an unsupported axis mapping. */
+static bool hc_ambiguous_axis(const NiText *t){
+    for(size_t j=0;j<t->n;j++)if(NI_IS(t->w+j,"shorter","shortest","slower","slowest"))return true;
+    return false;
+}
+static bool hc_parse_order(const char *s,NcComparison *cmp,NiSpan *other){
+    if(!s)return false;
+    NiText t=ni_tokens(ni_str(s));
+    if(t.bad||hc_ambiguous_axis(&t)||!ni_clean(&t,false))return false;
+    for(size_t j=1;j<=2&&j+1<t.n;j++)if(ni_eq(t.w+j,"than")){
+        NcComparison c=nc_adj(&t,0,j);NiSpan b=ni_range(&t,j+1,t.n);
+        if(c.axis&&nc_target(b)){*cmp=c;*other=b;return true;}
+    }
+    return false;
+}
+static bool hc_typed(const HmRequest *q,HcRequest *r){
+    if(!q||!q->polar||q->edge_query||q->measure||q->count||q->open||
+       !q->frame.predicate||!hm_same(q->frame.predicate,"be")||
+       !hc_frame(&q->frame)||!hc_tense(q->frame.tense))return false;
+    NiSpan a=ni_str(q->frame.role[HM_SUBJECT]),b={0};NcComparison c={0};
+    const char *v=q->frame.role[HM_OBJECT]?q->frame.role[HM_OBJECT]:q->frame.role[HM_COMPLEMENT];
+    if(!nc_target(a)||!hc_parse_order(v,&c,&b)||ni_same(a,b))return false;
+    r->op=(NcQuery){NC_POLAR,c,hc_tense(q->frame.tense),{a,b},2};
+    r->negative=q->frame.negative;r->context=q->context_proof;return true;
+}
+static bool hc_surface(const char *original,HcRequest *r){
+    NiText t=ni_tokens(ni_str(original));
+    if(t.bad||hc_ambiguous_axis(&t))return false;
+    return nc_query(original,&r->op);
+}
+static void hc_observe_order(HcGraph *g,const HmFrame *f,const NcQuery *q){
+    if(!hm_same(f->predicate,"be"))return;
+    NiSpan a=ni_str(f->role[HM_SUBJECT]),b={0};NcComparison c={0};
+    const char *v=f->role[HM_OBJECT]?f->role[HM_OBJECT]:f->role[HM_COMPLEMENT];
+    if(!nc_target(a)||!hc_parse_order(v,&c,&b)||c.axis!=q->cmp.axis)return;
+    size_t x=hc_node(g,a),y=hc_node(g,b);HcProof p=hc_proof(g,f->source);
+    hc_edge(g,c.dir>0?x:y,c.dir>0?y:x,p,f->negative);
+}
+static void hc_observe_measure(HcGraph *g,const HmFrame *f,const NcQuery *q){
+    if(q->cmp.axis<NC_AGE||q->cmp.axis>NC_WEIGHT)return;
+    bool weight=hm_same(f->predicate,"weigh");
+    if(!weight&&!hm_same(f->predicate,"be"))return;
+    if(weight&&q->cmp.axis!=NC_WEIGHT)return;
+    NiSpan a=ni_str(f->role[HM_SUBJECT]);if(!nc_target(a))return;
+    const char *v=f->role[HM_OBJECT]?f->role[HM_OBJECT]:f->role[HM_COMPLEMENT];if(!v)return;
+    NiText t=ni_tokens(ni_str(v));long double x=0;size_t next=0;
+    if(t.bad||!ni_clean(&t,false)||!ni_read_number(&t,0,t.n,&x,&next)||next>=t.n)return;
+    NcAxis axis=weight?NC_WEIGHT:next+2==t.n?nc_measure_axis(t.w+next+1):NC_NONE;
+    if((weight&&next+1!=t.n)||axis!=q->cmp.axis)return;
+    const char *unit=nc_unit(t.w+next,axis);if(!unit)return;
+    size_t j=hc_node(g,a);if(j==SIZE_MAX)return;
+    NcNode *n=g->nodes+j,m={a,{0},x,unit,true,false};
+    HcProof proof=hc_proof(g,f->source);
+    if(f->negative){n->conflict=true;return;}
+    if(n->measured){
+        int ord=0;if(!nc_numeric_order(*n,m,axis,&ord)||ord)n->conflict=true;
+        g->measure[j]=hc_union(g->measure[j],proof);
+    }else{
+        bool conflict=n->conflict;*n=m;n->conflict=conflict;g->measure[j]=proof;
+    }
+}
+static void hc_close(HcGraph *g,NcAxis axis){
+    if(g->conflict||g->limited)return;
+    for(size_t a=0;a<g->n;a++)for(size_t b=a+1;b<g->n;b++){
+        int ord=0;
+        if(nc_numeric_order(g->nodes[a],g->nodes[b],axis,&ord)&&ord)
+            hc_edge(g,ord>0?a:b,ord>0?b:a,hc_union(g->measure[a],g->measure[b]),false);
+    }
+    for(size_t m=0;m<g->n;m++)for(size_t a=0;a<g->n;a++)for(size_t b=0;b<g->n;b++){
+        if(hc_empty(g->edge[a][m])||hc_empty(g->edge[m][b]))continue;
+        if(a==b){g->conflict=true;return;}
+        if(hc_empty(g->edge[a][b]))g->edge[a][b]=hc_union(g->edge[a][m],g->edge[m][b]);
+    }
+    for(size_t a=0;a<g->n;a++)for(size_t b=0;b<g->n;b++){
+        if(hc_empty(g->edge[a][b]))continue;
+        int ord=0;
+        if(!hc_empty(g->opposed[a][b])||
+           (nc_numeric_order(g->nodes[a],g->nodes[b],axis,&ord)&&ord<=0)){
+            g->conflict=true;return;
+        }
+    }
+}
+static bool hc_emit(const HmGraph *source,const HcGraph *g,HcProof proof,const char *value,
+                    const char *context,Evidence *out){
+    if(hc_empty(proof)||!value||!*value)return true;
+    ChatBuf b={0};bool ok=true;
+    for(size_t j=0;j<g->np&&ok;j++)if(proof.bits[j/64]&(UINT64_C(1)<<(j%64))){
+        if(!hm_source_valid(source->body,g->proof[j])){free(b.s);return true;}
+        if(!b.s||!strstr(b.s,g->proof[j]))ok=(!b.n||cb_add(&b,"\n"))&&cb_add(&b,g->proof[j]);
+    }
+    if(context){
+        if(!hm_source_valid(source->body,context)){free(b.s);return true;}
+        if(ok&&(!b.s||!strstr(b.s,context)))ok=(!b.n||cb_add(&b,"\n"))&&cb_add(&b,context);
+    }
+    if(ok&&b.s)ok=evidence_add(out,value,"提示資料（共通意味比較・順序作用）",b.s,"hds-meaning-comparison-v1");
+    free(b.s);return ok;
+}
+static bool hc_evaluate(const HmGraph *source,const HcRequest *r,Evidence *out,bool *polar){
+    const NcQuery *q=&r->op;
+    if(source->limited||q->n<2||q->n>8)return true;
+    HcGraph *g=calloc(1,sizeof *g);if(!g)return false;
+    for(size_t j=0;j<source->n&&!g->limited;j++){
+        const HmFrame *f=source->v+j;
+        if(!f->source||!hm_source_valid(source->body,f->source)||!hc_frame(f)||
+           hc_tense(f->tense)!=q->tense)continue;
+        hc_observe_order(g,f,q);hc_observe_measure(g,f,q);
+    }
+    hc_close(g,q->cmp.axis);bool ok=true;
+    if(g->limited||g->conflict)goto done;
+    size_t id[8];
+    for(size_t j=0;j<q->n;j++){
+        id[j]=hc_find(g,q->target[j]);
+        if(id[j]==SIZE_MAX||g->nodes[id[j]].conflict)goto done;
+    }
+    size_t a=q->cmp.dir>0?id[0]:id[1],b=q->cmp.dir>0?id[1]:id[0];
+    if(q->mode==NC_POLAR){
+        HcProof yes=g->edge[a][b],no=hc_union(g->edge[b][a],g->opposed[a][b]);int ord=0;
+        if(nc_numeric_order(g->nodes[a],g->nodes[b],q->cmp.axis,&ord)&&ord==0)
+            no=hc_union(no,hc_union(g->measure[a],g->measure[b]));
+        if(r->negative){HcProof t=yes;yes=no;no=t;}
+        if(hc_empty(yes)!=hc_empty(no)){
+            HcProof p=hc_empty(yes)?no:yes;
+            ok=hc_emit(source,g,p,hc_empty(yes)?"反証":"一致",r->context,out);
+            if(ok&&out->n)*polar=true;
+        }
+    }else if(q->mode==NC_DELTA){
+        NcNode x=g->nodes[a],y=g->nodes[b];long double delta=0;int ord=0;const char *unit=NULL;
+        if(nc_numeric_order(x,y,q->cmp.axis,&ord)&&ord>0){
+            if(!strcmp(x.unit,y.unit)){delta=x.value-y.value;unit=x.unit;}
+            else if(q->cmp.axis!=NC_AGE&&!quantity_order(x.value,x.unit,y.value,y.unit,&ord,&delta,&unit))unit=NULL;
+            if(unit&&isfinite(delta)&&delta>0){
+                char value[160];int n=snprintf(value,sizeof value,"%.15Lg %s",delta,unit);
+                if(n>0&&(size_t)n<sizeof value)
+                    ok=hc_emit(source,g,hc_union(g->measure[a],g->measure[b]),value,r->context,out);
+            }
+        }
+    }else{
+        size_t winner=SIZE_MAX;HcProof p={0};
+        for(size_t j=0;j<q->n;j++){
+            bool all=true;HcProof proof={0};
+            for(size_t l=0;l<q->n;l++)if(j!=l){
+                HcProof edge=q->cmp.dir>0?g->edge[id[j]][id[l]]:g->edge[id[l]][id[j]];
+                if(hc_empty(edge)){all=false;break;}
+                proof=hc_union(proof,edge);
+            }
+            if(all){if(winner!=SIZE_MAX)goto done;winner=j;p=proof;}
+        }
+        if(winner!=SIZE_MAX){
+            NiSpan v=q->target[winner];char *value=chat_slice(v.a,(size_t)(v.z-v.a));
+            if(!value)ok=false;
+            else{ok=hc_emit(source,g,p,value,r->context,out);free(value);}
+        }
+    }
+done:
+    free(g);return ok;
+}
+bool hm_compare_applicable(const HmRequest *q){
+    HcRequest r={0};return hc_typed(q,&r);
+}
+bool hm_compare_project(const Knowledge *k,const HmGraph *g,const HmRequest *q,Evidence *out,bool *polar){
+    if(!k||!g||!g->body||!q||!out||!polar)return false;
+    HcRequest r={0};return !hc_typed(q,&r)||hc_evaluate(g,&r,out,polar);
+}
+bool hm_compare_surface_project(const Knowledge *k,const HmGraph *g,const char *original,Evidence *out,bool *polar){
+    if(!k||!g||!g->body||!original||!out||!polar)return false;
+    HcRequest r={0};
+    if(!ni_safe_source(g->body,original)||!hc_surface(original,&r))return true;
+    return hc_evaluate(g,&r,out,polar);
+}

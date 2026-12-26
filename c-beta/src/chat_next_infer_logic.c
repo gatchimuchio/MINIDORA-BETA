@@ -213,3 +213,317 @@ bool reading_next_infer_logic(const Knowledge*k,const char*body,const ReadIndex*
     else if(ni_empty(yes)&&!ni_empty(no))ok=ni_polar(out,-1,no,"提示資料（個体・類・量化関係の証拠）","reading-next-logic-v1",polar);
     free(g);return ok;
 }
+
+/* 共通意味座標上の量化作用。語彙・名詞・量化要求文法は既存の
+ * nl_* を使用するが、原文全体を独立再走査せず、観測フレームを
+ * 個体/類/存在証人へ変換する。根拠は独立原文断片の集合。 */
+#include "chat_hds_meaning.h"
+#define HL_PROOFS 256u
+#define HL_FINITE 24u
+typedef struct{uint64_t bits[4];} HlProof;
+typedef struct{NiSpan name;HlProof yes[NL_C],no[NL_C];} HlEntity;
+typedef struct{size_t a,b;bool negative;HlProof proof;} HlWitness;
+typedef struct{size_t cls,n,member[NL_E];HlProof proof;bool conflict;} HlFinite;
+typedef struct{
+    NiSpan cls[NL_C];HlProof inc[NL_C][NL_C],dis[NL_C][NL_C];
+    HlEntity ent[NL_E];HlWitness witnesses[NL_X];HlFinite finite[HL_FINITE];
+    const char *proof[HL_PROOFS];size_t cn,en,wn,fn,pn;bool limited;
+} HlGraph;
+
+static bool hl_empty(HlProof a){return !(a.bits[0]|a.bits[1]|a.bits[2]|a.bits[3]);}
+static HlProof hl_union(HlProof a,HlProof b){
+    return(HlProof){{a.bits[0]|b.bits[0],a.bits[1]|b.bits[1],
+                     a.bits[2]|b.bits[2],a.bits[3]|b.bits[3]}};
+}
+static void hl_record(HlProof *dest,HlProof p){if(hl_empty(*dest))*dest=p;}
+static HlProof hl_proof(HlGraph *g,const char *s){
+    HlProof p={0};size_t j=0;
+    if(!s||!*s)return p;
+    for(;j<g->pn;j++)if(!strcmp(g->proof[j],s))break;
+    if(j==g->pn){
+        if(g->pn==HL_PROOFS){g->limited=true;return p;}
+        g->proof[g->pn++]=s;
+    }
+    p.bits[j/64]|=UINT64_C(1)<<(j%64);return p;
+}
+static size_t hl_find_cls(const HlGraph *g,NiSpan s){
+    for(size_t j=0;j<g->cn;j++)if(ni_noun_same(s,g->cls[j]))return j;
+    return SIZE_MAX;
+}
+static size_t hl_find_ent(const HlGraph *g,NiSpan s){
+    for(size_t j=0;j<g->en;j++)if(ni_same(s,g->ent[j].name))return j;
+    return SIZE_MAX;
+}
+static size_t hl_cls(HlGraph *g,NiSpan s){
+    size_t j=hl_find_cls(g,s);if(j!=SIZE_MAX)return j;
+    if(g->cn==NL_C){g->limited=true;return SIZE_MAX;}
+    j=g->cn++;g->cls[j]=s;return j;
+}
+static size_t hl_ent(HlGraph *g,NiSpan s){
+    size_t j=hl_find_ent(g,s);if(j!=SIZE_MAX)return j;
+    if(g->en==NL_E){g->limited=true;return SIZE_MAX;}
+    j=g->en++;g->ent[j].name=s;return j;
+}
+static int hl_tense(HmTime t){return t==HM_PAST?1:t==HM_PRESENT?2:0;}
+static bool hl_atomic(const HmFrame *f,const NlQuery *q){
+    if(f->scope!=HM_ASSERT||f->japanese||f->speech||f->modal||f->qualifier||
+       f->relative_full||f->aspect||f->complement||f->derived||
+       (f->relation!=HM_PREDICATE&&f->relation!=HM_CLASS)||hl_tense(f->tense)!=q->tense||
+       !f->role[HM_SUBJECT]||!f->role[HM_OBJECT])return false;
+    for(size_t r=0;r<HM_ROLES;r++)if(r!=HM_SUBJECT&&r!=HM_OBJECT&&f->role[r])return false;
+    return true;
+}
+static bool hl_words_equal(const NiText *a,size_t at,const NiText *b){
+    if(a->bad||b->bad||at+b->n>a->n)return false;
+    for(size_t j=0;j<b->n;j++)if(strcmp(a->w[at+j].key,b->w[j].key))return false;
+    return true;
+}
+static bool hl_clean_source(const NiText *t,NiSpan original){
+    if(t->bad||!t->n||ni_quoted(original))return false;
+    for(size_t j=0;j<t->n;j++)if(ni_prohibited(t->w+j)||
+       NI_IS(t->w+j,"most","many","few","several","usually","often","sometimes",
+             "almost","never","possibly","except"))return false;
+    return true;
+}
+/* Full role agreement against the containing observed clause. No omitted
+ * words can become hidden restrictions on a class or individual. */
+static bool hl_literal_roles(const HmFrame *f,const NiText *raw,const NiText *a,const NiText *b){
+    if(a->bad||b->bad||!a->n||!b->n||raw->n!=a->n+b->n+1+(f->negative?1u:0u)||
+       !hl_words_equal(raw,0,a)||!ni_be(raw->w+a->n)||ni_tense(raw->w+a->n)!=hl_tense(f->tense))return false;
+    size_t at=a->n+1;
+    if(f->negative&&!ni_eq(raw->w+at++,"not"))return false;
+    return hl_words_equal(raw,at,b);
+}
+static NlFact hl_fact(const HmFrame *f){
+    NlFact empty={0};NiSpan proof=ni_str(f->source);NiText raw=ni_tokens(proof);
+    if(!hl_clean_source(&raw,proof))return empty;
+    NiText a=ni_tokens(ni_str(f->role[HM_SUBJECT])),b=ni_tokens(ni_str(f->role[HM_OBJECT]));
+    /* The old quantifier parser is used only to resolve the exact
+       observed clause and to verify both role spans. */
+    if(!hm_same(f->predicate,"be")){
+        if(!f->negative&&a.n==1&&ni_eq(a.w,"no")&&b.n>=2&&ni_be(b.w)){
+            NlFact parsed=nl_parse(&raw,proof,hl_tense(f->tense));
+            NiSpan target=ni_range(&b,1,b.n);
+            if(parsed.valid&&parsed.universal&&parsed.negative&&parsed.kind==1&&
+               ni_noun_same(parsed.a,ni_str(f->predicate))&&ni_same(target,parsed.b))return parsed;
+        }
+        return empty;
+    }
+    if(!hl_literal_roles(f,&raw,&a,&b))return empty;
+    NlFact parsed=nl_parse(&raw,proof,hl_tense(f->tense));
+    if(parsed.valid)return parsed;
+    /* Old grammar intentionally omitted existential complement. Now
+       retain a positive membership in A and explicit negative in B,
+       rather than replacing 'some A are not B' by universal disjointness. */
+    if(f->negative&&a.n>1&&NI_IS(a.w,"some","certain")){
+        NiSpan left=ni_range(&a,1,a.n),right=ni_str(f->role[HM_OBJECT]);
+        if(nl_class(left)&&nl_class(right))
+            return(NlFact){left,right,proof,2,true,true,true,hl_tense(f->tense)};
+    }
+    return empty;
+}
+static void hl_add(HlGraph *g,NlFact f,const char *source){
+    if(!f.valid||g->limited)return;
+    HlProof p=hl_proof(g,source);if(hl_empty(p))return;
+    size_t b=hl_cls(g,f.b);if(b==SIZE_MAX)return;
+    if(!f.universal){
+        size_t a=hl_ent(g,f.a);if(a!=SIZE_MAX)hl_record(f.negative?g->ent[a].no+b:g->ent[a].yes+b,p);
+        return;
+    }
+    size_t a=hl_cls(g,f.a);if(a==SIZE_MAX)return;
+    if(f.kind==2){
+        for(size_t j=0;j<g->wn;j++)if(g->witnesses[j].a==a&&g->witnesses[j].b==b&&
+            g->witnesses[j].negative==f.negative)return;
+        if(g->wn==NL_X){g->limited=true;return;}
+        g->witnesses[g->wn++]=(HlWitness){a,b,f.negative,p};return;
+    }
+    if(f.negative){
+        hl_record(&g->dis[a][b],p);hl_record(&g->dis[b][a],p);
+    }else hl_record(&g->inc[a][b],p);
+}
+/* Finite closure requires an explicitly exact cardinality plus an
+ * exhaustive, distinct list. Open enumerations are not closed sets. */
+static bool hl_member(const HlFinite *f,size_t e){
+    for(size_t j=0;j<f->n;j++)if(f->member[j]==e)return true;
+    return false;
+}
+static void hl_finite(HlGraph *g,const HmFrame *f){
+    if(!hm_same(f->predicate,"be")||!hm_same(f->role[HM_SUBJECT],"there")||f->negative)return;
+    NiSpan proof=ni_str(f->source);NiText raw=ni_tokens(proof),a=ni_tokens(ni_str(f->role[HM_SUBJECT])),
+        list=ni_tokens(ni_str(f->role[HM_OBJECT]));
+    if(!hl_clean_source(&raw,proof)||!hl_literal_roles(f,&raw,&a,&list))return;
+    long double num=0;size_t next=0;
+    size_t start=list.n&&ni_eq(list.w,"exactly")?1u:0u;
+    if(!ni_read_number(&list,start,list.n,&num,&next)||num<1||num>NL_E||floorl(num)!=num)return;
+    size_t sep=next+1;
+    while(sep<list.n&&!ni_gap(list.w+sep-1,list.w+sep,','))sep++;
+    if(sep==list.n)return;
+    NiSpan cls=ni_range(&list,next,sep);if(!nl_class(cls))return;
+    NiSpan members[NL_E];size_t n=0,a0=sep;
+    for(size_t j=sep;j<=list.n;j++){
+        bool end=j==list.n,conj=!end&&ni_eq(list.w+j,"and");
+        bool cut=end||conj||(j>a0&&ni_gap(list.w+j-1,list.w+j,','));
+        if(!cut)continue;
+        if(j==a0){
+            if(conj){a0=j+1;continue;}
+            return;
+        }
+        NiSpan m=ni_range(&list,a0,j);
+        if(!nl_entity(m)||n==NL_E)return;
+        for(size_t z=0;z<n;z++)if(ni_same(m,members[z]))return;
+        members[n++]=m;
+        a0=conj?j+1:j;
+    }
+    if((long double)n!=num)return;
+    size_t c=hl_cls(g,cls);if(c==SIZE_MAX)return;
+    HlFinite candidate={0};candidate.cls=c;candidate.n=n;candidate.proof=hl_proof(g,f->source);
+    if(hl_empty(candidate.proof))return;
+    for(size_t j=0;j<n;j++){
+        size_t e=hl_ent(g,members[j]);if(e==SIZE_MAX)return;
+        candidate.member[j]=e;hl_record(&g->ent[e].yes[c],candidate.proof);
+    }
+    for(size_t j=0;j<g->fn;j++){
+        HlFinite *old=g->finite+j;if(old->cls!=c)continue;
+        bool same=old->n==n;
+        for(size_t z=0;z<n&&same;z++)if(!hl_member(old,candidate.member[z]))same=false;
+        if(!same)old->conflict=true;
+        return;
+    }
+    if(g->fn==HL_FINITE){g->limited=true;return;}
+    g->finite[g->fn++]=candidate;
+}
+static void hl_close(HlGraph *g){
+    for(size_t m=0;m<g->cn;m++)for(size_t a=0;a<g->cn;a++)for(size_t b=0;b<g->cn;b++){
+        if(!hl_empty(g->inc[a][m])&&!hl_empty(g->inc[m][b]))
+            hl_record(&g->inc[a][b],hl_union(g->inc[a][m],g->inc[m][b]));
+    }
+    /* Propagate explicit disjointness down both closed inclusion axes.
+       Reflexivity is used only to identify an existing class coordinate. */
+    for(size_t a=0;a<g->cn;a++)for(size_t b=0;b<g->cn;b++)
+        for(size_t x=0;x<g->cn;x++){
+            if(a!=x&&hl_empty(g->inc[a][x]))continue;
+            for(size_t y=0;y<g->cn;y++){
+                if((b!=y&&hl_empty(g->inc[b][y]))||hl_empty(g->dis[x][y]))continue;
+                HlProof p=hl_union(g->dis[x][y],hl_union(g->inc[a][x],g->inc[b][y]));
+                hl_record(&g->dis[a][b],p);
+            }
+        }
+    for(size_t j=0;j<g->en;j++){
+        HlEntity *e=g->ent+j;
+        for(size_t a=0;a<g->cn;a++)if(!hl_empty(e->yes[a]))for(size_t b=0;b<g->cn;b++){
+            if(!hl_empty(g->inc[a][b]))hl_record(e->yes+b,hl_union(e->yes[a],g->inc[a][b]));
+            if(!hl_empty(g->dis[a][b]))hl_record(e->no+b,hl_union(e->yes[a],g->dis[a][b]));
+        }
+        for(size_t b=0;b<g->cn;b++)if(!hl_empty(e->no[b]))for(size_t a=0;a<g->cn;a++)
+            if(!hl_empty(g->inc[a][b]))hl_record(e->no+a,hl_union(e->no[b],g->inc[a][b]));
+    }
+    for(size_t j=0;j<g->fn;j++){
+        HlFinite *f=g->finite+j;
+        for(size_t e=0;e<g->en;e++){
+            if(!hl_empty(g->ent[e].yes[f->cls])&&!hl_member(f,e))f->conflict=true;
+            if(hl_member(f,e)&&!hl_empty(g->ent[e].no[f->cls]))f->conflict=true;
+        }
+        /* A separate existential proof in the closed class may denote
+           a listed individual or another one. It does not prove that a
+           named list omitted that anonymous witness. */
+    }
+}
+static HlProof hl_witness_yes(const HlGraph *g,const HlWitness *w,size_t c){
+    if(w->a==c||(!w->negative&&w->b==c))return w->proof;
+    HlProof x=g->inc[w->a][c];if(!hl_empty(x))return hl_union(w->proof,x);
+    if(!w->negative){x=g->inc[w->b][c];if(!hl_empty(x))return hl_union(w->proof,x);}
+    return(HlProof){0};
+}
+static HlProof hl_witness_no(const HlGraph *g,const HlWitness *w,size_t c){
+    if(w->negative){
+        if(w->b==c)return w->proof;
+        HlProof x=g->inc[c][w->b];if(!hl_empty(x))return hl_union(w->proof,x);
+    }
+    HlProof x=g->dis[w->a][c];if(!hl_empty(x))return hl_union(w->proof,x);
+    if(!w->negative){x=g->dis[w->b][c];if(!hl_empty(x))return hl_union(w->proof,x);}
+    return(HlProof){0};
+}
+static void hl_overlap(const HlGraph *g,size_t a,size_t b,HlProof *some,HlProof *counter,bool *conflict){
+    for(size_t j=0;j<g->en;j++){
+        const HlEntity *e=g->ent+j;
+        if(hl_empty(e->yes[a]))continue;
+        if(!hl_empty(e->no[a])||(!hl_empty(e->yes[b])&&!hl_empty(e->no[b]))){
+            *conflict=true;continue;
+        }
+        if(!hl_empty(e->yes[b])&&hl_empty(e->no[b]))
+            hl_record(some,hl_union(e->yes[a],e->yes[b]));
+        if(!hl_empty(e->no[b])&&hl_empty(e->yes[b]))
+            hl_record(counter,hl_union(e->yes[a],e->no[b]));
+    }
+    for(size_t j=0;j<g->wn;j++){
+        const HlWitness *w=g->witnesses+j;
+        HlProof pa=hl_witness_yes(g,w,a),na=hl_witness_no(g,w,a),
+            pb=hl_witness_yes(g,w,b),nb=hl_witness_no(g,w,b);
+        if(hl_empty(pa))continue;
+        if(!hl_empty(na)||(!hl_empty(pb)&&!hl_empty(nb))){*conflict=true;continue;}
+        if(!hl_empty(pb)&&hl_empty(nb))hl_record(some,hl_union(pa,pb));
+        if(!hl_empty(nb)&&hl_empty(pb))hl_record(counter,hl_union(pa,nb));
+    }
+}
+static void hl_closed_all(const HlGraph *g,size_t a,size_t b,HlProof *all,HlProof *none){
+    for(size_t j=0;j<g->fn;j++){
+        const HlFinite *f=g->finite+j;if(f->cls!=a||f->conflict)continue;
+        bool yes=true,no=true;HlProof yp=f->proof,np=f->proof;
+        for(size_t z=0;z<f->n;z++){
+            const HlEntity *e=g->ent+f->member[z];
+            if(hl_empty(e->yes[b])||!hl_empty(e->no[b]))yes=false;
+            else yp=hl_union(yp,e->yes[b]);
+            if(hl_empty(e->no[b])||!hl_empty(e->yes[b]))no=false;
+            else np=hl_union(np,e->no[b]);
+        }
+        if(yes)hl_record(all,yp);
+        if(no)hl_record(none,np);
+    }
+}
+static bool hl_emit(const HmGraph *source,const HlGraph *g,HlProof p,bool yes,Evidence *out,bool *polar){
+    if(hl_empty(p))return true;
+    ChatBuf proof={0};bool ok=true;
+    for(size_t j=0;j<g->pn&&ok;j++)if(p.bits[j/64]&(UINT64_C(1)<<(j%64))){
+        const char *s=g->proof[j];if(!hm_source_valid(source->body,s)){free(proof.s);return true;}
+        if(!proof.s||!strstr(proof.s,s))ok=(!proof.n||cb_add(&proof,"\n"))&&cb_add(&proof,s);
+    }
+    size_t before=out->n;
+    if(ok&&proof.s)ok=evidence_add(out,yes?"一致":"反証","提示資料（共通意味量化・有限集合）",
+                                  proof.s,"hds-meaning-logic-v1");
+    if(ok&&out->n>before)*polar=true;
+    free(proof.s);return ok;
+}
+bool hm_logic_project(const Knowledge *k,const HmGraph *source,const char *original,Evidence *out,bool *polar){
+    if(!k||!source||!source->body||!original||!out||!polar)return false;
+    if(source->limited||!ni_safe_source(source->body,original))return true;
+    NlQuery q={0};if(!nl_query(original,&q))return true;
+    HlGraph *g=calloc(1,sizeof *g);if(!g)return false;
+    for(size_t j=0;j<source->n&&!g->limited;j++){
+        const HmFrame *f=source->v+j;
+        if(!f->source||!hm_source_valid(source->body,f->source)||!hl_atomic(f,&q))continue;
+        NlFact fact=hl_fact(f);hl_add(g,fact,f->source);
+        if(!fact.valid)hl_finite(g,f);
+    }
+    bool ok=true;if(g->limited)goto done;
+    hl_close(g);size_t b=hl_find_cls(g,q.b);if(b==SIZE_MAX)goto done;
+    HlProof yes={0},no={0};
+    if(q.mode==NL_MEMBER){
+        size_t a=hl_find_ent(g,q.a);if(a!=SIZE_MAX){yes=g->ent[a].yes[b];no=g->ent[a].no[b];}
+    }else{
+        size_t a=hl_find_cls(g,q.a);if(a!=SIZE_MAX){
+            HlProof all=g->inc[a][b],none=g->dis[a][b],some={0},counter={0};
+            bool conflict=false;
+            hl_overlap(g,a,b,&some,&counter,&conflict);
+            if(conflict)goto done;
+            hl_closed_all(g,a,b,&all,&none);
+            if(q.mode==NL_ALL){yes=all;no=counter;}
+            else if(q.mode==NL_SOME){yes=some;no=none;}
+            else if(q.mode==NL_NONE){yes=none;no=some;}
+            else{yes=counter;no=all;}
+        }
+    }
+    if(q.negative){HlProof p=yes;yes=no;no=p;}
+    if(hl_empty(yes)!=hl_empty(no))ok=hl_emit(source,g,hl_empty(yes)?no:yes,!hl_empty(yes),out,polar);
+done:
+    free(g);return ok;
+}

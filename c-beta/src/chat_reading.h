@@ -19,6 +19,9 @@ typedef struct {
     ReadObservation *items;size_t count;
     DocGraph *graph,*extended_graph;
     struct HmGraph *meaning; /* source-local shared meaning observation, owned */
+    /* Compatibility-lane audit. A prior accepted answer is not a new fact
+       and disagreement does not grant permission to replace it. */
+    size_t meaning_legacy_checked,meaning_legacy_agreed,meaning_legacy_different,meaning_legacy_unobserved;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
     /* recent_answer は原文グラフに束縛できる参照座標。全採用回答は accepted に保持。 */

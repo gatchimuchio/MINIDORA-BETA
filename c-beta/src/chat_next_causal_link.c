@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_next_infer_private.h"
+#include "chat_hds_meaning.h"
 
 /* Typed source-local explanation edges. An asserted cause, prevention,
  * and an intended goal are different relations. Chained edges are only
@@ -10,9 +11,9 @@ typedef enum{CL_EVENT,CL_NOMINAL,CL_GOAL} ClKind;
 typedef enum{CL_CAUSE,CL_PURPOSE,CL_ENABLE} ClRelation;
 typedef enum{CL_WHY,CL_RESULT,CL_DO_GOAL,CL_ENABLE_Q} ClMode;
 typedef struct{ClKind kind;NiSpan actor,tail,surface;char verb[80];bool neg;int tense;} ClFrame;
-typedef struct{ClFrame cause,effect;ClRelation kind;NiSpan proof;} ClEdge;
+typedef struct{ClFrame cause,effect;ClRelation kind;NiSpan proof;int link_tense;bool prevention;} ClEdge;
 typedef struct{ClEdge e[CL_N];size_t n;bool limited;} ClGraph;
-typedef struct{ClFrame key;ClMode mode;NiSpan actor;bool ultimate,purpose_only;} ClQuery;
+typedef struct{ClFrame key;ClMode mode;NiSpan actor;bool ultimate,purpose_only,actual_only,prevent_only;int link_tense;} ClQuery;
 typedef struct{NiSpan value,proof;bool found,conflict;} ClPick;
 
 static bool cl_neg(const NiWord*w){
@@ -147,7 +148,7 @@ static bool cl_join(const ClFrame*a,const ClFrame*b){
 static void cl_add(ClGraph*g,ClFrame source,ClFrame target,ClRelation kind,NiSpan proof){
     if(g->n==CL_N){g->limited=true;return;}
     if(ni_empty(source.surface)||ni_empty(target.surface)||ni_empty(proof))return;
-    g->e[g->n++]=(ClEdge){source,target,kind,proof};
+    g->e[g->n++]=(ClEdge){.cause=source,.effect=target,.kind=kind,.proof=proof};
 }
 static size_t cl_marker(const NiText*t,size_t j,bool*reverse){
     *reverse=false;
@@ -262,7 +263,9 @@ static void cl_causative_edges(const Knowledge*k,const NiText*t,NiSpan sentence,
                 if(!ni_verb(k,t->w+v,prevent?LX_ING:LX_BASE,b.verb))continue;
                 size_t end=cl_boundary(t,v);NiSpan tail=ni_range(t,v+1,end);if(!cl_tail(tail))continue;
                 b.kind=CL_EVENT;b.actor=entity;b.tail=tail;b.surface=ni_range(t,j+1,end);b.neg=prevent;b.tense=0;
-                cl_add(g,a,b,kind,sentence);break;
+                size_t old=g->n;cl_add(g,a,b,kind,sentence);
+                if(g->n>old){char lemma[80];g->e[old].link_tense=cl_tense(k,t->w+j,lemma);g->e[old].prevention=prevent;}
+                break;
             }
         }
         size_t skip=0;
@@ -271,8 +274,10 @@ static void cl_causative_edges(const Knowledge*k,const NiText*t,NiSpan sentence,
         if(NI_IS(t->w+j,"triggered","triggers","trigger","caused","causes","cause","produced","produces","produce"))skip=1;
         if(skip){
             ClFrame a,b;
-            if(cl_nominal(ni_range(t,0,j),&a)&&cl_nominal(ni_range(t,j+skip,t->n),&b))
-                cl_add(g,a,b,CL_CAUSE,sentence);
+            if(cl_nominal(ni_range(t,0,j),&a)&&cl_nominal(ni_range(t,j+skip,t->n),&b)){
+                size_t old=g->n;cl_add(g,a,b,CL_CAUSE,sentence);
+                if(g->n>old){char lemma[80];g->e[old].link_tense=cl_tense(k,t->w+j,lemma);}
+            }
         }
     }
 }
@@ -317,6 +322,8 @@ static bool cl_query(const Knowledge*k,const char*q,ClQuery*out){
     if(a+1>=t.n)return false;
     if(NI_IS(w+a,"caused","made","forced","prevented","enabled","allowed")){
         bool prevent=ni_eq(w+a,"prevented");
+        r.prevent_only=prevent;r.actual_only=!prevent&&!NI_IS(w+a,"enabled","allowed");
+        {char lemma[80];r.link_tense=cl_tense(k,w+a,lemma);}
         for(size_t j=a+2;j<t.n;j++){
             size_t v=j;
             bool marker=NI_IS(w+j,"to","from");if(marker)v++;
@@ -341,16 +348,17 @@ static bool cl_query(const Knowledge*k,const char*q,ClQuery*out){
             size_t b=a+3;
             r.mode=NI_IS(w+a+2,"result","consequence","effect")?CL_RESULT:CL_WHY;
             r.purpose_only=NI_IS(w+a+2,"purpose","goal");
+            r.actual_only=ni_eq(w+a+2,"cause");
             if(b<t.n&&NI_IS(w+b,"of","for"))b++;
             if(b<t.n&&cl_any(k,ni_range(&t,b,t.n),&r.key)){*out=r;return true;}
         }
         for(size_t j=a+2;j<t.n;j++){
             NiSpan key=ni_range(&t,a+1,j);
             if(NI_IS(w+j,"lead","result")&&j+2==t.n&&NI_IS(w+j+1,"to","in")&&cl_any(k,key,&r.key)){
-                r.mode=CL_RESULT;*out=r;return true;
+                r.mode=CL_RESULT;r.link_tense=cl_aux(w+a);*out=r;return true;
             }
             if(NI_IS(w+j,"cause","trigger","produce")&&j+1==t.n&&cl_any(k,key,&r.key)){
-                r.mode=CL_RESULT;*out=r;return true;
+                r.mode=CL_RESULT;r.link_tense=cl_aux(w+a);*out=r;return true;
             }
             if(ni_eq(w+j,"do")&&j+1<t.n&&cl_actor(key,false)){
                 ClFrame goal;
@@ -381,20 +389,27 @@ static void cl_terminal(const ClGraph*g,const ClFrame*node,bool backward,NiSpan 
     }
     if(!extended)cl_pick(p,node->surface,proof);
 }
-bool reading_next_causal_link(const Knowledge*k,const char*body,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
-    (void)i;*polar=false;
-    if(!ni_safe_source(body,q))return true;
-    ClQuery query={0};if(!cl_query(k,q,&query))return true;
-    ClGraph*g=calloc(1,sizeof*g);if(!g)return false;
+/* One source extraction pass, shared by the compatibility provider
+ * and the common-meaning adapter. Query parsing and old answer handling
+ * remain unchanged. */
+static void cl_observe(const Knowledge*k,const char*body,ClGraph*g){
     const char*p=body;NiSpan sentence,prior={0};
     while(ni_next(&p,&sentence)){
         if(ni_empty(sentence)||ni_quoted(sentence)){prior=(NiSpan){0};continue;}
         NiText t=ni_tokens(sentence);
         if(t.bad||!t.n){prior=(NiSpan){0};continue;}
         cl_chain(k,&t,sentence,g,prior);cl_purpose(k,&t,sentence,g);cl_causative_edges(k,&t,sentence,g);
-        if(g->limited){free(g);return true;}
+        if(g->limited)return;
         prior=sentence;
     }
+}
+bool reading_next_causal_link(const Knowledge*k,const char*body,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
+    (void)i;*polar=false;
+    if(!ni_safe_source(body,q))return true;
+    ClQuery query={0};if(!cl_query(k,q,&query))return true;
+    ClGraph*g=calloc(1,sizeof*g);if(!g)return false;
+    cl_observe(k,body,g);
+    if(g->limited){free(g);return true;}
     ClPick pick={0};
     for(size_t j=0;j<g->n;j++){
         ClEdge*e=g->e+j;const ClFrame*anchor=NULL,*answer=NULL;
@@ -418,4 +433,360 @@ bool reading_next_causal_link(const Knowledge*k,const char*body,const ReadIndex*
     bool ok=true;
     if(pick.found&&!pick.conflict)ok=ni_answer_span(out,pick.value,pick.proof,"提示資料（因果・目的の節間接続）","reading-next-causal-link-v1");
     free(g);return ok;
+}
+
+/* ---- Common meaning observation adapter (not a second answer engine) ---- */
+static HmTime clh_time(int t){return t==1?HM_PAST:t==2?HM_PRESENT:HM_TENSE_ANY;}
+static char*clh_copy(NiSpan s){return ni_empty(s)?NULL:chat_slice(s.a,(size_t)(s.z-s.a));}
+static bool clh_inside(NiSpan outer,NiSpan inner){
+    return !ni_empty(outer)&&!ni_empty(inner)&&inner.a>=outer.a&&inner.z<=outer.z;
+}
+/* Some accepted old edges are marker-local: text outside the extracted
+ * segment could still make the whole relation conditional/reported. A
+ * local edge must not inherit assertion status from a quoted, conditional
+ * or interrogative enclosing source. This is an observation scope gate,
+ * not a new grammar for selecting causal clauses. */
+static bool clh_scope(NiSpan proof){
+    if(ni_empty(proof)||ni_quoted(proof)||*proof.z=='?'||memchr(proof.a,'?',(size_t)(proof.z-proof.a)))return false;
+    NiText t=ni_tokens(proof);
+    if(t.bad||!t.n)return false;
+    for(size_t j=0;j<t.n;j++){
+        if(NI_IS(t.w+j,"if","unless","whether","suppose","supposed","hypothetically","imagined","claimed","reported","said","says","told","according","allegedly","reportedly","perhaps","possibly","probably","maybe","thought","believed","pretended","seemed"))return false;
+    }
+    return true;
+}
+static const char*clh_modal(NiSpan action){
+    static const struct{const char*word,*lemma;} modal[]={
+        {"can","can"},{"could","could"},{"cannot","can"},{"can't","can"},{"couldn't","could"},
+        {"may","may"},{"might","might"},{"must","must"},{"would","would"},{"should","should"},
+        {"will","will"},{"shall","shall"},{"won't","will"},{"wouldn't","would"},{"shouldn't","should"},{"mustn't","must"}
+    };
+    NiText t=ni_tokens(action);
+    if(t.bad)return "unresolved";
+    for(size_t j=0;j<t.n;j++)for(size_t m=0;m<sizeof modal/sizeof *modal;m++)
+        if(ni_eq(t.w+j,modal[m].word))return modal[m].lemma;
+    return NULL;
+}
+static bool clh_eq(const char*a,const char*b){return a&&b?chat_equal(a,b):a==b;}
+/* Reuse a previously observed complete grammatical frame where its
+ * subject, exact predicate phrase, scope, time and occurrence coincide.
+ * The old Cl parser's tail is not automatically a direct patient. */
+static const HmFrame*clh_observed(const HmGraph*g,const HmFrame*endpoint,const char*proof){
+    const HmFrame*found=NULL;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_PREDICATE||!f->source||!strstr(proof,f->source)||
+           !clh_eq(f->predicate,endpoint->predicate)||!clh_eq(f->role[HM_SUBJECT],endpoint->role[HM_SUBJECT])||
+           !clh_eq(f->action,endpoint->action)||f->negative!=endpoint->negative||f->tense!=endpoint->tense||
+           f->scope!=HM_ASSERT||f->speech||f->qualifier||f->modal||f->japanese)continue;
+        if(found){
+            /* A divergent grammatical parse is not an arbitrary choice. */
+            bool identical=f->aspect==found->aspect&&f->complement==found->complement;
+            for(size_t r=0;r<HM_ROLES;r++)if(!clh_eq(f->role[r],found->role[r]))identical=false;
+            if(!identical)return NULL;
+        }else found=f;
+    }
+    return found;
+}
+static bool clh_add_parent(HmGraph*g,HmFrame*f,size_t*out){
+    *out=hm_graph_locate(g,f);
+    if(*out!=SIZE_MAX)return true;
+    if(!hm_graph_add(g,f))return false;
+    *out=hm_graph_locate(g,f);
+    return true;
+}
+typedef enum{CLH_ACTUAL,CLH_INTENDED,CLH_ENABLED,CLH_PREVENTED} ClhStatus;
+static bool clh_parent(HmGraph*g,const ClFrame*e,const char*proof,ClhStatus status,size_t*out){
+    HmFrame f={0};f.relation=HM_PREDICATE;f.tense=clh_time(e->tense);f.scope=HM_ASSERT;
+    f.negative=e->neg;f.projection=true;f.parent[0]=f.parent[1]=SIZE_MAX;
+    f.source=chat_dup(proof);
+    if(!f.source)return false;
+    bool ok=true;
+    if(e->kind==CL_NOMINAL){
+        /* A nominal endpoint has no independent asserted finite action.
+         * Keep the exact term as an operand, rather than inventing one. */
+        f.predicate=chat_dup("causal-nominal");f.role[HM_OBJECT]=clh_copy(e->surface);
+        ok=f.predicate&&f.role[HM_OBJECT];
+    }else{
+        f.predicate=chat_dup(e->verb);f.role[HM_SUBJECT]=clh_copy(e->actor);
+        f.role[HM_COMPLEMENT]=clh_copy(e->tail);
+        NiSpan action=e->surface;
+        if(clh_inside(e->surface,e->actor)&&e->actor.z<action.z){
+            action.a=e->actor.z;while(action.a<action.z&&isspace((unsigned char)*action.a))action.a++;
+        }
+        f.action=clh_copy(action);
+        ok=f.predicate&&f.role[HM_SUBJECT]&&f.action&&(ni_empty(e->tail)||f.role[HM_COMPLEMENT]);
+        const char*modal=clh_modal(action);
+        if(status!=CLH_ACTUAL||e->kind==CL_GOAL||modal){
+            f.scope=HM_MODAL;
+            const char*kind=status==CLH_ENABLED?"enabled":status==CLH_PREVENTED?"prevented":
+                status==CLH_INTENDED||e->kind==CL_GOAL?"purpose":modal;
+            f.modal=chat_dup(kind);
+            /* A purpose's own finite modal word is separate from its
+             * non-asserted intention coordinate. */
+            if(modal&&status!=CLH_ACTUAL)f.qualifier=chat_dup(modal);
+            if(!f.modal||(modal&&status!=CLH_ACTUAL&&!f.qualifier))ok=false;
+        }
+        if(ok&&status==CLH_ACTUAL&&f.scope==HM_ASSERT){
+            const HmFrame*x=clh_observed(g,&f,proof);
+            if(x){
+                HmFrame exact={0};ok=hm_frame_clone(&exact,x);
+                if(ok){
+                    free(exact.source);exact.source=chat_dup(proof);ok=exact.source!=NULL;
+                    exact.parent[0]=exact.parent[1]=SIZE_MAX;exact.derived=false;
+                    hm_frame_free(&f);f=exact;
+                }
+            }
+        }
+    }
+    if(ok)ok=clh_add_parent(g,&f,out);
+    hm_frame_free(&f);return ok;
+}
+/* "A did not do X because B" can deny X or deny its alleged cause.
+ * An explicitly nonaccomplished event ("failed to") and a fronted
+ * because-clause do not have the same surface-scope ambiguity. */
+static bool clh_negation_scope(const ClEdge*e){
+    if(e->kind!=CL_CAUSE||e->prevention||!e->effect.neg||e->effect.surface.a>e->cause.surface.a)return false;
+    NiText t=ni_tokens(e->effect.surface);
+    for(size_t j=0;j<t.n;j++)if(cl_neg(t.w+j))return true;
+    return false;
+}
+bool hm_observe_causal(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g||!g->body||strlen(body)>CHAT_DOCUMENT_MAX||strcmp(body,g->body))return true;
+    ClGraph*old=calloc(1,sizeof*old);if(!old)return false;
+    cl_observe(k,body,old);
+    /* A capacity-limited local extractor must not supply a truncated set
+     * of mutually competing causal premises. Other observations survive. */
+    if(old->limited){g->limited=true;free(old);return true;}
+    bool ok=true;
+    for(size_t j=0;j<old->n&&ok;j++){
+        const ClEdge*e=old->e+j;
+        if(!clh_scope(e->proof)||!clh_inside(e->proof,e->cause.surface)||!clh_inside(e->proof,e->effect.surface))continue;
+        const ClFrame*from=&e->cause,*to=&e->effect;
+        const char*predicate="cause";ClhStatus fs=CLH_ACTUAL,ts=CLH_ACTUAL;
+        if(e->kind==CL_PURPOSE){
+            /* Existing why-reading stores goal->action; the reusable
+             * relation is directed from the performed act to its goal. */
+            from=&e->effect;to=&e->cause;predicate="purpose";ts=CLH_INTENDED;
+        }else if(e->kind==CL_ENABLE){predicate="enable";ts=CLH_ENABLED;}
+        else if(e->prevention){predicate="prevent";ts=CLH_PREVENTED;}
+        char*proof=clh_copy(e->proof),*a=clh_copy(from->surface),*b=clh_copy(to->surface);
+        if(!proof||!a||!b){free(proof);free(a);free(b);ok=false;break;}
+        if(!hm_source_valid(g->body,proof)){free(proof);free(a);free(b);continue;}
+        size_t pi=SIZE_MAX,pj=SIZE_MAX;
+        ok=clh_parent(g,from,proof,fs,&pi)&&clh_parent(g,to,proof,ts,&pj);
+        if(ok&&pi!=SIZE_MAX&&pj!=SIZE_MAX&&pi!=pj){
+            HmFrame f={0};f.predicate=(char*)predicate;f.relation=HM_CAUSAL;f.role[HM_SUBJECT]=a;f.role[HM_OBJECT]=b;
+            f.tense=e->link_tense?clh_time(e->link_tense):g->v[pi].tense==g->v[pj].tense?g->v[pi].tense:HM_TENSE_ANY;
+            f.scope=HM_ASSERT;f.projection=true;f.source=proof;
+            /* A modal cause/result is a scoped link, not a fact. A goal,
+             * permission or prevented action is independently nonactual;
+             * the explicitly stated link itself remains asserted. */
+            if(clh_negation_scope(e)){
+                f.scope=HM_MODAL;f.modal="unresolved-causal-negation";
+            }else if(g->v[pi].scope!=HM_ASSERT||(ts==CLH_ACTUAL&&g->v[pj].scope!=HM_ASSERT)){
+                f.scope=HM_MODAL;f.modal=g->v[pi].scope!=HM_ASSERT?g->v[pi].modal:g->v[pj].modal;
+            }
+            ok=hm_graph_derive(g,&f,pi,pj);
+        }
+        free(proof);free(a);free(b);
+    }
+    free(old);return ok;
+}
+
+/* ---- Typed requests over shared causal observations ----
+ * No source parser/provider is invoked here: original endpoint strings
+ * and their grammar/temporal coordinates already belong to HmGraph. */
+typedef struct{const HmFrame*link,*end[2];ClFrame key[2];} ClhEdge;
+typedef struct{const char*value;char*proof;bool conflict;size_t work;} ClhPick;
+static int clh_old_time(HmTime t){
+    return t==HM_PAST?1:t==HM_PRESENT?2:t==HM_FUTURE?4:0;
+}
+/* Observation supplied a finite predicate and an exact original action.
+ * Recover the predicate-local tail as a span of that action, not from a
+ * second parse of the document. The known lemma constrains inflection. */
+static bool clh_tail_key(const Knowledge*k,const HmFrame*f,NiSpan*out){
+    *out=(NiSpan){0};
+    if(!f->action||!f->predicate)return false;
+    NiText t=ni_tokens(ni_str(f->action));if(t.bad||!t.n)return false;
+    for(size_t j=0;j<t.n;j++){
+        bool match=chat_equal(f->predicate,"be")&&cl_be(t.w+j);
+        if(!match){
+            LexVerbs v={0};LexVerb pick={0};
+            match=lexical_verbs(k,t.w[j].key,&v)&&!v.limited&&
+              lexical_select(&v,LX_BASE|LX_THIRD|LX_PAST|LX_PART|LX_ING,f->predicate,&pick)&&pick.known;
+        }
+        if(match){*out=ni_range(&t,j+1,t.n);return true;}
+    }
+    return false;
+}
+static bool clh_key(const Knowledge*k,const HmFrame*f,const char*literal,ClKind kind,ClFrame*out){
+    *out=(ClFrame){0};
+    if(!literal||!*literal||!f->predicate)return false;
+    out->surface=ni_str(literal);out->neg=f->negative;out->tense=clh_old_time(f->tense);
+    if(chat_equal(f->predicate,"causal-nominal")){
+        out->kind=CL_NOMINAL;out->tail=ni_str(f->role[HM_OBJECT]);
+        return !ni_empty(out->tail)&&ni_same(out->tail,out->surface)&&kind!=CL_GOAL;
+    }
+    if(!f->role[HM_SUBJECT]||!f->action||!strstr(literal,f->action)||strlen(f->predicate)>=sizeof out->verb)return false;
+    out->kind=kind;out->actor=ni_str(f->role[HM_SUBJECT]);strcpy(out->verb,f->predicate);
+    return clh_tail_key(k,f,&out->tail);
+}
+static bool clh_link_scoped(const HmFrame*f){
+    return f->relation==HM_CAUSAL&&f->scope==HM_ASSERT&&!f->negative&&!f->speech&&!f->modal&&!f->qualifier&&
+        f->source&&f->role[HM_SUBJECT]&&f->role[HM_OBJECT]&&f->predicate;
+}
+static bool clh_actual_endpoint(const HmFrame*f){
+    return f->scope==HM_ASSERT&&!f->modal&&!f->qualifier&&!f->speech;
+}
+static bool clh_edge(const Knowledge*k,const HmGraph*g,size_t j,ClhEdge*out){
+    const HmFrame*f=g->v+j;*out=(ClhEdge){0};
+    if(!clh_link_scoped(f)||!f->derived||f->parent[0]>=j||f->parent[1]>=j||
+       f->parent[0]==f->parent[1]||!hm_source_valid(g->body,f->source))return false;
+    bool purpose=chat_equal(f->predicate,"purpose"),enabled=chat_equal(f->predicate,"enable"),prevented=chat_equal(f->predicate,"prevent");
+    if(!purpose&&!enabled&&!prevented&&!chat_equal(f->predicate,"cause"))return false;
+    out->link=f;
+    for(unsigned side=0;side<2;side++){
+        const HmFrame*x=g->v+f->parent[side];const char*l=f->role[side?HM_OBJECT:HM_SUBJECT];
+        if(x->relation!=HM_PREDICATE||!x->source||!hm_source_valid(g->body,x->source)||!strstr(f->source,l))return false;
+        out->end[side]=x;
+        if(!clh_key(k,x,l,side&&purpose?CL_GOAL:CL_EVENT,&out->key[side]))return false;
+    }
+    if(!clh_actual_endpoint(out->end[0]))return false;
+    const HmFrame*b=out->end[1];
+    if(purpose||enabled||prevented){
+        const char*scope=purpose?"purpose":enabled?"enabled":"prevented";
+        if(b->scope!=HM_MODAL||!clh_eq(b->modal,scope)||b->speech||(prevented&&!b->negative))return false;
+    }else if(!clh_actual_endpoint(b))return false;
+    return true;
+}
+/* Require an observed finite time when the request fixes one. A
+ * nonfinite target of an explicit link is not assigned a finite time
+ * merely because the causative verb itself has one. */
+static bool clh_indef(NiSpan s){
+    NiText t=ni_tokens(s);
+    return t.n&&NI_IS(t.w,"a","an","some","any");
+}
+static bool clh_def(NiSpan s){
+    NiText t=ni_tokens(s);
+    return t.n&&ni_eq(t.w,"the");
+}
+static bool clh_span_exact(NiSpan a,NiSpan b){
+    if(ni_empty(a)||ni_empty(b))return ni_empty(a)&&ni_empty(b);
+    NiText x=ni_tokens(a),y=ni_tokens(b);
+    if(x.bad||y.bad||x.n!=y.n)return false;
+    for(size_t j=0;j<x.n;j++)if(strcmp(x.w[j].key,y.w[j].key))return false;
+    return true;
+}
+static bool clh_match(const ClFrame*q,const ClFrame*f){
+    if((q->tense==1||q->tense==2||q->tense==4)&&f->tense!=q->tense)return false;
+    /* A shared noun spelling alone is not an identity witness for an
+       indefinite source participant or nominal event. */
+    if((clh_def(q->actor)&&clh_indef(f->actor))||(clh_def(q->tail)&&clh_indef(f->tail)))return false;
+    return cl_same(q,f,true);
+}
+static bool clh_opposed(const HmGraph*g,const ClhEdge*e){
+    const HmFrame*f=e->link;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(x->relation==HM_CAUSAL&&x->negative&&x->scope==HM_ASSERT&&clh_eq(x->predicate,f->predicate)&&
+           x->tense==f->tense&&clh_eq(x->role[HM_SUBJECT],f->role[HM_SUBJECT])&&clh_eq(x->role[HM_OBJECT],f->role[HM_OBJECT]))return true;
+        if(x->relation!=HM_PREDICATE||!clh_actual_endpoint(x))continue;
+        for(unsigned side=0;side<2;side++){
+            const HmFrame*a=e->end[side];
+            if(!clh_actual_endpoint(a)||a->negative==x->negative||a->tense!=x->tense||a->aspect!=x->aspect||
+               !clh_eq(a->predicate,x->predicate)||a->complement!=x->complement)continue;
+            bool same=true;for(size_t r=0;r<HM_ROLES;r++)if(!clh_eq(a->role[r],x->role[r]))same=false;
+            if(same)return true;
+        }
+    }
+    return false;
+}
+static bool clh_offer(const HmGraph*g,ClhPick*p,const char*value,const char*const*path,size_t n){
+    if(!value||!*value)return true;
+    if(p->value){
+        if(!clh_eq(p->value,value))p->conflict=true;
+        return true;
+    }
+    ChatBuf proof={0};bool ok=true;
+    for(size_t j=0;j<n&&ok;j++){
+        if(!path[j]||!hm_source_valid(g->body,path[j])){free(proof.s);return true;}
+        bool duplicate=false;for(size_t l=0;l<j;l++)if(clh_eq(path[l],path[j])){duplicate=true;break;}
+        if(duplicate)continue;
+        if(proof.n)ok=cb_add(&proof,"\n");
+        if(ok)ok=cb_add(&proof,path[j]);
+    }
+    if(!ok){free(proof.s);return false;}
+    if(!proof.s||!hm_source_valid(g->body,proof.s)||!strstr(proof.s,value)){free(proof.s);return true;}
+    p->proof=proof.s;p->value=value;return true;
+}
+static bool clh_join_keys(const ClFrame*a,const ClFrame*b){
+    if(a->kind==CL_EVENT&&(a->tense==0||b->tense==0||a->tense!=b->tense))return false;
+    if(clh_indef(a->actor)||clh_indef(b->actor)||clh_indef(a->tail)||clh_indef(b->tail)||
+       !clh_span_exact(a->actor,b->actor)||!clh_span_exact(a->tail,b->tail))return false;
+    return cl_join(a,b);
+}
+static bool clh_terminal(const Knowledge*k,const HmGraph*g,const ClFrame*node,const char*value,bool reverse,
+                         size_t*used,const char**proof,size_t n,ClhPick*p){
+    if(n>=CL_N){p->conflict=true;return true;}
+    bool extended=false,ok=true;
+    for(size_t j=0;j<g->n&&!p->conflict&&ok;j++){
+        if(++p->work>1000000u){p->conflict=true;break;}
+        if(g->v[j].relation!=HM_CAUSAL||!chat_equal(g->v[j].predicate,"cause"))continue;
+        ClhEdge e;
+        if(!clh_edge(k,g,j,&e))continue;
+        unsigned side=reverse?1u:0u;
+        if(!clh_join_keys(node,e.key+side)){
+            /* A lexically compatible but unbound continuation is not
+             * proof that the current node is terminal. */
+            if(cl_join(node,e.key+side))p->conflict=true;
+            continue;
+        }
+        if(clh_opposed(g,&e)){p->conflict=true;break;}
+        for(size_t l=0;l<n;l++)if(used[l]==j){p->conflict=true;break;}
+        if(p->conflict)break;
+        extended=true;used[n]=j;proof[n]=e.link->source;
+        const char*answer=e.link->role[side?HM_SUBJECT:HM_OBJECT];
+        ok=clh_terminal(k,g,e.key+(side^1u),answer,reverse,used,proof,n+1,p);
+    }
+    if(ok&&!extended&&!p->conflict)ok=clh_offer(g,p,value,proof,n);
+    return ok;
+}
+/* Scope of one requested operation, independent of the surface shape
+ * of the answer: a purpose is not an achieved result, permission is
+ * not completed action, and preventing X is not making X occur. */
+static bool clh_select(const ClQuery*q,const ClhEdge*e,unsigned*side){
+    bool cause=chat_equal(e->link->predicate,"cause"),purpose=chat_equal(e->link->predicate,"purpose");
+    bool enable=chat_equal(e->link->predicate,"enable"),prevent=chat_equal(e->link->predicate,"prevent");
+    if(q->ultimate&&!cause)return false;
+    if(q->link_tense&&(q->link_tense==1||q->link_tense==2)&&clh_old_time(e->link->tense)!=q->link_tense)return false;
+    if(q->mode==CL_RESULT&&cause){*side=0;return true;}
+    if(q->mode==CL_ENABLE_Q&&enable){*side=1;return true;}
+    if(q->mode==CL_DO_GOAL&&purpose&&ni_same(q->actor,e->key[0].actor)){*side=1;return true;}
+    if(q->mode!=CL_WHY)return false;
+    if(q->prevent_only){if(prevent){*side=1;return true;}return false;}
+    if(cause&&!q->purpose_only){*side=1;return true;}
+    if(purpose&&!q->actual_only&&!q->ultimate){*side=0;return true;}
+    return false;
+}
+bool hm_causal_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!q||!out||!polar||out->n)return false;
+    *polar=false;
+    if(g->limited||strlen(q)>CHAT_QUERY_MAX)return true;
+    ClQuery ask={0};if(!cl_query(k,q,&ask))return true;
+    ClhPick pick={0};bool ok=true;
+    for(size_t j=0;j<g->n&&!pick.conflict&&ok;j++){
+        if(g->v[j].relation!=HM_CAUSAL)continue;
+        ClhEdge e;unsigned side=0;
+        if(!clh_edge(k,g,j,&e)||!clh_select(&ask,&e,&side)||!clh_match(&ask.key,e.key+side))continue;
+        if(clh_opposed(g,&e)){pick.conflict=true;break;}
+        const char*v=e.link->role[side?HM_SUBJECT:HM_OBJECT];
+        if(ask.mode==CL_DO_GOAL)v=e.end[0]->action;
+        size_t path[CL_N]={j};const char*proof[CL_N]={e.link->source};
+        if(ask.ultimate)ok=clh_terminal(k,g,e.key+(side^1u),v,side==1,path,proof,1,&pick);
+        else ok=clh_offer(g,&pick,v,proof,1);
+    }
+    if(ok&&pick.value&&pick.proof&&!pick.conflict)
+        ok=evidence_add(out,pick.value,"提示資料（共有因果・目的・可能化・阻止関係）",pick.proof,"hds-causal-projection-v1");
+    free(pick.proof);return ok;
 }

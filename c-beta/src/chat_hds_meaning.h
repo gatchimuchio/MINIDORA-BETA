@@ -84,4 +84,23 @@ bool hm_expand_nominals(const Knowledge*,HmGraph*);
 bool hm_nominal_requests(const Knowledge*,HmRequests*);
 /* Existing source-local event and Japanese discourse observations. */
 bool hm_observe_events(const Knowledge*,const EventGraph*,const ReadIndex*,HmGraph*);
+/* Existing ClGraph causal, purposive and enabling observations. */
+bool hm_observe_causal(const Knowledge*,const char*,HmGraph*);
+/* Typed explicit quantity/interval and comparison operations. */
+bool hm_quantity_applicable(const HmRequest*);
+bool hm_quantity_project(const Knowledge*,const HmGraph*,const HmRequest*,Evidence*,bool*);
+bool hm_quantity_surface_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_compare_applicable(const HmRequest*);
+bool hm_compare_project(const Knowledge*,const HmGraph*,const HmRequest*,Evidence*,bool*);
+bool hm_compare_surface_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+/* Existing report grammar and typed matrix/content observation. The
+   bool pointer in project is a capacity/incompleteness indicator. */
+bool hm_observe_reports(const Knowledge*,const char*,HmGraph*);
+bool hm_report_surface_request(const Knowledge*,const char*,HmRequests*);
+bool hm_report_applicable(const HmRequest*);
+bool hm_report_project(const Knowledge*,const HmGraph*,const HmRequest*,Evidence*,bool*);
+/* Quantified class/individual and finite-set proof operation. */
+bool hm_logic_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+/* Existing causal request grammar evaluated over shared observations. */
+bool hm_causal_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 #endif

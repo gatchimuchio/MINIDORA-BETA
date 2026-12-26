@@ -2160,7 +2160,24 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
     if(ok&&use_legacy){
-        ok=reading_legacy_sync(c,doc,index,events,&legacy_result);
+        /* Even compatibility-preserved results pass the shared meaning
+           observation and proof operation. Never change a known accepted
+           result merely because a new parser has a different hypothesis.
+           Retain the migration observation separately from the decision. */
+        Evidence common={0};bool polar=false,conflict=false;
+        ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&common,&polar,&conflict);
+        if(ok){
+            index->meaning_legacy_checked++;
+            if(!common.n&&!conflict)index->meaning_legacy_unobserved++;
+            else if(common.n==1&&!conflict){
+                const char*v=common.e[0].value;
+                if(polar)v=chat_equal(v,"一致")?tr(chat_is_english(question),"はい","Yes"):tr(chat_is_english(question),"いいえ","No");
+                if(chat_equal(v,legacy_reply.text))index->meaning_legacy_agreed++;
+                else index->meaning_legacy_different++;
+            }else index->meaning_legacy_different++;
+        }
+        evidence_free(&common);
+        if(ok)ok=reading_legacy_sync(c,doc,index,events,&legacy_result);
         if(ok){*reply=legacy_reply;legacy_reply=(MdChatReply){0};history_add(c,input,reply->text);}
     }else if(ok)ok=scoped_read_answer(c,input,question,doc,index,events,reply,true);
     md_chat_reply_free(&legacy_reply);result_free(&legacy_result);

@@ -225,3 +225,224 @@ bool reading_next_infer_quantities(const Knowledge*k,const char*body,const ReadI
     else if(query.mode==NQ_DIFF){value=(values[0].lo-values[1].lo)*query.dir;if(value<0)return true;}
     return ni_answer_number(out,value,NULL,proof,label,version);
 }
+
+/* 共通意味座標上の数量作用。上記の数詞・区間・比較演算は共有するが、
+ * 旧資料走査プロバイダを呼ばない。各区間は観測済みの役割に結合し、
+ * 原文への複数ポインタを ni_union で混同せず、根拠断片を個別に保持。 */
+#include "chat_hds_meaning.h"
+typedef struct{
+    NqCoord coord;
+    const HmRequest *typed;
+    HmRole value_role;
+} HnOperand;
+typedef struct{
+    HnOperand op[8];size_t n;NqMode mode;NqBounds wanted;int dir;bool negative;
+} HnOperation;
+typedef struct{
+    NqBounds bounds;HmTime tense;ChatBuf proof;bool conflict;
+} HnResult;
+
+static bool hn_prefix(const char *s,const char *prefix){
+    if(!s)return false;
+    while(*prefix)if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*prefix++))return false;
+    return true;
+}
+static NiSpan hn_location(const char *s){
+    if(hn_prefix(s,"in ")||hn_prefix(s,"on ")||hn_prefix(s,"at "))return ni_str(s+3);
+    return ni_str(s);
+}
+static bool hn_quantity_role(const char *s,NqBounds *v,NiSpan *noun){
+    if(!s)return false;
+    NiText t=ni_tokens(ni_str(s));size_t next=0;
+    if(t.bad||!nq_count(&t,0,t.n,v,&next)||next>=t.n)return false;
+    *noun=ni_range(&t,next,t.n);return nq_nominal(*noun);
+}
+static bool hn_pseudo_object(const HmFrame *f){
+    /* "at least three birds" is sometimes assigned to PLACE by the
+       generic parser. It is a count phrase, not a spatial constraint,
+       only if the entire coordinate is parsed by the existing grammar. */
+    NqBounds dummy={0};NiSpan noun={0};const char *v=f->role[HM_PLACE];
+    return !f->role[HM_OBJECT]&&v&&(hn_prefix(v,"at least ")||hn_prefix(v,"at most "))&&
+           hn_quantity_role(v,&dummy,&noun);
+}
+static bool hn_safe_frame(const HmFrame *f){
+    return f->relation==HM_PREDICATE&&f->scope==HM_ASSERT&&!f->japanese&&!f->speech&&
+           !f->modal&&!f->qualifier&&!f->relative_full&&!f->complement;
+}
+static bool hn_typed(const HmRequest *q,HnOperation *o){
+    if(!q||!q->frame.predicate||q->edge_query||q->measure||q->open||q->person||
+       !hn_safe_frame(&q->frame))return false;
+    HnOperand a={0};a.typed=q;a.value_role=q->ask==HM_SUBJECT?HM_SUBJECT:HM_OBJECT;
+    const HmFrame *f=&q->frame;
+    a.coord.tense=f->tense==HM_PAST?1:f->tense==HM_PRESENT?2:f->tense==HM_FUTURE?3:0;
+    if(strlen(f->predicate)>=sizeof a.coord.verb)return false;
+    strcpy(a.coord.verb,f->predicate);
+    if(q->count&&!q->polar&&!f->negative&&(q->ask==HM_OBJECT||q->ask==HM_SUBJECT)&&q->class_name){
+        if(f->role[q->ask]||!nq_nominal(ni_str(q->class_name)))return false;
+        a.coord.noun=ni_str(q->class_name);
+        if(q->ask==HM_OBJECT){
+            a.coord.actor=ni_str(f->role[HM_SUBJECT]);
+            if(hm_same(f->predicate,"be")&&f->role[HM_SUBJECT]&&
+               (hn_prefix(f->role[HM_SUBJECT],"in ")||hn_prefix(f->role[HM_SUBJECT],"on ")||
+                hn_prefix(f->role[HM_SUBJECT],"at "))){
+                if(f->role[HM_PLACE]&&!hm_same(f->role[HM_SUBJECT],f->role[HM_PLACE]))return false;
+                a.coord.location=true;a.coord.actor=hn_location(f->role[HM_SUBJECT]);strcpy(a.coord.verb,"exist");
+            }
+            if(!nq_nominal(a.coord.actor))return false;
+        }
+        o->mode=NQ_COUNT;
+    }else if(q->polar){
+        NiSpan noun={0};
+        const char *v=f->role[HM_OBJECT];
+        if(!v&&hn_pseudo_object(f))v=f->role[HM_PLACE];
+        if(v&&hn_quantity_role(v,&o->wanted,&noun)){
+            a.coord.actor=ni_str(f->role[HM_SUBJECT]);a.coord.noun=noun;
+            if(hm_same(f->predicate,"be")&&hm_same(f->role[HM_SUBJECT],"there")&&f->role[HM_PLACE]){
+                a.coord.location=true;a.coord.actor=hn_location(f->role[HM_PLACE]);strcpy(a.coord.verb,"exist");
+            }
+            if(!nq_nominal(a.coord.actor))return false;
+        }else if(f->role[HM_SUBJECT]&&hn_quantity_role(f->role[HM_SUBJECT],&o->wanted,&noun)){
+            a.value_role=HM_SUBJECT;a.coord.noun=noun;
+        }else return false;
+        o->mode=NQ_POLAR;o->negative=f->negative;
+    }else return false;
+    o->op[0]=a;o->n=1;return true;
+}
+static bool hn_surface(const Knowledge *k,const char *original,HnOperation *o){
+    NqQuery q={0};if(!nq_query(k,original,&q))return false;
+    o->n=q.n;o->mode=q.mode;o->wanted=q.wanted;o->dir=q.dir;o->negative=q.neg;
+    for(size_t j=0;j<q.n;j++){o->op[j].coord=q.c[j];o->op[j].value_role=HM_OBJECT;}
+    return true;
+}
+static bool hn_append(ChatBuf *b,const HmGraph *g,const char *proof){
+    if(!proof||!hm_source_valid(g->body,proof))return true;
+    if(b->s&&strstr(b->s,proof))return true;
+    return (!b->n||cb_add(b,"\n"))&&cb_add(b,proof);
+}
+static bool hn_clause(const HmFrame *f,const HnOperand *o,const Knowledge *k){
+    const NqCoord *c=&o->coord;const HmRequest *q=o->typed;
+    if(!hn_safe_frame(f))return false;
+    if((c->tense==1&&f->tense!=HM_PAST)||(c->tense==2&&f->tense!=HM_PRESENT)||
+       (c->tense==3&&f->tense!=HM_FUTURE))return false;
+    if(c->location){
+        if(!hm_same(f->predicate,"be")||!hm_same(f->role[HM_SUBJECT],"there")||
+           !ni_same(hn_location(f->role[HM_PLACE]),c->actor))return false;
+    }else{
+        if(!hm_predicate_same(k,f->predicate,c->verb))return false;
+        if(o->value_role!=HM_SUBJECT&&!ni_same(ni_str(f->role[HM_SUBJECT]),c->actor))return false;
+    }
+    /* Retain scope qualifiers and every non-count role. The surface
+       multi-operand grammar has no conditional/time/location operands,
+       so observations with such restrictions cannot satisfy it. */
+    if(q&&f->aspect!=q->frame.aspect)return false;
+    if(!q&&f->aspect)return false;
+    bool pseudo=hn_pseudo_object(f),query_pseudo=q&&hn_pseudo_object(&q->frame);
+    if(pseudo&&q&&q->frame.role[HM_PLACE]&&!query_pseudo)return false;
+    for(size_t j=0;j<HM_ROLES;j++){
+        if(j==(size_t)o->value_role||(j==HM_SUBJECT&&o->value_role!=HM_SUBJECT)||
+           (j==HM_PLACE&&(c->location||pseudo)))continue;
+        const char *wanted=q?q->frame.role[j]:NULL;
+        if(j==HM_PLACE&&query_pseudo)wanted=NULL;
+        if((wanted||f->role[j])&&!hm_same(wanted,f->role[j]))return false;
+    }
+    return true;
+}
+static NqBounds hn_slot(const HmFrame *f,const HnOperand *o){
+    const char *v=f->role[o->value_role];
+    if(!v&&o->value_role==HM_OBJECT&&hn_pseudo_object(f))v=f->role[HM_PLACE];
+    if(!v)return(NqBounds){0};
+    NiText t=ni_tokens(ni_str(v));if(!nq_source_clean(&t))return(NqBounds){0};
+    NqBounds hit={0};size_t a=0;bool matched=false;
+    while(a<t.n){
+        NqBounds b={0};size_t next=0,z;
+        if(!nq_count(&t,a,t.n,&b,&next)||next>=t.n)return(NqBounds){0};
+        z=next;
+        while(z<t.n&&!ni_eq(t.w+z,"and")&&!(z>next&&ni_gap(t.w+z-1,t.w+z,',')))z++;
+        NiSpan unit=ni_range(&t,next,z);
+        if(!nq_nominal(unit))return(NqBounds){0};
+        if(ni_noun_same(o->coord.noun,unit)){
+            if(matched)return(NqBounds){0};
+            hit=b;matched=true;
+        }
+        if(z==t.n)return hit;
+        a=ni_eq(t.w+z,"and")?z+1:z;if(a>=t.n)return(NqBounds){0};
+    }
+    return(NqBounds){0};
+}
+static bool hn_evaluate(const Knowledge *k,const HmGraph *g,const HnOperation *o,Evidence *out,bool *polar){
+    if(!o->n||o->n>8||g->limited)return true;
+    HnResult v[8]={0};bool ok=true;
+    const char *value=NULL;char raw[160]={0};bool output_polar=false;
+    for(size_t j=0;j<o->n&&ok;j++){
+        if(o->op[j].typed&&o->op[j].typed->context_proof&&
+           !hm_source_valid(g->body,o->op[j].typed->context_proof))goto done;
+        HnResult *r=v+j;
+        for(size_t i=0;i<g->n&&ok;i++){
+            const HmFrame *f=g->v+i;
+            if(!f->source||!hm_source_valid(g->body,f->source)||!hn_clause(f,o->op+j,k))continue;
+            NqBounds b=hn_slot(f,o->op+j);if(!b.valid)continue;
+            /* Negated quantity is not zero, and an opposed interval is
+               not silently ignored in favor of a positive observation. */
+            if(f->negative){r->conflict=true;continue;}
+            if(r->bounds.valid&&r->tense!=f->tense){r->conflict=true;continue;}
+            r->tense=f->tense;nq_join(&r->bounds,b,&r->conflict);
+            ok=hn_append(&r->proof,g,f->source);
+        }
+        if(ok&&o->op[j].typed)ok=hn_append(&r->proof,g,o->op[j].typed->context_proof);
+    }
+    if(!ok)goto done;
+    for(size_t j=0;j<o->n;j++)if(!v[j].bounds.valid||v[j].conflict)goto done;
+    if(o->mode==NQ_POLAR){
+        int truth=nq_entails(v[0].bounds,o->wanted)?1:nq_excludes(v[0].bounds,o->wanted)?-1:0;
+        if(o->negative)truth=-truth;
+        if(truth){value=truth>0?"一致":"反証";output_polar=true;}
+    }else if(o->mode==NQ_SELECT){
+        size_t winner=SIZE_MAX;
+        for(size_t j=0;j<o->n;j++){
+            bool all=true;
+            for(size_t l=0;l<o->n;l++)if(l!=j){
+                NqBounds a=o->dir>0?v[j].bounds:v[l].bounds,b=o->dir>0?v[l].bounds:v[j].bounds;
+                if(!b.upper||a.lo<=b.hi){all=false;break;}
+            }
+            if(all){if(winner!=SIZE_MAX)goto done;winner=j;}
+        }
+        if(winner!=SIZE_MAX){
+            NiSpan actor=o->op[winner].coord.actor;
+            /* Return the original entity coordinate, not a normalized
+               label invented by the comparison engine. */
+            size_t n=(size_t)(actor.z-actor.a);
+            if(n<sizeof raw){memcpy(raw,actor.a,n);raw[n]=0;value=raw;}
+        }
+    }else{
+        for(size_t j=0;j<o->n;j++)if(!v[j].bounds.upper||v[j].bounds.lo!=v[j].bounds.hi)goto done;
+        long double n=v[0].bounds.lo;
+        if(o->mode==NQ_TOTAL)for(size_t j=1;j<o->n;j++)n+=v[j].bounds.lo;
+        if(o->mode==NQ_DIFF)n=(n-v[1].bounds.lo)*o->dir;
+        if(nq_integer(n)){snprintf(raw,sizeof raw,"%.0Lf",n);value=raw;}
+    }
+    if(value){
+        ChatBuf proof={0};
+        for(size_t j=0;j<o->n&&ok;j++)ok=hn_append(&proof,g,v[j].proof.s);
+        if(ok&&proof.s&&hm_source_valid(g->body,proof.s)){
+            ok=evidence_add(out,value,"提示資料（共通意味数量・区間作用）",proof.s,"hds-meaning-quantity-v1");
+            if(ok&&output_polar)*polar=true;
+        }
+        free(proof.s);
+    }
+done:
+    for(size_t j=0;j<o->n;j++)free(v[j].proof.s);
+    return ok;
+}
+bool hm_quantity_applicable(const HmRequest *q){
+    HnOperation o={0};return hn_typed(q,&o);
+}
+bool hm_quantity_project(const Knowledge *k,const HmGraph *g,const HmRequest *q,Evidence *out,bool *polar){
+    if(!k||!g||!g->body||!q||!out||!polar)return false;
+    HnOperation o={0};return !hn_typed(q,&o)||hn_evaluate(k,g,&o,out,polar);
+}
+bool hm_quantity_surface_project(const Knowledge *k,const HmGraph *g,const char *original,Evidence *out,bool *polar){
+    if(!k||!g||!g->body||!original||!out||!polar)return false;
+    HnOperation o={0};
+    if(!ni_safe_source(g->body,original)||!hn_surface(k,original,&o))return true;
+    return hn_evaluate(k,g,&o,out,polar);
+}
