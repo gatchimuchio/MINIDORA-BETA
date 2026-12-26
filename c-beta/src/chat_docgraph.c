@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
 /* Source-local clause graph. Tokens are exact byte spans. Auxiliary,
  * polarity, scope and participants remain independent coordinates.
  * A successful parse licenses extraction, not external truth. */
@@ -373,6 +374,18 @@ static bool roles(const Knowledge*k,const Tokens*t,size_t a,size_t z,Clause*c,si
     return true;
 }
 static size_t endpunct(const Tokens *t,size_t z){while(z&&in(t,z-1,".|?|!|;|,"))z--;return z;}
+/* Scope ends before a selected complement. Reused by declarative frames
+ * and the request-coordinate collector so neither treats content as a
+ * separate assertion. The ordinary legacy query path is unchanged. */
+static void clause_scope(const Tokens *t,size_t a,size_t embedded,size_t pi,size_t pend,Clause *c){
+    for(size_t i=a;i<embedded;i++)if(!t->t[i].quote){
+        if(in(t,i,"if|unless|whether"))c->scope=S_CONDITION;
+        else if(!c->speech&&i>=pend&&in(t,i,"that|which|who|although|while")&&c->scope==S_ASSERT)c->scope=S_REPORT;
+        else if(in(t,i,"possibly|probably|perhaps|maybe|allegedly|reportedly")&&c->scope==S_ASSERT)c->scope=S_REPORT;
+        else if(i<pi&&in(t,i,"not|never"))c->negative=true;
+    }
+    if(!c->speech&&c->scope==S_ASSERT)for(size_t i=pend;i<embedded;i++)if(t->t[i].quote){c->scope=S_REPORT;break;}
+}
 static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const char *subject,const char *source,Clause *c){
     *c=(Clause){0};while(z>a&&in(t,z-1,".|?|!|;|,"))z--;
     if(a>=z||t->limited)return false;
@@ -445,13 +458,7 @@ static bool clause(const Knowledge *k,const Tokens *t,size_t a,size_t z,const ch
     /* Scope of the governing proposition ends before its selected
        complement. Modality and conditions within that complement remain
        literal parts of the content, rather than qualifying the report. */
-    for(size_t i=a;i<embedded;i++)if(!t->t[i].quote){
-        if(in(t,i,"if|unless|whether"))c->scope=S_CONDITION;
-        else if(!c->speech&&i>=p.end&&in(t,i,"that|which|who|although|while")&&c->scope==S_ASSERT)c->scope=S_REPORT;
-        else if(in(t,i,"possibly|probably|perhaps|maybe|allegedly|reportedly")&&c->scope==S_ASSERT)c->scope=S_REPORT;
-        else if(i<pi&&in(t,i,"not|never"))c->negative=true;
-    }
-    if(!c->speech&&c->scope==S_ASSERT)for(size_t i=p.end;i<embedded;i++)if(t->t[i].quote){c->scope=S_REPORT;break;}
+    clause_scope(t,a,embedded,pi,p.end,c);
     /* Keep qualified auxiliary chains as an independent exact coordinate.
        A rewrite may move another adjunct, but cannot discard this span. */
     if(p.modified){c->predicate_qualifier=slice(t,pi,p.end);if(!c->predicate_qualifier)goto bad;}
@@ -1689,8 +1696,119 @@ bool doc_graph_source_limited(const DocGraph *g){return !g||g->limited;}
 /* Query inversion uses the same predicate and adjunct parser. It binds
  * only explicit coordinates; it cannot create a missing participant. */
 typedef enum {MEASURE_NONE,MEASURE_AGE,MEASURE_EXTENT,MEASURE_AMOUNT,MEASURE_HEIGHT,MEASURE_WIDTH,MEASURE_WEIGHT,MEASURE_DISTANCE,MEASURE_SPEED} Measure;
+_Static_assert((int)MEASURE_NONE==(int)HM_MEASURE_NONE&&(int)MEASURE_AGE==(int)HM_MEASURE_AGE&&
+    (int)MEASURE_EXTENT==(int)HM_MEASURE_EXTENT&&(int)MEASURE_AMOUNT==(int)HM_MEASURE_AMOUNT&&
+    (int)MEASURE_HEIGHT==(int)HM_MEASURE_HEIGHT&&(int)MEASURE_WIDTH==(int)HM_MEASURE_WIDTH&&
+    (int)MEASURE_WEIGHT==(int)HM_MEASURE_WEIGHT&&(int)MEASURE_DISTANCE==(int)HM_MEASURE_DISTANCE&&
+    (int)MEASURE_SPEED==(int)HM_MEASURE_SPEED,"DocGraph/HM measure codes");
 typedef struct {Clause c;int ask;char *class_name;bool polar,open,passive,count,person,containment;Measure measure;const char *time_prep;} DQuery;
 static void dg_query_free(DQuery *q){clause_free(&q->c);free(q->class_name);*q=(DQuery){0};}
+/* Common meaning coordinates borrow Clause storage only until HM's owning
+ * add operation clones it. Neither parsing nor answer selection is copied. */
+static const HmRole hm_roles[ROLE_N]={
+    HM_SUBJECT,HM_OBJECT,HM_PLACE,HM_TIME,HM_DESTINATION,HM_ORIGIN,
+    HM_RECIPIENT,HM_CAUSE,HM_MANNER,HM_INSTRUMENT,HM_COMPLEMENT,HM_PURPOSE,HM_TOPIC
+};
+_Static_assert((int)ROLE_N==(int)HM_ROLES,"DocGraph/HM role count");
+static HmFrame hm_clause_view(const Clause *c){
+    HmFrame f={0};f.predicate=(char*)c->lemma;
+    for(size_t i=0;i<ROLE_N;i++){
+        HmRole r=hm_roles[i];f.role[r]=c->role[i];
+        if(c->multiple_roles&(1u<<i))f.multiple_roles|=1u<<r;
+    }
+    f.source=c->source;f.action=c->action;f.alias=c->alias;
+    f.qualifier=c->predicate_qualifier;f.relative_head=c->relative_head;f.relative_full=c->relative_full;
+    f.modal=c->modal_word[0]?(char*)c->modal_word:NULL;
+    switch(c->tense){
+        case T_PRESENT:f.tense=HM_PRESENT;break;
+        case T_PAST:f.tense=HM_PAST;break;
+        case T_FUTURE:f.tense=HM_FUTURE;break;
+        default:f.tense=HM_TENSE_ANY;break;
+    }
+    switch(c->scope){
+        case S_MODAL:f.scope=HM_MODAL;break;
+        case S_CONDITION:f.scope=HM_CONDITION;break;
+        case S_REPORT:f.scope=HM_REPORT;break;
+        default:f.scope=HM_ASSERT;break;
+    }
+    if(c->aspect&A_PROGRESS)f.aspect|=HM_PROGRESS;
+    if(c->aspect&A_PERFECT)f.aspect|=HM_PERFECT;
+    if(c->aspect&A_PASSIVE)f.aspect|=HM_PASSIVE;
+    f.complement=c->complement;f.negative=c->negative;f.dative=c->dative;
+    f.speech=c->speech;f.projection=c->projection;f.japanese=c->japanese;
+    f.relation=HM_PREDICATE;f.parent[0]=f.parent[1]=SIZE_MAX;
+    return f;
+}
+/* Publish existing source clauses, not answer-dependent views selected in
+ * collect(). An explicit discourse edge's operands are its two event spans,
+ * never just the names of the participants. Require the shared original
+ * containing sentence and both surviving endpoint observations. */
+bool hm_observe_docgraph(const DocGraph *g,HmGraph *out){
+    if(!g||!out||!out->body)return false;
+    out->limited|=g->limited;
+    size_t *map=g->n?malloc(g->n*sizeof(*map)):NULL;
+    if(g->n&&!map)return false;
+    bool ok=true;
+    for(size_t i=0;i<g->n&&ok;i++){
+        const Clause *c=&g->v[i];map[i]=SIZE_MAX;
+        if(!c->lemma[0]||!c->source||!hm_source_valid(out->body,c->source)){
+            out->limited=true;continue;
+        }
+        HmFrame f=hm_clause_view(c);
+        /* DocGraph antecedent binding retains separate source sentences
+         * joined by a newline. Record that contextual projection even
+         * when the older Clause flag only marked object replacement. */
+        if(strchr(c->source,'\n')&&!strstr(out->body,c->source))f.projection=true;
+        ok=hm_graph_add(out,&f);
+        if(ok)map[i]=hm_graph_locate(out,&f);
+    }
+    for(size_t i=0;i<g->en&&ok;i++){
+        const DiscourseEdge *e=&g->edges[i];
+        if(e->from>=g->n||e->to>=g->n||
+           map[e->from]==SIZE_MAX||map[e->to]==SIZE_MAX)continue;
+        const Clause *a=&g->v[e->from],*b=&g->v[e->to];
+        if(!a->source||!b->source||strcmp(a->source,b->source)||
+           !e->from_text||!e->to_text||!strstr(a->source,e->from_text)||
+           !strstr(a->source,e->to_text)||(e->kind!=EDGE_CONTRAST&&(a->negative||b->negative))||
+           a->scope!=S_ASSERT||b->scope!=S_ASSERT||a->speech||b->speech)continue;
+        HmFrame f={0};
+        f.predicate=e->kind==EDGE_BEFORE?"before":e->kind==EDGE_CAUSE?"cause":e->kind==EDGE_WHEN?"cooccur":"contrast";
+        f.relation=e->kind==EDGE_BEFORE?HM_BEFORE:e->kind==EDGE_CAUSE?HM_CAUSAL:e->kind==EDGE_WHEN?HM_COOCCURRENCE:HM_CONTRAST;
+        f.role[HM_SUBJECT]=e->from_text;f.role[HM_OBJECT]=e->to_text;
+        f.scope=HM_ASSERT;
+        f.tense=a->tense==b->tense?out->v[map[e->from]].tense:HM_TENSE_ANY;
+        f.source=a->source;f.projection=true;
+        ok=hm_graph_derive(out,&f,map[e->from],map[e->to]);
+    }
+    free(map);return ok;
+}
+typedef struct {HmRequests *out;const char *original;} HmQueryCollector;
+static bool hm_query_publish(const DQuery *q,HmQueryCollector *collector){
+    HmRequest req={0};req.frame=hm_clause_view(&q->c);
+    /* Normalized pied-piping retains the literal user request as source. */
+    req.frame.source=(char*)collector->original;
+    req.ask=q->polar?-1:q->open?-2:
+        (q->ask>=0&&q->ask<ROLE_N?(int)hm_roles[q->ask]:q->ask);
+    if(q->containment)req.frame.relation=HM_CONTAIN;
+    req.class_name=q->class_name;req.time_prep=(char*)q->time_prep;
+    req.measure=(unsigned)q->measure;
+    req.polar=q->polar;req.open=q->open;req.passive=q->passive||(q->c.aspect&A_PASSIVE);
+    req.count=q->count;req.person=q->person;req.containment=q->containment;
+    return hm_request_add(collector->out,&req);
+}
+/* In collector mode retain the same Pred and token-span metadata used by
+ * the declarative parser. The original input, not reordered inversion
+ * tokens, remains the request's source. */
+static bool hm_query_surface(const Tokens *t,size_t a,size_t p,size_t z,size_t embedded,const Pred *pred,Clause *c){
+    if(p<z){
+        c->action=slice(t,p,z);if(!c->action)return false;
+    }
+    if(pred->modified){
+        c->predicate_qualifier=slice(t,p,pred->end);if(!c->predicate_qualifier)return false;
+    }
+    clause_scope(t,a,embedded,p,pred->end,c);
+    return true;
+}
 /* Preserve the literal participant, canonical candidate and proof
  * separately. Ambiguity blocks only matching coordinates, not unrelated
  * facts. Descriptions with an independent indefinite introduction do not
@@ -2083,6 +2201,15 @@ static char *measure_value(const Clause *c,Measure kind){
         }
     }
     return NULL;
+}
+char *hm_measure_value(const HmFrame *f,unsigned measure){
+    if(!f||!f->predicate||!f->predicate[0]||strlen(f->predicate)>=sizeof((Clause){0}.lemma)||
+       measure<=HM_MEASURE_NONE||measure>HM_MEASURE_SPEED)return NULL;
+    Clause c={0};strcpy(c.lemma,f->predicate);
+    /* No ownership of the borrowed arguments enters this transient view:
+       measure_value returns a newly allocated exact span or NULL. */
+    for(size_t i=0;i<ROLE_N;i++)c.role[i]=f->role[hm_roles[i]];
+    return measure_value(&c,(Measure)measure);
 }
 /* Class-constrained questions are bound only to explicitly described
  * participant classes. A named entity is not classified from its name. */
@@ -2597,7 +2724,8 @@ bool doc_question_surface(const char *question,char **out){
 /* The same inversion grammar probes an independently scoped public
  * question before any network request. No observation is created by a
  * syntactic probe, and a generic definition is not an event question. */
-static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r,bool *probe){
+static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer *r,bool *probe,HmQueryCollector *collector){
+    if(collector)return hm_query_publish(q,collector);
     if(!probe){
         /* The parse is a hypothesis, not a fact. Each alternative owns
            an independent query evaluation; a failed alternative cannot
@@ -2642,11 +2770,13 @@ static bool query_adopt(const DocGraph *g,const DQuery *q,Evidence *e,DocAnswer 
     for(size_t i=0;i<ROLE_N;i++)if(q->c.role[i]&&*q->c.role[i]){*probe=true;break;}
     return true;
 }
-static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe){
-    *r=(DocAnswer){0};if(!g||(!probe&&!g->n))return true;
-    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);if(t.limited||!z)return true;
+static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe,HmQueryCollector *collector){
+    *r=(DocAnswer){0};if(!g||(!collector&&!probe&&!g->n))return true;
+    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);
+    if(t.limited){if(collector)collector->out->limited=true;return true;}
+    if(!z)return true;
     char *normalized=NULL;if(!doc_question_surface(question,&normalized))return false;
-    if(normalized){bool ok=query_run(k,g,normalized,e,r,probe);free(normalized);return ok;}
+    if(normalized){bool ok=query_run(k,g,normalized,e,r,probe,collector);free(normalized);return ok;}
     /* Subject-gap locative: "what is in X?" asks for the occupant,
        not the location. It shares the same containment relation with
        explicit "X contains Y" and "Y is in X" source statements. */
@@ -2654,8 +2784,8 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
         DQuery q={0};q.ask=THEME;q.containment=true;q.c.tense=tense(t.t[1].word);
         strcpy(q.c.lemma,"contain");q.c.role[ACTOR]=slice(&t,3,z);
         if(!q.c.role[ACTOR])return false;
-        bool ok=query_adopt(g,&q,e,r,NULL);dg_query_free(&q);
-        if(!ok||e->n||r->handled)return ok;
+        bool ok=query_adopt(g,&q,e,r,NULL,collector);dg_query_free(&q);
+        if(!ok||(!collector&&(e->n||r->handled)))return ok;
     }
     DQuery pattern={0};size_t a=0;if(!interrogative(&t,&a,&pattern)){dg_query_free(&pattern);return false;}
     if(a>=z){dg_query_free(&pattern);return true;}
@@ -2667,10 +2797,15 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
         if(predicate(k,&t,a,z,LX_BASE|LX_THIRD|LX_PAST,&p)&&
            (!aux(t.t[a].word)||p.end>a+1)&&p.end<=z){
             DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.person=eq(&t,0,"who")||eq(&t,0,"whom");
+            if(collector&&pattern.class_name&&!q.class_name){dg_query_free(&pattern);return false;}
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
-            if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
+            size_t embedded=z;
+            if(roles(k,&t,p.end,z,&q.c,collector?&embedded:NULL)){
+                if(collector&&!hm_query_surface(&t,a,a,z,embedded,&p,&q.c))ok=false;
+                else ok=query_adopt(g,&q,e,r,probe,collector);
+            }
             dg_query_free(&q);
-            if(!ok||e->n||r->conflict||(probe&&*probe)){dg_query_free(&pattern);return ok;}
+            if(!ok||(!collector&&(e->n||r->conflict||(probe&&*probe)))){dg_query_free(&pattern);return ok;}
         }
     }
     /* An interrogative noun phrase can itself be the subject. Enumerate
@@ -2683,10 +2818,14 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
             DQuery q={0};q.ask=(p.aspect&A_PASSIVE)?THEME:ACTOR;q.class_name=slice(&t,(in(&t,a,"kind|type|sort")&&eq(&t,a+1,"of")&&j>a+2)?a+2:a,j);
             if(!q.class_name){ok=false;break;}
             strcpy(q.c.lemma,p.lemma);q.c.tense=p.tense;q.c.aspect=p.aspect;q.c.negative=p.negative;q.c.scope=p.scope;strcpy(q.c.modal_word,p.modal_word);q.c.speech=speechverb(p.lemma);
-            if(roles(k,&t,p.end,z,&q.c,NULL))ok=query_adopt(g,&q,e,r,probe);
+            size_t embedded=z;
+            if(roles(k,&t,p.end,z,&q.c,collector?&embedded:NULL)){
+                if(collector&&!hm_query_surface(&t,a,j,z,embedded,&p,&q.c))ok=false;
+                else ok=query_adopt(g,&q,e,r,probe,collector);
+            }
             dg_query_free(&q);
         }
-        if(!ok||e->n||r->conflict||(probe&&*probe)){dg_query_free(&pattern);return ok;}
+        if(!ok||(!collector&&(e->n||r->conflict||(probe&&*probe)))){dg_query_free(&pattern);return ok;}
     }
     if(!aux(t.t[a].word)){dg_query_free(&pattern);return true;}
     /* Inverted clause: enumerate the grammatical subject boundary, but
@@ -2716,9 +2855,11 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
                     else ask=c.speech||recipient_verb(c.lemma)?RECIP:DEST;
                     tail--;
                 }
-                if((c.role[ACTOR]||c.role[THEME])&&roles(k,&st,p.end,tail,&c,NULL)){
+                size_t embedded=tail;
+                if((c.role[ACTOR]||c.role[THEME])&&roles(k,&st,p.end,tail,&c,collector?&embedded:NULL)){
                     DQuery q={0};q.c=c;c=(Clause){0};q.ask=ask;q.polar=pattern.polar;q.open=!q.polar&&eq(&t,0,"what")&&chat_equal(q.c.lemma,"do")&&!q.c.role[THEME];
                     q.class_name=pattern.class_name?chat_dup(pattern.class_name):NULL;q.count=pattern.count;q.person=pattern.person;q.measure=pattern.measure;
+                    if(collector&&pattern.class_name&&!q.class_name){dg_query_free(&q);free(subject);free(raw);dg_query_free(&pattern);return false;}
                     if(tail<st.n&&in(&st,tail,"until|since"))q.time_prep=st.t[tail].word;
                     /* A pro-verb is a missing embedded action, not an
                        assertion that the source action was 'do'. */
@@ -2744,7 +2885,8 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
                         }
                     }
                     if((p.aspect&A_PASSIVE)&&q.ask==THEME&&eq(&t,0,"who"))q.ask=ACTOR;
-                    ok=query_adopt(g,&q,e,r,probe);
+                    if(collector&&!hm_query_surface(&st,0,pos,tail,embedded,&p,&q.c))ok=false;
+                    else ok=query_adopt(g,&q,e,r,probe,collector);
                     dg_query_free(&q);
                 }
             }
@@ -2753,19 +2895,64 @@ static bool query_run(const Knowledge *k,const DocGraph *g,const char *question,
     }
     dg_query_free(&pattern);return ok;
 }
-static bool ja_query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe){
+static bool ja_query_run(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r,bool *probe,HmQueryCollector *collector){
     *r=(DocAnswer){0};EventFrame f={0};DQuery q={0};
     if(!event_parse_strict_ja(k,question,&f))return true;
     bool ok=true;
     if(f.ask!=-2&&f.predicate&&strlen(f.predicate)<sizeof(q.c.lemma)){
         q.polar=f.ask==-1;q.ask=q.polar?ACTOR:(int)ja_doc_role((unsigned)f.ask);
-        ok=ja_clause(&f,&q.c)&&query_adopt(g,&q,e,r,probe);
+        ok=ja_clause(&f,&q.c)&&query_adopt(g,&q,e,r,probe,collector);
     }
     dg_query_free(&q);event_frame_free(&f);return ok;
 }
 bool doc_graph_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     if(!g||!question){*r=(DocAnswer){0};return true;}
-    return chat_is_english(question)?query_run(k,g,question,e,r,NULL):ja_query_run(k,g,question,e,r,NULL);
+    return chat_is_english(question)?query_run(k,g,question,e,r,NULL,NULL):ja_query_run(k,g,question,e,r,NULL,NULL);
+}
+/* Reuse the clause operand grammar of doc_graph_discourse_query. The
+ * relation and its anchor are independent meaning coordinates. */
+static bool hm_edge_request(const Knowledge*k,const char*question,HmRequests*out){
+    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n),a=0;
+    bool reverse=false;HmRelation kind=HM_BEFORE;
+    if(t.limited)return true;
+    if(z>3&&eq(&t,0,"what")&&in(&t,1,"happened|occurred")){
+        if(in(&t,2,"before|after|when")){
+            reverse=eq(&t,2,"before");kind=eq(&t,2,"when")?HM_COOCCURRENCE:HM_BEFORE;a=3;
+        }else if(eq(&t,2,"because")){kind=HM_CAUSAL;a=eq(&t,3,"of")?4:3;}
+    }else if(z>2&&eq(&t,0,"what")&&eq(&t,1,"caused")){kind=HM_CAUSAL;reverse=true;a=2;}
+    if(!a||a>=z)return true;
+    Clause anchor={0};bool parsed=false;
+    if(kind==HM_CAUSAL&&reverse){
+        for(size_t i=a+1;i+1<z;i++)if(eq(&t,i,"to")&&np(&t,a,i)){
+            char*sub=slice(&t,a,i),*tail=slice(&t,i+1,z);ChatBuf b={0};
+            bool ok=sub&&tail&&cb_fmt(&b,"%s did %s",sub,tail);free(sub);free(tail);
+            if(!ok){free(b.s);return false;}
+            Tokens st;tokens(b.s,&st);parsed=discourse_operand(k,&st,0,st.n,question,&anchor);free(b.s);
+            if(parsed){anchor.tense=T_ANY;break;}
+        }
+    }else parsed=discourse_operand(k,&t,a,z,question,&anchor);
+    bool ok=true;
+    if(parsed){
+        HmRequest q={0};q.frame=hm_clause_view(&anchor);q.frame.source=(char*)question;
+        q.ask=HM_OBJECT;q.edge_query=true;q.edge_relation=kind;q.edge_reverse=reverse;
+        ok=hm_request_add(out,&q);
+    }
+    clause_free(&anchor);return ok;
+}
+bool hm_request_docgraph(const Knowledge *k,const DocGraph *g,const char *question,HmRequests *out){
+    if(!k||!question||!out)return false;
+    /* Observation of a request does not require a supplied document. */
+    DocGraph empty={0};empty.lexicon=k->lexicon;
+    HmQueryCollector collector={out,question};
+    Evidence e={0};DocAnswer r={0};
+    const DocGraph *view=g?g:&empty;
+    bool en=chat_is_english(question),ok=true;
+    size_t n=out->n;
+    if(en)ok=hm_edge_request(k,question,out);
+    if(ok&&out->n==n)ok=en?query_run(k,view,question,&e,&r,NULL,&collector):
+        ja_query_run(k,view,question,&e,&r,NULL,&collector);
+    if(ok&&en)ok=hm_nominal_surface_request(k,question,out);
+    evidence_free(&e);free(r.focus);return ok;
 }
 static bool reading_name_question(const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){
     Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);
@@ -3713,7 +3900,7 @@ bool doc_graph_partial_query(const Knowledge*k,const DocGraph*original,const cha
     for(size_t j=0;j<n;j++)free(parts[j]);
     free(parts);
     if(ok&&g.n>original->n){
-        ok=query_run(k,&g,question,e,r,NULL);
+        ok=query_run(k,&g,question,e,r,NULL,NULL);
         if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=source_slot_search(k,&g,question,e,r);}
         if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=source_aux_slot_search(k,&g,question,e,r);}
         if(ok&&!e->n&&!r->conflict&&!r->blocked){free(r->focus);*r=(DocAnswer){0};ok=doc_graph_anchor_query(k,&g,question,e);}
@@ -3885,6 +4072,30 @@ static bool nominal_relation(const char*s,NominalRelation*r){
     }
     return true;
 }
+/* Shared nominal coordinate parser. A curly possessive marker is only
+ * a surface spelling of the existing ASCII marker; neither operand is
+ * rewritten. Ambiguous nested OF/possessive boundaries remain unresolved. */
+bool hm_nominal_split(const char*s,char**owner,char**property){
+    if(!owner||!property)return false;
+    *owner=*property=NULL;NominalRelation r={0};
+    if(!nominal_relation(s,&r)){
+        const char*p=s?strstr(s,"’s "):NULL;
+        if(!p||strstr(p+strlen("’s "),"’s "))return false;
+        ChatBuf b={0};bool ok=cb_addn(&b,s,(size_t)(p-s))&&cb_add(&b,"'s ")&&cb_add(&b,p+strlen("’s "));
+        bool parsed=ok&&nominal_relation(b.s,&r);
+        free(b.s);if(!parsed)return false;
+    }
+    /* bare() removes the leading determiner of an OF-description, which
+       is appropriate for relation labels. In a possessive phrase that
+       same determiner belongs to the owner and must not disappear. */
+    const char*p=s?strstr(s,"'s "):NULL;if(!p&&s)p=strstr(s,"’s ");
+    if(p&&bare(s)!=s){
+        char*raw=chat_slice(s,(size_t)(p-s));
+        if(!raw){nominal_relation_free(&r);return false;}
+        free(r.owner);r.owner=raw;
+    }
+    *owner=r.owner;*property=r.relation;return true;
+}
 static bool relation_label_same(const DocGraph*g,const char*a,const char*b){
     return same(a,b)||lexicon_equivalent(g->lexicon,bare(a),bare(b),LEX_EN,LEX_NOUN);
 }
@@ -3899,28 +4110,75 @@ static bool relation_binding(const DocGraph*g,const NominalRelation*request,cons
     bool ok=!match||(out->n<CHAT_EVIDENCE_MAX&&evidence_add(out,bare(answer),"提示資料（名詞関係の所有者・関係名・値）",c->source,"reading-nominal-relation-v1"));
     nominal_relation_free(&rel);return ok;
 }
+typedef struct {NominalRelation rel;char*value,*desc;unsigned time;bool owner_gap,person;} NominalQuestion;
+static void nominal_question_free(NominalQuestion*q){
+    nominal_relation_free(&q->rel);free(q->value);free(q->desc);*q=(NominalQuestion){0};
+}
+/* Shared parsing for the legacy retrieval route and the independent
+ * meaning request coordinates. No answer observation is made here. */
+static bool nominal_question_parse(const char*question,NominalQuestion*out){
+    *out=(NominalQuestion){0};
+    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
+    if(q.limited||z<3)return false;
+    bool owner_gap=eq(&q,0,"whose"),person=eq(&q,0,"who")||eq(&q,0,"who's");
+    if(!owner_gap&&!person&&!in(&q,0,"what|what's"))return false;
+    size_t aux=1,begin=2;bool contraction=in(&q,0,"what's|who's");
+    if(owner_gap){while(aux<z&&!in(&q,aux,"is|was|are|were"))aux++;if(aux==z||aux<2||aux+1>=z)return false;}
+    else if(contraction){aux=0;begin=1;}
+    else if(!in(&q,aux,"is|was|are|were"))return false;
+    out->owner_gap=owner_gap;out->person=person;out->time=contraction?T_PRESENT:tense(q.t[aux].word);
+    if(owner_gap){
+        out->rel.relation=slice(&q,1,aux);out->value=slice(&q,aux+1,z);
+        if(!out->rel.relation||!out->value){nominal_question_free(out);return false;}
+    }else{
+        out->desc=slice(&q,begin,z);
+        if(!out->desc||!nominal_relation(out->desc,&out->rel)){nominal_question_free(out);return false;}
+    }
+    return true;
+}
+bool hm_nominal_surface_request(const Knowledge*k,const char*question,HmRequests*out){
+    if(!k||!question||!out)return false;
+    NominalQuestion q={0};
+    if(!nominal_question_parse(question,&q))return true;
+    Tokens t;tokens(question,&t);size_t z=endpunct(&t,t.n);bool safe=!t.limited,negative=false;
+    /* The legacy nominal query grammar does not classify arbitrary scope
+       markers inside its operand. Do not lift such a phrase to ASSERT. */
+    for(size_t j=0;j<z;j++)if(t.t[j].quote||punct(&t,j)||
+        in(&t,j,"if|unless|whether|although|while|probably|possibly|perhaps|allegedly|reportedly|could|would|might|must|should|never|or|and"))safe=false;
+    const char*value=q.value;size_t negatives=0;
+    if(value&&strlen(value)>4&&tolower((unsigned char)value[0])=='n'&&
+       tolower((unsigned char)value[1])=='o'&&tolower((unsigned char)value[2])=='t'&&value[3]==' '){
+        negative=true;value+=4;
+    }
+    for(size_t j=0;j<z;j++)if(eq(&t,j,"not"))negatives++;
+    if(negatives!=(negative?1u:0u))safe=false;
+    char*owner=NULL,*label=NULL;
+    if(!q.owner_gap&&safe&&!hm_nominal_split(q.desc,&owner,&label))safe=false;
+    if(safe&&owner&&(bare(owner)!=owner&&!definite(owner)))safe=false;
+    if(!safe){free(owner);free(label);nominal_question_free(&q);return true;}
+    HmRequest request={0};request.frame.source=(char*)question;request.frame.relation=HM_PROPERTY;
+    request.frame.predicate=(char*)kb_alias(k,"relation",q.owner_gap?q.rel.relation:label);
+    request.frame.tense=q.time==T_PAST?HM_PAST:HM_PRESENT;
+    request.frame.scope=HM_ASSERT;request.frame.negative=negative;request.frame.projection=true;
+    request.frame.role[HM_SUBJECT]=owner;request.frame.role[HM_OBJECT]=(char*)value;
+    request.frame.parent[0]=request.frame.parent[1]=SIZE_MAX;
+    request.ask=q.owner_gap?HM_SUBJECT:HM_OBJECT;request.person=q.person;
+    bool ok=hm_request_add(out,&request);
+    free(owner);free(label);nominal_question_free(&q);return ok;
+}
 bool doc_graph_nominal_relation_query(const DocGraph*g,const char*question,Evidence*out){
     if(!g||g->observed)return true;
-    Tokens q;tokens(question,&q);size_t z=endpunct(&q,q.n);
-    if(q.limited||z<3)return true;
-    bool owner_gap=eq(&q,0,"whose"),person=eq(&q,0,"who")||eq(&q,0,"who's");
-    if(!owner_gap&&!person&&!in(&q,0,"what|what's"))return true;
-    size_t aux=1,begin=2;bool contraction=in(&q,0,"what's|who's");
-    if(owner_gap){while(aux<z&&!in(&q,aux,"is|was|are|were"))aux++;if(aux==z||aux<2||aux+1>=z)return true;}
-    else if(contraction){aux=0;begin=1;}
-    else if(!in(&q,aux,"is|was|are|were"))return true;
-    NominalRelation request={0};char *value_query=NULL,*desc=NULL;
-    if(owner_gap){request.relation=slice(&q,1,aux);value_query=slice(&q,aux+1,z);if(!request.relation||!value_query)goto done_relation;}
-    else {desc=slice(&q,begin,z);if(!desc||!nominal_relation(desc,&request))goto done_relation;}
-    unsigned time=contraction?T_PRESENT:tense(q.t[aux].word);bool ok=true,negative=false;
+    NominalQuestion q={0};if(!nominal_question_parse(question,&q))return true;
+    const bool owner_gap=q.owner_gap,person=q.person;unsigned time=q.time;
+    bool ok=true,negative=false;
     for(size_t i=0;i<g->n&&ok;i++){
         const Clause*c=&g->v[i];
         if(c->japanese||c->scope!=S_ASSERT||c->speech||c->aspect||c->tense!=time||c->predicate_qualifier)continue;
         Evidence local={0};
-        if(c->alias&&c->role[ACTOR])ok=relation_binding(g,&request,value_query,owner_gap,person,c->alias,c->role[ACTOR],c,&local);
+        if(c->alias&&c->role[ACTOR])ok=relation_binding(g,&q.rel,q.value,owner_gap,person,c->alias,c->role[ACTOR],c,&local);
         if(ok&&!strcmp(c->lemma,"be")&&c->role[ACTOR]&&c->role[THEME]&&!c->role[PLACE]&&!c->role[COMP]&&!c->role[PURPOSE]){
-            ok=relation_binding(g,&request,value_query,owner_gap,person,c->role[ACTOR],c->role[THEME],c,&local);
-            if(ok)ok=relation_binding(g,&request,value_query,owner_gap,person,c->role[THEME],c->role[ACTOR],c,&local);
+            ok=relation_binding(g,&q.rel,q.value,owner_gap,person,c->role[ACTOR],c->role[THEME],c,&local);
+            if(ok)ok=relation_binding(g,&q.rel,q.value,owner_gap,person,c->role[THEME],c->role[ACTOR],c,&local);
         }
         if(local.n&&(c->negative||opposed(g,c)))negative=true;
         else for(size_t j=0;j<local.n&&ok;j++){
@@ -3931,9 +4189,7 @@ bool doc_graph_nominal_relation_query(const DocGraph*g,const char*question,Evide
         evidence_free(&local);
     }
     if(negative)evidence_free(out);
-    free(desc);free(value_query);nominal_relation_free(&request);return ok;
-done_relation:
-    free(desc);free(value_query);nominal_relation_free(&request);return true;
+    nominal_question_free(&q);return ok;
 }
 bool doc_graph_semantic_roles(const Knowledge*k,const DocGraph*g,const char*question,Evidence*e){
     if(!g||g->observed)return true;
@@ -4102,7 +4358,7 @@ bool doc_graph_paraphrase_query(const Knowledge *k,const DocGraph *g,const char 
     bool ok=reading_name_question(g,question,e,r);
     if(!ok||e->n||r->blocked)return ok;
     DocGraph view=*g;view.reading_paraphrase=true;
-    ok=query_run(k,&view,question,e,r,NULL);
+    ok=query_run(k,&view,question,e,r,NULL,NULL);
     if(ok&&(!r->lexical_used||r->conflict||r->blocked||r->polar))evidence_free(e);
     if(ok&&!e->n&&!r->conflict&&!r->blocked){
         free(r->focus);*r=(DocAnswer){0};ok=source_slot_search(k,g,question,e,r);
@@ -4116,14 +4372,14 @@ bool doc_question_event(const Knowledge *k,const char *question,bool *recognized
     *recognized=false;if(!question||strpbrk(question,"\r\n:\""))return true;
     if(!chat_is_english(question)){
         DocGraph empty={0};empty.lexicon=k->lexicon;Evidence e={0};DocAnswer r={0};
-        bool ok=ja_query_run(k,&empty,question,&e,&r,recognized);
+        bool ok=ja_query_run(k,&empty,question,&e,&r,recognized,NULL);
         evidence_free(&e);free(r.focus);return ok;
     }
     Tokens t;tokens(question,&t);if(t.limited||t.n<3||in(&t,0,"why|how"))return true;
     size_t z=endpunct(&t,t.n);for(size_t i=0;i<z;i++)if(in(&t,i,".|?|!|;"))return true;
     if(!in(&t,0,"who|whom|what|which|where|when|to|from|with|by")&&!aux(t.t[0].word))return true;
     DocGraph empty={0};empty.lexicon=k->lexicon;Evidence e={0};DocAnswer r={0};
-    bool ok=query_run(k,&empty,question,&e,&r,recognized);
+    bool ok=query_run(k,&empty,question,&e,&r,recognized,NULL);
     evidence_free(&e);free(r.focus);return ok;
 }
 bool doc_graph_identity_query(const Knowledge *k,const DocGraph *g,const char *question,Evidence *e,DocAnswer *r){

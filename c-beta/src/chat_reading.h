@@ -14,9 +14,11 @@ typedef struct {
 typedef enum {JA_EDGE_BEFORE,JA_EDGE_CAUSE} JaEdgeKind;
 typedef struct {EventFrame from,to;char *source;JaEdgeKind kind;bool from_asserted,to_asserted;} JaEdge;
 #define JA_EDGE_CAP 512u
+struct HmGraph;
 typedef struct {
     ReadObservation *items;size_t count;
     DocGraph *graph,*extended_graph;
+    struct HmGraph *meaning; /* source-local shared meaning observation, owned */
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
     /* recent_answer は原文グラフに束縛できる参照座標。全採用回答は accepted に保持。 */

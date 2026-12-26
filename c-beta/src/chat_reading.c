@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
 static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*q++))return false;}return true;}
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool ends(const char *s,const char *q){size_t n=strlen(s),z=strlen(q);return n>=z&&at(s+n-z,q);}
@@ -23,6 +24,7 @@ static bool safe_clause(const char *s){
 }
 static void observation_free(ReadObservation *o){free(o->subject);free(o->value);free(o->relation);free(o->source);*o=(ReadObservation){0};}
 void reading_index_free(ReadIndex *r){
+    if(r->meaning){hm_graph_free(r->meaning);free(r->meaning);r->meaning=NULL;}
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
     free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);doc_graph_free(r->extended_graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);free(r->recent_question);free(r->recent_answer);free(r->question_focus);*r=(ReadIndex){0};

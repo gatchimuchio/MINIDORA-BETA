@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include "chat_exp_repair.h"
+#include "chat_hds_meaning.h"
 typedef struct {MdDecisionQuery qs[8];Evidence evidence[8];char *relations[8],*subjects[8];size_t n;} Work;
 static void work_free(Work *w){for(size_t i=0;i<w->n;i++){evidence_free(&w->evidence[i]);free(w->relations[i]);free(w->subjects[i]);}}
 static Evidence *coordinate(Work *w,const char *s,const char *r){
@@ -1708,6 +1709,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(!*b){q+=temporal[i].skip;break;}
         }
     }
+    Evidence shared={0};bool shared_polar=false,shared_conflict=false;
     bool ok=true;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
@@ -1719,6 +1721,9 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
         goto reading_adopt;
     }
+    /* Common observation and role operation precede the compatibility
+       extractors; preserve canonical legacy cursor proofs where established. */
+    if(ok)ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&shared,&shared_polar,&shared_conflict);
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
         DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
         if(ok&&context.handled&&context.blocked&&!context.conflict&&!index->recent_answer&&!chat_equal(question,q)){
@@ -1846,6 +1851,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             }
             free(da.focus);
         }
+        if(ok&&!e->n&&!rd.blocked&&!rd.conflict&&shared.n&&!shared_conflict){
+            *e=shared;shared=(Evidence){0};polar=shared_polar;
+            typed_read=true;use_event=false;unbound_projection=true;q=question;
+        }
         if(ok&&en&&!e->n&&!rd.blocked&&!rd.conflict){
             ok=reading_polar_exact(&c->knowledge,doc->text,q,e);
             if(ok&&e->n){typed_read=true;polar=true;use_event=false;}
@@ -1969,6 +1978,15 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     }
 
 reading_decide:
+    /* A previously incomplete derived index is not an absence proof.
+       Recover through shared coordinates, never across explicit identity
+       ambiguity or a genuine evidence conflict. */
+    if(ok&&!e->n&&!rd.conflict&&!identity_stop&&shared.n&&!shared_conflict&&
+       (!rd.blocked||recover_context||recover_reference)){
+        *e=shared;shared=(Evidence){0};polar=shared_polar;typed_read=true;
+        use_event=false;unbound_projection=true;rd.blocked=false;q=question;
+        free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+    }
     if(ok&&en&&!polar&&!rd.conflict&&!rd.blocked&&reading_object_role_mismatch(&c->knowledge,q,e)){
         evidence_free(e);free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         unbound_projection=false;
@@ -2056,6 +2074,12 @@ reading_decide:
         evidence_free(&corrected);
     }
 reading_adopt:
+    /* Contradictory shared proof candidates are submitted to the same
+       decision authority if no compatibility route established a value. */
+    if(ok&&!e->n&&!rd.conflict&&!identity_stop&&!rd.blocked&&shared.n&&shared_conflict){
+        *e=shared;shared=(Evidence){0};polar=shared_polar;rd.conflict=true;
+        typed_read=true;use_event=false;unbound_projection=true;
+    }
     if(ok)ok=decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;reply->resolved=d.closed&&d.count==1&&d.items[0].value_count==1;
@@ -2109,7 +2133,7 @@ reading_done:
     if(!ok||!reply->resolved||unbound_projection){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
-    free(cursor_value);free(coordinate_label);
+    free(cursor_value);free(coordinate_label);evidence_free(&shared);
     reading_result_free(&rd);free(resolved_q);sem_plan_free(&sp);event_plan_free(&ep);work_free(&w);md_decision_result_free(&d);
     if(!ok)md_chat_reply_free(reply);
     return ok;

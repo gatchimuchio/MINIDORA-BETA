@@ -1,0 +1,229 @@
+ソース	入口	開始行	終了行	分類	機能	直接別読解呼出	直接根拠関連呼出	共有型への対応案	状態
+chat_broad_choice.c	reading_broad_choice	311	336	関係作用	候補選択: 同一疑問枠を各選択肢に展開し肯否を照合	—	evidence_add; evidence_free	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_broad_extract.c	reading_broad_extract	770	807	投影	質問の主体・述語・限定と要求役割に基づく意味検索・抽出	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_broad_polar.c	reading_broad_polar	720	748	投影	資料の主述対象・時制・様相・作用域による肯否照合	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_context_expand.c	reading_context_alternatives	325	382	要求束縛	先行質問・採用回答・資料内言及から省略疑問候補	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_discourse_expand.c	reading_discourse_alternatives	903	953	要求束縛	質問列の事象・参与者・照応から問い候補	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_discourse_reformulate.c	reading_discourse_reformulations	486	504	要求束縛	不完全文を談話座標付き完結疑問候補へ変換	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_docgraph.c	doc_graph_free	76	76	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_narrative_focus	500	523	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_build	1692	1692	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_build_extended	1693	1693	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_build_observed	1694	1694	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_source_limited	1695	1695	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_cursor_commit	2275	2280	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_cursor_transfer	2282	2286	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_cursor_from_evidence	2302	2331	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_context_query	2474	2513	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_cursor_label	2517	2528	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_discourse_query	2585	2670	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_query	2908	2911	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_anchor_query	3649	3710	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_aux_polar_query	3715	3765	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_partial_query	3863	3914	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_auxiliary_roles	3920	3968	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_relative_question	3971	4001	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_open_event	4006	4042	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_nominal_relation_query	4168	4192	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_semantic_roles	4193	4197	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_role_polar	4297	4352	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_paraphrase_query	4353	4369	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	reading_name_question	evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_identity_query	4384	4388	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_docgraph.c	doc_graph_reparse_query	4449	4518	共通観測	節の役割・時制・相・否定・発話・明示談話辺; 観測・要求公開アダプタ	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	部分接続（既存経路維持、完全移行ではない）
+chat_document_overview.c	reading_document_overview	446	470	投影	明示メタデータ・列挙・主題・時空間の全域抽出	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_document_semantics.c	reading_document_semantics	442	463	投影	語と文書単位・記述関係の索引と抽出	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_event_chain.c	reading_event_chain	300	347	関係作用	明示順序・参照中間事象の役割連結	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_choice.c	reading_exp2_context_choice	65	81	要求束縛	先行二択・採用選択肢の補集合と順序参照	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_collective.c	reading_exp2_context_collective	32	52	要求束縛	複数代名詞を明示された相互参与者組へ結合	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_compare.c	reading_exp2_context_compare	128	156	要求束縛	省略比較基準を保持して比較/差分へ接続	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_coreference.c	reading_exp2_context_coreference	119	157	共通観測	連続する主体照応から資料文を射影し原連鎖再照合	—	ec_proof_append; evidence_add; nd_proof_in	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_nominal.c	reading_exp2_context_nominal	26	69	要求束縛	指示詞+名詞類型を採用済参照先へ結合	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_pair.c	reading_exp2_context_pair	59	114	要求束縛	複数照応を別参与者に型・数・明示性別で結合	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_polar.c	reading_exp2_context_polar	111	126	要求束縛	短い助動詞疑問に先行述語・役割を継承	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_context_polar.c	reading_exp2_context_polar_scope	127	138	要求束縛	短い助動詞疑問に先行述語・役割を継承	—	evidence_free	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_actions.c	reading_exp2_extract_actions	69	82	投影	共有主体の並列行為と明示継続の列挙	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_circumstance.c	reading_exp2_extract_circumstance	83	100	関係作用	明示従属事象の前後辺と主節の質問役割抽出	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_modifier.c	reading_exp2_extract_modifier	9	48	共通観測	前置非定形修飾の主語・受動被作用者を投影	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_parallel.c	reading_exp2_extract_parallel	44	89	共通観測	共有主語/助動詞の時制・相を保持した並列節の抽出	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_paraphrase.c	reading_exp2_extract_paraphrase	24	73	投影	辞書語義と明示多語述語による役割照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_possession.c	reading_exp2_extract_possession	54	92	関係作用	所有者/所持物/一時的所持/関連の分離	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_predicate.c	reading_exp2_extract_predicate	37	67	投影	コピュラ・場所・存在の主語ギャップ抽出	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp2_extract_splitquote.c	reading_exp2_extract_splitquote	23	53	共通観測	挿入された発話帰属節と引用前後を統合	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_actuality.c	reading_exp2_polar_actuality	123	153	関係作用	完遂/試行/能力/許可/要求/意図の区別	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_boolean.c	reading_exp2_polar_boolean	148	190	関係作用	明示両方/いずれか/どちらでもないの命題合成	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_counterfactual.c	reading_exp2_polar_counterfactual	145	157	関係作用	反事実・仮定命題自体の照合	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_order.c	reading_exp2_polar_order	163	192	関係作用	厳密/非厳密順序と等号のグラフ合成	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_particle.c	reading_exp2_polar_particle	151	171	共通観測	句動詞粒子と動詞の同一性・患者の位置保存	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp2_polar_time.c	reading_exp2_polar_time	127	164	数量・時間	完全な事象座標に対する明示時間順序辺	—	evidence_add	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp2_query_coordinates.c	reading_exp2_query_coordinates	8	32	要求束縛	前置/残置前置詞付き疑問の役割を同一化して再照合	reading_raw_proof_valid; reading_registry_raw_status	evidence_free; reading_raw_proof_valid	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp2_source_parenthesis.c	reading_exp2_source_parenthesis	45	87	共通観測	付随引用番号・名詞注釈を除き原文証明へ復元	reading_raw_proof_valid; reading_registry_raw_status	evidence_add; evidence_free; reading_raw_proof_valid	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp3_context_event.c	reading_exp3_context_event	91	113	要求束縛	採用事象の他の役割を同一事象に対して再開	reading_raw_proof_valid	evidence_add; evidence_free; reading_raw_proof_valid	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp3_context_history.c	reading_exp3_context_history	38	64	要求束縛	並列質問履歴による順序集合参照	—	ec_proof_append	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp3_context_transfer.c	reading_exp3_context_transfer	83	99	要求束縛	授受の贈与者・受取側・主題の文脈結合	—	evidence_add	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp3_extract_causalchain.c	reading_exp3_extract_causalchain	36	60	関係作用	明示的根本/間接原因に限る因果経路	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp3_extract_classification.c	reading_exp3_extract_classification	39	59	関係作用	別命題の実体と同格分類との関連付け	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp3_extract_total.c	reading_exp3_extract_total	38	71	数量・時間	別時点取引の数量集計; 同日競合・重複除外	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp3_legacy_wide.c	reading_legacy_wide_fallback	40	69	経路	先行経路未応答・非競合時の追加プロバイダー調整	reading_discourse_alternatives; reading_query_projections; reading_registry_advanced; reading_source_projection_query	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp3_polar_frequency.c	reading_exp3_polar_frequency	107	122	数量・時間	頻度・反復範囲と特定事象の分離	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp3_polar_measure.c	reading_exp3_polar_measure	153	183	数量・時間	明示測定属性の開閉区間と交差	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp3_polar_space.c	reading_exp3_polar_space	96	121	関係作用	空間基準の直交軸・対角・接触区別	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_action.c	reading_exp4_ctx_action	83	113	要求束縛	採用済VPを復元し同一事象の状況・原因を問う	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_confirm.c	reading_exp4_ctx_confirm	89	98	要求束縛	採用済WH値や同一事象別役割の再確認	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_parallel.c	reading_exp4_ctx_parallel	27	55	要求束縛	時間/場所限定の差替えで主体・述語・対象を維持	—	cx_body_proof	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_quote.c	reading_exp4_ctx_quote	26	64	要求束縛	採用発話を引用内容として新問いへ結合	reading_exp2_extract_splitquote; reading_next_discourse_dialogue; reading_raw_proof_valid	evidence_add; evidence_free; reading_raw_proof_valid	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_referent.c	reading_exp4_ctx_referent	36	89	要求束縛	不明ターンを跨ぐ主体、明示焦点・適合参照	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_scope.c	reading_exp4_ctx_scope	9	21	要求束縛	採用済事象/問いの意味範囲と後続要求の関係	—	evidence_free	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_ctx_sequence.c	reading_exp4_ctx_sequence	41	94	要求束縛	明示時間遷移と採用イベントの連続質問	—	evidence_add	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_polar_alignment.c	reading_exp4_polar_alignment	168	189	投影	主体・有限時制・法・述語・対象・前置詞枠照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp4_polar_contrast.c	reading_exp4_polar_contrast	118	129	関係作用	明示の採用・除外選択肢を同一役割に投影	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_polar_existence.c	reading_exp4_polar_existence	124	135	関係作用	存在/包含/場所の型付き逆関係	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_polar_privation.c	reading_exp4_polar_privation	115	132	関係作用	所有・欠如・排他状態の区別	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_polar_projection.c	reading_exp4_polar_projection	118	134	共通観測	事実性述語・非制限関係節からの明示前提	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_route.c	reading_exp4_direct	26	34	経路	独立資料照合プロバイダー群と再帰なしの入口	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp4_route.c	reading_exp4_route	48	83	経路	独立資料照合プロバイダー群と再帰なしの入口	reading_next_discourse_scope; reading_query_projections	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp4_source_apposition.c	reading_exp4_source_apposition	20	22	共通観測	同格修飾から明示名詞関係を保有	reading_exp4_source_project	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_source_coordination.c	reading_exp4_source_coordination	24	26	共通観測	独立/共有主語の有限並列節の射影	reading_exp4_source_project	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_source_participle.c	reading_exp4_source_participle	24	26	共通観測	非制限分詞節と修飾名詞/主節を保持	reading_exp4_source_project	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_source_subordinate.c	reading_exp4_source_subordinate	21	24	共通観測	従属節の境界・主張性を保持する射影	reading_exp4_source_project	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_source_views.c	reading_exp4_source_project	40	88	共通観測	原文に戻せる複数構文観測形の供給	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp4_wh_alias.c	reading_exp4_wh_alias	111	136	関係作用	明示別名同一性による二根拠の質問役割移送	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp4_wh_complement.c	reading_exp4_wh_complement	157	167	投影	発話・認知・意図等の主述語と補文の分離	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp4_wh_event.c	reading_exp4_wh_event	103	111	投影	事象全体の行為/被作用イベントの抽出	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp4_wh_frames.c	reading_exp4_wh_frames	131	163	投影	能受動正準参与者と限定付きWH役割照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp4_wh_nominal.c	reading_exp4_wh_nominal	156	168	関係作用	名詞化事象・役職名と明示関係項の対応	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_polar_continuity.c	reading_exp5_polar_continuity	203	225	関係作用	以前/現在/未継続/開始/終了/再開の段階	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_polar_inverse.c	reading_exp5_polar_inverse	128	147	関係作用	完遂・様態・否定を保持する授受等逆事象	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_polar_kinship.c	reading_exp5_polar_kinship	189	219	関係作用	親族逆関係・共通親・世代の合成	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_polar_location.c	reading_exp5_polar_location	115	140	関係作用	地域包含と居住/勤務位置、瞬間位置非同一	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_polar_universal.c	reading_exp5_polar_universal	141	171	関係作用	明示類の所属から全称の行為・所有・性質適用	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_query_embed.c	reading_exp5_query_embed	34	81	要求束縛	丁寧要求内の埋込疑問を復元し限定を保存	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_ref_chain.c	reading_exp5_ref_chain	24	76	共通観測	主語/目的語代名詞の独立参照格子	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp5_ref_definite.c	reading_exp5_ref_definite	87	134	共通観測	明示分類・同格に基づく一意な定相参照	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp5_ref_ellipsis.c	reading_exp5_ref_ellipsis	114	132	共通観測	VP省略・so/neitherから時制・肯否を継承	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp5_ref_possessive.c	reading_exp5_ref_possessive	20	67	共通観測	所有格の所有者座標と他参与者を分離	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp5_ref_quote.c	reading_exp5_ref_quote	162	192	共通観測	直接引用内一人称を明示話者へ結合	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp5_role_correction.c	reading_exp5_role_correction	10	28	投影	後置縮約節の患者/行為者誤置換を資料根拠で補正	reading_exp5_wh_reduced; reading_raw_proof_valid	evidence_free; reading_raw_proof_valid	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp5_route.c	reading_exp5_direct	33	41	経路	既存採用・資料範囲・同定停止を維持した追加経路	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp5_route.c	reading_exp5_route	64	90	経路	既存採用・資料範囲・同定停止を維持した追加経路	reading_discourse_reformulations; reading_exp5_query_embed; reading_next_discourse_scope; reading_query_projections; reading_request_projections	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_attribute.c	reading_exp5_wh_attribute	121	130	投影	明示所有者・名詞欄・値の開放語彙属性照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_calendar.c	reading_exp5_wh_calendar	84	95	数量・時間	原資料の日付精度から月/曜日/年等の要求部分抽出	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_causal.c	reading_exp5_wh_causal	140	178	関係作用	因果・目的・明示理由の別役割抽出	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_classfield.c	reading_exp5_wh_classfield	47	73	投影	種類要求と明示言語類型の照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_duration.c	reading_exp5_wh_duration	139	157	数量・時間	明示された開始/終了境界の精度別期間計算	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_quantity.c	reading_exp5_wh_quantity	168	178	数量・時間	分数・百分率・価格と単位/集合座標の保持	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp5_wh_reduced.c	reading_exp5_wh_reduced	101	125	共通観測	後置分詞の被修飾名詞と能受動参与者	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp6_wh_conjunction.c	reading_exp6_wh_conjunction	38	57	関係作用	同一疑問が指定する複数の明示関係の組合せ	—	evidence_add; evidence_free	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp6_wh_conjunction.c	reading_exp6_conj_correction	60	74	関係作用	同一疑問が指定する複数の明示関係の組合せ	—	evidence_free	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp6_wh_count.c	reading_exp6_wh_count	67	91	数量・時間	原文明示集合の同一役割別要素数集計	reading_next_relation_lists	evidence_add; evidence_free	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp6_wh_difference.c	reading_exp6_wh_difference	75	96	数量・時間	同一述語・型・二主体の明示数量差分	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp_context_anchor.c	reading_exp_context_anchor	142	182	要求束縛	既採用証明と明示時間遷移の事象参照	reading_raw_proof_valid; reading_registry_raw	evidence_add; evidence_free; reading_raw_proof_valid	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_context_attribute.c	reading_exp_context_attribute	155	194	要求束縛	採用済名詞句の明示属性を同一座標から照会	—	evidence_add	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_context_binding.c	reading_exp_context_binding	76	139	要求束縛	未解決ターン・索引欠落時の照応束縛	—	ec_proof_append; ecb_actor_from_proof	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_context_ellipsis.c	reading_exp_context_ellipsis	121	159	要求束縛	先行問いとWH採用値から役割別省略復元	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_context_ellipsis.c	reading_exp_context_scope	165	191	要求束縛	先行問いとWH採用値から役割別省略復元	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_extract_adjunct.c	reading_exp_extract_adjunct	36	64	投影	前後移動する同一節の時・場所・方法座標	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp_extract_description.c	reading_exp_extract_description	112	175	投影	明示コピュラ・同格・属性と逆役割照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp_extract_frame.c	reading_exp_extract_frame	7	38	投影	助動詞・相・態と局所引数境界付きWH役割	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_exp_extract_measure.c	reading_exp_extract_measure	132	162	数量・時間	寸法・頻度・期間・数・価格・速度の明示尺度	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_exp_extract_reason.c	reading_exp_extract_reason	49	89	関係作用	明示原因/目的/結果の逆接続を事象に結合	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp_polar_class.c	reading_exp_polar_class	205	223	関係作用	分類・状態・属性・明示二項名詞関係	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp_polar_clause.c	reading_exp_polar_clause	208	235	共通観測	独立並列/対照/明示従属節の肯否投影	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp_polar_event.c	reading_exp_polar_event	114	134	関係作用	能受動と患者/行為者の役割変換、否定作用域	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp_polar_quantified.c	reading_exp_polar_quantified	159	172	関係作用	所有と存在の量化範囲	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_exp_polar_reference.c	reading_exp_polar_reference	168	242	共通観測	局所代名詞照応の根拠付き座標変換	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp_query_lexical.c	reading_exp_query_lexical	7	22	要求束縛	辞書語義による問い表現候補と競合確認	reading_lexical_alternatives; reading_registry_expanded_raw; reading_registry_raw_status	evidence_free	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_query_repair.c	reading_exp_query_repair	24	44	要求束縛	同値疑問を全原文へ独立再照合	reading_query_projections; reading_registry_expanded_raw; reading_registry_raw_status; reading_request_projections	evidence_free	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_exp_route.c	reading_exp_route	19	36	経路	原文再照合の追加経路と能力群接続	reading_exp_query_lexical; reading_exp_query_repair; reading_exp_source_view; reading_exp_typography; reading_raw_proof_valid; reading_registry_exp2; reading_registry_exp3; reading_registry_expanded; reading_registry_raw_status	evidence_free; reading_raw_proof_valid	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_exp_source_view.c	reading_exp_source_view	105	134	共通観測	索引部分失敗時の独立節観測と競合確認	—	evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_exp_typography.c	reading_exp_typography	71	94	共通観測	正規化表記と原文byte座標の可逆写像	reading_raw_proof_valid; reading_registry_expanded_raw; reading_registry_raw_status	et_proof; evidence_add; evidence_free; reading_raw_proof_valid	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_explanation_composition.c	reading_explanation_composition	462	486	関係作用	因果・目的・手段・状態説明の明示関係合成	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_grounded_reason.c	reading_grounded_reason	520	540	投影	反転疑問・原文関係・明示否定・選択の根拠抽出	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_assertion.c	reading_next_assertion	194	238	投影	反転疑問から時制/相/否定を保持した有限主張照合	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_causal_link.c	reading_next_causal_link	384	421	関係作用	因果/予防/目標の型付き辺と明示間接経路	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_activity.c	reading_next_discourse_activity	290	309	投影	実行・欲求・意図・認知・発話・反応の区別	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_anchor.c	reading_next_discourse_scope	86	86	要求束縛	段落/文/章の明示範囲指定をbyte spanへ拘束	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_anchor.c	reading_next_discourse_anchor	155	172	要求束縛	段落/文/章の明示範囲指定をbyte spanへ拘束	reading_exp4_route	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_clause.c	reading_next_discourse_clause	337	387	共通観測	主語・時制・接続境界の明示並列節候補	reading_broad_polar; reading_semantic_retrieval	evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_dialogue.c	reading_next_discourse_dialogue	357	375	共通観測	発話記録の話者/受話者/内容/作用の分離	—	evidence_add	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_followup.c	reading_next_discourse_followup	99	147	要求束縛	先行採用証明の問い・補集合・他項目の提示	reading_semantic_retrieval	evidence_add; evidence_free; nd_proof_in	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_next_discourse_projection.c	reading_next_discourse_projection	172	202	共通観測	定義参照と明示二項 former/latter の射影	—	evidence_add	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_next_entity_composition.c	reading_next_entity_composition	242	278	関係作用	複合名詞関係・所有格・名称の明示同一性	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_infer_compare.c	reading_next_infer_compare	208	245	関係作用	比較軸/時制別の厳密順序と逆関係	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_infer_conditional.c	reading_next_infer_conditional	183	202	関係作用	明示含意グラフと方向付き前提/帰結	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_infer_logic.c	reading_next_infer_logic	182	215	関係作用	類と実体・全称/存在範囲の区別	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_infer_quantities.c	reading_next_infer_quantities	188	227	数量・時間	明示数値範囲の型/範囲保持演算	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_next_infer_state.c	reading_next_infer_state	363	380	関係作用	明示事象効果と順序を伴う状態の変化	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_infer_time.c	reading_next_infer_time	181	247	数量・時間	明示日付・ライフサイクル境界からの期間	—	evidence_free	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_next_manner.c	reading_next_manner	84	100	投影	時刻/頻度/推測と異なる明示様態・方法	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_partial_context.c	reading_next_partial_context	56	88	要求束縛	完全原文と採用根拠による索引欠落時継続	reading_context_alternatives; reading_next_discourse_followup; reading_raw_proof_valid; reading_registry_raw	evidence_free; reading_raw_proof_valid	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_next_partial_context.c	reading_next_partial_scope	91	95	要求束縛	完全原文と採用根拠による索引欠落時継続	reading_scope_continuation	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_next_relation_lists.c	reading_next_relation_lists	304	319	関係作用	累積可能/閉列挙の区別を伴う同一役割集合	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_relation_nominal.c	reading_next_relation_nominal	161	174	関係作用	明示命名・展開・材質・描写・所属の名詞欄	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_next_relation_relative.c	reading_next_relation_relative	181	199	共通観測	関係節の欠落役割を原文から射影	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_next_relation_roles.c	reading_next_relation_roles	231	250	投影	開放語彙事象の役割gapと他参与者照合	—	—	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_relation_roles.c	reading_next_role_correction	255	286	投影	開放語彙事象の役割gapと他参与者照合	—	evidence_free	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_next_relation_structured.c	reading_next_relation_structured	294	303	共通観測	表/レコードの行主体・欄名・値の保持	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_nominal_relations.c	reading_nominal_relations	330	336	関係作用	所有者・関係・値の明示名詞関係と連鎖	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_numeric_truth.c	reading_numeric_truth	91	129	数量・時間	明示測定属性の数量同一/不一致	—	evidence_add	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_polar_frame.c	reading_polar_frame	225	245	関係作用	論理接続・逆比較・数量比較・明示節の肯否	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_polar_inference.c	reading_polar_inference	255	286	関係作用	文法構文の明示含意と原文証明付き射影	reading_broad_polar	evidence_add; evidence_free	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_polar_semantic_graph.c	reading_polar_semantic_graph	308	326	関係作用	明示二項関係・局所全称分類の関係グラフ	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_polar_verbframe.c	reading_polar_verbframe	130	147	共通観測	明示行為・分配述語の役割保存射影	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_quantity_reason.c	reading_quantity_reason	128	153	数量・時間	二つの既存読解数量根拠からの数値演算	—	evidence_add; evidence_free	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_quantity_reason.c	reading_count_enumeration	158	200	数量・時間	二つの既存読解数量根拠からの数値演算	—	evidence_add	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
+chat_quote_roles.c	reading_quote_roles	100	167	投影	発話主体・内容・受け手の問い合わせ	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_read_clause_views.c	reading_clause_views	172	209	共通観測	能受動・倒置・前置/関係節の別構文観測形	—	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_read_completeness.c	reading_raw_proof_valid	29	44	経路	観測不足と原文不足を区別した再照合	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_completeness.c	reading_raw_completion	45	62	経路	観測不足と原文不足を区別した再照合	reading_index_query; reading_registry_raw; reading_result_free	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_composition.c	reading_composition_query	326	334	関係作用	複数明示条件の主体集合交差/対応差分	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_read_dispatch.c	reading_modular_fallback	138	160	経路	補助読解調整・省略解釈の回答一致検査	reading_source_reference_alternatives	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_explanation.c	reading_explanation_query	220	229	関係作用	原因/目的/手段の質問座標照合	—	evidence_add	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_read_paraphrase.c	reading_lexical_alternatives	227	265	要求束縛	辞書語義照合候補と役割/時制/数/否定維持	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_query_projection.c	reading_query_projections	168	174	要求束縛	疑問表層形を同一要求座標の候補へ輸送	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_direct	157	159	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_advanced	160	162	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_extensions	164	166	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_later	167	169	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_next	171	173	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_raw_status	189	217	経路	全読解プロバイダー入口・順序・適用範囲	reading_raw_proof_valid	evidence_free; reading_raw_proof_valid	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_expanded	264	266	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_expanded_raw	267	269	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_raw	270	275	経路	全読解プロバイダー入口・順序・適用範囲	—	—	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_exp2	328	341	経路	全読解プロバイダー入口・順序・適用範囲	—	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_registry.c	reading_registry_exp3	364	376	経路	全読解プロバイダー入口・順序・適用範囲	—	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_read_report.c	reading_report_projection	176	203	投影	発話・認知・意図・感情の報告者/補文/否定	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_read_request_forms.c	reading_request_form	16	25	要求束縛	命令/確認/タグ疑問の正規化	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_request_forms.c	reading_request_projections	69	110	要求束縛	命令/確認/タグ疑問の正規化	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_retrieval.c	reading_retrieval_query	632	693	投影	既存資料索引から名詞/量/時/場所/行為等抽出	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_read_scope.c	reading_scope_acknowledgment	20	27	要求束縛	資料継続と別操作を要求・会話範囲で識別	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_scope.c	reading_scope_continuation	58	79	要求束縛	資料継続と別操作を要求・会話範囲で識別	reading_exp2_context_polar_scope; reading_exp_context_scope; reading_next_partial_scope	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_read_source_projection.c	reading_source_projection_query	186	214	共通観測	同一節/参与者の複数表面観測形	reading_broad_extract; reading_broad_polar; reading_explanation_query; reading_grounded_reason; reading_retrieval_query	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_read_wide_dispatch.c	reading_wide_fallback	109	195	経路	先行未応答時の追加資料照合	reading_discourse_alternatives; reading_discourse_reformulations; reading_next_partial_context; reading_query_projections; reading_raw_completion; reading_registry_advanced; reading_registry_extensions; reading_registry_later; reading_registry_next; reading_request_projections; reading_semantic_query_views; reading_source_projection_query	evidence_free	provider別再パースの縮小; 共有候補供給との非回帰比較	旧読解経路／共有frame直接出力未確認
+chat_reading.c	reading_index_free	26	31	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_free	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_result_free	32	32	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_focus	33	33	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_record	61	73	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_record_results	74	79	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_index_build	457	473	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_build	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_index_query	697	718	共通接続	資料index/履歴/読解入口・判断境界への接続	reading_value	evidence_add; evidence_free	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_polar_exact	817	879	共通接続	資料index/履歴/読解入口・判断境界への接続	—	evidence_add	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_span_query	1289	1397	共通接続	資料index/履歴/読解入口・判断境界への接続	reading_object_gap; reading_speech_gap	evidence_add	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_clause_projection	1436	1493	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_expanded_query	2763	2854	共通接続	資料index/履歴/読解入口・判断境界への接続	reading_dialogue_quote; reading_nominal_gap	evidence_add; evidence_free	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_anaphoric_candidates	3534	3584	共通接続	資料index/履歴/読解入口・判断境界への接続	reading_chain_query	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_reference_candidates	3588	3627	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_build; doc_graph_free; doc_graph_query	evidence_add; evidence_free	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_semantic_candidates	5306	5348	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_aux_polar_query; doc_graph_partial_query; reading_acronym_query; reading_anchored_role_query; reading_causal_edge; reading_chain_query; reading_choice_query; reading_clause_gap_query; reading_completion_event; reading_container_state; reading_document_query; reading_event_age; reading_factive_matrices; reading_feeling_state; reading_governed_content; reading_independent_matrices; reading_local_polar; reading_local_query; reading_measure_query; reading_named_description; reading_nominal_coordinate; reading_nominal_duration; reading_ownership; reading_presence_coordinate; reading_property_coordinate; reading_shared_matrices; reading_temporal_matrices; reading_temporal_role; reading_transfer_frame	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_extended_graph_query	5352	5371	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_anchor_query; doc_graph_auxiliary_roles; doc_graph_build_extended; doc_graph_nominal_relation_query; doc_graph_open_event; doc_graph_partial_query; doc_graph_query; doc_graph_relative_question; doc_graph_role_polar; doc_graph_semantic_roles; doc_graph_source_limited	evidence_free	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_abbreviation_query	5416	5450	共通接続	資料index/履歴/読解入口・判断境界への接続	doc_graph_anchor_query; doc_graph_build; doc_graph_free; doc_graph_query; doc_graph_role_polar; reading_abbreviation_original; reading_abbreviation_surface	evidence_add; evidence_free	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_object_role_mismatch	5454	5482	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_recent	5533	5551	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_question_reference	5775	5839	共通接続	資料index/履歴/読解入口・判断境界への接続	—	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reading.c	reading_resolve_question	5840	5879	共通接続	資料index/履歴/読解入口・判断境界への接続	reading_count_ellipsis; reading_elliptical	—	意味層への観測/要求/根拠ブリッジ; 既存決定入口維持	部分接続（既存経路維持、完全移行ではない）
+chat_reference_alignment.c	reading_reference_alignment	332	368	共通観測	資料/質問の参与者照応と既存肯否照合再投入	reading_broad_polar	evidence_add; evidence_free	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_semantic_polar.c	reading_semantic_polar	242	301	要求束縛	明示同一性/全語義一致による肯否再照合	—	evidence_add	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_semantic_query.c	reading_semantic_query_views	374	387	要求束縛	資料根拠を維持する等価疑問候補	—	—	原要求→共有request候補; 欠落role・参照帰属・原要求保持	旧読解経路／共有frame直接出力未確認
+chat_semantic_retrieval.c	reading_semantic_retrieval	414	465	投影	文書全域の語根/節/源span検索	—	evidence_add	共有request×graph→根拠候補; 質問gap/型/範囲保全	旧読解経路／共有frame直接出力未確認
+chat_source_continuity.c	reading_source_continuity	433	497	関係作用	資料内同一性/移動/授受/明示時系列の構成	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_source_reference.c	reading_source_reference_alternatives	408	431	共通観測	明示同格・命名・局所参照・関係節の問い射影	—	—	原文観測→共有frame; role/範囲/原文親索引を公開	旧読解経路／共有frame直接出力未確認
+chat_spatial_reason.c	reading_spatial_reason	714	737	関係作用	有向場所包含・居住合成・逆/対称・移動	—	—	共有graph作用; 同域・方向・肯否/否定/矛盾・親索引保持	旧読解経路／共有frame直接出力未確認
+chat_temporal_reason.c	reading_temporal_reason	574	602	数量・時間	明示時間順序辺・日付・事象照合	—	—	独立尺度/時点演算を保持し共有graphへ型・範囲・計算前提を接続	旧読解経路／共有frame直接出力未確認
