@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
+#include "chat_exp5_ref_private.h"
 
 /* Independent source/question reference alignment. Resolve candidate
  * participants through grammatical roles and explicit type observations,
@@ -365,4 +367,318 @@ bool reading_reference_alignment(const Knowledge*k,const char*body,const ReadInd
         if(ok)*polar=true;
     }
     return ok;
+}
+
+/* Source-continuity adapter. Original independent clause observations are
+ * replayed as role coordinates; no generated sentence is passed to a
+ * decision provider. The former local referent parser's types and the R5
+ * paragraph/barrier rules are reused. Identity witnesses are graph parents. */
+#define HC_MENTIONS 96u
+#define HC_WINDOW 3u
+typedef struct {
+    const char *name,*label;
+    size_t root,proof,unit;
+    unsigned type;
+    HmTime tense;
+    bool class_label;
+} HcMention;
+typedef struct {HcMention m[HC_MENTIONS];size_t n;bool limited;} HcWindow;
+static RaSpan hc_text(const char*s){return s?(RaSpan){s,s+strlen(s)}:(RaSpan){0};}
+static bool hc_equal(const char*a,const char*b){return a&&b&&ra_same(hc_text(a),hc_text(b));}
+static bool hc_location(size_t r){return r==HM_PLACE||r==HM_ORIGIN||r==HM_DESTINATION;}
+static bool hc_role(size_t r){return r==HM_SUBJECT||r==HM_OBJECT||r==HM_RECIPIENT||hc_location(r)||r==HM_INSTRUMENT;}
+/* Preposition belongs to the role, not to referent identity. */
+static const char*hc_entity(const char*raw){
+    if(!raw)return NULL;
+    RaText t=ra_text(hc_text(raw));if(t.n>1&&ra_prep(t.w))return t.w[1].s.a;
+    return raw;
+}
+static unsigned hc_type(const Knowledge*k,const char*name,size_t role){
+    RaSpan x=hc_text(name);if(ra_empty(x))return 0;
+    unsigned type=ra_type(k,x,hc_location(role)?RA_LOC:role==HM_SUBJECT?RA_SUB:role==HM_RECIPIENT?RA_REC:RA_OBJ);
+    /* R5's explicit lexical classes prevent capitalized common nouns
+       from turning into people just because they begin a sentence. */
+    R5Entity e=r5_entity(k,(NDSpan){x.a,x.z},(NDSpan){x.a,x.z});
+    if(e.valid){
+        if(e.type==EC_INANIMATE&&!(type&(RA_MALE|RA_FEMALE)))type=(type&~RA_PERSON)|RA_THING;
+        if(e.type==EC_HUMAN&&!(type&RA_PLACE))type=(type&~RA_THING)|RA_PERSON;
+        if(e.type==EC_PLURAL)type|=RA_PLURAL;
+        if(e.gender==1)type|=RA_MALE;
+        if(e.gender==2)type|=RA_FEMALE;
+    }
+    return type;
+}
+static bool hc_nominal(const char*name){
+    if(!name||!*name||strlen(name)>256||strpbrk(name,"\n;:!?()\""))return false;
+    RaText t=ra_text(hc_text(name));if(!t.n||t.n==RA_W||!ra_nominal(&t,0,t.n))return false;
+    if(ra_time(t.w)||RA_IS(t.w,"i","me","you","we","us","someone","something","anyone","anything","nothing","nobody","there"))return false;
+    return !ra_ref_span(hc_text(name));
+}
+static bool hc_indef(const char*s){RaText t=ra_text(hc_text(s));return t.n&&RA_IS(t.w,"a","an","some","another");}
+static bool hc_definite(const char*s){RaText t=ra_text(hc_text(s));return t.n>1&&RA_IS(t.w,"the","this","that","these","those");}
+static bool hc_name(const char*s){RaText t=ra_text(hc_text(s));return t.n&&t.w[0].cap&&!ra_det(t.w);}
+static void hc_prune(HcWindow*w,size_t unit){
+    size_t n=0;for(size_t j=0;j<w->n;j++)if(unit-w->m[j].unit<=HC_WINDOW)w->m[n++]=w->m[j];w->n=n;
+}
+static bool hc_push(HcWindow*w,HcMention m){
+    if(!m.name||!m.label||!m.type)return true;
+    for(size_t j=0;j<w->n;j++)if(w->m[j].root==m.root&&w->m[j].class_label==m.class_label&&hc_equal(w->m[j].label,m.label)){
+        if(m.unit>=w->m[j].unit)w->m[j]=m;
+        return true;
+    }
+    if(w->n==HC_MENTIONS){w->limited=true;return true;}
+    w->m[w->n++]=m;return true;
+}
+static bool hc_compatible(unsigned ref,unsigned type){
+    if(ref==RA_PLACE)return (type&RA_PLACE)!=0;
+    if((ref&(RA_MALE|RA_FEMALE))&&(type&(RA_MALE|RA_FEMALE))==(RA_MALE|RA_FEMALE))return false;
+    return ra_match_type(ref,type);
+}
+/* Preserve ambiguity of two separate introductions even when their labels
+   match; repeated mention of one known identity is not another candidate. */
+static const HcMention*hc_unique(const HcWindow*w,const char*label,unsigned ref,HmTime tense,size_t exclude){
+    if(w->limited)return NULL;
+    const HcMention*found=NULL;
+    for(size_t j=0;j<w->n;j++){
+        const HcMention*m=w->m+j;
+        if(m->root==exclude)continue;
+        if(ref){if(m->class_label||!hc_compatible(ref,m->type))continue;}
+        else if(!hc_equal(label,m->label)||(m->class_label&&tense!=HM_TENSE_ANY&&m->tense!=HM_TENSE_ANY&&tense!=m->tense))continue;
+        if(found&&found->root!=m->root)return NULL;
+        if(!found||m->unit>found->unit)found=m;
+    }
+    return found;
+}
+static size_t hc_mention_root(const HcWindow*w,const char*label){
+    if(!hc_name(label))return SIZE_MAX;
+    const HcMention*m=hc_unique(w,label,0,HM_TENSE_ANY,SIZE_MAX);return m?m->root:SIZE_MAX;
+}
+static bool hc_plain(const HmFrame*f){
+    return f->predicate&&f->scope==HM_ASSERT&&!f->speech&&!f->qualifier&&!f->modal&&!f->japanese&&
+        (f->relation==HM_PREDICATE||f->relation==HM_PROPERTY||f->relation==HM_STATE||f->relation==HM_CLASS||f->relation==HM_EQUAL||f->relation==HM_TRANSFER);
+}
+
+typedef struct {char*value;const HcMention*m;unsigned ref;bool ambiguous,possessive,failed;} HcBinding;
+static HcBinding hc_bind(const HcWindow*w,const char*raw,HmTime tense,size_t exclude){
+    HcBinding b={0};const char*entity=hc_entity(raw);
+    if(!entity)return b;
+    RaText t=ra_text(hc_text(entity));if(!t.n)return b;
+    unsigned ref=0;bool possessive=false;
+    if(t.n==1&&RA_IS(t.w,"he","she","it","they","him","her","them"))ref=ra_ref(t.w);
+    else if(t.n==1&&ra_eq(t.w,"there"))ref=RA_PLACE;
+    else if(t.n>1&&ra_poss(t.w)){ref=ra_ref(t.w);possessive=true;}
+    b.ref=ref;b.possessive=possessive;
+    if(possessive)exclude=SIZE_MAX; /* owner may be the current actor */
+    if(ref){b.m=hc_unique(w,NULL,ref,tense,exclude);b.ambiguous=!b.m;}
+    else if(hc_definite(entity))b.m=hc_unique(w,entity,0,tense,SIZE_MAX);
+    if(!b.m)return b;
+    if(!ref&&hc_equal(entity,b.m->name))return b; /* same referent, keep literal surface */
+    ChatBuf buf={0};bool ok=cb_addn(&buf,raw,(size_t)(entity-raw))&&cb_add(&buf,b.m->name);
+    if(ok&&possessive)ok=cb_add(&buf,"'s")&&cb_add(&buf,t.w[0].s.z);
+    if(!ok){free(buf.s);return (HcBinding){.failed=true};}
+    b.value=cb_take(&buf);return b;
+}
+static bool hc_class(const Knowledge*k,const HmFrame*f){
+    const char*x=f->role[HM_OBJECT];if(!x||!hc_indef(x)||!hc_nominal(x))return false;
+    if(f->relation==HM_CLASS)return true;
+    if(!chat_equal(f->predicate,"be"))return false;
+    RaText t=ra_text(hc_text(x));if(t.n<2)return false;
+    LexSenses ls={0};return hc_type(k,x,HM_OBJECT)&RA_PERSON||
+        (k->lexicon&&lexicon_nominal_senses(k->lexicon,t.w[t.n-1].key,LEX_EN,&ls)&&ls.n&&!ls.limited);
+}
+/* One exact current source observation plus one or more antecedent parents.
+   The support node itself is not a new factual claim. */
+static bool hc_derive(HmGraph*g,const HmFrame*f,size_t raw,HcBinding bind[HM_ROLES],size_t*result){
+    size_t a=SIZE_MAX,start=g->v[raw].source_offset;
+    HmFrame bundle={.predicate="source-reference-support",.qualifier="source-reference-support",.relation=HM_PROPERTY,.scope=HM_ASSERT};
+    for(size_t r=0;r<HM_ROLES;r++){
+        if(!bind[r].value||!bind[r].m)continue;
+        size_t p=bind[r].m->proof;if(p>=g->n||!g->v[p].source_positioned)return true;
+        if(g->v[p].source_offset<start)start=g->v[p].source_offset;
+        if(a==SIZE_MAX)a=p;
+        else if(a!=p){
+            /* Bundle existing source proofs without treating a pronoun as
+               a global equality relation usable elsewhere. */
+            bundle.source=g->v[p].source;
+            size_t old=g->n;if(!hm_graph_derive(g,&bundle,a,p))return false;
+            if(g->n<=old)return true;
+            a=g->n-1;
+        }
+    }
+    if(a==SIZE_MAX)return true;
+    HmFrame x=*f;x.projection=true;x.derived=true;x.parent[0]=raw;x.parent[1]=a;x.source_offset=start;x.source_positioned=true;
+    for(size_t r=0;r<HM_ROLES;r++)if(bind[r].value)x.role[r]=bind[r].value;
+    size_t end=g->v[raw].source_offset+strlen(g->v[raw].source);
+    if(end<start||end-start>8192)return true;
+    x.source=chat_slice(g->body+start,end-start);if(!x.source)return false;
+    bool ok=hm_graph_add(g,&x);if(ok)*result=hm_graph_locate(g,&x);
+    free(x.source);return ok;
+}
+static bool hc_collect(const Knowledge*k,HcWindow*current,const HcWindow*prior,const HmGraph*g,size_t idx,size_t unit,HcBinding bind[HM_ROLES]){
+    if(idx>=g->n)return true;
+    const HmFrame*f=g->v+idx;if(f->negative)return true;
+    bool cls=hc_class(k,f);size_t subject_root=SIZE_MAX;unsigned subject_type=0;
+    const char*subject_name=NULL;
+    for(size_t r=0;r<HM_ROLES;r++){
+        if(!hc_role(r)||(r==HM_OBJECT&&chat_equal(f->predicate,"be")))continue;
+        const char*surface=hc_entity(f->role[r]);if(!hc_nominal(surface))continue;
+        unsigned ty=hc_type(k,surface,r);if(!ty||ty&RA_TIME)continue;
+        size_t root=idx*HM_ROLES+r;const char*name=surface;
+        if(bind[r].m&&!bind[r].possessive){
+            root=bind[r].m->root;name=bind[r].m->name;ty=bind[r].m->type;
+            /* A uniquely resolved explicit pronoun is itself a local
+               type observation. Refine ambiguous lexical senses instead
+               of letting "it" become the subject of a later "she". */
+            if(bind[r].ref==RA_THING)ty=(ty&~(RA_PERSON|RA_MALE|RA_FEMALE))|RA_THING;
+            else if(bind[r].ref&RA_PERSON)ty=(ty&~RA_THING)|bind[r].ref;
+            else if(bind[r].ref&RA_PLURAL)ty|=RA_PLURAL;
+        }
+        else if(!hc_indef(surface)){
+            size_t known=hc_mention_root(prior,surface);if(known!=SIZE_MAX){root=known;const HcMention*found=hc_unique(prior,surface,0,HM_TENSE_ANY,SIZE_MAX);if(found){name=found->name;ty|=found->type;}}
+        }
+        if(r==HM_SUBJECT&&cls)ty|=hc_type(k,f->role[HM_OBJECT],HM_OBJECT);
+        HcMention m={name,surface,root,idx,unit,ty,f->tense,false};
+        if(!hc_push(current,m))return false;
+        if(r==HM_SUBJECT){subject_root=root;subject_type=ty;subject_name=name;}
+    }
+    if(cls&&subject_name&&subject_root!=SIZE_MAX){
+        HcMention alias={subject_name,f->role[HM_OBJECT],subject_root,idx,unit,subject_type,f->tense,true};
+        if(!hc_push(current,alias))return false;
+    }
+    return true;
+}
+
+static bool hc_text_equal(const char*a,const char*b){return a&&b?chat_equal(a,b):a==b;}
+static bool hc_same_frame(const HmFrame*a,const HmFrame*b){
+    if(!chat_equal(a->predicate,b->predicate)||a->tense!=b->tense||a->scope!=b->scope||a->negative!=b->negative||
+       a->speech!=b->speech||a->aspect!=b->aspect||a->relation!=b->relation||a->projection!=b->projection||a->dative!=b->dative||
+       a->complement!=b->complement||a->multiple_roles!=b->multiple_roles||a->japanese!=b->japanese||
+       !hc_text_equal(a->action,b->action)||!hc_text_equal(a->modal,b->modal)||!hc_text_equal(a->qualifier,b->qualifier)||
+       !hc_text_equal(a->alias,b->alias)||!hc_text_equal(a->relative_head,b->relative_head)||!hc_text_equal(a->relative_full,b->relative_full))return false;
+    for(size_t r=0;r<HM_ROLES;r++)if(!((!a->role[r]&&!b->role[r])||chat_equal(a->role[r],b->role[r])))return false;
+    return true;
+}
+static bool hc_raw(HmGraph*g,const HmFrame*f,NDSpan s,const char*copy,size_t limit,size_t*out){
+    *out=SIZE_MAX;
+    /* Reuse an existing exact source frame wherever its location is fixed,
+       otherwise publish the independent original sentence's observation. */
+    for(size_t j=0;j<limit;j++){
+        HmFrame*x=g->v+j;if(x->derived||x->projection||!x->source||!hc_same_frame(f,x))continue;
+        size_t len=strlen(x->source);const char*p=strstr(s.a,x->source);
+        if(!p||p>=s.z||len>(size_t)(s.z-p))continue;
+        if(x->source_positioned&&x->source_offset!=(size_t)(p-g->body))continue;
+        if(!x->source_positioned){
+            const char*first=strstr(g->body,x->source);
+            if(first!=p||strstr(p+1,x->source))continue;
+            x->source_offset=(size_t)(p-g->body);x->source_positioned=true;
+        }
+        *out=j;return true;
+    }
+    HmFrame x=*f;x.source=(char*)copy;x.source_positioned=true;x.source_offset=(size_t)(s.a-g->body);
+    if(!hm_graph_add(g,&x))return false;
+    *out=hm_graph_locate(g,&x);return true;
+}
+static bool hc_quote_next(const char**cursor,const char*end,NDSpan*out){
+    const char*p=*cursor;
+    while(p<end){
+        size_t width=0;const char*close=NULL;
+        if(*p=='"'){width=1;close="\"";}
+        else if(end-p>=3&&!strncmp(p,"“",3)){width=3;close="”";}
+        else if(end-p>=3&&!strncmp(p,"‘",3)){width=3;close="’";}
+        else if(end-p>=3&&!strncmp(p,"「",3)){width=3;close="」";}
+        if(width){const char*z=strstr(p+width,close);z=z?z+strlen(close):end;*out=(NDSpan){p,z};*cursor=z;return true;}
+        p++;
+    }
+    *cursor=end;return false;
+}
+static bool hc_quarantine(HmGraph*g,size_t before){
+    for(size_t j=0;j<before;j++){
+        HmFrame*f=g->v+j;
+        if(!f->projection||f->derived||f->source_positioned||f->japanese||!f->action||!f->source||!strchr(f->source,'\n')||strstr(g->body,f->source))continue;
+        /* The compatibility DocGraph parser generates cross-sentence
+           role-replacement views. Its old pronoun heuristic alone is not
+           a witness. Retain these coordinates for observation/audit, but
+           exclude them from bare assertion projection. */
+        ChatBuf q={0};bool ok=cb_add(&q,"unverified-source-reference");
+        if(ok&&f->qualifier)ok=cb_add(&q,": ")&&cb_add(&q,f->qualifier);
+        if(!ok){free(q.s);return false;}free(f->qualifier);f->qualifier=cb_take(&q);
+    }
+    return true;
+}
+bool hm_expand_source_continuity(const Knowledge*k,HmGraph*g){
+    if(!k||!g||!g->body)return false;
+    size_t before=g->n;const char*body=g->body,*end=body+strlen(body),*p=body,*qp=body;
+    if(!chat_ascii_word_match(body,"he")&&!chat_ascii_word_match(body,"she")&&!chat_ascii_word_match(body,"it")&&
+       !chat_ascii_word_match(body,"they")&&!chat_ascii_word_match(body,"him")&&!chat_ascii_word_match(body,"her")&&
+       !chat_ascii_word_match(body,"them")&&!chat_ascii_word_match(body,"his")&&!chat_ascii_word_match(body,"its")&&
+       !chat_ascii_word_match(body,"their")&&!chat_ascii_word_match(body,"there")&&!chat_ascii_word_match(body,"the"))return true;
+    HcWindow prior={0};NDSpan s={0},prev={0},quote={0};bool quoted=hc_quote_next(&qp,end,&quote),ok=true;size_t unit=0;
+    while(ok&&nd_next_sentence(&p,end,&s)){
+        if(++unit>RA_S)break;
+        if(prev.a&&!r5_same_paragraph(prev,s))prior=(HcWindow){0};
+        prev=s;hc_prune(&prior,unit);
+        while(quoted&&quote.z<=s.a)quoted=hc_quote_next(&qp,end,&quote);
+        if((quoted&&quote.a<s.z&&s.a<quote.z)||s.z-s.a>1800||!r5_assertive(s)){prior=(HcWindow){0};continue;}
+        char*copy=nd_slice(s);if(!copy)return false;
+        DocGraph*d=NULL;HmGraph local={.body=copy};
+        ok=doc_graph_build(k,copy,&d)&&hm_observe_docgraph(d,&local);doc_graph_free(d);
+        HcWindow current={0};bool barrier=!local.n||local.limited,plain_seen=false,only_views=local.n&& !local.limited;
+        for(size_t j=0;j<local.n&&ok;j++){
+            HmFrame f=local.v[j];if(!hc_plain(&f)||f.projection||f.derived||!f.role[HM_SUBJECT]){
+                if(!(hc_plain(&f)&&f.projection&&!f.negative))only_views=false;
+                barrier=true;continue;
+            }
+            plain_seen=true;only_views=false;
+            size_t raw=SIZE_MAX;ok=hc_raw(g,&f,s,copy,before,&raw);if(!ok||raw==SIZE_MAX){barrier=true;break;}
+            HcBinding bind[HM_ROLES]={0};size_t actor=SIZE_MAX,result=raw;bool unresolved=false,changed=false;
+            for(size_t r=0;r<HM_ROLES;r++)if(hc_role(r)){
+                bind[r]=hc_bind(&prior,f.role[r],f.tense,r==HM_SUBJECT?SIZE_MAX:actor);
+                if(bind[r].failed)ok=false;
+                if(r==HM_SUBJECT){if(bind[r].m)actor=bind[r].m->root;else actor=hc_mention_root(&prior,hc_entity(f.role[r]));}
+            }
+            /* Non-reflexive argument and actor cannot be one referent.
+               A uniquely bound argument can disambiguate an otherwise
+               ambiguous actor through this relation, not textual recency. */
+            if(bind[HM_SUBJECT].ambiguous&&bind[HM_SUBJECT].ref){
+                for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive){
+                    HcBinding actor_bind=hc_bind(&prior,f.role[HM_SUBJECT],f.tense,bind[r].m->root);
+                    if(actor_bind.failed){ok=false;break;}
+                    if(actor_bind.m){bind[HM_SUBJECT]=actor_bind;break;}
+                    free(actor_bind.value);
+                }
+            }
+            if(bind[HM_SUBJECT].m){
+                size_t selected=bind[HM_SUBJECT].m->root;
+                for(size_t r=HM_OBJECT;r<HM_ROLES;r++)if(hc_role(r)&&bind[r].m&&bind[r].ref&&!bind[r].possessive&&bind[r].m->root==selected){
+                    free(bind[r].value);bind[r]=hc_bind(&prior,f.role[r],f.tense,selected);if(bind[r].failed)ok=false;
+                }
+            }
+            for(size_t r=0;r<HM_ROLES;r++){if(bind[r].ambiguous)unresolved=true;if(bind[r].value)changed=true;}
+            if(!unresolved&&changed&&ok){result=SIZE_MAX;ok=hc_derive(g,&f,raw,bind,&result);}
+            if(!unresolved&&result!=SIZE_MAX&&ok)ok=hc_collect(k,&current,&prior,g,result,unit,bind);
+            else barrier=true;
+            if(f.negative)barrier=true;
+            for(size_t r=0;r<HM_ROLES;r++)free(bind[r].value);
+        }
+        /* A restrictive relative observation can be the only explicit
+           finite source view. Reuse its exact original position, rather
+           than treating the enclosing noun string as an atomic entity. */
+        if(!plain_seen&&only_views&&ok){
+            for(size_t j=0;j<before&&ok;j++){
+                const HmFrame*f=g->v+j;
+                if(!hc_plain(f)||!f->projection||f->derived||f->negative||!f->source_positioned||
+                   f->source_offset!=(size_t)(s.a-g->body)||strlen(f->source)>(size_t)(s.z-s.a))continue;
+                HcBinding empty[HM_ROLES]={0};ok=hc_collect(k,&current,&prior,g,j,unit,empty);
+            }
+            if(current.n)barrier=false;
+        }
+        hm_graph_free(&local);free(copy);
+        if(barrier||current.limited){prior=(HcWindow){0};continue;}
+        for(size_t j=0;j<current.n&&ok;j++){
+            for(size_t z=0;z<prior.n;z++)if(prior.m[z].root==current.m[j].root)prior.m[z].type=current.m[j].type;
+            ok=hc_push(&prior,current.m[j]);
+        }
+        if(prior.limited)prior=(HcWindow){0};
+    }
+    return ok&&hc_quarantine(g,before);
 }

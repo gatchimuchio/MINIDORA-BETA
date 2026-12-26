@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp2_extract_private.h"
+#include "chat_hds_meaning.h"
 
 /* Explicit coordinated action lists. An omitted coordinate subject
  * inherits the asserted agent of the preceding action only inside a
@@ -79,4 +80,18 @@ bool reading_exp2_extract_actions(const Knowledge*k,const char*body,const ReadIn
         free(prior_action);prior_action=value;prior=x;prior_n=a.n;
     }
     free(prior_action);return nrx_finish(&p,out,"reading-expanded-actions-v2");
+}
+
+
+/* The existing enumeration grammar supplies the requested count and
+   action/participant relation to the common operation. */
+bool hm_explicit_action_request(const Knowledge*k,const char*q,char**actor,
+                                HmTime*time,unsigned*aspect,bool*affected,size_t*count){
+    EaQuery a={0};*actor=NULL;*count=0;
+    if(!ea_parse(k,q,&a)||!a.count)return true;
+    *actor=chat_slice(a.t.w[a.actor.a].a,(size_t)(a.t.w[a.actor.z-1].z-a.t.w[a.actor.a].a));
+    if(!*actor)return false;
+    *count=a.count;*time=a.past?HM_PAST:HM_PRESENT;
+    *aspect=a.kind==EA_PROGRESS?HM_PROGRESS:0u;*affected=a.kind==EA_AFFECTED;
+    return true;
 }

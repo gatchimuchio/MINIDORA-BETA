@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_next_discourse.h"
+#include "chat_hds_meaning.h"
 
 /* 主体を含む明示述語・心理／知覚内容・状態変化の座標。
  * 事象の実行、欲求、意図、認識、発話、反応を同一視しない。
@@ -306,4 +307,127 @@ bool reading_next_discourse_activity(const Knowledge*k,const char*body,const Rea
     char*v=nd_slice(selected.value),*d=nd_slice(selected.proof);
     bool ok=v&&d&&evidence_add(out,v,"提示資料の主体・作用・内容・条件の述語座標",d,"reading-next-discourse-activity-v1");
     free(v);free(d);return ok;
+}
+
+
+/* Matrix action and content projection from the shared meaning graph.
+ * The old question grammar preserves actor, tense, action sort and
+ * adjunct. An occurrence is not a competing truth claim merely because
+ * another action by the same actor occurred as well. */
+bool hm_explicit_action_request(const Knowledge*,const char*,char**,HmTime*,unsigned*,bool*,size_t*);
+#define HA_CAP 64u
+typedef struct {const HmFrame*f;const char*value;size_t offset;char*owned;} HaItem;
+static bool ha_same_event(const HmFrame*a,const HmFrame*b){
+    if(!hm_same(a->predicate,b->predicate)||a->tense!=b->tense||
+       a->scope!=b->scope||a->aspect!=b->aspect)return false;
+    for(size_t r=0;r<HM_ROLES;r++)
+        if(a->role[r]&&b->role[r]&&!hm_same(a->role[r],b->role[r]))return false;
+    return true;
+}
+static bool ha_plain(const HmGraph*g,const HmFrame*f){
+    return f->predicate&&f->relation==HM_PREDICATE&&f->scope==HM_ASSERT&&
+      (!f->speech||(chat_equal(f->predicate,"write")&&!f->role[HM_COMPLEMENT]&&f->role[HM_OBJECT]))&&
+      !f->modal&&!f->qualifier&&!f->japanese&&f->source&&
+      hm_source_valid(g->body,f->source)&&(!f->derived||f->projection);
+}
+static bool ha_opposed(const HmGraph*g,const HmFrame*f){
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(x->negative&&ha_plain(g,x)&&hm_same(x->role[HM_SUBJECT],f->role[HM_SUBJECT])&&
+           ha_same_event(f,x))return true;
+    }
+    return false;
+}
+static bool ha_qualifier(const HmFrame*f,const char*q){
+    if(!q)return true;
+    static const HmRole slots[]={HM_TIME,HM_PLACE,HM_CAUSE,HM_MANNER};
+    for(size_t i=0;i<sizeof slots/sizeof *slots;i++)
+        if(f->role[slots[i]]&&hm_same(f->role[slots[i]],q))return true;
+    return false;
+}
+static bool ha_position(const HmGraph*g,const HmFrame*f,const char*v,size_t*out){
+    /* For derived observations the exact operation may occur in a later
+       proof segment. Do not order it by the earlier antecedent's mention. */
+    const char*p=strstr(f->source,v);if(!p)return false;
+    if(f->source_positioned){*out=f->source_offset+(size_t)(p-f->source);return true;}
+    const char*one=strstr(g->body,f->source);
+    if(one&&!strstr(one+1,f->source)){*out=(size_t)(one-g->body)+(size_t)(p-f->source);return true;}
+    one=strstr(g->body,v);
+    if(one&&!strstr(one+1,v)){*out=(size_t)(one-g->body);return true;}
+    return false;
+}
+static bool ha_emit(const HmGraph*g,HaItem*a,size_t n,Evidence*out,const char*version){
+    for(size_t j=1;j<n;j++){
+        HaItem x=a[j];size_t i=j;
+        while(i&&a[i-1].offset>x.offset){a[i]=a[i-1];i--;}
+        a[i]=x;
+    }
+    ChatBuf value={0},proof={0};bool ok=true;
+    for(size_t j=0;j<n&&ok;j++){
+        if(j)ok=cb_add(&value,"; ");
+        if(ok)ok=cb_add(&value,a[j].value);
+        bool seen=false;for(size_t h=0;h<j;h++)if(!strcmp(a[h].f->source,a[j].f->source))seen=true;
+        if(ok&&!seen){
+            if(proof.n)ok=cb_add(&proof,"\n");
+            if(ok)ok=cb_add(&proof,a[j].f->source);
+        }
+    }
+    if(ok&&value.s&&proof.s&&hm_source_valid(g->body,proof.s))
+        ok=evidence_add(out,value.s,"提示資料（同一主体の独立作用・原文発生座標）",proof.s,version);
+    free(value.s);free(proof.s);return ok;
+}
+bool hm_activity_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!q||!out||out->n||!polar)return false;
+    *polar=false;if(g->limited)return true;
+    char*actor=NULL,*qual=NULL;HmTime time=HM_TENSE_ANY;unsigned aspect=0;bool affected=false;size_t count=0;
+    bool ok=hm_explicit_action_request(k,q,&actor,&time,&aspect,&affected,&count);
+    if(!ok)return false;
+    if(!count){
+        NdActQuery ask={0};if(!nda_act_parse(k,q,&ask))return true;
+        if(ask.mode!=NDACT_ACTION&&ask.mode!=NDACT_PROGRESS&&ask.mode!=NDACT_AFFECTED)return true;
+        actor=nd_slice(ask.who);qual=ask.qualifier.a?nd_slice(ask.qualifier):NULL;
+        if(!actor||(ask.qualifier.a&&!qual)){free(actor);free(qual);return false;}
+        time=ask.tense==NDACT_PAST?HM_PAST:HM_PRESENT;
+        aspect=ask.mode==NDACT_PROGRESS?HM_PROGRESS:0u;affected=ask.mode==NDACT_AFFECTED;
+        /* A singular unspecified affected-event question may be
+           ambiguous between independent occurrences. A counted
+           affected-event request above explicitly asks for a set. */
+        if(affected){free(actor);free(qual);return true;}
+    }
+    HaItem a[HA_CAP];size_t n=0;bool incomplete=false;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(!ha_plain(g,f)||f->negative||f->tense!=time||!ha_qualifier(f,qual))continue;
+        if(nda_act_report(f->predicate)||ND_IS(f->predicate,"be","have","own","belong","seem","appear"))continue;
+        bool subject=f->role[HM_SUBJECT]&&hm_same(actor,f->role[HM_SUBJECT]);
+        bool object=affected&&f->role[HM_OBJECT]&&hm_same(actor,f->role[HM_OBJECT]);
+        if(affected){
+            if(!nda_act_change(f->predicate)||(!subject&&!object)||
+               (subject&&!object&&!(f->aspect&HM_PASSIVE)&&f->role[HM_OBJECT]))continue;
+        }else if(!subject||f->aspect!=aspect)continue;
+        if(ha_opposed(g,f)){incomplete=true;break;}
+        /* In the affected-object operation retain the actual acting
+           subject in the reported surface; never imply the patient acted. */
+        const char*v=f->action;
+        if(!v||!*v||strchr(v,'\n')){incomplete=true;break;}
+        size_t offset=0;if(!ha_position(g,f,v,&offset)){incomplete=true;break;}
+        char*owned=NULL;
+        if(affected){
+            if(!f->role[HM_SUBJECT]){incomplete=true;break;}
+            ChatBuf b={0};ok=cb_fmt(&b,"%s %s",f->role[HM_SUBJECT],v);
+            if(!ok){free(b.s);break;}
+            owned=cb_take(&b);if(!owned){ok=false;break;}v=owned;
+        }
+        bool duplicate=false;
+        for(size_t h=0;h<n;h++)if(chat_equal(a[h].value,v)&&a[h].offset==offset)duplicate=true;
+        if(duplicate){free(owned);continue;}
+        if(n==HA_CAP){free(owned);incomplete=true;break;}
+        a[n++]=(HaItem){f,v,offset,owned};
+    }
+    /* Unknown/unobserved actions are not counted as a complete set. A
+       single action already has a direct meaning projection; this
+       operator provides the distinct collection, with source order. */
+    if(ok&&!incomplete&&n>=2&&(!count||count==n))ok=ha_emit(g,a,n,out,"hds-activity-collection-v1");
+    for(size_t j=0;j<n;j++)free(a[j].owned);
+    free(actor);free(qual);return ok;
 }

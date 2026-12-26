@@ -263,3 +263,157 @@ overflow:
     for(size_t j=0;j<n;j++){free(out[j]);out[j]=NULL;}
     return 0;
 }
+
+#include "chat_hds_meaning.h"
+/* Role-local lexical mapping. A shared synset is not enough: every
+ * observed head sense must belong to the requested noun's senses.
+ * Retain all modifiers, determiner, number and non-nominal coordinates. */
+static bool lp_hm_exact(const char*a,const char*b){
+    return a&&b?chat_equal(a,b):a==b;
+}
+static bool lp_hm_senses_subset(const Knowledge*k,const char*actual,const char*requested,unsigned pos){
+    LexSenses a={0},b={0};
+    if(!k->lexicon)return false;
+    bool ok=pos==LEX_NOUN?(lexicon_nominal_senses(k->lexicon,actual,LEX_EN,&a)&&lexicon_nominal_senses(k->lexicon,requested,LEX_EN,&b)):
+        (lexicon_senses(k->lexicon,actual,LEX_EN,pos,&a)&&lexicon_senses(k->lexicon,requested,LEX_EN,pos,&b));
+    if(!ok||!a.n||!b.n||a.limited||b.limited)return false;
+    for(size_t j=0;j<a.n;j++){
+        bool same=false;for(size_t z=0;z<b.n;z++)if(a.id[j]==b.id[z])same=true;
+        if(!same)return false;
+    }
+    return true;
+}
+static bool lp_hm_nominal(const Knowledge*k,const char*actual,const char*requested){
+    if(!actual||!requested||strpbrk(actual,"\r\n,;:!?()[]\"")||strpbrk(requested,"\r\n,;:!?()[]\""))return false;
+    LPWord a[LP_QWORDS],b[LP_QWORDS];size_t n=0,m=0;
+    if(!lp_tokenize(actual,a,LP_QWORDS,&n)||!lp_tokenize(requested,b,LP_QWORDS,&m)||
+        !n||n!=m)return false;
+    for(size_t j=0;j+1<n;j++)if(!lp_eq(a[j].key,b[j].key)||!*a[j].key)return false;
+    const LPWord*x=a+n-1,*y=b+n-1;
+    size_t prefix=(size_t)(x->a-actual);
+    if(prefix!=(size_t)(y->a-requested))return false;
+    for(size_t j=0;j<prefix;j++)if(tolower((unsigned char)actual[j])!=tolower((unsigned char)requested[j]))return false;
+    if(x->cap||y->cap||x->stop||y->stop||x->num||y->num||!lp_word(x->key)||!lp_word(y->key)||
+        lp_eq(x->key,y->key)||lexical_nominal_plural(x->key)!=lexical_nominal_plural(y->key))return false;
+    return lp_hm_senses_subset(k,x->key,y->key,LEX_NOUN);
+}
+static bool lp_hm_shape(const HmRequest*q,const HmFrame*f){
+    const HmFrame*x=&q->frame;
+    return !q->polar&&!q->open&&!q->edge_query&&!q->count&&!q->measure&&q->ask>=0&&q->ask<HM_ROLES&&
+        x->scope==HM_ASSERT&&!x->negative&&!x->speech&&!x->japanese&&!x->qualifier&&!x->modal&&!x->multiple_roles&&
+        f->scope==x->scope&&f->relation==x->relation&&f->tense==x->tense&&f->aspect==x->aspect&&
+        f->negative==x->negative&&f->japanese==x->japanese&&!f->speech&&!f->qualifier&&!f->modal&&
+        f->complement==x->complement&&!f->multiple_roles&&f->role[q->ask];
+}
+static bool lp_hm_nominal_role(size_t r){
+    return r==HM_SUBJECT||r==HM_OBJECT||r==HM_RECIPIENT||r==HM_ORIGIN||r==HM_DESTINATION||r==HM_INSTRUMENT;
+}
+/* Agent-nominal labels name the same explicit creation achievement.
+ * This finite lexical relation is not a generalized stemmer: e.g. owner,
+ * manager and former director need a separate temporal relation and are
+ * deliberately absent. Keep every original non-gap argument. */
+typedef struct {const char*nominal,*verb;bool entails_completed;} LpAgent;
+static const LpAgent lp_agents[]={
+    {"inventor","invent",true},{"author","write",true},{"founder","found",true},{"composer","compose",true},
+    {"designer","design",false},{"builder","build",false},{"creator","create",true},{"discoverer","discover",true},
+    {"illustrator","illustrate",false},{"translator","translate",false}
+};
+static bool lp_hm_only(const HmFrame*f,int role){
+    for(size_t r=0;r<HM_ROLES;r++)if((int)r!=role&&f->role[r])return false;
+    return true;
+}
+static bool lp_hm_negated(const HmGraph*g,const HmFrame*f){
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(!x->negative||x->scope!=HM_ASSERT||x->modal||x->qualifier||x->speech!=f->speech||
+            x->relation!=f->relation||x->tense!=f->tense||x->aspect!=f->aspect||
+            !chat_equal(x->predicate,f->predicate))continue;
+        bool match=true;
+        for(size_t z=0;z<HM_ROLES;z++)if(x->role[z]&&!lp_hm_exact(x->role[z],f->role[z]))match=false;
+        if(match&&x->role[HM_SUBJECT])return true;
+    }
+    return false;
+}
+static bool lp_hm_opposed_attribution(const HmGraph*g,const HmFrame*f,const LpAgent*t,bool nominal){
+    const char*owner=f->role[nominal?HM_OBJECT:HM_SUBJECT],*agent=f->role[nominal?HM_SUBJECT:HM_OBJECT];
+    if(lp_hm_negated(g,f))return true;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*x=g->v+j;
+        if(!x->negative||x->scope!=HM_ASSERT||x->qualifier||x->modal||x->aspect)continue;
+        bool atomic=true;
+        for(size_t z=0;z<HM_ROLES;z++)if(z!=HM_SUBJECT&&z!=HM_OBJECT&&x->role[z])atomic=false;
+        if(!atomic)continue;
+        if(nominal&&x->relation==HM_PROPERTY&&chat_equal(x->predicate,t->nominal)&&
+            lp_hm_exact(x->role[HM_SUBJECT],owner)&&lp_hm_exact(x->role[HM_OBJECT],agent))return true;
+        if(!nominal&&x->relation==HM_PREDICATE&&x->tense==HM_PAST&&chat_equal(x->predicate,t->verb)&&
+            lp_hm_exact(x->role[HM_OBJECT],owner)&&lp_hm_exact(x->role[HM_SUBJECT],agent))return true;
+    }
+    return false;
+}
+static bool lp_hm_achievement(const HmRequest*q,const HmGraph*g,HmRequests*out,bool*blocked){
+    const HmFrame*x=&q->frame;
+    if(q->polar||q->open||q->edge_query||q->count||q->measure||x->negative||x->scope!=HM_ASSERT||
+        x->aspect||x->complement||x->multiple_roles||x->qualifier||x->modal||x->speech||x->japanese)return true;
+    for(size_t a=0;a<sizeof lp_agents/sizeof*lp_agents;a++){
+        const LpAgent*t=lp_agents+a;
+        bool nominal=x->relation==HM_PROPERTY&&q->ask==HM_OBJECT&&lp_hm_only(x,HM_SUBJECT)&&x->role[HM_SUBJECT]&&chat_equal(x->predicate,t->nominal);
+        bool verbal=t->entails_completed&&x->relation==HM_PREDICATE&&q->ask==HM_SUBJECT&&lp_hm_only(x,HM_OBJECT)&&x->role[HM_OBJECT]&&chat_equal(x->predicate,t->verb);
+        if(!nominal&&!verbal)continue;
+        for(size_t j=0;j<g->n;j++){
+            const HmFrame*f=g->v+j;
+            if(f->scope!=HM_ASSERT||f->negative||f->aspect||f->complement||f->multiple_roles||
+                f->qualifier||f->modal||(f->speech&&!chat_equal(f->predicate,"write"))||f->japanese||!hm_source_valid(g->body,f->source))continue;
+            HmRequest r=*q;HmFrame*y=&r.frame;
+            if(nominal){
+                /* A present persistent achievement identity can be
+                   established by a completed creation in the past.
+                   A historical identity cannot be established by a
+                   later/future action. No explicit temporal operand
+                   may be discarded by this transform. */
+                if(f->relation!=HM_PREDICATE||!chat_equal(f->predicate,t->verb)||f->tense!=HM_PAST||
+                    (x->tense!=HM_PRESENT&&x->tense!=HM_PAST)||!lp_hm_exact(f->role[HM_OBJECT],x->role[HM_SUBJECT])||!f->role[HM_SUBJECT])continue;
+                y->predicate=(char*)t->verb;y->relation=HM_PREDICATE;y->tense=HM_PAST;
+                y->role[HM_OBJECT]=x->role[HM_SUBJECT];y->role[HM_SUBJECT]=NULL;r.ask=HM_SUBJECT;
+            }else{
+                if(x->tense!=HM_PAST||f->relation!=HM_PROPERTY||!chat_equal(f->predicate,t->nominal)||
+                    (f->tense!=HM_PRESENT&&f->tense!=HM_PAST)||!lp_hm_exact(f->role[HM_SUBJECT],x->role[HM_OBJECT])||!f->role[HM_OBJECT])continue;
+                y->predicate=(char*)t->nominal;y->relation=HM_PROPERTY;y->tense=f->tense;
+                y->role[HM_SUBJECT]=x->role[HM_OBJECT];y->role[HM_OBJECT]=NULL;r.ask=HM_OBJECT;
+            }
+            if(lp_hm_opposed_attribution(g,f,t,nominal)){*blocked=true;return true;}
+            if(!hm_request_add(out,&r))return false;
+        }
+    }
+    return true;
+}
+bool hm_paraphrase_requests(const Knowledge*k,const HmGraph*g,const HmRequests*base,HmRequests*out){
+    if(!k||!g||!g->body||!base||!out)return false;
+    if(g->limited||base->limited)return true;
+    for(size_t i=0;i<base->n&&!out->limited;i++){
+        const HmRequest*q=base->v+i;const HmFrame*x=&q->frame;
+        HmRequests local={0};bool blocked=false;
+        bool ok=lp_hm_achievement(q,g,&local,&blocked);
+        for(size_t j=0;j<g->n&&ok&&!blocked&&!local.limited;j++){
+            const HmFrame*f=g->v+j;
+            if(!lp_hm_shape(q,f)||!hm_source_valid(g->body,f->source)||
+                (!chat_equal(f->predicate,x->predicate)&&!lp_hm_senses_subset(k,f->predicate,x->predicate,f->relation==HM_PROPERTY?LEX_NOUN:LEX_VERB)))continue;
+            HmRequest r=*q;bool changed=false,valid=true;
+            for(size_t z=0;z<HM_ROLES&&valid;z++){
+                if(!x->role[z])continue;
+                if(lp_hm_exact(f->role[z],x->role[z]))continue;
+                if(lp_hm_nominal_role(z)&&lp_hm_nominal(k,f->role[z],x->role[z])){
+                    r.frame.role[z]=f->role[z];changed=true;
+                }else valid=false;
+            }
+            if(valid&&changed){
+                if(lp_hm_negated(g,f))blocked=true;
+                else ok=hm_request_add(&local,&r);
+            }
+        }
+        if(local.limited)out->limited=true;
+        if(ok&&!blocked&&!local.limited)for(size_t z=0;z<local.n&&ok;z++)ok=hm_request_add(out,&local.v[z]);
+        hm_requests_free(&local);
+        if(!ok)return false;
+    }
+    return true;
+}

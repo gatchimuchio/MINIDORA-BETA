@@ -19,7 +19,7 @@ typedef enum { HM_MEASURE_NONE, HM_MEASURE_AGE, HM_MEASURE_EXTENT, HM_MEASURE_AM
  HM_MEASURE_HEIGHT, HM_MEASURE_WIDTH, HM_MEASURE_WEIGHT, HM_MEASURE_DISTANCE, HM_MEASURE_SPEED } HmMeasure;
 typedef enum { HM_EQUAL, HM_CLASS, HM_CONTAIN, HM_BEFORE, HM_CAUSAL,
  HM_KINSHIP, HM_TRANSFER, HM_STATE, HM_PROPERTY, HM_PREDICATE,
- HM_COOCCURRENCE, HM_CONTRAST, HM_CONDITIONAL, HM_TEMPORAL, HM_RECURRENCE, HM_RELATIONS } HmRelation;
+ HM_COOCCURRENCE, HM_CONTRAST, HM_CONDITIONAL, HM_TEMPORAL, HM_RECURRENCE, HM_SPATIAL, HM_TRANSITION, HM_RELATIONS } HmRelation;
 typedef struct {
  char *predicate,*role[HM_ROLES],*source,*action,*alias,*qualifier,*modal,*relative_head,*relative_full;
  HmTime tense;
@@ -59,6 +59,7 @@ typedef struct HmContextState {
 void hm_reading_state_clear(ReadIndex*);
 bool hm_reading_commit(ReadIndex*,const char*,bool);
 bool hm_reading_bound(const ReadIndex*);
+bool hm_reference_correction(const ReadIndex*,const Evidence*,bool,bool,const char*);
 /* Deep ownership helpers and source proof guard. */
 void hm_frame_free(HmFrame*);
 bool hm_frame_clone(HmFrame*,const HmFrame*);
@@ -133,4 +134,16 @@ bool hm_lists_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool
 bool hm_count_list_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_conjunction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_space(const Knowledge*,const char*,HmGraph*);
+bool hm_space_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_spatial(const Knowledge*,const char*,HmGraph*);
+bool hm_spatial_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_state(const Knowledge*,const char*,HmGraph*);
+bool hm_state_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_expand_source_continuity(const Knowledge*,HmGraph*);
+bool hm_observe_relative_views(const Knowledge*,const char*,HmGraph*);
+bool hm_paraphrase_requests(const Knowledge*,const HmGraph*,const HmRequests*,HmRequests*);
+bool hm_classfield_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_query_projection_requests(const Knowledge*,const HmRequests*,HmRequests*);
+bool hm_activity_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 #endif

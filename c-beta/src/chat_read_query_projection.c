@@ -172,3 +172,36 @@ size_t reading_query_projections(const Knowledge*k,const char*q,char**out,size_t
     qp_property(&t,q,out,&n,cap);qp_type_and_cause(k,&t,q,out,&n,cap);
     return n;
 }
+
+#include "chat_hds_meaning.h"
+/* Existing property paraphrase grammar projected onto the meaning
+ * contract: the requested property is a dimension/locative coordinate,
+ * rather than an arbitrary replacement word in a rewritten question. */
+bool hm_query_projection_requests(const Knowledge*k,const HmRequests*base,HmRequests*out){
+    if(!k||!base||!out)return false;
+    if(base->limited)return true;
+    static const struct{const char*p;unsigned measure;int ask;} properties[]={
+        {"age",HM_MEASURE_AGE,HM_OBJECT},{"height",HM_MEASURE_HEIGHT,HM_OBJECT},
+        {"length",HM_MEASURE_EXTENT,HM_OBJECT},{"width",HM_MEASURE_WIDTH,HM_OBJECT},
+        {"weight",HM_MEASURE_WEIGHT,HM_OBJECT},{"distance",HM_MEASURE_DISTANCE,HM_OBJECT},
+        {"speed",HM_MEASURE_SPEED,HM_OBJECT},{"location",HM_MEASURE_NONE,HM_PLACE},
+        {"whereabouts",HM_MEASURE_NONE,HM_PLACE},{"所在地",HM_MEASURE_NONE,HM_PLACE}
+    };
+    for(size_t j=0;j<base->n&&!out->limited;j++){
+        const HmRequest*q=base->v+j;const HmFrame*f=&q->frame;
+        if(q->polar||q->open||q->edge_query||q->count||q->measure||q->class_name||q->person||
+            q->ask!=HM_OBJECT||f->relation!=HM_PROPERTY||!f->role[HM_SUBJECT]||
+            f->scope!=HM_ASSERT||f->negative||f->japanese||f->qualifier||f->modal||f->aspect||
+            f->speech||f->complement||f->multiple_roles)continue;
+        bool supported=true;
+        for(size_t r=0;r<HM_ROLES;r++)if(r!=HM_SUBJECT&&r!=HM_TIME&&f->role[r])supported=false;
+        if(!supported)continue;
+        for(size_t p=0;p<sizeof properties/sizeof*properties;p++){
+            if(!chat_equal(f->predicate,properties[p].p))continue;
+            HmRequest x=*q;x.frame.predicate="be";x.frame.relation=HM_PREDICATE;
+            x.ask=properties[p].ask;x.measure=properties[p].measure;
+            if(!hm_request_add(out,&x))return false;
+        }
+    }
+    return true;
+}

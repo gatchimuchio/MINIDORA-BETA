@@ -71,3 +71,102 @@ bool reading_exp5_wh_classfield(const Knowledge*k,const char*b,const ReadIndex*i
     }
     free(simplified.s);return nrx_finish(&p,out,"reading-expanded-wh-classfield-v5");
 }
+
+#include "chat_hds_meaning.h"
+/* The original WH classification grammar defines the requested class and
+ * full predicate tail. HDS evaluates that tail through typed frames. Class
+ * evidence filters only the requested gap, never the subject or a nearby
+ * unrelated noun. */
+static bool hcf_plain(const HmFrame*f){
+    return f->scope==HM_ASSERT&&!f->aspect&&!f->qualifier&&!f->modal&&!f->speech&&
+        !f->japanese&&!f->multiple_roles&&!f->complement;
+}
+static bool hcf_class_phrase(const Knowledge*k,const NrxTokens*t,NrxSpan s,const NrxTokens*q,NrxSpan type){
+    s=nrx_strip(t,s);
+    if(!ex_span(s)||!w4_nominal(k,t,s))return false;
+    for(size_t j=s.a;j+1<s.z;j++)if(NRX_IS(t->w[j].k,"toy","fake","false","former","alleged","imaginary","pretend","model","artificial","imitation","possible","fictitious","fictional","not","no","non"))return false;
+    return c5f_nominal_class(k,t,s,q,type);
+}
+static bool hcf_source_class(const Knowledge*k,const HmGraph*g,const char*entity,const NrxTokens*q,NrxSpan type,HmTime when,const char**proof,bool*denied){
+    *proof=NULL;*denied=false;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(!hcf_plain(f)||f->tense!=when||!f->role[HM_SUBJECT]||!f->role[HM_OBJECT]||
+            !(f->relation==HM_CLASS||(f->relation==HM_PREDICATE&&chat_equal(f->predicate,"be")))||
+            !hm_same(f->role[HM_SUBJECT],entity))continue;
+        NrxTokens t=nrx_tokenize(f->role[HM_OBJECT],f->role[HM_OBJECT]+strlen(f->role[HM_OBJECT]));
+        NrxSpan s=nrx_strip(&t,(NrxSpan){0,t.n});
+        if(t.overflow||s.a>=s.z)continue;
+        if(s.a+2<s.z&&NRX_IS(t.w[s.a].k,"kind","type","sort","category")&&nrx_eq(&t,s.a+1,"of"))s.a+=2;
+        if(!w4_anchor(k,&t,s,q,type)&&!hcf_class_phrase(k,&t,s,q,type))continue;
+        if(f->negative)*denied=true;
+        else if(hm_source_valid(g->body,f->source))*proof=f->source;
+    }
+    return *proof&&!*denied;
+}
+static bool hcf_candidate(const Knowledge*k,const HmGraph*g,const MdDecisionEvidence*e,const NrxTokens*q,NrxSpan type,HmTime when,Evidence*out){
+    const char*v=e->value;NrxTokens t=nrx_tokenize(v,v+strlen(v));
+    NrxSpan s={0,t.n};const char*classproof=NULL;bool denied=false;
+    if(t.overflow||!hm_source_valid(g->body,e->document))return true;
+    bool defined=hcf_source_class(k,g,v,q,type,when,&classproof,&denied);
+    if(denied||(!defined&&!hcf_class_phrase(k,&t,s,q,type)))return true;
+    if(classproof&&!hm_source_valid(g->body,classproof))return true;
+    for(size_t j=0;j<out->n;j++)if(hm_same(out->e[j].value,v))return true;
+    if(out->n>=CHAT_EVIDENCE_MAX){evidence_free(out);return true;}
+    ChatBuf proof={0};bool ok=cb_add(&proof,e->document);
+    if(ok&&classproof&&!strstr(e->document,classproof))ok=cb_add(&proof,"\n")&&cb_add(&proof,classproof);
+    if(ok)ok=evidence_add(out,v,"提示資料（要求分類に属する意味役割）",proof.s,"hds-classfield-v1");
+    free(proof.s);return ok;
+}
+static bool hcf_accounted(const Knowledge*k,const NrxTokens*q,size_t start,const HmRequest*r){
+    bool used[sizeof q->w/sizeof q->w[0]]={0};
+    const HmFrame*f=&r->frame;
+    for(size_t z=0;z<HM_ROLES;z++)if(f->role[z]){
+        NrxTokens t=nrx_tokenize(f->role[z],f->role[z]+strlen(f->role[z]));
+        bool seen=false;if(t.overflow||!t.n)return false;
+        for(size_t j=start;j+t.n<=q->n;j++){
+            bool match=true;
+            for(size_t b=0;b<t.n;b++)if(strcmp(q->w[j+b].k,t.w[b].k))match=false;
+            if(match){seen=true;for(size_t b=0;b<t.n;b++)used[j+b]=true;}
+        }
+        if(!seen)return false;
+    }
+    bool predicate=false;
+    for(size_t j=start;j<q->n;j++)if(!used[j]){
+        char lemma[80]={0};
+        if(chat_equal(q->w[j].k,f->predicate)||
+            (nrx_lemma(k,q,j,LX_BASE|LX_THIRD|LX_PAST|LX_PART|LX_ING,lemma)&&chat_equal(lemma,f->predicate))||
+            (nrx_cop(q->w[j].k)&&chat_equal(f->predicate,"be"))){
+            used[j]=true;predicate=true;break;
+        }
+    }
+    if(!predicate)return false;
+    for(size_t j=start;j<q->n;j++)if(!used[j]){
+        const char*w=q->w[j].k;
+        if(NRX_IS(w,"did","was","were")&&f->tense==HM_PAST)continue;
+        if(NRX_IS(w,"do","does","is","are","am")&&f->tense==HM_PRESENT)continue;
+        if(f->modal&&chat_equal(w,f->modal))continue;
+        return false; /* a tail operand was not transported to a role */
+    }
+    return true;
+}
+bool hm_classfield_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!q||!out||!polar||out->n)return false;
+    *polar=false;if(g->limited)return true;
+    NrxTokens query=nrx_tokenize(q,q+strlen(q));C5Field plan={0};
+    if(!c5f_parse(k,&query,&plan)||nrx_risky(&query))return true;
+    ChatBuf simple={0};bool ok=cb_add(&simple,"What ")&&cb_add(&simple,query.w[plan.rest].a);
+    HmRequests base={0};
+    if(ok)ok=hm_request_docgraph(k,NULL,simple.s,&base);
+    for(size_t j=0;ok&&!base.limited&&j<base.n;j++){
+        const HmRequest*r=base.v+j;
+        if(r->polar||r->open||r->count||r->measure||r->edge_query||
+            (r->ask!=HM_SUBJECT&&r->ask!=HM_OBJECT)||r->class_name||!hcf_accounted(k,&query,plan.rest,r))continue;
+        HmRequests one={0};Evidence e={0};bool p=false,c=false;
+        HmRequest typed=*r;typed.frame.source=(char*)q; /* keep original question */
+        ok=hm_request_add(&one,&typed)&&hm_project_requests(k,g,&one,&e,&p,&c);
+        if(ok&&!p)for(size_t z=0;z<e.n&&ok;z++)ok=hcf_candidate(k,g,e.e+z,&query,plan.type,r->frame.tense,out);
+        hm_requests_free(&one);evidence_free(&e);
+    }
+    hm_requests_free(&base);free(simple.s);return ok;
+}

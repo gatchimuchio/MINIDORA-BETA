@@ -77,8 +77,17 @@ bool hmc_append_proof(const HmGraph *g,ChatBuf *b,const char *s){
 static bool scoped_literal(const HmGraph *g,const HmFrame *f){
     /* Mentions inside conditional/report/modal content are not referent
        identity proof unless separately asserted in the document. */
-    return f->source&&hm_source_valid(g->body,f->source)&&f->scope==HM_ASSERT&&
-           !f->speech&&(!f->projection||f->source_positioned)&&!f->derived;
+    if(!f->source||!hm_source_valid(g->body,f->source)||f->scope!=HM_ASSERT||f->speech||
+       (f->qualifier&&strstr(f->qualifier,"unverified-source-reference")))return false;
+    if(!f->derived)return !f->projection||f->source_positioned;
+    /* Verified document-local role substitution is an observation of the
+       original event, not a new world event. Preserve it across dialogue
+       only when both antecedent and literal event parents are retained. */
+    if(!f->source_positioned||!f->projection||f->parent[0]>=g->n||f->parent[1]>=g->n)return false;
+    const HmFrame*raw=g->v+f->parent[0],*ante=g->v+f->parent[1];
+    return raw->source&&ante->source&&raw->scope==HM_ASSERT&&!raw->speech&&
+        hm_same(raw->predicate,f->predicate)&&hm_source_valid(f->source,raw->source)&&
+        hm_source_valid(f->source,ante->source);
 }
 static bool indefinite(const char *v){
     NDWord w[64];size_t n=v?nd_words(nd_text(v),w,64):0;

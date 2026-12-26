@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "chat_internal.h"
+#include "chat_hds_meaning.h"
 
 /* 資料の場所座標を有向関係として保持する。包含の連鎖、居住と
  * 包含の合成、対称/逆向き関係、移動の起点・目的地を区別する。
@@ -25,12 +25,12 @@ typedef enum {
     SP_PLACE,SP_PARK,SP_SCHOOL
 } SpType;
 typedef enum {SP_PRESENT=1,SP_PAST=2} SpTense;
-typedef struct {char key[SP_KEY];SpSpan label;SpType type;unsigned indefinite;bool type_conflict;} SpNode;
+typedef struct {char key[SP_KEY];SpSpan label;SpType type;unsigned indefinite;bool type_conflict;SpSpan label_source,type_source[2];} SpNode;
 typedef struct {size_t a,b;SpRel rel;SpTense time;bool negative;SpSpan source,phrase;} SpEdge;
 typedef struct {size_t actor,object,origin,dest;char verb[80];SpTense time;SpSpan source;bool typed_origin,typed_dest;} SpMotion;
 typedef struct {
     SpNode node[SP_NODES];size_t nn;SpEdge edge[SP_EDGES];size_t ne;
-    SpMotion motion[SP_MOTIONS];size_t nm;bool limited;
+    SpMotion motion[SP_MOTIONS];size_t nm;bool limited,strict;SpSpan current;SpTense current_time;
 } SpGraph;
 typedef enum {SP_Q_NONE,SP_Q_WHERE,SP_Q_POLAR,SP_Q_INVERSE,SP_Q_RELATIVE,SP_Q_MOTION} SpMode;
 typedef struct {SpMode mode;SpRel rel;SpType type;SpTense time;SpSpan a,b,object,verb;bool origin,negative;} SpQuery;
@@ -270,18 +270,20 @@ static size_t sp_node(SpGraph*g,SpSpan s,bool introduction){
         if(introduction&&indef)n->indefinite++;
         if(t&&n->type&&t!=n->type)n->type_conflict=true;
         if(t&&!n->type)n->type=t;
+        if(t&&g->current_time&&g->current_time<=SP_PAST&&!n->type_conflict)n->type_source[g->current_time-1]=g->current;
         return i;
     }
     if(g->nn==SP_NODES){g->limited=true;return SIZE_MAX;}
     size_t id=g->nn++;SpNode*n=g->node+id;
-    strcpy(n->key,key);n->label=label;n->type=t;n->indefinite=introduction&&indef?1u:0u;
+    strcpy(n->key,key);n->label=label;n->type=t;n->indefinite=introduction&&indef?1u:0u;n->label_source=g->current;
+    if(t&&g->current_time&&g->current_time<=SP_PAST)n->type_source[g->current_time-1]=g->current;
     return id;
 }
 static void sp_classify(SpGraph*g,size_t id,SpType type){
     if(id>=g->nn||type==SP_ANY)return;
     SpNode*n=g->node+id;
     if(n->type&&n->type!=type)n->type_conflict=true;
-    else n->type=type;
+    else {n->type=type;if(g->current_time&&g->current_time<=SP_PAST)n->type_source[g->current_time-1]=g->current;}
 }
 static void sp_edge(SpGraph*g,size_t a,size_t b,SpRel rel,SpTense t,bool neg,SpSpan source,SpSpan phrase){
     if(a==SIZE_MAX||b==SIZE_MAX||a==b||!rel||!t)return;
@@ -369,6 +371,7 @@ static size_t sp_clause(const Knowledge*k,SpGraph*g,const SpWord*w,size_t a,size
         if(forced!=SIZE_MAX||vi==a||lexical_nominal_plural(w[vi-1].key))return SIZE_MAX;
         t=SP_PAST;
     }
+    g->current_time=t;
     size_t actor=forced==SIZE_MAX?sp_node(g,sp_range(w,a,vi),true):forced;
     if(actor==SIZE_MAX)return SIZE_MAX;
     size_t p=vi+1;bool neg=false;
@@ -434,6 +437,7 @@ static bool sp_finite_ahead(const SpWord*w,size_t a,size_t z){
     return false;
 }
 static void sp_read_sentence(const Knowledge*k,SpGraph*g,SpSpan s){
+    g->current=s;g->current_time=0;
     SpWord w[SP_WORDS];size_t n=sp_words(s,w,SP_WORDS);
     if(n>=SP_WORDS||n<3)return;
     size_t start=0,forced=SIZE_MAX;
@@ -592,7 +596,7 @@ static void sp_add(SpResult*r,SpSpan answer,const char*literal,SpSpan proof,int 
         r->answer=answer;r->literal=literal;r->proof=proof;r->polarity=polarity;
     }
 }
-static bool sp_emit(Evidence*e,const SpResult*r,bool*polar){
+static bool sp_emit_ex(Evidence*e,const SpResult*r,bool*polar,bool hds){
     if(r->conflict||(!r->polarity&&!r->literal&&sp_empty(r->answer)))return true;
     if(sp_empty(r->proof)||r->proof.z-r->proof.a>16000)return true;
     if(!r->polarity&&!r->literal&&r->answer.z-r->answer.a>1200)return true;
@@ -600,9 +604,10 @@ static bool sp_emit(Evidence*e,const SpResult*r,bool*polar){
     char *answer=!r->polarity&&!r->literal?chat_slice(r->answer.a,(size_t)(r->answer.z-r->answer.a)):NULL;
     if(!source||(!answer&&!r->polarity&&!r->literal)){free(source);free(answer);return false;}
     bool ok=evidence_add(e,r->polarity?(r->polarity>0?"一致":"反証"):(r->literal?r->literal:answer),
-        "提示資料（場所・包含・移動座標）",source,"reading-spatial-v1");
+        "提示資料（場所・包含・移動座標）",source,hds?"hds-spatial-v1":"reading-spatial-v1");
     *polar=r->polarity!=0&&ok;free(source);free(answer);return ok;
 }
+static bool sp_emit(Evidence*e,const SpResult*r,bool*polar){return sp_emit_ex(e,r,polar,false);}
 static void sp_polar(const SpGraph*g,const SpQuery*q,size_t a,size_t b,SpResult*r){
     SpSpan pos={0},neg={0},path={0},opposite={0};
     sp_direct(g,a,b,q->rel,q->time,&pos,&neg);
@@ -613,20 +618,24 @@ static void sp_polar(const SpGraph*g,const SpQuery*q,size_t a,size_t b,SpResult*
     if(!sp_empty(pos))sp_add(r,(SpSpan){0},NULL,pos,q->negative?-1:1);
     else if(!sp_empty(neg))sp_add(r,(SpSpan){0},NULL,neg,q->negative?1:-1);
 }
-static bool sp_type_node(const SpGraph*g,size_t j,SpType t){
-    return sp_valid_node(g,j)&&!g->node[j].type_conflict&&sp_type_fits(t,g->node[j].type);
+static bool sp_type_node(const SpGraph*g,size_t j,SpType t,SpTense tm){
+    return sp_valid_node(g,j)&&!g->node[j].type_conflict&&sp_type_fits(t,g->node[j].type)&&
+        (!g->strict||t==SP_ANY||!sp_empty(g->node[j].type_source[tm-1]));
+}
+static SpSpan sp_type_proof(const SpGraph*g,size_t j,SpTense tm,SpSpan proof){
+    return g->strict?sp_union(proof,g->node[j].type_source[tm-1]):proof;
 }
 static void sp_where(const SpGraph*g,const SpQuery*q,size_t a,SpResult*r){
     /* Typed place queries ask for the named level in the hierarchy. */
     if(q->type!=SP_ANY){
         for(size_t j=0;j<g->nn;j++){
-            if(j==a||!sp_type_node(g,j,q->type))continue;
+            if(j==a||!sp_type_node(g,j,q->type,q->time))continue;
             SpSpan proof={0},pos={0},neg={0};
             SpRel rel=q->rel?q->rel:SP_IN;
             sp_direct(g,a,j,rel,q->time,&pos,&neg);
             if(!sp_empty(neg))continue;
             if(sp_path(g,a,j,rel,q->time,&proof))
-                sp_add(r,g->node[j].label,NULL,proof,0);
+                sp_add(r,g->node[j].label,NULL,sp_type_proof(g,j,q->time,proof),0);
             else if(rel==SP_IN&&sp_geo(g->node[j].type)){
                 /* At a located place, the encompassing geographic region
                    is a grounded answer; no containment in a nearby landmark. */
@@ -635,7 +644,7 @@ static void sp_where(const SpGraph*g,const SpQuery*q,size_t a,SpResult*r){
                     if(e->a!=a||e->time!=q->time||e->negative||e->rel!=SP_AT||!sp_valid_node(g,e->b))continue;
                     SpSpan p={0};
                     if(sp_path(g,e->b,j,SP_IN,q->time,&p))
-                        sp_add(r,g->node[j].label,NULL,sp_union(e->source,p),0);
+                        sp_add(r,g->node[j].label,NULL,sp_type_proof(g,j,q->time,sp_union(e->source,p)),0);
                 }
             }
         }
@@ -701,12 +710,14 @@ static void sp_movement(const Knowledge*k,const SpGraph*g,const SpQuery*q,size_t
         if(!sp_valid_node(g,id))continue;
         /* A direct object or a transfer recipient can be a person as well
            as a place; require an independently established spatial type. */
-        if((q->origin?m->typed_origin:m->typed_dest)&&!sp_type_node(g,id,SP_PLACE))continue;
-        if(q->type==SP_ANY||sp_type_node(g,id,q->type))sp_add(r,g->node[id].label,NULL,m->source,0);
+        if((q->origin?m->typed_origin:m->typed_dest)&&!sp_type_node(g,id,SP_PLACE,q->time))continue;
+        SpSpan motion_proof=m->source;
+        if((q->origin?m->typed_origin:m->typed_dest))motion_proof=sp_type_proof(g,id,q->time,motion_proof);
+        if(q->type==SP_ANY||sp_type_node(g,id,q->type,q->time))sp_add(r,g->node[id].label,NULL,q->type==SP_ANY?motion_proof:sp_type_proof(g,id,q->time,motion_proof),0);
         else{
-            for(size_t j=0;j<g->nn;j++)if(sp_type_node(g,j,q->type)){
+            for(size_t j=0;j<g->nn;j++)if(sp_type_node(g,j,q->type,q->time)){
                 SpSpan p={0};if(sp_path(g,id,j,SP_IN,q->time,&p))
-                    sp_add(r,g->node[j].label,NULL,sp_union(p,m->source),0);
+                    sp_add(r,g->node[j].label,NULL,sp_type_proof(g,j,q->time,sp_union(p,motion_proof)),0);
             }
         }
     }
@@ -734,4 +745,170 @@ bool reading_spatial_reason(const Knowledge*k,const char*body,const char*questio
         }
     }
     bool ok=sp_emit(e,&r,polar);free(g);return ok;
+}
+
+/* Existing spatial parser -> immutable HDS observations. Named coordinates
+ * and explicit place classifications are independent of location edges;
+ * a classification is not an assertion that a subject is there. */
+static const char*const sp_hm_rel[]={"none","inside","at","on","near","adjacent","outside","north","south","east","west","northeast","northwest","southeast","southwest","above","below","left","right","front","behind","opposite","between","residence"};
+static const char*const sp_hm_types[]={"any","city","town","country","state","province","region","county","district","continent","island","room","building","street","village","neighborhood","house","container","floor","place","park","school"};
+static char*sp_owned(SpSpan s){return sp_empty(s)?NULL:chat_slice(s.a,(size_t)(s.z-s.a));}
+static SpSpan sp_string(const char*s){return(SpSpan){s,s?s+strlen(s):NULL};}
+static bool sp_hm_source(HmGraph*g,HmFrame*f,SpSpan proof,const char*body){
+    if(sp_empty(proof))return true;
+    f->source=sp_owned(proof);f->source_positioned=true;f->source_offset=(size_t)(proof.a-body);
+    bool ok=f->source&&hm_graph_add(g,f);free(f->source);f->source=NULL;return ok;
+}
+static bool sp_hm_quote(SpSpan s){
+    for(const char*p=s.a;p<s.z;p++)if(*p=='"'||(s.z-p>=3&&(!memcmp(p,"“",3)||!memcmp(p,"”",3))))return true;
+    return false;
+}
+static HmTime sp_hm_time(SpTense t){return t==SP_PRESENT?HM_PRESENT:t==SP_PAST?HM_PAST:HM_TENSE_ANY;}
+bool hm_observe_spatial(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g)return false;
+    if(strlen(body)>CHAT_DOCUMENT_MAX)return true;
+    SpGraph*x=calloc(1,sizeof*x);if(!x)return false;
+    const char*p=body;SpSpan s;size_t seen=0;bool ok=true;
+    while(sp_sentence(&p,&s)){
+        if(++seen>CHAT_DOCUMENT_SEGMENTS){x->limited=true;break;}
+        if(!sp_hm_quote(s))sp_read_sentence(k,x,s);
+        if(x->limited)break;
+    }
+    if(x->limited){free(x);return true;}
+    bool used[SP_NODES]={0};
+    for(size_t j=0;j<x->ne;j++)if(sp_valid_node(x,x->edge[j].a)&&sp_valid_node(x,x->edge[j].b))
+        used[x->edge[j].a]=used[x->edge[j].b]=true;
+    for(size_t j=0;j<x->nm;j++){
+        const SpMotion*m=x->motion+j;
+        if(!sp_valid_node(x,m->actor)||(m->object!=SIZE_MAX&&!sp_valid_node(x,m->object))||
+           (m->origin!=SIZE_MAX&&!sp_valid_node(x,m->origin))||(m->dest!=SIZE_MAX&&!sp_valid_node(x,m->dest)))continue;
+        used[m->actor]=true;if(m->object!=SIZE_MAX)used[m->object]=true;
+        if(m->origin!=SIZE_MAX)used[m->origin]=true;
+        if(m->dest!=SIZE_MAX)used[m->dest]=true;
+    }
+    for(size_t j=0;j<x->nn&&ok;j++)if(used[j]&&sp_valid_node(x,j)){
+        const SpNode*n=x->node+j;char*label=sp_owned(n->label);
+        HmFrame f={0};f.relation=HM_SPATIAL;f.scope=HM_ASSERT;f.qualifier="spatial-node";f.predicate="entity";
+        f.action=(char*)n->key;f.role[HM_SUBJECT]=label;
+        ok=label&&sp_hm_source(g,&f,n->label_source,body);
+        if(ok&&n->type!=SP_ANY&&!n->type_conflict){
+            f.qualifier="spatial-type";f.predicate=(char*)sp_hm_types[n->type];
+            for(SpTense t=SP_PRESENT;t<=SP_PAST&&ok;t++)if(!sp_empty(n->type_source[t-1])){
+                f.tense=sp_hm_time(t);ok=sp_hm_source(g,&f,n->type_source[t-1],body);
+            }
+        }
+        free(label);
+    }
+    for(size_t j=0;j<x->ne&&ok;j++){
+        const SpEdge*e=x->edge+j;
+        if(!sp_valid_node(x,e->a)||!sp_valid_node(x,e->b))continue;
+        HmFrame f={0};f.relation=HM_SPATIAL;f.scope=HM_ASSERT;f.qualifier="spatial-edge";
+        f.predicate=(char*)sp_hm_rel[e->rel];f.tense=sp_hm_time(e->time);f.negative=e->negative;
+        f.role[HM_SUBJECT]=sp_owned(x->node[e->a].label);f.role[HM_OBJECT]=sp_owned(x->node[e->b].label);
+        f.role[HM_COMPLEMENT]=sp_owned(e->phrase);
+        ok=f.role[HM_SUBJECT]&&f.role[HM_OBJECT]&&f.role[HM_COMPLEMENT]&&sp_hm_source(g,&f,e->source,body);
+        free(f.role[HM_SUBJECT]);free(f.role[HM_OBJECT]);free(f.role[HM_COMPLEMENT]);
+    }
+    for(size_t j=0;j<x->nm&&ok;j++){
+        const SpMotion*m=x->motion+j;
+        if(!sp_valid_node(x,m->actor)||(m->object!=SIZE_MAX&&!sp_valid_node(x,m->object))||
+           (m->origin!=SIZE_MAX&&!sp_valid_node(x,m->origin))||(m->dest!=SIZE_MAX&&!sp_valid_node(x,m->dest)))continue;
+        HmFrame f={0};f.relation=HM_SPATIAL;f.scope=HM_ASSERT;f.qualifier="spatial-motion";f.predicate=(char*)m->verb;
+        f.tense=sp_hm_time(m->time);f.complement=(m->typed_origin?1u:0u)|(m->typed_dest?2u:0u);
+        f.role[HM_SUBJECT]=sp_owned(x->node[m->actor].label);
+        if(m->object!=SIZE_MAX)f.role[HM_OBJECT]=sp_owned(x->node[m->object].label);
+        if(m->origin!=SIZE_MAX)f.role[HM_ORIGIN]=sp_owned(x->node[m->origin].label);
+        if(m->dest!=SIZE_MAX)f.role[HM_DESTINATION]=sp_owned(x->node[m->dest].label);
+        ok=f.role[HM_SUBJECT]&&(m->object==SIZE_MAX||f.role[HM_OBJECT])&&
+          (m->origin==SIZE_MAX||f.role[HM_ORIGIN])&&(m->dest==SIZE_MAX||f.role[HM_DESTINATION])&&sp_hm_source(g,&f,m->source,body);
+        for(size_t r=0;r<HM_ROLES;r++)free(f.role[r]);
+    }
+    free(x);return ok;
+}
+static bool sp_hm_frame(const HmFrame*f){
+    return f->relation==HM_SPATIAL&&f->scope==HM_ASSERT&&!f->speech&&!f->japanese&&!f->modal&&!f->aspect&&f->qualifier&&f->predicate;
+}
+static SpSpan sp_hm_proof(const HmGraph*g,const HmFrame*f){
+    if(!f->source||!*f->source)return(SpSpan){0};
+    size_t z=strlen(g->body),n=strlen(f->source);
+    if(f->source_positioned&&f->source_offset<=z&&n<=z-f->source_offset&&!memcmp(g->body+f->source_offset,f->source,n))
+        return(SpSpan){g->body+f->source_offset,g->body+f->source_offset+n};
+    const char*p=strstr(g->body,f->source);return p?(SpSpan){p,p+n}:(SpSpan){0};
+}
+static SpTense sp_hm_back_time(HmTime t){return t==HM_PRESENT?SP_PRESENT:t==HM_PAST?SP_PAST:0;}
+static bool sp_hm_build(const HmGraph*g,SpGraph*x){
+    x->strict=true;
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;if(!sp_hm_frame(f)||strcmp(f->qualifier,"spatial-node")||f->negative)continue;
+        SpSpan label=sp_string(f->role[HM_SUBJECT]),proof=sp_hm_proof(g,f),unused={0};
+        char key[SP_KEY];SpType type=SP_ANY;bool indef=false;
+        if(sp_empty(proof)||!sp_key(label,key,&unused,&type,&indef)||!f->action||strcmp(key,f->action))continue;
+        if(sp_find(x,label)!=SIZE_MAX)continue;
+        if(x->nn==SP_NODES)return false;
+        SpNode*n=x->node+x->nn++;strcpy(n->key,key);n->label=label;n->label_source=proof;
+    }
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;if(!sp_hm_frame(f)||!strcmp(f->qualifier,"spatial-node")||!strcmp(f->qualifier,"space-axis"))continue;
+        SpTense t=sp_hm_back_time(f->tense);SpSpan proof=sp_hm_proof(g,f);
+        size_t a=sp_find(x,sp_string(f->role[HM_SUBJECT]));
+        if(a==SIZE_MAX||!t||sp_empty(proof))continue;
+        if(!strcmp(f->qualifier,"spatial-type")&&!f->negative){
+            for(SpType ty=SP_CITY;ty<=SP_SCHOOL;ty++)if(!strcmp(f->predicate,sp_hm_types[ty])){
+                SpNode*n=x->node+a;
+                if(n->type&&n->type!=ty)n->type_conflict=true;
+                else{n->type=ty;n->type_source[t-1]=proof;}break;
+            }
+        }else if(!strcmp(f->qualifier,"spatial-edge")){
+            size_t b=sp_find(x,sp_string(f->role[HM_OBJECT]));if(b==SIZE_MAX)continue;
+            for(SpRel rel=SP_IN;rel<=SP_HOME;rel++)if(!strcmp(f->predicate,sp_hm_rel[rel])){
+                sp_edge(x,a,b,rel,t,f->negative,proof,sp_string(f->role[HM_COMPLEMENT]));break;
+            }
+        }else if(!strcmp(f->qualifier,"spatial-motion")&&!f->negative&&sp_move(f->predicate)&&strlen(f->predicate)<80&&f->complement<=3){
+            size_t object=sp_find(x,sp_string(f->role[HM_OBJECT])),origin=sp_find(x,sp_string(f->role[HM_ORIGIN])),dest=sp_find(x,sp_string(f->role[HM_DESTINATION]));
+            if((f->role[HM_OBJECT]&&object==SIZE_MAX)||(f->role[HM_ORIGIN]&&origin==SIZE_MAX)||(f->role[HM_DESTINATION]&&dest==SIZE_MAX))continue;
+            sp_motion(x,a,object,origin,dest,f->predicate,t,proof,(f->complement&1)!=0,(f->complement&2)!=0);
+        }
+        if(x->limited)return false;
+    }
+    return true;
+}
+/* Containment and directional order are strict relations. An observed
+ * cycle is not a reason to invent an arbitrary hierarchy. */
+static bool sp_hm_cycle(const SpGraph*g,SpRel rel,SpTense time){
+    for(size_t start=0;start<g->nn;start++){
+        bool seen[SP_NODES]={0};size_t queue[SP_NODES],head=0,n=1;
+        queue[0]=start;seen[start]=true;
+        while(head<n){
+            size_t a=queue[head++];
+            for(size_t j=0;j<g->ne;j++){
+                const SpEdge*e=g->edge+j;if(e->time!=time||e->negative)continue;
+                size_t b=SIZE_MAX;
+                if(e->a==a&&e->rel==rel)b=e->b;
+                else if(e->b==a&&sp_reverse(e->rel)==rel)b=e->a;
+                if(b==SIZE_MAX)continue;
+                if(b==start)return true;
+                if(!seen[b]){seen[b]=true;queue[n++]=b;}
+            }
+        }
+    }
+    return false;
+}
+bool hm_spatial_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!q||!out||!polar)return false;
+    if(out->n||!g->body||strlen(q)>CHAT_TEXT_MAX||!chat_is_english(q))return true;
+    *polar=false;if(g->limited)return true;
+    SpQuery query={0};if(!sp_query(k,q,&query))return true;
+    SpGraph*x=calloc(1,sizeof*x);if(!x)return false;
+    if(!sp_hm_build(g,x)){free(x);return true;}
+    if(sp_hm_cycle(x,SP_IN,query.time)||(query.rel&&sp_transitive(query.rel)&&query.rel!=SP_IN&&sp_hm_cycle(x,query.rel,query.time))){free(x);return true;}
+    SpResult r={0};char value[512]={0};
+    size_t a=sp_find(x,query.a),b=sp_find(x,query.b);
+    if(query.mode==SP_Q_INVERSE&&b!=SIZE_MAX)sp_inverse(x,&query,b,&r);
+    else if(a!=SIZE_MAX){
+        if(query.mode==SP_Q_POLAR&&b!=SIZE_MAX)sp_polar(x,&query,a,b,&r);
+        else if(query.mode==SP_Q_RELATIVE&&b!=SIZE_MAX)sp_relative(x,&query,a,b,&r,value);
+        else if(query.mode==SP_Q_WHERE)sp_where(x,&query,a,&r);
+        else if(query.mode==SP_Q_MOTION)sp_movement(k,x,&query,a,&r);
+    }
+    bool ok=sp_emit_ex(out,&r,polar,true);free(x);return ok;
 }

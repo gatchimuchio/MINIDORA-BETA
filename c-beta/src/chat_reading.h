@@ -21,6 +21,7 @@ typedef struct {
     DocGraph *graph,*extended_graph;
     struct HmGraph *meaning; /* source-local shared meaning observation, owned */
     struct HmContextState *meaning_pending,*meaning_recent; /* source-bound adopted request, owned */
+    bool meaning_complete_operation; /* fully established composite request, not a competing member */
     /* Compatibility-lane audit. A prior accepted answer is not a new fact
        and disagreement does not grant permission to replace it. */
     size_t meaning_legacy_checked,meaning_legacy_agreed,meaning_legacy_different,meaning_legacy_unobserved;

@@ -2181,6 +2181,7 @@ static char *measure_value(const Clause *c,Measure kind){
             bool length=in(&t,j,"mm|cm|m|km|millimeter|millimeters|centimeter|centimeters|meter|meters|kilometer|kilometers|inch|inches|foot|feet|yard|yards|mile|miles");
             bool mass=in(&t,j,"g|kg|gram|grams|kilogram|kilograms|pound|pounds|ounce|ounces|ton|tons");
             bool money=currency||in(&t,j,"dollar|dollars|yen|euro|euros|pence|cents|pounds");
+            bool rate=length&&eq(&t,j+1,"per")&&in(&t,j+2,"second|seconds|minute|minutes|hour|hours");
             bool ok=false;
             if(kind==MEASURE_AGE)ok=duration&&eq(&t,j+1,"old");
             else if(kind==MEASURE_EXTENT)ok=(duration&&f==1)||(length&&eq(&t,j+1,"long"));
@@ -2189,9 +2190,10 @@ static char *measure_value(const Clause *c,Measure kind){
             else if(kind==MEASURE_WIDTH)ok=length&&eq(&t,j+1,"wide");
             else if(kind==MEASURE_WEIGHT)ok=mass;
             else if(kind==MEASURE_DISTANCE)ok=length;
-            else if(kind==MEASURE_SPEED)ok=in(&t,j,"mph|kph|km/h");
+            else if(kind==MEASURE_SPEED)ok=in(&t,j,"mph|kph|km/h")||rate;
             if(ok){
                 size_t end=currency?j:j+1;
+                if(kind==MEASURE_SPEED&&rate)end=j+3;
                 if(kind==MEASURE_AMOUNT&&eq(&t,end,"per")&&end+1<t.n){
                     size_t r=end+2;while(r<t.n&&!punct(&t,r)&&!in(&t,r,"and|or|but|because|if"))r++;
                     end=r;

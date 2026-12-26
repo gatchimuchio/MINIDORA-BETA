@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_next_relation_private.h"
+#include "chat_hds_meaning.h"
+#include "chat_exp5_ref_private.h"
 bool reading_next_relation_roles(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 
 /* Relative-clause gap projection. These views are only derived from an
@@ -8,7 +10,7 @@ bool reading_next_relation_roles(const Knowledge*,const char*,const ReadIndex*,c
  * contiguous answer from it. No new facts are installed in knowledge. */
 typedef struct{
     const Knowledge*k;const char*q,*a,*z;const NrxTokens*t;
-    NrxPick*out;size_t projections;
+    NrxPick*out;size_t projections;HmGraph*graph;
 } NrvWork;
 static bool nrv_transitive(const char*s){
     return NRX_IS(s,"build","construct","make","create","design","invent","write","author","compose","publish","read","buy","purchase","sell","find","discover","lose","take","carry","catch","borrow","lend","receive","give","send","deliver","use","choose","select","repair","fix","paint","clean","open","close","lock","unlock","destroy","damage","break","visit","meet","hire","employ","teach","help","rescue","save","call","name","see","hear","watch","photograph","draw","collect","accept","reject","own","possess","keep","store","move","transport","wear","hold","lift","eat","drink","prepare","cook","plant","grow","cut","finish","complete","test","inspect","examine","study","measure","record","release","produce","develop","introduce","award","win","play","perform","learn","like","love","hate","admire","recognize","recognise","remember","forget","follow","lead","invite","contact","interview","greet","host","organize","organise","manage","direct","found","establish","sponsor","support","operate","drive","ride");
@@ -47,10 +49,30 @@ static bool nrv_query_relevant(const NrvWork*w,const char*view){
     }
     return hits>=1;
 }
+/* The legacy relative parser supplies the licensed gap view. Parse it
+   only to recover typed coordinates, then discard its generated prose;
+   the actual source sentence is the proof. No downstream surface answer
+   engine is invoked in graph observation mode. */
+static bool nrv_graph_view(NrvWork*w,const char*view){
+    DocGraph*d=NULL;HmGraph local={.body=view};
+    bool ok=doc_graph_build(w->k,view,&d)&&hm_observe_docgraph(d,&local);doc_graph_free(d);
+    char*proof=chat_slice(w->a,(size_t)(w->z-w->a));if(!proof)ok=false;
+    for(size_t j=0;j<local.n&&ok;j++){
+        HmFrame f=local.v[j];
+        if(f.scope!=HM_ASSERT||f.speech||f.negative||f.modal||f.qualifier||f.derived||!f.role[HM_SUBJECT])continue;
+        bool grounded=true;
+        for(size_t r=0;r<HM_ROLES;r++)if(f.role[r]&&!nrv_source_value(w,f.role[r])){grounded=false;break;}
+        if(!grounded)continue;
+        f.source=proof;f.source_positioned=true;f.source_offset=(size_t)(w->a-w->graph->body);f.projection=true;
+        ok=hm_graph_add(w->graph,&f);
+    }
+    free(proof);hm_graph_free(&local);return ok;
+}
 static void nrv_view(NrvWork*w,ChatBuf*b){
     if(!b->s||b->failed||w->out->failed||w->out->conflict||w->projections>=32){free(b->s);return;}
     if(!cb_add(b,".")){free(b->s);w->out->failed=true;return;}
     w->projections++;
+    if(w->graph){if(!nrv_graph_view(w,b->s))w->out->failed=true;free(b->s);return;}
     if(!nrv_query_relevant(w,b->s)){free(b->s);return;}
     Evidence e={0};bool p=false;
     bool ok=reading_next_relation_roles(w->k,b->s,NULL,w->q,&e,&p);
@@ -143,7 +165,7 @@ static void nrv_relative(NrvWork*w,size_t rel,size_t ant_end,const char*prep){
     /* Removing an embedded restrictive modifier is safe only as a
        reference-preserving source view, not as an assertion about all
        members of its noun category. */
-    if(ant==0&&end<t->n){
+    if(!w->graph&&ant==0&&end<t->n){
         ChatBuf b={0};if(nrv_part(&b,w,0,ant_end)&&nrv_space(&b)&&nrv_part(&b,w,end,t->n))nrv_view(w,&b);else free(b.s);
     }
 }
@@ -174,6 +196,7 @@ static void nrv_apposition(NrvWork*w){
            two comma-separated list elements. */
         if(!t->w[named.a].name||nrx_det(t->w[named.a].k)||!nrx_det(t->w[desc.a].k))return;
         ChatBuf b={0};if(nrv_part(&b,w,0,j)&&nrv_space(&b)&&nrv_part(&b,w,end,t->n))nrv_view(w,&b);else free(b.s);
+        if(w->graph)return;
         ChatBuf c={0};if(nrv_part(&c,w,j,end)&&nrv_space(&c)&&nrv_part(&c,w,end,t->n))nrv_view(w,&c);else free(c.s);
         return;
     }
@@ -186,7 +209,7 @@ bool reading_next_relation_relative(const Knowledge*k,const char*body,const Read
     while(!pick.failed&&!pick.conflict&&nrx_sentence(&p,&a,&z)){
         NrxTokens t=nrx_tokenize(a,z);
         if(t.n<5||t.overflow||nrx_risky(&t))continue;
-        NrvWork w={k,q,a,z,&t,&pick,0};
+        NrvWork w={.k=k,.q=q,.a=a,.z=z,.t=&t,.out=&pick};
         nrv_apposition(&w);
         for(size_t rel=1;rel<t.n&&rel<=24;rel++){
             if(NRX_IS(t.w[rel].k,"who","which","that","whom")){
@@ -196,4 +219,43 @@ bool reading_next_relation_relative(const Knowledge*k,const char*body,const Read
         }
     }
     return nrx_finish(&pick,out,"reading-relative-gap-v1");
+}
+
+/* Query-independent relative observations; source scope is shared with
+   the R5 source grammar and quote paths never become independent facts. */
+bool hm_observe_relative_views(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g||!g->body||strcmp(body,g->body))return false;
+    body=g->body;const char*p=body,*end=body+strlen(body);NDSpan s;
+    if(!chat_ascii_word_match(body,"who")&&!chat_ascii_word_match(body,"whom")&&!chat_ascii_word_match(body,"which")&&
+       !chat_ascii_word_match(body,"that")&&!chat_ascii_word_match(body,"whose")&&!strchr(body,','))return true;
+    /* Nested quote punctuation is not a sentence boundary for relative
+       observation. The dedicated report/quotation provider owns it. */
+    const char*q=body,*qa=NULL,*qz=NULL;
+    while(nd_next_sentence(&p,end,&s)){
+        while(!qa||qz<=s.a){
+            qa=qz=NULL;
+            while(q<end){
+                const char*close=NULL;size_t width=0;
+                if(*q=='"'){close="\"";width=1;}
+                else if(end-q>=3&&!strncmp(q,"“",3)){close="”";width=3;}
+                else if(end-q>=3&&!strncmp(q,"‘",3)){close="’";width=3;}
+                else if(end-q>=3&&!strncmp(q,"「",3)){close="」";width=3;}
+                if(!width){q++;continue;}
+                qa=q;const char*z=strstr(q+width,close);qz=z?z+strlen(close):end;q=qz;break;
+            }
+            if(!qa)break;
+        }
+        if((qa&&qa<s.z&&s.a<qz)||!r5_assertive(s)||!nrx_span_valid(s.a,s.z))continue;
+        NrxTokens t=nrx_tokenize(s.a,s.z);if(t.n<5||t.overflow||nrx_risky(&t))continue;
+        NrxPick status={0};NrvWork w={.k=k,.a=s.a,.z=s.z,.t=&t,.out=&status,.graph=g};
+        nrv_apposition(&w);
+        for(size_t rel=1;rel<t.n&&rel<=24&&!status.failed;rel++){
+            if(NRX_IS(t.w[rel].k,"who","which","that","whom")){
+                const char*prep=rel>1&&nrx_prep(t.w[rel-1].k)?t.w[rel-1].k:NULL;
+                nrv_relative(&w,rel,rel-(prep?1:0),prep);
+            }else if(nrx_eq(&t,rel,"whose"))nrv_possessive(&w,rel);
+        }
+        if(status.failed)return false;
+    }
+    return true;
 }

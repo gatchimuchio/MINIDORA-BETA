@@ -30,6 +30,54 @@ static const char* adjunct_value(const char*v,int role){
         if(prep[j].role==role&&!strncmp(v,prep[j].p,strlen(prep[j].p)))return v+strlen(prep[j].p);
     return v;
 }
+static const char*role_content(const char*v,HmRole role){
+    if(!v)return NULL;
+    if(role==HM_INSTRUMENT||role==HM_MANNER){
+        if(!strncmp(v,"with ",5))return v+5;
+        if(!strncmp(v,"by ",3))return v+3;
+    }
+    if(role==HM_RECIPIENT){
+        if(!strncmp(v,"to ",3))return v+3;
+        if(!strncmp(v,"for ",4))return v+4;
+    }
+    return adjunct_value(v,(int)role);
+}
+static bool literal_reference(const char*s,HmRole r){
+    s=role_content(s,r);if(!s)return false;
+    static const char*const v[]={"he","she","it","they","him","her","them","there","this","that",NULL};
+    for(size_t j=0;v[j];j++)if(chat_equal(s,v[j]))return true;
+    return false;
+}
+/* Replace a compatibility answer only on a positive role correction
+   proof. The original referent and the incorrect other role must both
+   belong to the same independently verified source event. */
+bool hm_reference_correction(const ReadIndex*i,const Evidence*e,bool polar,bool conflict,const char*old){
+    if(!i||!i->meaning||!i->meaning_pending||!old||!e||e->n!=1||polar||conflict||
+       hm_same(old,e->e[0].value))return false;
+    const HmContextState*s=i->meaning_pending;const HmGraph*g=i->meaning;
+    if(!s->requests.n||s->requests.limited)return false;
+    int ask=s->requests.v[0].ask;
+    if(ask<0||ask>=HM_ROLES)return false;
+    for(size_t j=0;j<s->requests.n;j++){
+        const HmRequest*q=s->requests.v+j;
+        if(q->ask!=ask||q->polar||q->open||q->measure||q->count||q->edge_query)return false;
+    }
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_PREDICATE||f->scope!=HM_ASSERT||f->negative||f->speech||
+           !f->projection||!f->derived||!f->source_positioned||f->qualifier||
+           f->parent[0]>=j||f->parent[1]>=j||!f->role[ask]||
+           !hm_same(role_content(f->role[ask],(HmRole)ask),role_content(e->e[0].value,(HmRole)ask))||
+           !hm_source_valid(e->e[0].document,f->source))continue;
+        const HmFrame*raw=g->v+f->parent[0];
+        if(!hm_same(raw->predicate,f->predicate)||!literal_reference(raw->role[ask],(HmRole)ask))continue;
+        for(size_t r=0;r<HM_ROLES;r++){
+            if(r==(size_t)ask||!f->role[r]||literal_reference(f->role[r],(HmRole)r))continue;
+            if(hm_same(role_content(f->role[r],(HmRole)r),old))return true;
+        }
+    }
+    return false;
+}
 static bool state_agrees(const HmContextState*s,const char*value){
     if(chat_equal(s->answer,value))return true;
     for(size_t j=0;j<s->requests.n;j++){
@@ -95,9 +143,10 @@ static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const Eve
     if(ok&&i->extended_graph)ok=hm_observe_docgraph(i->extended_graph,g);
     ok=ok&&hm_observe_index(k,i,g)&&hm_observe_events(k,events,i,g)&&hm_observe_causal(k,body,g)
         &&hm_observe_reports(k,body,g)&&hm_observe_source_views(k,body,g)
-        &&hm_expand_nominals(k,g)&&hm_expand_relations(k,g)
+        &&hm_observe_relative_views(k,body,g)&&hm_expand_source_continuity(k,g)&&hm_expand_nominals(k,g)&&hm_expand_relations(k,g)
         &&hm_observe_conditions(k,body,g)&&hm_observe_time(k,body,g)&&hm_observe_frequency(k,body,g)
-        &&hm_observe_dialogue(k,body,g)&&hm_observe_quote_roles(k,body,g)&&hm_observe_structured(k,body,g);
+        &&hm_observe_dialogue(k,body,g)&&hm_observe_quote_roles(k,body,g)&&hm_observe_structured(k,body,g)
+        &&hm_observe_space(k,body,g)&&hm_observe_spatial(k,body,g)&&hm_observe_state(k,body,g);
     if(!ok){hm_graph_free(g);free(g);return false;}
     i->meaning=g;return true;
 }
@@ -105,8 +154,9 @@ typedef bool(*HmSurfaceOp)(const Knowledge*,const HmGraph*,const char*,Evidence*
 static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar,bool*conflict,bool composite){
     static const HmSurfaceOp ops[]={hm_quantity_surface_project,hm_compare_surface_project,hm_causal_project,hm_logic_project,
           hm_conditional_project,hm_time_project,hm_frequency_project,
-          hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project};
-    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project};
+          hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project,
+          hm_space_project,hm_spatial_project,hm_state_project,hm_classfield_project};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project,hm_activity_project};
     const HmSurfaceOp*actions=composite?compound:ops;
     size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;
@@ -130,7 +180,7 @@ static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Ev
 }
 bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventGraph*events,const char*q,Evidence*out,bool*polar,bool*conflict){
     if(!k||!body||!i||!q||!out||out->n||!polar||!conflict)return false;
-    *polar=*conflict=false;
+    *polar=*conflict=false;i->meaning_complete_operation=false;
     state_free(i->meaning_pending);i->meaning_pending=NULL;
     if(i->hard_limited||strlen(body)>CHAT_DOCUMENT_MAX||strlen(q)>CHAT_TEXT_MAX||reading_next_discourse_scope(q))return true;
     if(!source_graph(k,body,i,events))return false;
@@ -144,9 +194,21 @@ bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventG
        a competition among its individually projected members. Explicit
        aggregate parsers establish the full operation before slot lookup. */
     if(ok&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,true);
+    if(ok&&out->n==1&&!*conflict)i->meaning_complete_operation=true;
     if(ok&&!out->n&&!*conflict){
         ok=hm_project_requests(k,i->meaning,&r,out,polar,conflict);
         if(ok&&out->n)ok=remember_candidate(k,i,q,&r,out,*polar,*conflict);
+    }
+    /* Lexical and relation-form variants preserve the original request
+       and conditions. Only independently proved variants can recover an
+       unestablished direct interpretation. They do not alter a proved
+       ordinary coordinate or choose among actual conflicts. */
+    if(ok&&!out->n&&!*conflict&&!r.limited){
+        HmRequests alt={0};
+        ok=hm_paraphrase_requests(k,i->meaning,&r,&alt)&&hm_query_projection_requests(k,&r,&alt);
+        if(ok)ok=hm_project_requests(k,i->meaning,&alt,out,polar,conflict);
+        if(ok&&out->n)ok=remember_candidate(k,i,q,&alt,out,*polar,*conflict);
+        hm_requests_free(&alt);
     }
     if(ok&&!out->n&&!*conflict&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,false);
     hm_requests_free(&r);return ok;
