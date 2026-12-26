@@ -36,5 +36,9 @@ static inline size_t sx4_subject_end(const Knowledge*k,const NrxTokens*t,size_t 
     }
     return 0;
 }
+bool sx4_coord(const Knowledge*,const NrxTokens*,SX4Views*);
+bool sx4_appos(const Knowledge*,const NrxTokens*,SX4Views*);
+bool sx4_supplement(const Knowledge*,const NrxTokens*,SX4Views*);
+bool sx4_subord(const Knowledge*,const NrxTokens*,SX4Views*);
 bool reading_exp4_source_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,SX4Project,const char*);
 #endif

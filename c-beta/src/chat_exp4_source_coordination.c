@@ -2,7 +2,7 @@
 #include "chat_exp4_source_private.h"
 /* Independent conjuncts retain their actors. Shared-subject coordination
  * is projected only with two finite verbs, never with infinitives. */
-static bool coord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
+bool sx4_coord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     size_t subject=sx4_subject_end(k,t,0,t->n);if(!subject)return true;
     for(size_t j=subject+2;j+1<t->n;j++){
         bool is_and=nrx_eq(t,j,"and"),is_but=nrx_eq(t,j,"but");
@@ -22,5 +22,5 @@ static bool coord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     return true;
 }
 bool reading_exp4_source_coordination(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
-    return reading_exp4_source_project(k,b,i,q,e,p,coord,"reading-conjunct-projection-v1");
+    return reading_exp4_source_project(k,b,i,q,e,p,sx4_coord,"reading-conjunct-projection-v1");
 }

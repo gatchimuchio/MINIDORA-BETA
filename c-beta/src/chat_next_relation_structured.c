@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_next_relation_private.h"
+#include "chat_hds_meaning.h"
 
 /* Structured source relation provider. A row's first field/explicit
  * name or a record's own heading identifies the subject; the column or
@@ -22,6 +23,34 @@ static bool nrs_text(NrsText x){return x.a&&x.a<x.z;}
 static bool nrs_line(const char**cursor,NrsText*x){
     const char*p=*cursor;if(!*p)return false;
     x->a=p;const char*z=strchr(p,'\n');if(!z)z=p+strlen(p);x->z=z;*cursor=*z?z+1:z;return true;
+}
+/* Source quotations may contain an apparent record/table using the same
+   line syntax. Such nested text is not an asserted record. Single-line
+   quoted field values remain valid literal values. */
+#define NRS_QUOTE_LIMIT 512u
+typedef struct {NrsText range[NRS_QUOTE_LIMIT];size_t n;bool limited;} NrsQuotes;
+static NrsQuotes nrs_quote_ranges(const char*body){
+    NrsQuotes x={0};const char*p=body;
+    while(*p){
+        size_t width=0;const char*close=NULL;
+        if(*p=='"'){width=1;close="\"";}
+        else if(!strncmp(p,"“",3)){width=3;close="”";}
+        else if(!strncmp(p,"‘",3)){width=3;close="’";}
+        else if(!strncmp(p,"「",3)){width=3;close="」";}
+        if(!width){p++;continue;}
+        const char*z=strstr(p+width,close);if(z)z+=strlen(close);else z=p+strlen(p);
+        if(memchr(p,'\n',(size_t)(z-p))){
+            if(x.n==NRS_QUOTE_LIMIT){x.limited=true;break;}
+            x.range[x.n++]=(NrsText){p,z};
+        }
+        p=z;
+    }
+    return x;
+}
+static bool nrs_quoted_line(const NrsQuotes*x,NrsText line){
+    size_t a=0,z=x->n;
+    while(a<z){size_t m=a+(z-a)/2;if(x->range[m].z<=line.a)a=m+1;else z=m;}
+    return a<x->n&&x->range[a].a<line.z;
 }
 static bool nrs_key(NrsText span,char out[NRS_KEY]){
     if(!nrs_text(span)||span.z-span.a>1024)return false;
@@ -139,12 +168,23 @@ static bool nrs_valid_value(NrsText v){
     if(v.z-v.a==3&&!strncmp(v.a,"—",3))return false;
     return true;
 }
-static void nrs_emit(NrxPick*pick,NrsText value,NrsText proof){
-    value=nrs_trim(value);
-    if(!nrs_valid_value(value)||!nrx_span_valid(proof.a,proof.z))return;
-    char*v=chat_slice(value.a,(size_t)(value.z-value.a));
-    if(!v){pick->failed=true;return;}
-    nrx_accept_value(pick,v,proof.a,proof.z);free(v);
+/* Keep the source spelling of the field in HM_TOPIC alongside the
+   canonical predicate, and bind value + subject within one source range. */
+static bool nrs_copy(char**d,NrsText x){
+    *d=nrs_text(x)?chat_slice(x.a,(size_t)(x.z-x.a)):NULL;return !nrs_text(x)||*d;
+}
+static bool nrs_observe_field(HmGraph*g,NrsText subject,NrsText key,NrsText value,NrsText proof,bool table){
+    value=nrs_trim(value);key=nrs_trim(key);
+    if(!nrx_span_valid(proof.a,proof.z)||
+       value.a<proof.a||value.z>proof.z||key.a<proof.a||key.z>proof.z||
+       (nrs_text(subject)&&(subject.a<proof.a||subject.z>proof.z)))return true;
+    char canonical[NRS_KEY];if(!nrs_key(key,canonical))return true;
+    HmFrame f={.relation=HM_PROPERTY,.scope=HM_ASSERT,.tense=HM_TENSE_ANY,
+        .source_positioned=true,.source_offset=(size_t)(proof.a-g->body)};
+    f.predicate=chat_dup(nrs_canon(canonical));f.qualifier=chat_dup(table?"structured-row":"structured-field");
+    bool ok=f.predicate&&f.qualifier&&nrs_copy(&f.role[HM_SUBJECT],subject)&&nrs_copy(&f.role[HM_OBJECT],nrs_valid_value(value)?value:(NrsText){0})&&
+        nrs_copy(&f.role[HM_TOPIC],key)&&nrs_copy(&f.source,proof)&&strstr(g->body,f.source)&&hm_graph_add(g,&f);
+    hm_frame_free(&f);return ok;
 }
 static bool nrs_field(NrsText line,NrsField*out){
     line=nrs_trim(line);
@@ -155,7 +195,7 @@ static bool nrs_field(NrsText line,NrsField*out){
         const char*start=p+1;
         if(line.z-start>=2&&p-line.a>=2&&line.a[0]=='*'&&line.a[1]=='*'&&start[0]=='*'&&start[1]=='*')start+=2;
         NrsText key=nrs_trim((NrsText){line.a,p}),value=nrs_trim((NrsText){start,line.z});
-        if(!nrs_text(key)||!nrs_valid_value(value)||key.z-key.a>80)return false;
+        if(!nrs_text(key)||key.z-key.a>80||value.z-value.a>512)return false;
         NrxTokens kt=nrx_tokenize(key.a,key.z);
         if(kt.overflow||!kt.n||kt.n>7)return false;
         for(size_t j=0;j<kt.n;j++)if(NRX_IS(kt.w[j].k,"said","says","saying","asked","asks","question","answer","replied"))return false;
@@ -174,58 +214,49 @@ static bool nrs_heading(NrsText line,NrsText*out){
     if(x.z-x.a>=3&&x.a[0]=='['&&x.z[-1]==']'){x.a++;x.z--;*out=nrs_trim(x);return nrs_text(*out);}
     return false;
 }
-static bool nrs_subject_matches(const NrsQuery*q,NrsText x){
-    char key[NRS_KEY]={0};return !q->subject[0]||(nrs_key(x,key)&&!strcmp(key,q->subject));
-}
-static void nrs_record_finish(const NrsQuery*q,NrsRecord*r,NrxPick*pick,size_t*unkeyed){
+static bool nrs_record_finish(HmGraph*g,NrsRecord*r){
     /* A record requires a structural marker plus field(s) or at least two
        consecutive key/value rows. A dialogue speaker label is not a data
        record in isolation. */
-    if(r->overflow||!r->n||(!r->subject.a&&r->n<2)){*r=(NrsRecord){0};return;}
+    if(r->overflow||!r->n||(!r->subject.a&&r->n<2)){*r=(NrsRecord){0};return true;}
     NrsText subject=r->subject;
     if(!subject.a){
         /* Explicit name/subject label takes precedence; other possible
            entity types only identify the record in first-field position. */
         for(size_t j=0;j<r->n;j++){
-            char key[NRS_KEY]={0};
-            const NrsField*f=r->fields+j;
-            if(nrs_key(f->key,key)&&NRX_IS(key,"name","full name","official name","subject","record","entity")){subject=f->value;break;}
+            char key[NRS_KEY]={0};const NrsField*f=r->fields+j;
+            if(nrs_valid_value(f->value)&&nrs_key(f->key,key)&&NRX_IS(key,"name","full name","official name","subject","record","entity")){subject=f->value;break;}
         }
-        if(!subject.a&&nrs_subject_field(r->fields[0].key))subject=r->fields[0].value;
+        if(!subject.a&&nrs_subject_field(r->fields[0].key)&&nrs_valid_value(r->fields[0].value))subject=r->fields[0].value;
     }
-    if(q->subject[0]&&!nrs_subject_matches(q,subject)){*r=(NrsRecord){0};return;}
-    bool answered=false;
-    for(size_t j=0;j<r->n&&!pick->failed;j++){
-        if(!nrs_match(q->relation,r->fields[j].key))continue;
-        nrs_emit(pick,r->fields[j].value,r->proof);answered=true;
-    }
-    if(answered&&!q->subject[0]){
-        (*unkeyed)++;
-        if(*unkeyed>1)pick->conflict=true;
-    }
-    *r=(NrsRecord){0};
+    bool ok=true;
+    for(size_t j=0;j<r->n&&ok;j++)ok=nrs_observe_field(g,subject,r->fields[j].key,r->fields[j].value,r->proof,false);
+    *r=(NrsRecord){0};return ok;
 }
-static void nrs_records(const char*body,const NrsQuery*q,NrxPick*out){
-    NrsRecord r={0};NrsText l;const char*p=body;size_t unkeyed=0;
-    while(!out->failed&&!out->conflict&&nrs_line(&p,&l)){
+static bool nrs_records(const char*body,HmGraph*g,const NrsQuotes*quotes){
+    NrsRecord r={0};NrsText l;const char*p=body;
+    while(nrs_line(&p,&l)){
         NrsField f;NrsText heading;
+        if(nrs_quoted_line(quotes,l)){if(!nrs_record_finish(g,&r))return false;continue;}
         if(nrs_heading(l,&heading)){
-            nrs_record_finish(q,&r,out,&unkeyed);r.subject=heading;r.proof.a=l.a;r.proof.z=l.z;continue;
+            if(!nrs_record_finish(g,&r))return false;
+            r.subject=heading;r.proof.a=l.a;r.proof.z=l.z;continue;
         }
         if(!nrs_field(l,&f)){
-            nrs_record_finish(q,&r,out,&unkeyed);continue;
+            if(!nrs_record_finish(g,&r))return false;
+            continue;
         }
         /* Repeated primary labels begin another record. Do not attach
            fields from subsequent records to a previous subject. */
         if(r.n&&nrs_subject_field(f.key)){
             char a[NRS_KEY],b[NRS_KEY];
-            if(nrs_key(r.fields[0].key,a)&&nrs_key(f.key,b)&&!strcmp(a,b))nrs_record_finish(q,&r,out,&unkeyed);
+            if(nrs_key(r.fields[0].key,a)&&nrs_key(f.key,b)&&!strcmp(a,b)&&!nrs_record_finish(g,&r))return false;
         }
         if(!r.proof.a)r.proof.a=l.a;
         r.proof.z=l.z;
         if(r.n==NRS_FIELDS)r.overflow=true;else r.fields[r.n++]=f;
     }
-    nrs_record_finish(q,&r,out,&unkeyed);
+    return nrs_record_finish(g,&r);
 }
 static NrsRow nrs_cells(NrsText line,char sep){
     NrsRow r={0};
@@ -240,7 +271,6 @@ static NrsRow nrs_cells(NrsText line,char sep){
         if(p<line.z&&*p!=sep)continue;
         if(r.n==NRS_FIELDS)return (NrsRow){0};
         NrsText cell=nrs_trim((NrsText){a,p});
-        if(!nrs_text(cell))return (NrsRow){0};
         r.cell[r.n++]=cell;a=p+1;
     }
     return r;
@@ -253,51 +283,99 @@ static bool nrs_rule(NrsText x){
     }
     return dashes>=3;
 }
-static void nrs_tables(const char*body,const NrsQuery*q,NrxPick*out){
-    const char*p=body;NrsText header;size_t unkeyed=0;
-    while(!out->failed&&!out->conflict&&nrs_line(&p,&header)){
+static bool nrs_tables(const char*body,HmGraph*g,const NrsQuotes*quotes){
+    const char*p=body;NrsText header;
+    while(nrs_line(&p,&header)){
+        if(nrs_quoted_line(quotes,header))continue;
         NrsRow h={0};char sep='|';
         if(memchr(header.a,'\t',(size_t)(header.z-header.a)))sep='\t';
         h=nrs_cells(header,sep);
         if(h.n<2||!nrs_subject_field(h.cell[0]))continue;
-        size_t field=SIZE_MAX;
+        /* Duplicate canonical columns are not interchangeable. Keep other
+           unambiguous field relations independent. */
+        bool allowed[NRS_FIELDS]={0};
         for(size_t j=0;j<h.n;j++){
-            if(!nrs_match(q->relation,h.cell[j]))continue;
-            if(field!=SIZE_MAX){field=SIZE_MAX;break;}
-            field=j;
+            char key[NRS_KEY];if(!nrs_key(h.cell[j],key))continue;
+            allowed[j]=true;
+            for(size_t i=0;i<h.n;i++)if(i!=j&&nrs_match(key,h.cell[i])){allowed[j]=false;break;}
         }
-        if(field==SIZE_MAX)continue;
         const char*start=p;NrsText next;
         if(!nrs_line(&p,&next))break;
-        NrsRow r=nrs_cells(next,sep);
+        NrsRow r=nrs_quoted_line(quotes,next)?(NrsRow){0}:nrs_cells(next,sep);
         if(sep=='|'){
             bool rule=r.n==h.n;
             for(size_t j=0;j<r.n&&rule;j++)if(!nrs_rule(r.cell[j]))rule=false;
             if(!rule){p=start;continue;}
             start=p;
             if(!nrs_line(&p,&next))break;
-            r=nrs_cells(next,sep);
+            r=nrs_quoted_line(quotes,next)?(NrsRow){0}:nrs_cells(next,sep);
         }
         while(r.n==h.n){
-            if(nrs_subject_matches(q,r.cell[0])){
-                nrs_emit(out,r.cell[field],(NrsText){header.a,next.z});
-                if(!q->subject[0]&&++unkeyed>1)out->conflict=true;
-                if(out->failed||out->conflict)break;
-            }
+            /* Exact source range starts at the header and ends at the
+               selected row; field value and subject are taken only from
+               that row, not preceding rows inside the proof. */
+            for(size_t j=0;j<h.n;j++)if(nrs_valid_value(r.cell[0])&&allowed[j]&&!nrs_observe_field(g,r.cell[0],h.cell[j],r.cell[j],(NrsText){header.a,next.z},true))return false;
             start=p;
             if(!nrs_line(&p,&next)){r.n=0;break;}
-            r=nrs_cells(next,sep);
+            r=nrs_quoted_line(quotes,next)?(NrsRow){0}:nrs_cells(next,sep);
         }
         if(r.n!=h.n)p=start;
     }
+    return true;
+}
+bool hm_observe_structured(const Knowledge*k,const char*body,HmGraph*g){
+    (void)k;
+    if(!body||!g)return false;
+    if(g->body&&strcmp(body,g->body))return false;
+    if(!g->body)g->body=body;
+    body=g->body;
+    if(strlen(body)>CHAT_DOCUMENT_MAX){g->limited=true;return true;}
+    if(!strchr(body,'\n'))return true;
+    NrsQuotes quotes=nrs_quote_ranges(body);
+    if(quotes.limited){g->limited=true;return true;}
+    return nrs_records(body,g,&quotes)&&nrs_tables(body,g,&quotes);
+}
+static bool nrs_request(const char*q,HmRequests*out){
+    NrsQuery x={0};if(!nrs_parseq(q,&x))return true;
+    HmRequest r={.ask=HM_OBJECT};
+    r.frame.predicate=(char*)nrs_canon(x.relation);r.frame.qualifier="structured-request";
+    r.frame.role[HM_SUBJECT]=x.subject[0]?x.subject:NULL;
+    r.frame.relation=HM_PROPERTY;r.frame.scope=HM_ASSERT;r.frame.tense=HM_TENSE_ANY;
+    return hm_request_add(out,&r);
+}
+static bool nrs_project(const HmGraph*g,const HmRequest*q,Evidence*out){
+    const HmFrame*r=&q->frame;NrxPick pick={0};const HmFrame*first=NULL;
+    for(size_t j=0;j<g->n&&!pick.conflict&&!pick.failed;j++){
+        const HmFrame*f=g->v+j;
+        if(f->relation!=HM_PROPERTY||f->scope!=HM_ASSERT||f->negative||f->modal||!f->qualifier||!f->predicate||
+           !(chat_equal(f->qualifier,"structured-row")||chat_equal(f->qualifier,"structured-field"))||strcmp(f->predicate,r->predicate)||
+           !f->source||!strstr(g->body,f->source))continue;
+        if(r->role[HM_SUBJECT]){
+            char subject[NRS_KEY];if(!f->role[HM_SUBJECT]||!nrs_key((NrsText){f->role[HM_SUBJECT],f->role[HM_SUBJECT]+strlen(f->role[HM_SUBJECT])},subject)||strcmp(subject,r->role[HM_SUBJECT]))continue;
+        }else if(first&&(first->source_offset!=f->source_offset||strcmp(first->source,f->source)||strcmp(first->qualifier,f->qualifier))){
+            /* Subjectless requests need one record even when values match. */
+            pick.conflict=true;break;
+        }
+        if(!first)first=f;
+        if(f->role[HM_OBJECT]&&strstr(f->source,f->role[HM_OBJECT]))nrx_accept_value(&pick,f->role[HM_OBJECT],f->source,f->source+strlen(f->source));
+    }
+    return nrx_finish(&pick,out,"reading-structured-record-v1");
+}
+bool hm_structured_surface_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    (void)k;
+    if(!g||!g->body||!q||!out||!polar||out->n)return true;
+    *polar=false;
+    if(g->limited||strlen(q)>CHAT_QUERY_MAX)return true;
+    HmRequests r={0};bool ok=nrs_request(q,&r);
+    for(size_t j=0;j<r.n&&ok&&!r.limited;j++)ok=nrs_project(g,r.v+j,out);
+    hm_requests_free(&r);return ok;
 }
 bool reading_next_relation_structured(const Knowledge*k,const char*body,const ReadIndex*idx,const char*q,Evidence*out,bool*polar){
-    (void)k;(void)idx;*polar=false;
-    if(!body||!q||out->n||strlen(body)>CHAT_DOCUMENT_MAX||!strchr(body,'\n'))return true;
-    NrsQuery request={0};
-    if(!nrs_parseq(q,&request))return true;
-    NrxPick candidate={0};
-    nrs_records(body,&request,&candidate);
-    if(!candidate.failed&&!candidate.conflict)nrs_tables(body,&request,&candidate);
-    return nrx_finish(&candidate,out,"reading-structured-record-v1");
+    (void)idx;
+    if(!body||!q||!out||!polar||out->n||strlen(body)>CHAT_DOCUMENT_MAX||!strchr(body,'\n'))return true;
+    *polar=false;
+    NrsQuery request={0};if(!nrs_parseq(q,&request))return true;
+    HmGraph g={.body=body};
+    bool ok=hm_observe_structured(k,body,&g)&&hm_structured_surface_project(k,&g,q,out,polar);
+    hm_graph_free(&g);return ok;
 }

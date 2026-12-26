@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp4_wh_private.h"
+#include "chat_hds_meaning.h"
+bool hm_lists_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 
 /* Count the already established set of explicit, distinct members. The
  * collection is not a word frequency; unbound or partial mentions and
@@ -64,7 +66,7 @@ static bool x6c_coverage(const Knowledge*k,const char*b,const NrxTokens*q,size_t
     }
     return true;
 }
-bool reading_exp6_wh_count(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
+static bool x6c_project(const Knowledge*k,const char*b,const ReadIndex*i,const HmGraph*g,const char*q,Evidence*out,bool*polar){
     if(!k||!b||!q||!out||!polar||out->n)return true;
     *polar=false;NrxTokens t=nrx_tokenize(q,q+strlen(q));if(t.overflow||t.n<4||!nrx_eq(&t,0,"how")||!nrx_eq(&t,1,"many"))return true;
     bool types=t.n>5&&NRX_IS(t.w[2].k,"kinds","types","sorts")&&nrx_eq(&t,3,"of");size_t a=types?4:2,aux=a+1;
@@ -79,13 +81,22 @@ bool reading_exp6_wh_count(const Knowledge*k,const char*b,const ReadIndex*i,cons
     }else if(nrx_do(t.w[aux].k))ok=cb_add(&text,"What ")&&cb_add(&text,t.w[a].a);
     else return true;
     Evidence e={0};bool pol=false;
-    if(ok)ok=reading_next_relation_lists(k,b,i,text.s,&e,&pol);
+    if(ok)ok=g?hm_lists_project(k,g,text.s,&e,&pol):reading_next_relation_lists(k,b,i,text.s,&e,&pol);
     if(ok&&!pol&&e.n==1){
         size_t count=0;
         if(x6c_count(k,e.e[0].value,types,&count)&&x6c_coverage(k,b,&t,a,aux,v,e.e[0].document)){
             char n[32];snprintf(n,sizeof n,"%zu",count);
-            ok=evidence_add(out,n,"同一意味役割の明示集合の要素数",e.e[0].document,"reading-expanded-wh-count-v6");
+            ok=evidence_add(out,n,"同一意味役割の明示集合の要素数",e.e[0].document,g?"hds-role-count-v1":"reading-expanded-wh-count-v6");
         }
     }
     evidence_free(&e);free(text.s);return ok;
+}
+
+bool reading_exp6_wh_count(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
+    return x6c_project(k,b,i,NULL,q,out,polar);
+}
+bool hm_count_list_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!g||!g->body||!polar)return false;
+    *polar=false;if(g->limited)return true;
+    return x6c_project(k,g->body,NULL,g,q,out,polar);
 }

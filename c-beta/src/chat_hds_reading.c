@@ -2,10 +2,84 @@
 #include "chat_hds_meaning.h"
 bool reading_next_discourse_scope(const char*);
 
+/* Candidate interpretation is not dialogue state until the unchanged
+   decision engine actually adopts its answer. Store the source proof
+   together with the interpreted operation, not a rewritten question. */
+static void state_free(HmContextState*s){
+    if(!s)return;
+    hm_requests_free(&s->requests);
+    free(s->question);free(s->answer);free(s->proof);free(s);
+}
+void hm_reading_state_clear(ReadIndex*i){
+    state_free(i->meaning_pending);state_free(i->meaning_recent);
+    i->meaning_pending=i->meaning_recent=NULL;
+}
+bool hm_reading_bound(const ReadIndex*i){
+    if(!i||!i->meaning_recent||!i->meaning_pending||!i->meaning_pending->requests.n)return false;
+    for(size_t j=0;j<i->meaning_pending->requests.n;j++)
+        if(!i->meaning_pending->requests.v[j].event_bound)return false;
+    return true;
+}
+static const char* adjunct_value(const char*v,int role){
+    static const struct {const char*p;int role;} prep[]={
+        {"at ",HM_TIME},{"on ",HM_TIME},{"in ",HM_TIME},{"during ",HM_TIME},
+        {"in ",HM_PLACE},{"at ",HM_PLACE},{"on ",HM_PLACE},{"near ",HM_PLACE},
+        {"from ",HM_ORIGIN},{"to ",HM_DESTINATION},{"into ",HM_DESTINATION}
+    };
+    for(size_t j=0;j<sizeof prep/sizeof *prep;j++)
+        if(prep[j].role==role&&!strncmp(v,prep[j].p,strlen(prep[j].p)))return v+strlen(prep[j].p);
+    return v;
+}
+static bool state_agrees(const HmContextState*s,const char*value){
+    if(chat_equal(s->answer,value))return true;
+    for(size_t j=0;j<s->requests.n;j++){
+        const HmRequest*q=s->requests.v+j;
+        if(q->polar||q->open||q->count||q->measure||q->ask<0)return false;
+        if(!hm_same(adjunct_value(s->answer,q->ask),adjunct_value(value,q->ask)))return false;
+    }
+    return s->requests.n!=0;
+}
+bool hm_reading_commit(ReadIndex*i,const char*actual,bool resolved){
+    if(!i)return false;
+    HmContextState*s=i->meaning_pending;i->meaning_pending=NULL;
+    state_free(i->meaning_recent);i->meaning_recent=NULL;
+    if(resolved&&s&&actual&&state_agrees(s,actual)&&
+       i->meaning&&hm_source_valid(i->meaning->body,s->proof)){
+        i->meaning_recent=s;
+    }else state_free(s);
+    return true;
+}
+static bool remember_candidate(const Knowledge*k,ReadIndex*i,const char*q,const HmRequests*r,
+                               const Evidence*e,bool polar,bool conflict){
+    if(conflict||e->n!=1||r->limited||!r->n||!i->meaning)return true;
+    const HmGraph*g=i->meaning;const char*value=e->e[0].value,*proof=e->e[0].document;
+    if(!hm_source_valid(g->body,proof))return true;
+    HmContextState*s=calloc(1,sizeof*s);if(!s)return false;
+    s->question=chat_dup(q);s->proof=chat_dup(proof);
+    s->answer=chat_dup(polar?(chat_equal(value,"一致")?(chat_is_english(q)?"Yes":"はい"):(chat_is_english(q)?"No":"いいえ")):value);
+    bool ok=s->question&&s->proof&&s->answer;
+    /* Multiple syntactic hypotheses are not carried forward merely
+       because one succeeded. Re-project each against the same immutable
+       source and retain only those with the identical established value. */
+    if(ok&&r->n==1&&r->v[0].polar==polar)ok=hm_request_add(&s->requests,r->v);
+    for(size_t j=0;r->n>1&&j<r->n&&ok;j++){
+        if(r->v[j].polar!=polar)continue;
+        HmRequests one={0};one.v[0]=r->v[j];one.n=1;
+        Evidence x={0};bool p=false,c=false;
+        ok=hm_project_requests(k,g,&one,&x,&p,&c);
+        if(ok&&!c&&p==polar&&x.n==1&&chat_equal(x.e[0].value,value)&&
+           !strcmp(x.e[0].document,proof))
+            ok=hm_request_add(&s->requests,r->v+j);
+        evidence_free(&x); /* one borrows the original frame */
+    }
+    if(ok&&s->requests.n&&!s->requests.limited)i->meaning_pending=s;
+    else state_free(s);
+    return ok;
+}
 /* Source observation is immutable across requests and owned by ReadIndex. */
 static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const EventGraph*events){
     if(i->meaning&&!strcmp(i->meaning->body,body))return true;
-    if(i->meaning){hm_graph_free(i->meaning);free(i->meaning);i->meaning=NULL;}
+    if(i->meaning){hm_reading_state_clear(i);hm_graph_free(i->meaning);free(i->meaning);i->meaning=NULL;}
     if(!i->graph)return true;
     HmGraph*g=calloc(1,sizeof*g);
     if(!g)return false;
@@ -20,17 +94,24 @@ static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const Eve
     if(ok&&alternate&&!i->extended_graph)ok=doc_graph_build_extended(k,body,&i->extended_graph);
     if(ok&&i->extended_graph)ok=hm_observe_docgraph(i->extended_graph,g);
     ok=ok&&hm_observe_index(k,i,g)&&hm_observe_events(k,events,i,g)&&hm_observe_causal(k,body,g)
-        &&hm_observe_reports(k,body,g)
-        &&hm_expand_nominals(k,g)&&hm_expand_relations(k,g);
+        &&hm_observe_reports(k,body,g)&&hm_observe_source_views(k,body,g)
+        &&hm_expand_nominals(k,g)&&hm_expand_relations(k,g)
+        &&hm_observe_conditions(k,body,g)&&hm_observe_time(k,body,g)&&hm_observe_frequency(k,body,g)
+        &&hm_observe_dialogue(k,body,g)&&hm_observe_quote_roles(k,body,g)&&hm_observe_structured(k,body,g);
     if(!ok){hm_graph_free(g);free(g);return false;}
     i->meaning=g;return true;
 }
 typedef bool(*HmSurfaceOp)(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
-static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar,bool*conflict){
-    static const HmSurfaceOp ops[]={hm_quantity_surface_project,hm_compare_surface_project,hm_causal_project,hm_logic_project};
+static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar,bool*conflict,bool composite){
+    static const HmSurfaceOp ops[]={hm_quantity_surface_project,hm_compare_surface_project,hm_causal_project,hm_logic_project,
+          hm_conditional_project,hm_time_project,hm_frequency_project,
+          hm_dialogue_surface_project,hm_quote_roles_surface_project,hm_structured_surface_project};
+    static const HmSurfaceOp compound[]={hm_lists_project,hm_count_list_project,hm_conjunction_project,hm_composition_project};
+    const HmSurfaceOp*actions=composite?compound:ops;
+    size_t count=composite?sizeof compound/sizeof *compound:sizeof ops/sizeof *ops;
     bool ok=true,seen=false;
-    for(size_t j=0;j<sizeof ops/sizeof *ops&&ok;j++){
-        Evidence e={0};bool p=false;ok=ops[j](k,g,q,&e,&p);
+    for(size_t j=0;j<count&&ok;j++){
+        Evidence e={0};bool p=false;ok=actions[j](k,g,q,&e,&p);
         if(ok&&e.n){
             if(seen&&p!=*polar){*conflict=true;evidence_free(out);evidence_free(&e);return true;}
             *polar=p;seen=true;
@@ -50,15 +131,23 @@ static bool surface_operations(const Knowledge*k,const HmGraph*g,const char*q,Ev
 bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventGraph*events,const char*q,Evidence*out,bool*polar,bool*conflict){
     if(!k||!body||!i||!q||!out||out->n||!polar||!conflict)return false;
     *polar=*conflict=false;
+    state_free(i->meaning_pending);i->meaning_pending=NULL;
     if(i->hard_limited||strlen(body)>CHAT_DOCUMENT_MAX||strlen(q)>CHAT_TEXT_MAX||reading_next_discourse_scope(q))return true;
     if(!source_graph(k,body,i,events))return false;
     if(!i->meaning)return true;
     HmRequests r={0};
     /* Preserve the original question; contextual hypotheses supplement it. */
-    bool ok=hm_request_docgraph(k,i->graph,q,&r)
-        &&hm_context_requests(k,i,i->meaning,i->graph,q,&r)
-        &&hm_nominal_requests(k,&r)
-        &&hm_project_requests(k,i->meaning,&r,out,polar,conflict);
-    if(ok&&!out->n&&!*conflict&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict);
+    bool ok=hm_retrieval_requests(k,q,&r);
+    if(ok&&!r.n)ok=hm_request_docgraph(k,i->graph,q,&r);
+    if(ok)ok=hm_context_requests(k,i,i->meaning,i->graph,q,&r)&&hm_nominal_requests(k,&r);
+    /* A conjunction or closed collection is one requested result, not
+       a competition among its individually projected members. Explicit
+       aggregate parsers establish the full operation before slot lookup. */
+    if(ok&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,true);
+    if(ok&&!out->n&&!*conflict){
+        ok=hm_project_requests(k,i->meaning,&r,out,polar,conflict);
+        if(ok&&out->n)ok=remember_candidate(k,i,q,&r,out,*polar,*conflict);
+    }
+    if(ok&&!out->n&&!*conflict&&!r.limited)ok=surface_operations(k,i->meaning,q,out,polar,conflict,false);
     hm_requests_free(&r);return ok;
 }

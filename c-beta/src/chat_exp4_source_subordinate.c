@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp4_source_private.h"
 static bool subordinating(const char*s){return NRX_IS(s,"when","after","before","while","although","though","because","since","once");}
-static bool subord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
+bool sx4_subord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     if(t->n<5)return true;
     if(subordinating(t->w[0].k)){
         for(size_t j=3;j+1<t->n;j++)if(nrx_gap(t,j,",")&&sx4_subject_end(k,t,1,j)&&sx4_subject_end(k,t,j,t->n)){
@@ -20,5 +20,5 @@ static bool subord(const Knowledge*k,const NrxTokens*t,SX4Views*v){
 }
 bool reading_exp4_source_subordinate(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
     if(er_scope(q)||er_prefix(q,"why ")||er_prefix(q,"when ")||er_prefix(q,"how long "))return true;
-    return reading_exp4_source_project(k,b,i,q,e,p,subord,"reading-subordinate-projection-v1");
+    return reading_exp4_source_project(k,b,i,q,e,p,sx4_subord,"reading-subordinate-projection-v1");
 }

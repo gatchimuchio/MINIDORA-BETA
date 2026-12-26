@@ -317,3 +317,128 @@ bool reading_next_relation_lists(const Knowledge*k,const char*body,const ReadInd
     }
     return nrl_result(&result,&request,out);
 }
+
+/* HDS collection operator. The older parser still observes the request and
+ * validates nominal enumeration syntax. Source operands now come from typed
+ * graph roles, not from a second independent sentence scanner. */
+#include "chat_hds_meaning.h"
+static bool hm_nrl_anchor(const NrxTokens*query,NrxSpan span,const char*role){
+    if(!role)return false;
+    NrxTokens t=nrx_tokenize(role,role+strlen(role));
+    NrxSpan s=nrx_strip(&t,(NrxSpan){0,t.n});
+    if(t.overflow||!nrx_np(&t,s)||s.a==s.z)return false;
+    if(NRX_IS(t.w[s.a].k,"he","she","it","they","we","i","you","his","her","their","its","our","this","that","these","those","a","an","some"))return false;
+    /* A definite named request is not an unspecified instance. */
+    if(nrx_eq(&t,0,"a")||nrx_eq(&t,0,"an")||nrx_eq(&t,0,"some"))return false;
+    return nrx_same(query,span,&t,(NrxSpan){0,t.n});
+}
+static const char*hm_nrl_operand(const NrxTokens*query,const NrlQuestion*r,const HmFrame*f,bool*closed){
+    if(r->kind!=NRL_FIELD){
+        if(!chat_equal(f->predicate,r->verb)||f->relation!=HM_PREDICATE||
+            f->tense!=((r->forms&LX_PAST)?HM_PAST:HM_PRESENT))return NULL;
+        if(r->kind==NRL_ACTIVE&&hm_nrl_anchor(query,r->actor,f->role[HM_SUBJECT]))return f->role[HM_OBJECT];
+        if(r->kind==NRL_ACTOR&&hm_nrl_anchor(query,r->anchor,f->role[HM_OBJECT]))return f->role[HM_SUBJECT];
+        return NULL;
+    }
+    if(f->tense!=(r->historical?HM_PAST:HM_PRESENT))return NULL;
+    if(f->relation==HM_PROPERTY&&r->anchor.a&&hm_nrl_anchor(query,r->anchor,f->role[HM_SUBJECT])){
+        NrxTokens field=nrx_tokenize(f->predicate,f->predicate+strlen(f->predicate));
+        if(!field.overflow&&nrl_field_same(query,r->field,&field,(NrxSpan){0,field.n})){
+            *closed=true;return f->role[HM_OBJECT];
+        }
+    }
+    if(f->relation!=HM_PREDICATE||!f->role[HM_SUBJECT])return NULL;
+    if(!NRX_IS(f->predicate,"be","include","comprise"))return NULL;
+    const char*s=f->role[HM_SUBJECT];NrxTokens nom=nrx_tokenize(s,s+strlen(s));
+    if(nom.overflow||!nrl_nom_subject(query,r,&nom,(NrxSpan){0,nom.n}))return NULL;
+    *closed=!chat_equal(f->predicate,"include");
+    return f->role[HM_OBJECT];
+}
+static bool hm_nrl_plain(const HmFrame*f){
+    return !f->japanese&&f->scope==HM_ASSERT&&!f->modal&&!f->qualifier&&!f->speech&&
+        !f->aspect&&!f->complement&&!f->projection&&!f->multiple_roles;
+}
+static bool hm_nrl_part(const Knowledge*k,const NrlQuestion*r,const char*v,const char*proof,NrlSet*local){
+    NrxTokens t=nrx_tokenize(v,v+strlen(v));
+    if(t.overflow||nrx_risky(&t))return false;
+    bool ok=nrl_split(k,r,&t,(NrxSpan){0,t.n},r->kind==NRL_FIELD,proof,proof+strlen(proof),local);
+    /* A list of potentially unbounded bundles is not a list of distinct
+       known members. Enumeration can contain plural categories, but not
+       placeholders for unobserved members. */
+    if(ok)for(size_t j=0;j<t.n;j++)if(NRX_IS(t.w[j].k,"some","many","several","others","other","etc","among","including","examples","more","another","various"))return false;
+    return ok;
+}
+/* If the existing explicit grammar also recognizes the same statement,
+ * its member span must agree with the graph role. This is a coverage
+ * audit only: a source parser may withhold a candidate but never supply
+ * an answer that the observed graph did not contain. */
+static bool hm_nrl_source_consistent(const Knowledge*k,const NrxTokens*query,const NrlQuestion*r,const HmFrame*f,const char*v){
+    NrxTokens t=nrx_tokenize(f->source,f->source+strlen(f->source));
+    if(t.overflow||nrx_risky(&t))return false;
+    NrxSpan span={0};bool closed=false;
+    bool parsed=r->kind==NRL_FIELD?nrl_find_field(query,r,&t,&span,&closed):nrl_find_active(k,query,r,&t,&span);
+    if(!parsed)return true;
+    NrxTokens role=nrx_tokenize(v,v+strlen(v));
+    return !role.overflow&&nrx_same(&t,span,&role,(NrxSpan){0,role.n});
+}
+bool hm_lists_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!q||!out||!polar||out->n)return false;
+    *polar=false;if(g->limited)return true;
+    NrxTokens query=nrx_tokenize(q,q+strlen(q));NrlQuestion request={0};
+    if(!nrl_parse(k,&query,&request))return true;
+    NrlSet result={0};
+    for(size_t j=0;j<g->n&&!result.conflict&&!result.failed&&!result.overflow;j++){
+        const HmFrame*f=g->v+j;bool closed=false;
+        const char*v=hm_nrl_operand(&query,&request,f,&closed);
+        if(!v||!*v)continue;
+        if(!hm_nrl_plain(f))continue;
+        if(f->negative){result.conflict=true;break;}
+        if(!hm_source_valid(g->body,f->source))continue;
+        if(!hm_nrl_source_consistent(k,&query,&request,f,v)){result.conflict=true;break;}
+        NrlSet local={0};
+        if(hm_nrl_part(k,&request,v,f->source,&local)){
+            /* Raw role spans must remain in an original source span (or,
+               for derived nominal properties, in their original premise). */
+            for(size_t z=0;z<local.n;z++)if(!strstr(f->source,local.item[z].value)){local.conflict=true;break;}
+            if(!local.conflict)nrl_merge(&result,&local,closed);
+            else{result.conflict=true;nrl_free(&local);}
+        }else{
+            /* A semantically relevant but uninterpretable frame cannot be
+               silently discarded in favour of a smaller closed list. */
+            if(local.failed)result.failed=true;
+            else result.conflict=true;
+            nrl_free(&local);
+        }
+    }
+    Evidence local={0};bool ok=nrl_result(&result,&request,&local);
+    if(ok&&local.n&&hm_source_valid(g->body,local.e[0].document))
+        ok=evidence_add(out,local.e[0].value,"提示資料（意味座標の明示集合）",local.e[0].document,"hds-role-list-v1");
+    evidence_free(&local);return ok;
+}
+
+/* Coordinated role member view for other HDS operators. Return only explicit
+ * grammatical enumerations, never separate words in an ordinary compound.
+ * The caller owns all returned values and retains the original frame proof. */
+bool hm_list_role_members(const Knowledge*k,const char*v,bool attribute,char**members,size_t cap,size_t*n){
+    *n=0;if(!v||!members||cap<2)return true;
+    NrlQuestion q={.kind=attribute?NRL_FIELD:NRL_ACTIVE,.generic=true};
+    NrlSet local={0};
+    bool parsed=hm_nrl_part(k,&q,v,v,&local);
+    bool ok=!local.failed;
+    if(parsed&&attribute&&local.n>=2&&k->lexicon){
+        for(size_t j=0;j+1<local.n;j++){
+            const char*a=local.item[j].value,*b=local.item[j+1].value;
+            NrxTokens first=nrx_tokenize(a,a+strlen(a)),next=nrx_tokenize(b,b+strlen(b));
+            if(first.n==1&&next.n>1){
+                LexSenses adj={0},noun={0};
+                if(lexicon_senses(k->lexicon,first.w[0].k,LEX_EN,LEX_ADJ,&adj)&&adj.n&&
+                    lexicon_senses(k->lexicon,next.w[next.n-1].k,LEX_EN,LEX_NOUN,&noun)&&noun.n)parsed=false;
+            }
+        }
+    }
+    if(parsed&&local.n>=2&&local.n<=cap){
+        for(size_t j=0;j<local.n;j++){members[j]=local.item[j].value;local.item[j].value=NULL;}
+        *n=local.n;
+    }
+    nrl_free(&local);return ok;
+}

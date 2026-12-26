@@ -2,7 +2,7 @@
 #include "chat_exp4_source_private.h"
 /* Nonrestrictive participial supplement retains its nominal and matrix.
  * No claim about participial purpose, cause, or implied timing. */
-static bool supplement(const Knowledge*k,const NrxTokens*t,SX4Views*v){
+bool sx4_supplement(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     if(t->n<7||!t->w[0].name)return true;
     for(size_t a=1;a+4<t->n&&a<9;a++){
         if(!nrx_gap(t,a,",")||!sx4_nominal(k,t,0,a))continue;
@@ -22,5 +22,5 @@ static bool supplement(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     return true;
 }
 bool reading_exp4_source_participle(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
-    return reading_exp4_source_project(k,b,i,q,e,p,supplement,"reading-participle-projection-v1");
+    return reading_exp4_source_project(k,b,i,q,e,p,sx4_supplement,"reading-participle-projection-v1");
 }

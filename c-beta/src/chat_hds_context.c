@@ -77,6 +77,7 @@ static bool inherit_previous(const HmGraph *g,const HmRequest *old,const HmFrame
     if(!hmc_clone_request(q,old))return false;
     bool ok=true;
     if(event){
+        q->event_bound=true;q->event_index=(size_t)(event-g->v);
         if(old->open&&a->accepted){
             HmFrame actual={0};
             if(!hm_frame_clone(&actual,event))return false;
@@ -172,6 +173,7 @@ static bool parallel_fragments(const Knowledge *k,const HmGraph *g,const HmReque
         const char *oldp=NULL,*newp=NULL;HmRole r=parallel_role(g,p,v,&oldp,&newp);
         if(r==HM_ROLES)continue;
         ChatBuf b={0};HmRequest q={0};ok=hmc_clone_request(&q,p);
+        if(ok){q.event_bound=false;q.event_index=0;}
         if(ok)ok=replace(&q.frame.role[r],v)&&hmc_append_proof(g,&b,oldp)&&hmc_append_proof(g,&b,newp);
         /* No old answer is carried to a parallel query about a new entity. */
         if(ok)ok=finish_fragment(g,original,frag,&q,&b,out);
@@ -222,6 +224,7 @@ static bool event_reference(const Knowledge *k,const HmGraph *g,const HmRequests
             HmFrame e={0};ok=hm_frame_clone(&e,event);
             if(ok){
                 hm_frame_free(&q.frame);q.frame=e;
+                q.event_bound=true;q.event_index=(size_t)(event-g->v);
                 if(current->frame.tense!=HM_TENSE_ANY)q.frame.tense=current->frame.tense;
             }
         }
@@ -235,7 +238,16 @@ static bool event_reference(const Knowledge *k,const HmGraph *g,const HmRequests
 bool hmc_context_apply(const Knowledge *k,const HmGraph *g,const HmRequests *prior,
                        const HmcAccepted *adopted,const char *question,HmRequests *out){
     if(!k||!g||!g->body||!prior||!adopted||!question||!out)return false;
-    if(prior->limited||g->limited||out->limited)return true;
+    if(prior->limited||out->limited)return true;
+    if(g->limited){
+        /* A partial unrelated source parse need not erase an already
+           adopted, exact source event. Do not infer global uniqueness
+           or new referents on this restricted operation. */
+        HmcFragment f=fragment(question);
+        if(adopted->accepted&&!adopted->ambiguous&&!out->n&&f.kind==HMC_NEW_ASK)
+            return adjunct_fragments(k,g,prior,adopted,&f,question,out);
+        return true;
+    }
     HmcBindings refs={0};bool ok=hmc_bindings(k,g,prior,adopted,&refs);
     if(!ok)return false;
     /* Never mutate the parsed originals or chain an appended hypothesis
@@ -264,7 +276,16 @@ bool hm_context_requests(const Knowledge *k,const ReadIndex *i,const HmGraph *g,
                          const DocGraph *doc,const char *question,HmRequests *out){
     if(!k||!g||!question||!out)return false;
     if(!i||!i->recent_question||!*i->recent_question||!g->body||i->hard_limited||
-       strlen(i->recent_question)>2048||strlen(question)>2048||g->limited)return true;
+       strlen(i->recent_question)>2048||strlen(question)>2048)return true;
+    /* A committed interpretation retains the predicate and explicit
+       arguments even when its literal surface was a one-word fragment.
+       It is scoped to this index and the exact source proof, never a
+       fact imported from an earlier document or unadopted hypothesis. */
+    const HmContextState*s=i->meaning_recent;
+    if(s&&s->requests.n&&s->answer&&s->proof&&hm_source_valid(g->body,s->proof)){
+        HmcAccepted adopted={.answer=s->answer,.proof=s->proof,.accepted=true};
+        return hmc_context_apply(k,g,&s->requests,&adopted,question,out);
+    }
     HmRequests prior={0};
     bool ok=hm_request_docgraph(k,doc,i->recent_question,&prior);
     HmcAccepted a=hmc_accepted(i,g);

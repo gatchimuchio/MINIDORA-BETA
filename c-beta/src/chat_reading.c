@@ -24,6 +24,7 @@ static bool safe_clause(const char *s){
 }
 static void observation_free(ReadObservation *o){free(o->subject);free(o->value);free(o->relation);free(o->source);*o=(ReadObservation){0};}
 void reading_index_free(ReadIndex *r){
+    hm_reading_state_clear(r);
     if(r->meaning){hm_graph_free(r->meaning);free(r->meaning);r->meaning=NULL;}
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
@@ -5532,6 +5533,7 @@ static char *question_topic(const Knowledge*k,const char*body,const char*questio
 }
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer){
     if(!question){
+        hm_reading_state_clear(index);
         free(index->recent_question);free(index->recent_answer);free(index->question_focus);
         index->recent_question=index->recent_answer=index->question_focus=NULL;return true;
     }

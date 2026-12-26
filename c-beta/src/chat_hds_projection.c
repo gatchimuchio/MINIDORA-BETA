@@ -105,6 +105,7 @@ static bool role_match(const Knowledge*k,const HmGraph*g,const HmFrame*f,const H
     return false;
 }
 static bool shape_match(const Knowledge*k,const HmGraph*g,const HmFrame*f,const HmRequest*q,HmSupports*p){
+    if(q->event_bound&&(q->event_index>=g->n||g->v+q->event_index!=f))return false;
     const HmFrame*x=&q->frame;
     if(f->japanese!=x->japanese||!time_compatible(x->tense,f->tense))return false;
     if((f->relation==HM_PROPERTY)!=(x->relation==HM_PROPERTY))return false;
@@ -234,6 +235,7 @@ static bool project_edge(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evi
 }
 static bool project_one(const Knowledge*k,const HmGraph*g,const HmRequest*q,Evidence*out,bool*limited){
     if(!q->frame.predicate||q->ask>=HM_ROLES)return true;
+    if(q->event_bound&&(q->edge_query||q->count||q->measure||hm_report_applicable(q)||hm_quantity_applicable(q)||hm_compare_applicable(q)))return true;
     if(q->edge_query)return project_edge(k,g,q,out,limited);
     if(hm_report_applicable(q))return hm_report_project(k,g,q,out,limited);
     /* Typed aggregate/comparative operations consume all observations,

@@ -78,7 +78,7 @@ static bool scoped_literal(const HmGraph *g,const HmFrame *f){
     /* Mentions inside conditional/report/modal content are not referent
        identity proof unless separately asserted in the document. */
     return f->source&&hm_source_valid(g->body,f->source)&&f->scope==HM_ASSERT&&
-           !f->speech&&!f->projection&&!f->derived;
+           !f->speech&&(!f->projection||f->source_positioned)&&!f->derived;
 }
 static bool indefinite(const char *v){
     NDWord w[64];size_t n=v?nd_words(nd_text(v),w,64):0;
@@ -177,13 +177,18 @@ static bool event_same(const Knowledge *k,const HmFrame *a,const HmFrame *b){
 const HmFrame *hmc_event(const Knowledge *k,const HmGraph *g,
                         const HmRequest *prior,const HmcAccepted *a){
     if(!a->accepted||a->ambiguous||!a->answer||!a->proof)return NULL;
-    const HmFrame *selected=NULL;
+    const HmFrame *match=NULL,*selected=NULL;
     for(size_t j=0;j<g->n;j++){
         const HmFrame *f=g->v+j;
-        if(!scoped_literal(g,f)||!proof_covers(g,a->proof,f->source)||
+        if((prior->event_bound&&prior->event_index!=j)||!scoped_literal(g,f)||
            !previous_match(k,prior,f,true)||!previous_answer(prior,f,a->answer))continue;
-        if(selected&&!event_same(k,selected,f))return NULL;
-        if(!selected)selected=f;
+        /* Equal display values can originate from distinct events. The
+           first retained proof is not evidence that other matching
+           occurrences disappeared. Establish identity across all frames. */
+        if(match&&!event_same(k,match,f))return NULL;
+        if(match&&match->source_positioned&&f->source_positioned&&match->source_offset!=f->source_offset)return NULL;
+        if(!match)match=f;
+        if(proof_covers(g,a->proof,f->source)&&!selected)selected=f;
     }
     return selected;
 }
@@ -191,7 +196,7 @@ const HmFrame *hmc_prior_anchor(const Knowledge *k,const HmGraph *g,const HmRequ
     const HmFrame *selected=NULL;
     for(size_t j=0;j<g->n;j++){
         const HmFrame *f=g->v+j;
-        if(!scoped_literal(g,f)||!previous_match(k,prior,f,false)||
+        if((prior->event_bound&&prior->event_index!=j)||!scoped_literal(g,f)||!previous_match(k,prior,f,false)||
            f->negative!=prior->frame.negative)continue;
         if(selected&&!event_same(k,selected,f))return NULL;
         if(!selected)selected=f;

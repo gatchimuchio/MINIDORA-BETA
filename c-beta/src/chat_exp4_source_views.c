@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp4_source_private.h"
+#include "chat_hds_meaning.h"
 bool reading_registry_direct(const Knowledge*,const char*,const char*,Evidence*,bool*);
 bool reading_registry_advanced(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_registry_extensions(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
@@ -85,4 +86,72 @@ bool reading_exp4_source_project(const Knowledge*k,const char*b,const ReadIndex*
     if(observed.conflict||(observed.pick.n&&pick.pick.n&&
         (observed.polar!=pick.polar||!chat_equal(er_surface(observed.pick.e[0].value),er_surface(pick.pick.e[0].value)))))pick.conflict=true;
     evidence_free(&observed.pick);*p=false;return er_finish(&pick,out,p,ok);
+}
+
+
+/* The previous module detached explicit conjuncts for each requested
+ * answer. Observe these same permitted transforms once, as source-local
+ * frames. The generated grammatical surface is only a parser input:
+ * it never becomes evidence or a replacement for the original passage. */
+static bool view_quotes(const char*a,const char*z){
+    for(const char*p=a;p<z;p++){
+        if(*p=='"'||*p=='['||*p==']'||*p=='('||*p==')')return true;
+        if(z-p>=3&&(!memcmp(p,"“",3)||!memcmp(p,"”",3)||
+                     !memcmp(p,"‘",3)||!memcmp(p,"’",3)))return true;
+        if(*p=='\''&&((p==a||isspace((unsigned char)p[-1]))||
+                       (p+1==z||isspace((unsigned char)p[1]))))return true;
+    }
+    return false;
+}
+static bool close_frame(const HmFrame*a,const HmFrame*b){
+    if(!chat_equal(a->predicate,b->predicate)||a->scope!=b->scope||a->tense!=b->tense||
+       a->aspect!=b->aspect||a->negative!=b->negative||a->speech!=b->speech||
+       a->complement!=b->complement||a->multiple_roles!=b->multiple_roles||
+       a->dative!=b->dative||a->relation!=b->relation||!hm_same(a->modal,b->modal)||
+       !hm_same(a->qualifier,b->qualifier))return false;
+    for(size_t j=0;j<HM_ROLES;j++)if(!hm_same(a->role[j],b->role[j]))return false;
+    return true;
+}
+static bool remap_view(const Knowledge*k,HmGraph*g,const char*v,const char*a,const char*z){
+    DocGraph*d=NULL;HmGraph tmp={.body=v};bool ok=doc_graph_build_observed(k,v,&d);
+    if(ok)ok=hm_observe_docgraph(d,&tmp);
+    char*proof=ok?chat_slice(a,(size_t)(z-a)):NULL;ok=ok&&proof;
+    for(size_t j=0;j<tmp.n&&ok&&!tmp.limited;j++){
+        HmFrame f=tmp.v[j];
+        /* Detachment does not entail a new relation between clauses,
+           nor make attributed/conditional/modal content factual. */
+        if(f.derived||f.speech||f.scope!=HM_ASSERT||f.modal||f.negative||
+           f.relation!=HM_PREDICATE||!f.role[HM_SUBJECT]||!f.predicate)continue;
+        f.source=proof;f.projection=true;f.source_positioned=true;
+        f.source_offset=(size_t)(a-g->body);
+        bool duplicate=false;
+        for(size_t h=0;h<g->n;h++){
+            const HmFrame*x=g->v+h;
+            if(x->source&&!strcmp(x->source,proof)&&close_frame(&f,x)){
+                duplicate=true;break;
+            }
+        }
+        if(!duplicate)ok=hm_graph_add(g,&f);
+    }
+    free(proof);hm_graph_free(&tmp);doc_graph_free(d);return ok;
+}
+bool hm_observe_source_views(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g||!g->body||strcmp(body,g->body))return false;
+    /* Locate within the owned source. Identical text at distinct
+       positions has a different observed occurrence. */
+    const char*cur=g->body,*a,*z;size_t count=0;bool ok=true;
+    const SX4Project makers[]={sx4_coord,sx4_appos,sx4_supplement,sx4_subord};
+    while(ok&&nrx_sentence(&cur,&a,&z)){
+        if(++count>1024){g->limited=true;break;}
+        NrxTokens t=nrx_tokenize(a,z);
+        if(t.overflow||t.n<5||nrx_risky(&t)||view_quotes(a,z))continue;
+        for(size_t j=0;j<sizeof makers/sizeof *makers&&ok;j++){
+            SX4Views v={0};ok=makers[j](k,&t,&v);
+            for(size_t h=0;h<v.count;h++){
+                if(ok&&!v.limited)ok=remap_view(k,g,v.text[h],a,z);
+                free(v.text[h]);
+            }
+        }
+    }
+    return ok;
 }

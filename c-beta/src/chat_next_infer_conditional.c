@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_next_infer_private.h"
+#include "chat_hds_meaning.h"
 
 /* Document-local implication graph. Rule coordinates require explicit
  * direction and exact subject/predicate identity; no world knowledge,
@@ -9,7 +10,7 @@
 #define ND_PREMISES 4u
 typedef struct{NiSpan actor,object;char verb[80];int tense;bool state;} NdProposition;
 typedef struct{NdProposition p;bool neg;bool valid;} NdLiteral;
-typedef struct{NdProposition p;NiSpan yes,no;bool rule_yes,rule_no;} NdNode;
+typedef struct{NdProposition p;NiSpan yes,no;bool rule_yes,rule_no;size_t generator[2];} NdNode;
 typedef struct{size_t premise[ND_PREMISES],consequence,n;bool neg[ND_PREMISES],not_consequence;NiSpan source;} NdRule;
 typedef struct{NdNode nodes[ND_NODE];NdRule rules[ND_RULE];size_t nn,nr;bool bad;} NdGraph;
 static bool nd_same(const NdProposition*a,const NdProposition*b){
@@ -173,7 +174,7 @@ static bool nd_close(NdGraph*g){
             NdNode*n=g->nodes+r->consequence;
             NiSpan*slot=r->not_consequence?&n->no:&n->yes;
             bool*derived=r->not_consequence?&n->rule_no:&n->rule_yes;
-            if(ni_empty(*slot)){*slot=proof;*derived=true;changed=true;}
+            if(ni_empty(*slot)){*slot=proof;*derived=true;n->generator[r->not_consequence?1:0]=j;changed=true;}
         }
         if(nd_conflict(g))return false;
         if(!changed)return true;
@@ -199,4 +200,164 @@ bool reading_next_infer_conditional(const Knowledge*k,const char*body,const Read
         break;
     }
     free(g);return ok;
+}
+
+
+/* HDS observation adapter. A conditional is a relation between signed
+ * propositions, never a standalone assertion of its consequent. The source
+ * and action identify one direction of one rule. The complement records its
+ * premise cardinality and multiple_roles the ordinal (0 for consequent).
+ * Exact structural completion is required even when the graph is truncated.
+ * The original parser is reused for each observed clause, not for requests. */
+static char* nd_owned(NiSpan s){return ni_empty(s)?NULL:chat_slice(s.a,(size_t)(s.z-s.a));}
+static bool nd_observe_literal(HmGraph*g,const NdProposition*p,bool neg,NiSpan proof,
+                               const char*part,const char*rule,size_t n,size_t ordinal){
+    HmFrame f={0};f.relation=HM_CONDITIONAL;
+    f.scope=rule?HM_CONDITION:HM_ASSERT;
+    f.tense=p->tense==1?HM_PAST:HM_PRESENT;f.negative=neg;
+    f.complement=(unsigned)n;f.multiple_roles=(unsigned)ordinal;
+    f.predicate=chat_dup(p->verb);f.role[HM_SUBJECT]=nd_owned(p->actor);
+    f.role[HM_OBJECT]=nd_owned(p->object);f.source=nd_owned(proof);f.qualifier=chat_dup(part);
+    f.action=rule?chat_dup(rule):NULL;
+    bool ok=f.predicate&&f.role[HM_SUBJECT]&&f.source&&f.qualifier&&
+        (ni_empty(p->object)||f.role[HM_OBJECT])&&(!rule||f.action)&&hm_graph_add(g,&f);
+    hm_frame_free(&f);return ok;
+}
+bool hm_observe_conditions(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g)return false;
+    if(strlen(body)>CHAT_DOCUMENT_MAX)return true;
+    NdGraph*parsed=calloc(1,sizeof*parsed);if(!parsed)return false;
+    const char*cursor=body;NiSpan s;bool ok=true,has_rule=false;
+    /* Keep facts only when there is an observed rule. This avoids
+     * duplicating independent proof material in non-conditional documents. */
+    while(ok&&ni_next(&cursor,&s)){
+        memset(parsed,0,sizeof*parsed);
+        nd_parse_sentence(k,parsed,s);
+        if(parsed->bad)continue;
+        for(size_t j=0;j<parsed->nr&&ok;j++){
+            NdRule*r=parsed->rules+j;char rule[48];snprintf(rule,sizeof rule,"if-direction-%zu",j);
+            has_rule=true;
+            ok=nd_observe_literal(g,&parsed->nodes[r->consequence].p,
+                r->not_consequence,r->source,"consequent",rule,r->n,0);
+            for(size_t a=0;a<r->n&&ok;a++)
+                ok=nd_observe_literal(g,&parsed->nodes[r->premise[a]].p,
+                      r->neg[a],r->source,"antecedent",rule,r->n,a+1);
+        }
+    }
+    cursor=body;
+    while(ok&&has_rule&&ni_next(&cursor,&s)){
+        memset(parsed,0,sizeof*parsed);
+        nd_parse_sentence(k,parsed,s);
+        if(parsed->bad||parsed->nr)continue;
+        for(size_t j=0;j<parsed->nn&&ok;j++){
+            NdNode*n=parsed->nodes+j;
+            if(!ni_empty(n->yes))ok=nd_observe_literal(g,&n->p,false,n->yes,"fact",NULL,0,0);
+            if(ok&&!ni_empty(n->no))ok=nd_observe_literal(g,&n->p,true,n->no,"fact",NULL,0,0);
+        }
+    }
+    free(parsed);return ok;
+}
+static NiSpan nd_graph_proof(const HmGraph*g,const HmFrame*f){
+    if(!g->body||!f->source||!*f->source)return(NiSpan){0};
+    const char*p=strstr(g->body,f->source);
+    return p?(NiSpan){p,p+strlen(f->source)}:(NiSpan){0};
+}
+static NdLiteral nd_graph_literal(const HmFrame*f){
+    NdLiteral l={0};
+    if(!f||f->relation!=HM_CONDITIONAL||!f->predicate||strlen(f->predicate)>=sizeof l.p.verb||
+       f->japanese||f->speech||f->modal||f->aspect||f->derived||
+       (f->tense!=HM_PRESENT&&f->tense!=HM_PAST))return l;
+    l.p.actor=ni_str(f->role[HM_SUBJECT]);l.p.object=ni_str(f->role[HM_OBJECT]);
+    if(!nd_actor(l.p.actor)||!nd_object(l.p.object))return l;
+    strcpy(l.p.verb,f->predicate);l.p.state=!strcmp(l.p.verb,"be");
+    l.p.tense=f->tense==HM_PAST?1:2;l.neg=f->negative;l.valid=true;return l;
+}
+static bool nd_matching_rule(const HmFrame*a,const HmFrame*b){
+    return b->relation==HM_CONDITIONAL&&b->scope==HM_CONDITION&&a->action&&b->action&&
+      !strcmp(a->action,b->action)&&a->source&&b->source&&!strcmp(a->source,b->source);
+}
+typedef struct {NiSpan v[ND_RULE+ND_NODE*2];size_t n;} NdSupports;
+static bool nd_support_add(NdSupports*p,NiSpan s){
+    if(ni_empty(s))return false;
+    for(size_t j=0;j<p->n;j++)if(p->v[j].a==s.a&&p->v[j].z==s.z)return true;
+    if(p->n==sizeof p->v/sizeof*p->v)return false;
+    p->v[p->n++]=s;return true;
+}
+/* Derivation indices come from forward closure. Expanding their supports
+ * gives precisely the input rule and established premises, rather than
+ * an unstructured slice including unrelated intervening statements. */
+static bool nd_supports(const NdGraph*g,size_t j,bool neg,NdSupports*p,unsigned char visited[ND_NODE][2],size_t depth){
+    if(j>=g->nn||depth>ND_NODE*2)return false;
+    size_t side=neg?1:0;const NdNode*n=g->nodes+j;
+    if(visited[j][side]==2)return true;
+    if(visited[j][side])return false;
+    visited[j][side]=1;
+    bool ok;
+    if(!(neg?n->rule_no:n->rule_yes))ok=nd_support_add(p,neg?n->no:n->yes);
+    else{
+        size_t k=n->generator[side];if(k>=g->nr)return false;
+        const NdRule*r=g->rules+k;
+        if(r->consequence!=j||r->not_consequence!=neg)return false;
+        ok=nd_support_add(p,r->source);
+        for(size_t i=0;i<r->n&&ok;i++)ok=nd_supports(g,r->premise[i],r->neg[i],p,visited,depth+1);
+    }
+    if(ok)visited[j][side]=2;
+    return ok;
+}
+bool hm_conditional_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!q||!out||!polar)return false;
+    if(out->n||!ni_safe_source(g->body,q))return true;
+    *polar=false;
+    if(g->limited)return true;
+    NdLiteral query=nd_question(k,q);if(!query.valid)return true;
+    NdGraph*graph=calloc(1,sizeof*graph);if(!graph)return false;
+    bool ok=true;
+    /* Reconstruct directed rule coordinates from shared graph frames.
+     * Source text is looked up only for provenance, not reparsed. */
+    for(size_t j=0;j<g->n&&!graph->bad;j++){
+        const HmFrame*f=g->v+j;NdLiteral c;
+        if(f->relation!=HM_CONDITIONAL||f->scope!=HM_CONDITION||
+           !f->qualifier||strcmp(f->qualifier,"consequent")||!f->action||
+           !f->complement||f->complement>ND_PREMISES||f->multiple_roles||
+           !(c=nd_graph_literal(f)).valid)continue;
+        NdLiteral p[ND_PREMISES]={0};bool complete=true;
+        for(size_t a=0;a<g->n&&complete;a++){
+            const HmFrame*x=g->v+a;
+            if(!nd_matching_rule(f,x)||a==j)continue;
+            if(!x->qualifier||strcmp(x->qualifier,"antecedent")||
+               x->complement!=f->complement||!x->multiple_roles||x->multiple_roles>f->complement){complete=false;break;}
+            size_t i=x->multiple_roles-1;
+            if(p[i].valid||!(p[i]=nd_graph_literal(x)).valid)complete=false;
+        }
+        for(size_t a=0;a<f->complement;a++)if(!p[a].valid)complete=false;
+        NiSpan proof=nd_graph_proof(g,f);
+        if(complete&&!ni_empty(proof))nd_rule_add(graph,p,f->complement,c,proof);
+    }
+    if(!graph->nr||graph->bad){free(graph);return true;}
+    for(size_t j=0;j<g->n&&!graph->bad;j++){
+        const HmFrame*f=g->v+j;
+        if(f->scope!=HM_ASSERT||!f->qualifier||strcmp(f->qualifier,"fact")||
+          f->action||f->complement||f->multiple_roles)continue;
+        NdLiteral l=nd_graph_literal(f);NiSpan proof=nd_graph_proof(g,f);
+        if(l.valid&&!ni_empty(proof))nd_fact(graph,l,proof);
+    }
+    if(graph->bad||!nd_close(graph)){free(graph);return true;}
+    for(size_t j=0;j<graph->nn;j++)if(nd_same(&graph->nodes[j].p,&query.p)){
+        const NdNode*n=graph->nodes+j;bool neg=n->rule_no;
+        if(!(n->rule_yes&&ni_empty(n->no))&&!(n->rule_no&&ni_empty(n->yes)))break;
+        NdSupports p={0};unsigned char visited[ND_NODE][2]={{0}};
+        if(!nd_supports(graph,j,neg,&p,visited,0))break;
+        ChatBuf proof={0};
+        for(size_t a=0;a<p.n&&ok;a++){
+            char*s=nd_owned(p.v[a]);
+            ok=s&&(a==0||cb_add(&proof,"\n"))&&cb_add(&proof,s);free(s);
+        }
+        if(ok&&proof.s&&hm_source_valid(g->body,proof.s)){
+            ok=evidence_add(out,query.neg==neg?"一致":"反証",
+                "提示資料（条件関係・成立前件・根拠継承）",proof.s,"hds-conditional-v1");
+            if(ok&&out->n)*polar=true;
+        }
+        free(proof.s);break;
+    }
+    free(graph);return ok;
 }

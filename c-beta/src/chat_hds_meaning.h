@@ -19,7 +19,7 @@ typedef enum { HM_MEASURE_NONE, HM_MEASURE_AGE, HM_MEASURE_EXTENT, HM_MEASURE_AM
  HM_MEASURE_HEIGHT, HM_MEASURE_WIDTH, HM_MEASURE_WEIGHT, HM_MEASURE_DISTANCE, HM_MEASURE_SPEED } HmMeasure;
 typedef enum { HM_EQUAL, HM_CLASS, HM_CONTAIN, HM_BEFORE, HM_CAUSAL,
  HM_KINSHIP, HM_TRANSFER, HM_STATE, HM_PROPERTY, HM_PREDICATE,
- HM_COOCCURRENCE, HM_CONTRAST, HM_RELATIONS } HmRelation;
+ HM_COOCCURRENCE, HM_CONTRAST, HM_CONDITIONAL, HM_TEMPORAL, HM_RECURRENCE, HM_RELATIONS } HmRelation;
 typedef struct {
  char *predicate,*role[HM_ROLES],*source,*action,*alias,*qualifier,*modal,*relative_head,*relative_full;
  HmTime tense;
@@ -29,6 +29,9 @@ typedef struct {
  /* Semantic relation category and origin indices. Source bytes remain in proof. */
  HmRelation relation;
  size_t parent[2];
+ /* Position of a single exact original span, when observed. */
+ size_t source_offset;
+ bool source_positioned;
 } HmFrame;
 typedef struct HmGraph {
  HmFrame *v;size_t n,cap;
@@ -44,10 +47,18 @@ typedef struct {
  unsigned measure;
  bool polar,open,passive,count,person,containment;
  bool edge_query,edge_reverse;
+ bool event_bound;size_t event_index; /* exact adopted source event for a same-event continuation */
  HmRelation edge_relation;
 } HmRequest;
 #define HM_REQUEST_CAP 32u
 typedef struct {HmRequest v[HM_REQUEST_CAP];size_t n;bool limited;} HmRequests;
+typedef struct HmContextState {
+ HmRequests requests;
+ char *question,*answer,*proof;
+} HmContextState;
+void hm_reading_state_clear(ReadIndex*);
+bool hm_reading_commit(ReadIndex*,const char*,bool);
+bool hm_reading_bound(const ReadIndex*);
 /* Deep ownership helpers and source proof guard. */
 void hm_frame_free(HmFrame*);
 bool hm_frame_clone(HmFrame*,const HmFrame*);
@@ -64,6 +75,7 @@ bool hm_source_valid(const char*,const char*);
    surface-answer engine in the adapter. Return all parsed hypotheses. */
 bool hm_observe_docgraph(const DocGraph*,HmGraph*);
 bool hm_request_docgraph(const Knowledge*,const DocGraph*,const char*,HmRequests*);
+bool hm_retrieval_requests(const Knowledge*,const char*,HmRequests*);
 /* Owned explicit measurement span from the same DocGraph dimensional
    extractor; missing or mismatched dimensions produce NULL. */
 char *hm_measure_value(const HmFrame*,unsigned);
@@ -103,4 +115,22 @@ bool hm_report_project(const Knowledge*,const HmGraph*,const HmRequest*,Evidence
 bool hm_logic_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 /* Existing causal request grammar evaluated over shared observations. */
 bool hm_causal_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_source_views(const Knowledge*,const char*,HmGraph*);
+/* Further source-wide, typed observation and proof operations. */
+bool hm_observe_conditions(const Knowledge*,const char*,HmGraph*);
+bool hm_observe_time(const Knowledge*,const char*,HmGraph*);
+bool hm_observe_frequency(const Knowledge*,const char*,HmGraph*);
+bool hm_conditional_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_time_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_frequency_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_dialogue(const Knowledge*,const char*,HmGraph*);
+bool hm_dialogue_surface_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_quote_roles(const Knowledge*,const char*,HmGraph*);
+bool hm_quote_roles_surface_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_observe_structured(const Knowledge*,const char*,HmGraph*);
+bool hm_structured_surface_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_lists_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_count_list_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_conjunction_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_composition_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
 #endif

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp4_source_private.h"
-static bool appos(const Knowledge*k,const NrxTokens*t,SX4Views*v){
+bool sx4_appos(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     if(t->n<6)return true;
     for(size_t a=1;a+3<t->n&&a<10;a++){
         if(!nrx_gap(t,a,",")||!sx4_nominal(k,t,0,a))continue;
@@ -18,5 +18,5 @@ static bool appos(const Knowledge*k,const NrxTokens*t,SX4Views*v){
     return true;
 }
 bool reading_exp4_source_apposition(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){
-    return reading_exp4_source_project(k,b,i,q,e,p,appos,"reading-apposition-projection-v1");
+    return reading_exp4_source_project(k,b,i,q,e,p,sx4_appos,"reading-apposition-projection-v1");
 }

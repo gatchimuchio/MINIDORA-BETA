@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Document-wide clause search. Source spans, not synthesized assertions. */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
+size_t reading_exp5_query_embed(const Knowledge*,const char*,char**,size_t);
 
 #define SR_WORD 48
 #define SR_LIMIT 65536
@@ -462,4 +464,102 @@ bool reading_semantic_retrieval(const Knowledge *k,const char *body,const char *
         ok=value&&proof&&evidence_add(out,value,"提示資料の全文意味・文節座標",proof,"reading-semantic-retrieval-v1");free(value);free(proof);
     }
     free(w);return ok;
+}
+
+/* Request-only HDS bridge. Reuse existing complete-clause inversion grammar.
+ * Lexical retrieval observes coverage; DocGraph supplies the typed roles.
+ * No ranked source sentence is turned into an answer by this operator. */
+static bool sr_hm_token(const SrWord*a,const SrWord*b){
+    size_t n=(size_t)(a->z-a->a);
+    if(n!=(size_t)(b->z-b->a))return false;
+    for(size_t j=0;j<n;j++)if(tolower((unsigned char)a->a[j])!=tolower((unsigned char)b->a[j]))return false;
+    return true;
+}
+static bool sr_hm_role(const Knowledge*k,const SrQuery*q,const char*s,bool*used){
+    SrWord v[SR_QMAX];int n=sr_scan(k,s,v,SR_QMAX);if(n<1)return false;
+    bool found=false;
+    for(int j=0;j+n<=q->n;j++){
+        bool same=true;
+        for(int x=0;x<n;x++)if(!sr_hm_token(q->w+j+x,v+x))same=false;
+        if(same){found=true;for(int x=0;x<n;x++)used[j+x]=true;}
+    }
+    return found;
+}
+static bool sr_hm_aux(const HmFrame*f,const char*s){
+    if(sr_in(s,"did|was|were"))return f->tense==HM_PAST;
+    if(sr_in(s,"do|does|is|are|am"))return f->tense==HM_PRESENT;
+    if(sr_in(s,"has|have"))return f->tense==HM_PRESENT&&(chat_equal(f->predicate,"have")||(f->aspect&HM_PERFECT));
+    if(!strcmp(s,"had"))return f->tense==HM_PAST&&(chat_equal(f->predicate,"have")||(f->aspect&HM_PERFECT));
+    if(sr_in(s,"be|been|being"))return (f->aspect&(HM_PERFECT|HM_PROGRESS|HM_PASSIVE))!=0;
+    if(f->modal&&chat_equal(f->modal,s))return true;
+    return !strcmp(s,"will")&&f->tense==HM_FUTURE;
+}
+static bool sr_hm_stranded(const char*s,int role){
+    return (role==HM_ORIGIN&&!strcmp(s,"from"))||
+        ((role==HM_DESTINATION||role==HM_RECIPIENT)&&!strcmp(s,"to"))||
+        (role==HM_INSTRUMENT&&sr_in(s,"with|by"))||
+        (role==HM_PLACE&&sr_in(s,"in|on|at|near"));
+}
+static bool sr_hm_accounted(const Knowledge*k,const SrQuery*q,bool wh,const HmRequest*r){
+    const HmFrame*f=&r->frame;bool used[SR_QMAX]={0};
+    if(!f->predicate||q->n<2||(wh?r->polar:!r->polar))return false;
+    int pred=q->predicate;
+    if(!wh){
+        pred=0;
+        for(int j=1;j<q->n;j++)if(!sr_aux(q->w[j].key)&&sr_verb_at(q->w,j,1,q->n)&&!q->w[j].upper){pred=j;break;}
+    }
+    if(pred<0||pred>=q->n||
+        !(chat_equal(f->predicate,q->w[pred].root)||hm_predicate_same(k,f->predicate,q->w[pred].root)))return false;
+    if(wh){
+        if(q->kind==SR_WHERE&&r->ask!=HM_PLACE&&r->ask!=HM_ORIGIN&&r->ask!=HM_DESTINATION)return false;
+        if(q->kind==SR_WHEN&&r->ask!=HM_TIME)return false;
+        if(q->kind==SR_WHY&&r->ask!=HM_CAUSE&&r->ask!=HM_PURPOSE)return false;
+        used[0]=true;
+        if(q->start>1){
+            if(q->kind==SR_COUNT){if(!r->measure&&!r->count)return false;}
+            else if(!r->class_name||!chat_equal(r->class_name,q->w[1].key))return false;
+            used[1]=true;
+        }
+        if(r->class_name&&!sr_hm_role(k,q,r->class_name,used))return false;
+    }
+    for(size_t role=0;role<HM_ROLES;role++)if(f->role[role]&&!sr_hm_role(k,q,f->role[role],used))return false;
+    if(f->qualifier&&!sr_hm_role(k,q,f->qualifier,used))return false;
+    bool predicate=false;
+    for(int j=wh?q->start:0;j<q->n;j++)if(!used[j]&&
+        (chat_equal(f->predicate,q->w[j].root)||hm_predicate_same(k,f->predicate,q->w[j].root))){
+        used[j]=true;predicate=true;break;
+    }
+    if(!predicate)return false;
+    for(int j=0;j<q->n;j++)if(!used[j]){
+        const char*s=q->w[j].key;
+        if(sr_aux(s)&&sr_hm_aux(f,s))used[j]=true;
+        else if(!strcmp(s,"not")&&f->negative)used[j]=true;
+        else if(wh&&j+1==q->n&&sr_hm_stranded(s,r->ask))used[j]=true;
+        if(!used[j])return false;
+    }
+    return true;
+}
+bool hm_retrieval_requests(const Knowledge*k,const char*question,HmRequests*out){
+    if(!k||!question||!out)return false;
+    char*variants[16]={0};size_t n=reading_exp5_query_embed(k,question,variants,16);
+    HmRequests accepted={0};bool ok=true;
+    /* Competing inversion hypotheses are not interchangeable. */
+    if(n==1){
+        SrQuery q={0};bool wh=sr_question(k,variants[0],&q);
+        bool finite=!wh&&q.n>=2&&sr_aux(q.w[0].key);
+        if(wh||finite){
+            HmRequests r={0};ok=hm_request_docgraph(k,NULL,variants[0],&r);
+            for(size_t z=0;z<r.n&&ok&&!r.limited;z++){
+                HmRequest x=r.v[z];if(!sr_hm_accounted(k,&q,wh,&x))continue;
+                /* A normalized clause is a syntax hypothesis, not a
+                 * substitute for the original request text. */
+                x.frame.source=(char*)question;
+                ok=hm_request_add(&accepted,&x);
+            }
+            hm_requests_free(&r);
+        }
+    }
+    for(size_t j=0;j<n;j++)free(variants[j]);
+    if(ok&&accepted.n==1&&!accepted.limited)ok=hm_request_add(out,&accepted.v[0]);
+    hm_requests_free(&accepted);return ok;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_exp_polar_private.h"
+#include "chat_hds_meaning.h"
 /* Frequency is independent from a particular occurrence. Preserve the
    recurrence domain and distinguish an existential frequency from universal. */
 enum {F3_EVER=1,F3_NEVER,F3_ALWAYS,F3_OFTEN,F3_USUALLY,F3_SOMETIMES,F3_RARE,F3_ONLY_SOME,F3_COUNT};
@@ -119,4 +120,128 @@ bool reading_exp3_polar_frequency(const Knowledge*k,const char*body,const ReadIn
   ep_pick(&pick,f3_compare(x.freq,want.freq),s,(EpSpan){0});
  }
  return ep_finish(&pick,out,polar,"提示資料（頻度・反復領域）","reading-exp3-polar-frequency-v1");
+}
+
+/* Recurrence is a qualified observation over an event coordinate. The
+ * existing grammar is reused; the operation evaluates the graph's time
+ * slot, not the article anew. */
+static char*f3_role(const EpTokens*t,EpRange r){
+    if(r.a>=r.z)return NULL;
+    ChatBuf b={0};if(!ep_range_add(&b,t,r)){free(b.s);return NULL;}
+    return cb_take(&b);
+}
+static bool f3_observe_frame(HmGraph*g,const EpTokens*st,const EpTokens*v,const F3Frame*x,EpSpan s){
+    HmFrame f={0};f.scope=HM_ASSERT;f.relation=HM_RECURRENCE;
+    f.tense=x->tense==1?HM_PAST:HM_PRESENT;f.negative=x->freq.neg;
+    f.qualifier=chat_dup("frequency");f.predicate=chat_dup(x->lemma);
+    f.source=chat_slice(s.a,(size_t)(s.z-s.a));
+    f.role[HM_SUBJECT]=f3_role(v,x->actor);f.role[HM_OBJECT]=f3_role(v,x->object);
+    f.role[HM_TIME]=f3_role(st,(EpRange){x->freq.a,x->freq.z});
+    bool ok=f.qualifier&&f.predicate&&f.source&&f.role[HM_SUBJECT]&&f.role[HM_TIME]&&
+       (x->object.a==x->object.z||f.role[HM_OBJECT])&&hm_graph_add(g,&f);
+    hm_frame_free(&f);return ok;
+}
+bool hm_observe_frequency(const Knowledge*k,const char*body,HmGraph*g){
+    if(!k||!body||!g)return false;
+    if(strlen(body)>CHAT_DOCUMENT_MAX)return true;
+    const char*p=body;EpSpan s;bool ok=true;
+    while(ok&&ep_sentence(&p,&s)){
+        if(!ep_clean(s))continue;
+        EpTokens st=ep_tokens(s),v={0};F3Frame x={0},y={0};
+        if(!f3_strip(&st,&v,&x.freq)||!f3_safe(&v))continue;
+        y.freq=x.freq;
+        bool past=f3_parse(k,&v,false,1,&x),present=f3_parse(k,&v,false,2,&y);
+        /* Ambiguous temporal homographs do not establish an exact tense. */
+        if(past==present)continue;
+        ok=f3_observe_frame(g,&st,&v,past?&x:&y,s);
+    }
+    return ok;
+}
+static EpSpan f3_str(const char*s){return(EpSpan){s,s?s+strlen(s):NULL};}
+static bool f3_np_match(const EpTokens*u,EpRange r,const char*s,bool noun){
+    if(r.a==r.z)return !s;
+    if(!s)return false;
+    EpTokens t=ep_tokens(f3_str(s));return !t.bad&&ep_same(u,r,&t,(EpRange){0,t.n},noun);
+}
+static bool f3_matches(const HmFrame*f,const EpTokens*u,const F3Frame*want){
+    return f->relation==HM_RECURRENCE&&f->scope==HM_ASSERT&&
+       !f->speech&&!f->japanese&&!f->modal&&!f->aspect&&!f->derived&&
+       f->qualifier&&!strcmp(f->qualifier,"frequency")&&f->predicate&&
+       f->tense==(want->tense==1?HM_PAST:HM_PRESENT)&&
+       want->copula==!strcmp(f->predicate,"be")&&!strcmp(want->lemma,f->predicate)&&
+       f3_np_match(u,want->actor,f->role[HM_SUBJECT],false)&&
+       f3_np_match(u,want->object,f->role[HM_OBJECT],true);
+}
+typedef struct {F3Freq freq;EpSpan proof;const char*surface;} F3Observed;
+#define F3_OBSERVED_CAP 128u
+typedef struct {int lo,hi,unit;bool found;EpSpan lo_proof,hi_proof;} F3Bounds;
+static void f3_bounds_add(F3Bounds*b,F3Observed x){
+    if(x.freq.kind!=F3_COUNT||x.freq.neg||x.freq.unit!=b->unit)return;
+    if(!b->found){
+        b->lo=x.freq.lo;b->hi=x.freq.hi;b->lo_proof=b->hi_proof=x.proof;b->found=true;return;
+    }
+    if(x.freq.lo>b->lo){b->lo=x.freq.lo;b->lo_proof=x.proof;}
+    if(x.freq.hi<b->hi){b->hi=x.freq.hi;b->hi_proof=x.proof;}
+}
+static bool f3_same_freq(F3Freq a,F3Freq b){
+    return a.kind==b.kind&&a.neg==b.neg&&a.unit==b.unit&&a.lo==b.lo&&a.hi==b.hi;
+}
+static bool f3_graph_answer(const HmGraph*g,const char*v,EpSpan a,EpSpan b,Evidence*out){
+    ChatBuf proof={0};bool ok=cb_addn(&proof,a.a,(size_t)(a.z-a.a));
+    if(ok&&b.a&&b.a!=a.a)ok=cb_add(&proof,"\n")&&cb_addn(&proof,b.a,(size_t)(b.z-b.a));
+    if(ok&&hm_source_valid(g->body,proof.s))ok=evidence_add(out,v,
+        "提示資料（頻度・反復領域・根拠継承）",proof.s,"hds-frequency-v1");
+    free(proof.s);return ok;
+}
+bool hm_frequency_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!q||!out||!polar)return false;
+    if(out->n||!g->body||strlen(q)>CHAT_TEXT_MAX)return true;
+    *polar=false;if(g->limited)return true;
+    EpTokens qt=ep_tokens(f3_str(q)),u={0};F3Frame want={0};bool wh=false;
+    if(!qt.bad&&qt.n>=5&&ep_eq(&qt,0,"how")&&ep_eq(&qt,1,"often")){
+        wh=true;for(size_t j=2;j<qt.n;j++)u.w[u.n++]=qt.w[j];
+    }else if(!f3_strip(&qt,&u,&want.freq))return true;
+    if(!f3_safe(&u)||!f3_parse(k,&u,true,0,&want)||(wh&&want.freq.neg))return true;
+    F3Observed a[F3_OBSERVED_CAP]={0};size_t n=0;
+    F3Bounds bounds[4]={{.unit=1},{.unit=2},{.unit=3},{.unit=4}};
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;
+        if(!f3_matches(f,&u,&want)||!f->role[HM_TIME]||!f->source)continue;
+        const char*p=strstr(g->body,f->source);if(!p||!*p||!*f->source)continue;
+        EpTokens t=ep_tokens(f3_str(f->role[HM_TIME]));F3Freq observed={0};
+        if(t.bad||!f3_marker(&t,0,&observed)||observed.z!=t.n)continue;
+        observed.neg=f->negative;
+        F3Observed r={observed,{p,p+strlen(f->source)},f->role[HM_TIME]};
+        for(size_t x=0;x<n;x++)if(f3_compare(r.freq,a[x].freq)<0||f3_compare(a[x].freq,r.freq)<0)return true;
+        if(n==F3_OBSERVED_CAP)return true;
+        a[n++]=r;
+        if(observed.unit>=1&&observed.unit<=4)f3_bounds_add(bounds+observed.unit-1,r);
+    }
+    for(size_t j=0;j<4;j++)if(bounds[j].found&&bounds[j].lo>bounds[j].hi)return true;
+    if(!n)return true;
+    if(wh){
+        if(a[0].freq.neg)return true;
+        bool same=true,all_count=a[0].freq.kind==F3_COUNT;
+        for(size_t j=1;j<n;j++){
+            if(!f3_same_freq(a[0].freq,a[j].freq))same=false;
+            if(a[j].freq.kind!=F3_COUNT||a[j].freq.unit!=a[0].freq.unit||a[j].freq.neg)all_count=false;
+        }
+        if(same)return f3_graph_answer(g,a[0].surface,a[0].proof,(EpSpan){0},out);
+        if(all_count&&a[0].freq.unit>=1&&a[0].freq.unit<=4){
+            F3Bounds b=bounds[a[0].freq.unit-1];
+            if(b.found&&b.lo==b.hi){
+                static const char*const unit[]={"day","week","month","year"};
+                char value[96];snprintf(value,sizeof value,"%d %s per %s",b.lo,b.lo==1?"time":"times",unit[b.unit-1]);
+                return f3_graph_answer(g,value,b.lo_proof,b.hi_proof,out);
+            }
+        }
+        return true;
+    }
+    EpPick pick={0};
+    for(size_t j=0;j<n;j++)ep_pick(&pick,f3_compare(a[j].freq,want.freq),a[j].proof,(EpSpan){0});
+    for(size_t j=0;j<4;j++)if(bounds[j].found){
+        F3Bounds b=bounds[j];F3Freq f={.kind=F3_COUNT,.unit=b.unit,.lo=b.lo,.hi=b.hi};
+        ep_pick(&pick,f3_compare(f,want.freq),b.lo_proof,b.hi_proof);
+    }
+    return ep_finish(&pick,out,polar,"提示資料（頻度・反復領域・根拠継承）","hds-frequency-v1");
 }

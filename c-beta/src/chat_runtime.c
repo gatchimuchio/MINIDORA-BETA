@@ -1717,7 +1717,8 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
        an optional lexical modifier. Never fall through to the full
        document when that selected region cannot establish the answer. */
     if(ok&&en&&reading_next_discourse_scope(question)){
-        ok=reading_next_discourse_anchor(&c->knowledge,doc->text,index,question,e,&polar);
+        if(record)ok=hm_reading_commit(index,NULL,false);
+        if(ok)ok=reading_next_discourse_anchor(&c->knowledge,doc->text,index,question,e,&polar);
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
         goto reading_adopt;
     }
@@ -1981,8 +1982,8 @@ reading_decide:
     /* A previously incomplete derived index is not an absence proof.
        Recover through shared coordinates, never across explicit identity
        ambiguity or a genuine evidence conflict. */
-    if(ok&&!e->n&&!rd.conflict&&!identity_stop&&shared.n&&!shared_conflict&&
-       (!rd.blocked||recover_context||recover_reference)){
+    if(ok&&!e->n&&!rd.conflict&&shared.n&&!shared_conflict&&!index->hard_limited&&
+       ((!identity_stop&&(!rd.blocked||recover_context||recover_reference||er_explicit(question)))||hm_reading_bound(index))){
         *e=shared;shared=(Evidence){0};polar=shared_polar;typed_read=true;
         use_event=false;unbound_projection=true;rd.blocked=false;q=question;
         free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
@@ -2128,6 +2129,7 @@ reading_done:
     /* 回答そのものは採用結果・会話履歴に保持済み。recent_answer
        は後続質問に代入できる座標に限る。別グラフの根拠から得た
        値でも元の事象との対応が未観測なら、独立の原文照合を要求。 */
+    if(ok&&record)ok=hm_reading_commit(index,reply->text,reply->resolved);
     if(ok&&record)ok=reading_recent(&c->knowledge,index,doc->text,q,
         reply->resolved&&!unbound_projection?reply->text:NULL);
     if(!ok||!reply->resolved||unbound_projection){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
@@ -2177,6 +2179,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
             }else index->meaning_legacy_different++;
         }
         evidence_free(&common);
+        if(ok)ok=hm_reading_commit(index,legacy_reply.text,legacy_reply.resolved);
         if(ok)ok=reading_legacy_sync(c,doc,index,events,&legacy_result);
         if(ok){*reply=legacy_reply;legacy_reply=(MdChatReply){0};history_add(c,input,reply->text);}
     }else if(ok)ok=scoped_read_answer(c,input,question,doc,index,events,reply,true);

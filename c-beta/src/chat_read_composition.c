@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
+bool hm_list_role_members(const Knowledge*,const char*,bool,char**,size_t,size_t*);
 /* 証拠提供器: 明示された複数条件に対する主体集合の積集合、および
  * 並列対象の属性集合上の共通要素・対応差分。原文根拠を維持し、
  * 候補を確定する判断・履歴更新は既存コアに委ねる。 */
@@ -172,7 +174,8 @@ static bool cinherit(const Knowledge*k,const char*first,const char*part,ChatBuf*
     if(cverb(k,w)||caux(w[0].r))return cb_addn(b,w[0].a,(size_t)(w[0].z-w[0].a))&&cb_add(b," ")&&cb_add(b,part);
     return false;
 }
-static bool cintersection(const Knowledge*k,const CDoc*d,const CWord*w,size_t n,Evidence*e){
+static bool hcx_collect_subject(const Knowledge*,const HmGraph*,const char*,CSet*);
+static bool cintersection(const Knowledge*k,const CDoc*d,const HmGraph*g,const CWord*w,size_t n,Evidence*e){
     if(n<4||(!ce(w[0].v,"who")&&!ce(w[0].v,"which")&&!ce(w[0].v,"what")))return true;
     size_t start=1;char*category=NULL;
     if(ce(w[0].v,"which")){
@@ -182,7 +185,10 @@ static bool cintersection(const Knowledge*k,const CDoc*d,const CWord*w,size_t n,
     }else if(!cverb(k,w+start))return true;
     if(ce(w[start].r,"do")){free(category);return true;}
     size_t bounds[CX_COND+1]={start};size_t nc=1;
-    for(size_t j=start+1;j<n;j++)if(ce(w[j].v,"and")&&nc<CX_COND)bounds[nc++]=j+1;
+    for(size_t j=start+1;j<n;j++)if(ce(w[j].v,"and")){
+        if(nc<CX_COND)bounds[nc++]=j+1;
+        else if(g){free(category);return true;} /* never truncate a requested conjunction */
+    }
     if(nc<2){free(category);return true;}bounds[nc]=n+1;
     char*prefix=cslice(w,0,start);if(!prefix){free(category);return false;}
     CSet sets[CX_COND]={0};char*first=NULL;bool ok=true;
@@ -206,7 +212,7 @@ static bool cintersection(const Knowledge*k,const CDoc*d,const CWord*w,size_t n,
             }
         }else ok=cinherit(k,first,part,&cond);
         free(part);if(!ok){free(cond.s);break;}
-        ok=cquery(prefix,cond.s,&q)&&ccollect_subject(k,d,q.s,cond.s,category,sets+j);
+        ok=cquery(prefix,cond.s,&q)&&(g?hcx_collect_subject(k,g,q.s,sets+j):ccollect_subject(k,d,q.s,cond.s,category,sets+j));
         free(cond.s);free(q.s);
         if(!sets[j].n||sets[j].overflow)goto done;
     }
@@ -289,7 +295,9 @@ static bool ccomparable(const CItem*a,const CItem*b){
     if(an>=2&&bn>=2&&isdigit((unsigned char)aw[0].v[0])&&isdigit((unsigned char)bw[0].v[0])&&cmatch(aw+an-1,bw+bn-1))return true;
     return false;
 }
-static bool ccompare(const Knowledge*k,const CDoc*d,const CWord*w,size_t n,Evidence*e){
+static bool hcx_values(const Knowledge*,const HmGraph*,const char*,const char*,CSet*);
+static bool hcx_attributes(const Knowledge*,const HmGraph*,const char*,CSet*);
+static bool ccompare(const Knowledge*k,const CDoc*d,const HmGraph*g,const CWord*w,size_t n,Evidence*e){
     if(n<5||!ce(w[0].v,"what"))return true;
     size_t conj=SIZE_MAX;for(size_t j=1;j<n;j++)if(ce(w[j].v,"and")){conj=j;break;}
     if(conj==SIZE_MAX||conj<2||conj+1>=n)return true;
@@ -310,9 +318,9 @@ static bool ccompare(const Knowledge*k,const CDoc*d,const CWord*w,size_t n,Evide
     if(!different&&!generic){
         size_t end=n;for(size_t j=pred+1;j<n;j++)if(ce(w[j].v,"in")&&j+1<n&&ce(w[j+1].v,"common")){end=j;break;}
         char*verb=cslice(w,pred,end);ChatBuf q={0},r={0};
-        ok=verb&&cb_addn(&q,w[0].a,(size_t)(w[1].z-w[0].a))&&cb_add(&q," ")&&cb_add(&q,a)&&cb_add(&q," ")&&cb_add(&q,verb)&&cb_add(&q,"?")&&cb_addn(&r,w[0].a,(size_t)(w[1].z-w[0].a))&&cb_add(&r," ")&&cb_add(&r,b)&&cb_add(&r," ")&&cb_add(&r,verb)&&cb_add(&r,"?")&&cvalues(k,d,q.s,a,&s)&&cvalues(k,d,r.s,b,&t);
+        ok=verb&&cb_addn(&q,w[0].a,(size_t)(w[1].z-w[0].a))&&cb_add(&q," ")&&cb_add(&q,a)&&cb_add(&q," ")&&cb_add(&q,verb)&&cb_add(&q,"?")&&cb_addn(&r,w[0].a,(size_t)(w[1].z-w[0].a))&&cb_add(&r," ")&&cb_add(&r,b)&&cb_add(&r," ")&&cb_add(&r,verb)&&cb_add(&r,"?")&&(g?(hcx_values(k,g,q.s,a,&s)&&hcx_values(k,g,r.s,b,&t)):(cvalues(k,d,q.s,a,&s)&&cvalues(k,d,r.s,b,&t)));
         free(verb);free(q.s);free(r.s);
-    }else ok=cattributes(d,a,&s)&&cattributes(d,b,&t);
+    }else ok=g?(hcx_attributes(k,g,a,&s)&&hcx_attributes(k,g,b,&t)):(cattributes(d,a,&s)&&cattributes(d,b,&t));
     if(ok&&!different)ok=ccommon(e,&s,&t);
     /* Difference is only explicit paired values of a single attribute.
      * Do not claim that an omitted property is exclusive to one subject. */
@@ -329,6 +337,144 @@ bool reading_composition_query(const Knowledge*k,const char*body,const char*ques
     for(size_t j=0;j<n;j++)if(ce(w[j].v,"and"))conjunction=true;
     if(!conjunction||cblocked(w,n))return true;
     CDoc d={0};if(!cdoc(k,body,&d)){cfree_doc(&d);return false;}
-    bool ok=ccompare(k,&d,w,n,e);if(ok&&!e->n)ok=cintersection(k,&d,w,n,e);
+    bool ok=ccompare(k,&d,NULL,w,n,e);if(ok&&!e->n)ok=cintersection(k,&d,NULL,w,n,e);
     cfree_doc(&d);return ok;
+}
+
+/* Shared HDS role collection. Existing conjunction grammar above preserves
+ * each requested relation, including inherited object or predicate. The
+ * former CDoc token search is not used on this path. */
+static bool hcx_plain(const HmFrame*f){
+    return !f->japanese&&f->scope==HM_ASSERT&&!f->modal&&!f->qualifier&&!f->speech&&
+        !f->aspect&&!f->complement&&!f->multiple_roles&&f->relation==HM_PREDICATE;
+}
+static bool hcx_distributive(const char*p){
+    static const char*const verbs[]={"be","have","own","like","love","prefer","collect","buy","sell","read","write","carry","use","grow",NULL};
+    return p&&cin(p,verbs);
+}
+static bool hcx_expanded(const Knowledge*k,const HmGraph*g,HmGraph*view){
+    view->body=g->body;
+    bool ok=true;
+    for(size_t j=0;j<g->n&&ok;j++)ok=hm_graph_add(view,g->v+j);
+    for(size_t j=0;j<g->n&&ok&&!view->limited;j++){
+        const HmFrame*f=g->v+j;if(!hcx_plain(f)||f->negative||!f->role[HM_OBJECT])continue;
+        /* Collective action (meet, marry, introduce etc.) is not in
+         * general distributive over every named object. Restrict the
+         * member view to explicitly distributive property/possession. */
+        if(!hcx_distributive(f->predicate))continue;
+        char*members[32]={0};size_t n=0;
+        ok=hm_list_role_members(k,f->role[HM_OBJECT],chat_equal(f->predicate,"be"),members,32,&n);
+        for(size_t z=0;z<n;z++){
+            /* This is an operation-local view, not a new observation or
+             * event. Never change the original graph or premise. */
+            HmFrame member=*f;member.role[HM_OBJECT]=members[z];
+            if(ok&&strstr(f->source,members[z]))ok=hm_graph_add(view,&member);
+            free(members[z]);
+        }
+    }
+    return ok;
+}
+static bool hcx_questions(const Knowledge*k,const char*q,int role,const char*actor,HmRequests*r){
+    HmRequests raw={0};bool ok=hm_request_docgraph(k,NULL,q,&raw);
+    CWord w[CX_TOKEN];size_t n=ctokens(q,w,CX_TOKEN);
+    for(size_t j=0;j<raw.n&&ok;j++){
+        HmRequest x=raw.v[j];
+        if(x.polar||x.open||x.edge_query||x.count||x.measure||x.frame.negative||x.frame.scope!=HM_ASSERT)continue;
+        /* Existing parser reads "Who is tall?" as an identity inversion.
+         * Here the compound grammar fixes the shared interrogative subject;
+         * interchange the copular operands without losing its complement. */
+        bool subject_cop=n>=3&&(ce(w[0].v,"who")||ce(w[0].v,"what"))&&ce(w[1].r,"be");
+        if(n>=4&&ce(w[0].v,"which")&&x.class_name){
+            for(size_t z=2;z<n&&z<=4;z++)if(ce(w[z].r,"be"))subject_cop=true;
+        }
+        if(role==HM_SUBJECT&&x.ask==HM_OBJECT&&subject_cop&&
+            chat_equal(x.frame.predicate,"be")&&x.frame.role[HM_SUBJECT]&&!x.frame.role[HM_OBJECT]){
+            x.frame.role[HM_OBJECT]=x.frame.role[HM_SUBJECT];x.frame.role[HM_SUBJECT]=NULL;x.ask=HM_SUBJECT;
+        }
+        if(x.ask!=role)continue;
+        if(actor&&!hm_same(actor,x.frame.role[HM_SUBJECT]))continue;
+        ok=hm_request_add(r,&x);
+    }
+    if(raw.limited)r->limited=true;
+    hm_requests_free(&raw);return ok;
+}
+static bool hcx_opposed(const Knowledge*k,const HmGraph*g,const HmRequests*r,int role,const char*v,bool*opposed){
+    *opposed=false;
+    for(size_t j=0;j<r->n&&!*opposed;j++){
+        HmRequest x=r->v[j];x.ask=-1;x.polar=true;x.person=false;x.class_name=NULL;x.frame.role[role]=(char*)v;
+        HmRequests probe={0};Evidence e={0};bool p=false,c=false;
+        bool ok=hm_request_add(&probe,&x)&&hm_project_requests(k,g,&probe,&e,&p,&c);
+        for(size_t z=0;z<e.n;z++)if(chat_equal(e.e[z].value,"反証"))*opposed=true;
+        hm_requests_free(&probe);evidence_free(&e);
+        if(!ok)return false;
+    }
+    return true;
+}
+static bool hcx_collect(const Knowledge*k,const HmGraph*g,const char*q,int role,const char*actor,CSet*s){
+    HmRequests r={0};Evidence e={0};bool p=false,c=false;
+    bool ok=hcx_questions(k,q,role,actor,&r)&&hm_project_requests(k,g,&r,&e,&p,&c);
+    for(size_t j=0;ok&&!p&&j<e.n;j++){
+        const char*v=e.e[j].value,*proof=e.e[j].document;bool opposed=false;
+        if(!hm_source_valid(g->body,proof))continue;
+        ok=hcx_opposed(k,g,&r,role,v,&opposed);
+        if(ok&&!opposed){
+            if(role==HM_SUBJECT)ok=cadd(s,v,proof);
+            else{
+                char*members[32]={0};size_t n=0;
+                bool distributive=r.n!=0;
+                for(size_t x=0;x<r.n;x++)if(!hcx_distributive(r.v[x].frame.predicate))distributive=false;
+                if(distributive)ok=hm_list_role_members(k,v,false,members,32,&n);
+                if(ok&&!n)ok=cadd(s,v,proof);
+                for(size_t z=0;z<n;z++){if(ok)ok=cadd(s,members[z],proof);free(members[z]);}
+            }
+        }
+    }
+    hm_requests_free(&r);evidence_free(&e);return ok;
+}
+static bool hcx_collect_subject(const Knowledge*k,const HmGraph*g,const char*q,CSet*s){
+    return hcx_collect(k,g,q,HM_SUBJECT,NULL,s);
+}
+static bool hcx_values(const Knowledge*k,const HmGraph*g,const char*q,const char*actor,CSet*s){
+    return hcx_collect(k,g,q,HM_OBJECT,actor,s);
+}
+static bool hcx_attributes(const Knowledge*k,const HmGraph*g,const char*actor,CSet*s){
+    for(size_t j=0;j<g->n;j++){
+        const HmFrame*f=g->v+j;const char*v=f->role[HM_OBJECT];
+        if(!hcx_plain(f)||f->negative||!v||!hm_same(f->role[HM_SUBJECT],actor)||
+            (!chat_equal(f->predicate,"be")&&!chat_equal(f->predicate,"have"))||
+            !hm_source_valid(g->body,f->source))continue;
+        bool opposite=false;
+        for(size_t z=0;z<g->n;z++){
+            const HmFrame*x=g->v+z;
+            if(hcx_plain(x)&&x->negative&&x->tense==f->tense&&chat_equal(x->predicate,f->predicate)&&
+                hm_same(x->role[HM_SUBJECT],actor)&&hm_same(x->role[HM_OBJECT],v))opposite=true;
+        }
+        if(opposite)continue;
+        char relation[40];snprintf(relation,sizeof relation,"%s/%d",f->predicate,(int)f->tense);
+        char*members[32]={0};size_t n=0;
+        bool ok=hm_list_role_members(k,v,chat_equal(f->predicate,"be"),members,32,&n);
+        if(ok&&!n)ok=cadd_attr(s,v,f->source,relation);
+        /* Expanded member views are already available; do not publish the
+           same combined bundle as an additional independent attribute. */
+        for(size_t z=0;z<n;z++)free(members[z]);
+        if(!ok)return false;
+    }
+    return true;
+}
+bool hm_composition_project(const Knowledge*k,const HmGraph*g,const char*q,Evidence*out,bool*polar){
+    if(!k||!g||!g->body||!q||!out||!polar||out->n)return false;
+    *polar=false;if(g->limited||!chat_is_english(q))return true;
+    CWord w[CX_TOKEN];size_t n=ctokens(q,w,CX_TOKEN);bool conjunction=false;
+    if(n==CX_TOKEN)return true;
+    for(size_t j=0;j<n;j++)if(ce(w[j].v,"and"))conjunction=true;
+    if(!conjunction||cblocked(w,n)||(!ce(w[0].v,"who")&&!ce(w[0].v,"which")&&!ce(w[0].v,"what")))return true;
+    HmGraph view={0};bool ok=hcx_expanded(k,g,&view);
+    Evidence e={0};
+    if(ok&&!view.limited){
+        ok=ccompare(k,NULL,&view,w,n,&e);
+        if(ok&&!e.n)ok=cintersection(k,NULL,&view,w,n,&e);
+    }
+    if(ok&&e.n==1&&hm_source_valid(g->body,e.e[0].document))
+        ok=evidence_add(out,e.e[0].value,"提示資料（同一主体・関係座標の集合演算）",e.e[0].document,"hds-composition-v1");
+    evidence_free(&e);hm_graph_free(&view);return ok;
 }

@@ -63,7 +63,9 @@ static bool frame_same(const HmFrame*a,const HmFrame*b,bool proof){
        a->aspect!=b->aspect||a->complement!=b->complement||a->multiple_roles!=b->multiple_roles||a->negative!=b->negative||
        a->speech!=b->speech||a->projection!=b->projection||a->japanese!=b->japanese||a->relation!=b->relation||a->dative!=b->dative)return false;
     for(size_t h=0;h<HM_ROLES;h++)if(!hm_textsame(a->role[h],b->role[h]))return false;
-    return !proof||(a->source&&b->source?!strcmp(a->source,b->source):a->source==b->source);
+    return !proof||((a->source_positioned==b->source_positioned)&&
+       (!a->source_positioned||a->source_offset==b->source_offset)&&
+       (a->source&&b->source?!strcmp(a->source,b->source):a->source==b->source));
 }
 bool hm_source_valid(const char*body,const char*source){
     if(!body||!source||!*source)return false;
@@ -89,6 +91,12 @@ bool hm_graph_add(HmGraph*g,const HmFrame*f){
     if(!g||!f)return false;
     if(!f->predicate||!*f->predicate||!f->source||!*f->source)return true;
     if(g->body&&!hm_source_valid(g->body,f->source))return true;
+    if(f->source_positioned){
+        if(!g->body)return true;
+        size_t length=strlen(g->body),span=strlen(f->source);
+        if(f->source_offset>length||span>length-f->source_offset||
+           memcmp(g->body+f->source_offset,f->source,span))return true;
+    }
     if(hm_graph_locate(g,f)!=SIZE_MAX)return true;
     if(g->n>=HM_FRAME_LIMIT){g->limited=true;return true;}
     /* Clone before realloc: f can be an existing graph frame. */
@@ -114,7 +122,7 @@ bool hm_graph_derive(HmGraph*g,const HmFrame*f,size_t a,size_t b){
     if(ok&&b!=SIZE_MAX&&!hm_textsame(g->v[a].source,g->v[b].source))
         ok=cb_add(&p,"\n")&&cb_add(&p,g->v[b].source);
     if(!ok){hm_frame_free(&x);free(p.s);return false;}
-    free(x.source);x.source=cb_take(&p);x.derived=true;x.parent[0]=a;x.parent[1]=b;
+    free(x.source);x.source=cb_take(&p);x.source_positioned=false;x.source_offset=0;x.derived=true;x.parent[0]=a;x.parent[1]=b;
     ok=x.source&&hm_graph_add(g,&x);
     hm_frame_free(&x);return ok;
 }
@@ -133,6 +141,7 @@ bool hm_request_add(HmRequests*set,const HmRequest*r){
         const HmRequest*x=set->v+j;
         if(x->ask==r->ask&&x->measure==r->measure&&x->polar==r->polar&&x->open==r->open&&x->passive==r->passive&&
           x->count==r->count&&x->person==r->person&&x->containment==r->containment&&
+          x->event_bound==r->event_bound&&(!x->event_bound||x->event_index==r->event_index)&&
           x->edge_query==r->edge_query&&x->edge_reverse==r->edge_reverse&&x->edge_relation==r->edge_relation&&hm_textsame(x->class_name,r->class_name)&&
           hm_textsame(x->time_prep,r->time_prep)&&hm_textsame(x->context_proof,r->context_proof)&&frame_same(&x->frame,&r->frame,false))return true;
     }
