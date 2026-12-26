@@ -33,7 +33,7 @@ static ECEWant ece_request(const NDWord*w,size_t n){
     if(ND_IS(w[a].key,"what")&&ec_be(w[a+1].key)&&ND_IS(w[a+2].key,"used")&&n<=a+8)return ECE_HOW;
     return ECE_NONE;
 }
-typedef struct {ECEntity actor;const char*aux;NDSpan predicate,verb;bool object_gap;} ECEFrame;
+typedef struct {ECEntity actor;NDSpan aux,predicate,verb;bool object_gap;} ECEFrame;
 static ECEFrame ece_frame(const Knowledge*k,const char*b,const ECPrior*p){
     ECEFrame f={0};NDWord w[EC_LIMIT];size_t n=nd_words(nd_question(nd_text(p->question)),w,EC_LIMIT),a=ec_qaux(w,n);
     if(n<3||a>=n||!ec_do(w[a].key))return f;
@@ -47,7 +47,7 @@ static ECEFrame ece_frame(const Knowledge*k,const char*b,const ECPrior*p){
     bool gap=ND_IS(w[0].key,"what","who","whom","which")&&v+1==n;
     if(ND_IS(w[0].key,"what","who","whom","which")&&!gap)return f;
     if(gap){NDWord x[EC_LIMIT];size_t m=nd_words(nd_question(nd_text(p->answer)),x,EC_LIMIT);if(!m||!ec_np(k,x,0,m))return f;}
-    f=(ECEFrame){actor,w[a].key,ec_words_span(w,v,n),w[v].s,gap};return f;
+    f=(ECEFrame){actor,w[a].s,ec_words_span(w,v,n),w[v].s,gap};return f;
 }
 static bool ece_explicit_adjunct(const Knowledge*k,const char*b,const ECPrior*p,ECEFrame f,ECEWant want,Evidence*out){
     NDSpan s={0},value={0};const char*cur=p->proof,*end=cur+strlen(cur);
@@ -102,7 +102,7 @@ bool reading_exp3_context_event(const Knowledge*k,const char*b,const ReadIndex*i
     if(want==ECE_OBJECT&&f.object_gap)return true;
     if(want==ECE_PURPOSE)return ece_explicit_adjunct(k,b,&prior,f,want,out);
     const char*wh=want==ECE_WHY?"Why":want==ECE_WHEN?"When":want==ECE_WHERE?"Where":want==ECE_HOW?"How":"What";
-    ChatBuf expanded={0};bool ok=cb_add(&expanded,wh)&&cb_add(&expanded," ")&&cb_add(&expanded,f.aux)&&cb_add(&expanded," ")&&ec_add_name(&expanded,f.actor.text)&&cb_add(&expanded," ");
+    ChatBuf expanded={0};bool ok=cb_add(&expanded,wh)&&cb_add(&expanded," ")&&cb_addn(&expanded,f.aux.a,(size_t)(f.aux.z-f.aux.a))&&cb_add(&expanded," ")&&ec_add_name(&expanded,f.actor.text)&&cb_add(&expanded," ");
     NDSpan pred=want==ECE_OBJECT?f.verb:f.predicate;
     if(ok)ok=cb_addn(&expanded,pred.a,(size_t)(pred.z-pred.a));
     if(ok&&f.object_gap)ok=cb_add(&expanded," ")&&ec_add_name(&expanded,nd_question(nd_text(prior.answer)));

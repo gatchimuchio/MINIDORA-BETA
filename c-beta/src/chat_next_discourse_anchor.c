@@ -151,6 +151,7 @@ static bool nda_select_title(const char*body,const NDARequest*r,NDSpan*out){
     if(!stop)stop=end;
     *out=nd_trim((NDSpan){start,stop});return out->a<out->z;
 }
+bool reading_exp4_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_next_discourse_anchor(const Knowledge*k,const char*body,const ReadIndex*idx,const char*q,Evidence*out,bool*polar){
     (void)idx;
     if(!k||!body||!q||!out||!polar||out->n)return true;
@@ -165,5 +166,7 @@ bool reading_next_discourse_anchor(const Knowledge*k,const char*body,const ReadI
        imported by guessing. Treat source references as unresolved. */
     if(nd_reference(query)||(!nd_wh(query)&&!nd_polar(query))){free(scope);free(query);return true;}
     bool ok=nd_read(k,scope,query,out,polar);
+    ReadIndex isolated={0};
+    if(ok&&!out->n)ok=reading_exp4_route(k,scope,&isolated,query,out,polar,false);
     free(scope);free(query);return ok;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_exp_repair.h"
 typedef struct {MdDecisionQuery qs[8];Evidence evidence[8];char *relations[8],*subjects[8];size_t n;} Work;
 static void work_free(Work *w){for(size_t i=0;i<w->n;i++){evidence_free(&w->evidence[i]);free(w->relations[i]);free(w->subjects[i]);}}
 static Evidence *coordinate(Work *w,const char *s,const char *r){
@@ -1682,6 +1683,8 @@ bool reading_next_discourse_scope(const char*);
 bool reading_next_discourse_anchor(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_next_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool);
+bool reading_exp4_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_exp4_ctx_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false,recover_context=false,recover_reference=false,identity_stop=false;
@@ -1998,6 +2001,20 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    /* A failed derived parse is not an assertion that the requested
+       relation is absent. Only independently source-grounded providers
+       run here; an actual evidence conflict still stops adoption. A
+       blocked identity can be recovered only by a context provider,
+       unless the original question already identifies its operands. */
+    if(ok&&en&&!e->n&&!rd.conflict&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_exp4_route(&c->knowledge,doc->text,index,question,e,&projected_polar,
+            identity_stop&&!er_explicit(question));
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2082,7 +2099,7 @@ bool reading_scope_continuation(const Knowledge*,const char*,const ReadIndex*,co
 static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *body=NULL,*question=NULL;bool fresh=false;
     if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)));
+    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
     if(!*handled){c->legacy_reading_active=false;if(!reading_scope_acknowledgment(input))c->reading_active=false;return true;}
     if(!fresh){question=chat_trim(input);if(!question)return false;}
     ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
@@ -2721,7 +2738,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     /* An active passage owns a subsequent explicit question until a
        new task/reference takes ownership. Do not let a generic writer
        or knowledge lookup intercept a source-bound question. */
-    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input))){
+    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
         bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     }
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=c->legacy_reading_active=false;return true;}
