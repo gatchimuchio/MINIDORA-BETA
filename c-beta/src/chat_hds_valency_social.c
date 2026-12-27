@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_hds_valency_forms.h"
+/* Independently declared participant/adjunct frames. */
+static const HmValencyRule rules[]={
+    HV3("感謝・理由","thank","thanked","thanks","thanked","for","what","who"),
+    HV3("称賛・理由","praise","praised","praises","praised","for","what","who"),
+    HV3("非難・理由","criticize","criticized","criticizes","criticized","for","what","who"),
+    HV3("非難英・理由","criticise","criticised","criticises","criticised","for","what","who"),
+    HV3("祝福・理由","congratulate","congratulated","congratulates","congratulated","for","what","who"),
+    HV3("許し・理由","forgive","forgave","forgives","forgiven","for","what","who"),
+    HV3("報奨・理由","reward","rewarded","rewards","rewarded","for","what","who"),
+    HV3("指名・理由","nominate","nominated","nominates","nominated","for","what","who"),
+    HV3("処罰・理由","punish","punished","punishes","punished","for","what","who"),
+    HV3("支援・理由","support","supported","supports","supported","for","what","who"),
+    HV3("賞賛・理由","commend","commended","commends","commended","for","what","who"),
+    HV3("尊敬・理由","admire","admired","admires","admired","for","what","who"),
+    HV3("記憶・理由","remember","remembered","remembers","remembered","for","what","who"),
+    HV3("採用・理由","hire","hired","hires","hired","for","what","who"),
+    HV3("支援・対象","help","helped","helps","helped","with","what","who"),
+    HV3("支援・対象","assist","assisted","assists","assisted","with","what","who"),
+    HV3("支援・物資","support","supported","supports","supported","with","what","who"),
+    HV3("信託・内容","entrust","entrusted","entrusts","entrusted","with","what","who"),
+    HV3("委託・内容","charge","charged","charges","charged","with","what","who"),
+    HV3("供給・内容","provide","provided","provides","provided","with","what","who"),
+    HV3("装備・内容","equip","equipped","equips","equipped","with","what","who"),
+    HV3("贈呈・内容","present","presented","presents","presented","with","what","who"),
+    HV3("紹介・内容","familiarize","familiarized","familiarizes","familiarized","with","what","who"),
+    HV3("供給・内容","supply","supplied","supplies","supplied","with","what","who"),
+    HV3("保護・対象","protect","protected","protects","protected","against","what","who"),
+    HV3("防護・対象","shield","shielded","shields","shielded","against","what","who"),
+    HV3("警告・対象","warn","warned","warns","warned","against","what","who"),
+    HV3("防御・対象","defend","defended","defends","defended","against","what","who"),
+    HV3("保険・対象","insure","insured","insures","insured","against","what","who"),
+};
+HV_TABLE(social)

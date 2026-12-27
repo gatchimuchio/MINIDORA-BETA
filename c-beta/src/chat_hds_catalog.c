@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_hds_catalog.h"
+#include "chat_hds_valency.h"
 #include "chat_exp_polar_private.h"
 
 /* Compositional finite grammar. Literal tokens anchor both endpoints;
@@ -7,9 +8,9 @@
    ambiguous segmentation instead of selecting a convenient substring. */
 #define HC_PATTERN_MAX 32u
 #define HC_NP_MAX 18u
-typedef struct {char word[80];int role;bool possessive;} HcAtom;
+typedef struct {char word[80];int role;bool possessive,phrase;} HcAtom;
 typedef struct {HcAtom v[HC_PATTERN_MAX];size_t n;unsigned roles;} HcPattern;
-typedef struct {EpRange role[2];unsigned bound,possessive;} HcMatch;
+typedef struct {EpRange role[4];unsigned bound,possessive;} HcMatch;
 typedef struct {HcMatch first;unsigned count;} HcMatches;
 typedef struct {const char *next;} HcAlternatives;
 typedef struct {char *value,*proof;bool polar,conflict,failed;const char *relation;} HcAnswer;
@@ -31,8 +32,8 @@ static bool hc_pattern(const char *s,size_t n,HcPattern *p){
         size_t len=i-a;
         if(p->n==HC_PATTERN_MAX||len>=sizeof p->v[0].word)return false;
         HcAtom *v=p->v+p->n++;v->role=-1;
-        if((len==2||(len==4&&s[a+2]=='\''&&s[a+3]=='s'))&&s[a]=='$'&&(s[a+1]=='A'||s[a+1]=='B')){
-            v->possessive=len==4;
+        if((len==2||(len==3&&s[a+2]=='~')||(len==4&&s[a+2]=='\''&&s[a+3]=='s'))&&s[a]=='$'&&s[a+1]>='A'&&s[a+1]<='D'){
+            v->possessive=len==4;v->phrase=len==3;
             v->role=s[a+1]-'A';
             unsigned mask=1u<<(unsigned)v->role;
             if(p->roles&mask)return false;
@@ -63,7 +64,18 @@ static bool hc_possessive(const EpWord *w){
     size_t n=strlen(w->k);
     return n>2&&!strcmp(w->k+n-2,"'s");
 }
-static void hc_search(const HcPattern *p,const EpTokens *t,size_t pi,size_t ti,HcMatch m,HcMatches *found){
+/* A nonfinite phrase is a role value, not a new asserted event.
+   Scope blockers stay outside the matched frame. */
+static bool hc_phrase(const Knowledge *k,const EpTokens *t,size_t a,size_t z){
+    if(a>=z||z-a>HC_NP_MAX||ep_det(t->w[a].k)||ep_pron(t->w[a].k)||!lexical_verb_known(k,t->w[a].k,LX_BASE))return false;
+    for(size_t i=a;i<z;i++){
+        const char *w=t->w[i].k;
+        if(t->w[i].comma||ep_uncertain(w)||ep_conj(w)||ep_neg(w)||
+           EP_IS(w,"who","whom","where","when","which","why","how","that"))return false;
+    }
+    return true;
+}
+static void hc_search(const Knowledge *k,const HcPattern *p,const EpTokens *t,size_t pi,size_t ti,HcMatch m,HcMatches *found){
     if(found->count>1)return;
     if(pi==p->n){
         if(ti==t->n){
@@ -75,23 +87,23 @@ static void hc_search(const HcPattern *p,const EpTokens *t,size_t pi,size_t ti,H
     if(ti>=t->n||t->n-ti<p->n-pi)return;
     const HcAtom *v=p->v+pi;
     if(v->role<0){
-        if(ep_eq(t,ti,v->word))hc_search(p,t,pi+1,ti+1,m,found);
+        if(ep_eq(t,ti,v->word))hc_search(k,p,t,pi+1,ti+1,m,found);
         return;
     }
     size_t limit=t->n-(p->n-pi-1);
     if(limit-ti>HC_NP_MAX)limit=ti+HC_NP_MAX;
     for(size_t end=ti+1;end<=limit;end++){
         if(pi+1<p->n&&p->v[pi+1].role<0&&!ep_eq(t,end,p->v[pi+1].word))continue;
-        if(!hc_np(t,ti,end)||(v->possessive&&!hc_possessive(t->w+end-1)))continue;
+        if(!(v->phrase?hc_phrase(k,t,ti,end):hc_np(t,ti,end))||(v->possessive&&!hc_possessive(t->w+end-1)))continue;
         HcMatch next=m;next.role[v->role]=(EpRange){ti,end};next.bound|=1u<<(unsigned)v->role;
         if(v->possessive)next.possessive|=1u<<(unsigned)v->role;
-        hc_search(p,t,pi+1,end,next,found);
+        hc_search(k,p,t,pi+1,end,next,found);
     }
 }
-static bool hc_align(const HcPattern *p,const EpTokens *t,HcMatch *m){
+static bool hc_align(const Knowledge *k,const HcPattern *p,const EpTokens *t,HcMatch *m){
     if(t->bad||!t->n)return false;
     HcMatches found={0};HcMatch zero={0};
-    hc_search(p,t,0,0,zero,&found);
+    hc_search(k,p,t,0,0,zero,&found);
     if(found.count!=1)return false;
     *m=found.first;return true;
 }
@@ -110,7 +122,7 @@ static char *hc_value(const EpTokens *s,const HcMatch *m,unsigned role){
     return hc_span(span);
 }
 static bool hc_same_roles(const EpTokens *source,const HcMatch *s,const EpTokens *question,const HcMatch *q){
-    for(unsigned r=0;r<2;r++){
+    for(unsigned r=0;r<4;r++){
         unsigned bit=1u<<r;
         if(!(q->bound&bit))continue;
         if(!(s->bound&bit))return false;
@@ -143,39 +155,59 @@ static bool hc_source_clean(EpSpan s,const EpTokens *t){
 /* Analyse complete sentences against the fixed, typed relation selected by
    the request. A negative surface is evidence only for an exactly bound
    polar operation, not an alternative WH answer. */
-static void hc_source(const HmGraph *g,const HmCatalogRule *rule,const EpTokens *q,const HcMatch *qm,int ask,HcAnswer *answer){
+static bool hv_temporal(const EpTokens *t,EpRange r){
+    for(size_t i=r.a;i<r.z;i++){
+        const char *w=t->w[i].k;
+        if(EP_IS(w,"january","february","march","april","may","june","july","august","september","october","november","december",
+             "monday","tuesday","wednesday","thursday","friday","saturday","sunday","morning","afternoon","evening","night","noon","midnight",
+             "spring","summer","autumn","winter","year","years","month","months","week","weeks","day","days","hour","hours","minute","minutes",
+             "second","seconds","century","centuries","today","yesterday","tomorrow","festival","ceremony","war","reign","meeting","holiday",
+             "christmas","easter","birthday","anniversary","dawn","dusk","am","pm"))return true;
+        if(strlen(w)==4&&isdigit((unsigned char)w[0])&&isdigit((unsigned char)w[1])&&isdigit((unsigned char)w[2])&&isdigit((unsigned char)w[3])&&w[0]>='1'&&w[0]<='2')return true;
+    }
+    return false;
+}
+static bool hv_types(const EpTokens *t,const HcMatch *m,const char *const *types){
+    if(!types)return true;
+    for(unsigned i=0;i<4;i++){
+        if(!types[i]||!(m->bound&(1u<<i)))continue;
+        if(!strcmp(types[i],"when")&&!hv_temporal(t,m->role[i]))return false;
+        if(!strcmp(types[i],"where")&&hv_temporal(t,m->role[i]))return false;
+    }
+    return true;
+}
+static void hc_source(const Knowledge *k,const HmGraph *g,const char *id,const char *positive,const char *negative,unsigned roles,const char *const *types,const EpTokens *q,const HcMatch *qm,int ask,HcAnswer *answer){
     const char *sentence=g->body;EpSpan span;
     while(!answer->failed&&!answer->conflict&&ep_sentence(&sentence,&span)){
         EpTokens s=ep_tokens(span);
         if(!hc_source_clean(span,&s))continue;
         for(unsigned neg=0;neg<2&&!answer->failed&&!answer->conflict;neg++){
             if(neg&&ask>=0)break;
-            HcAlternatives a={neg?rule->negative:rule->source};
+            HcAlternatives a={neg?negative:positive};
             const char *start;size_t length;
             while(hc_next(&a,&start,&length)){
                 HcPattern p;HcMatch sm={0};
-                if(!hc_pattern(start,length,&p)||p.roles!=3||!hc_align(&p,&s,&sm)||
-                   !hc_same_roles(&s,&sm,q,qm))continue;
-                hc_add(answer,ask<0?chat_dup(neg?"反証":"一致"):hc_value(&s,&sm,(unsigned)ask),span,ask<0,rule->id);
+                if(!hc_pattern(start,length,&p)||p.roles!=roles||!hc_align(k,&p,&s,&sm)||
+                   !hv_types(&s,&sm,types)||!hc_same_roles(&s,&sm,q,qm))continue;
+                hc_add(answer,ask<0?chat_dup(neg?"反証":"一致"):hc_value(&s,&sm,(unsigned)ask),span,ask<0,id);
                 if(answer->conflict||answer->failed)break;
             }
         }
     }
 }
-static void hc_rule(const HmGraph *g,const HmCatalogRule *r,const EpTokens *q,HcAnswer *a){
+static void hc_rule(const Knowledge *k,const HmGraph *g,const HmCatalogRule *r,const EpTokens *q,HcAnswer *a){
     for(int ask=-1;ask<2&&!a->failed&&!a->conflict;ask++){
         const char *patterns=ask<0?r->polar:ask==0?r->ask_a:r->ask_b;
         HcAlternatives alt={patterns};const char *start;size_t length;
         unsigned expected=ask<0?3u:3u^(1u<<(unsigned)ask);
         while(hc_next(&alt,&start,&length)){
             HcPattern p;HcMatch qm={0};
-            if(hc_pattern(start,length,&p)&&p.roles==expected&&hc_align(&p,q,&qm))hc_source(g,r,q,&qm,ask,a);
+            if(hc_pattern(start,length,&p)&&p.roles==expected&&hc_align(k,&p,q,&qm))hc_source(k,g,r->id,r->source,r->negative,3u,NULL,q,&qm,ask,a);
             if(a->failed||a->conflict)break;
         }
     }
 }
 bool hm_catalog_project(const Knowledge *k,const HmGraph *g,const char *question,Evidence *out,bool *polar){
-    (void)k;
     if(!g||!g->body||!question||!out||out->n||!polar)return false;
     if(strlen(question)>CHAT_TEXT_MAX||strlen(g->body)>CHAT_DOCUMENT_MAX)return true;
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
@@ -190,12 +222,113 @@ bool hm_catalog_project(const Knowledge *k,const HmGraph *g,const char *question
     HcAnswer a={0};
     for(size_t d=0;d<sizeof domains/sizeof *domains&&!a.failed&&!a.conflict;d++){
         HmCatalogDomain domain=domains[d]();
-        for(size_t i=0;i<domain.n&&!a.failed&&!a.conflict;i++)hc_rule(g,domain.rules+i,&q,&a);
+        for(size_t i=0;i<domain.n&&!a.failed&&!a.conflict;i++)hc_rule(k,g,domain.rules+i,&q,&a);
     }
     bool ok=!a.failed;
     if(ok&&a.value&&!a.conflict&&hm_source_valid(g->body,a.proof)){
         ok=evidence_add(out,a.value,a.relation,a.proof,"hds-relation-catalog-v1");
         if(ok)*polar=a.polar;
     }
+    free(a.value);free(a.proof);return ok;
+}
+
+
+/* Valency requests may bind fewer than all the source roles. Every bound
+ * role must agree, and the requested role must be actually present in the
+ * source. Polar requests must bind all roles. */
+static void hv_rule(const Knowledge *k,const HmGraph *g,const HmValencyRule *r,const EpTokens *q,HcAnswer *a){
+    for(int ask=-1;ask<4&&!a->failed&&!a->conflict;ask++){
+        if(ask>=0&&!(r->roles&(1u<<(unsigned)ask)))continue;
+        const char *patterns=ask<0?r->polar:r->ask[ask];
+        HcAlternatives alt={patterns};const char *start;size_t length;
+        unsigned allowed=ask<0?r->roles:r->roles^(1u<<(unsigned)ask);
+        while(hc_next(&alt,&start,&length)){
+            HcPattern p;HcMatch qm={0};
+            if(hc_pattern(start,length,&p)&&p.roles&&!(p.roles&~allowed)&&
+               (ask>=0||p.roles==allowed)&&hc_align(k,&p,q,&qm))
+                hc_source(k,g,r->id,r->source,r->negative,r->roles,r->type,q,&qm,ask,a);
+            if(a->failed||a->conflict)break;
+        }
+    }
+}
+static HmValencyDomain (*const hv_domains[])(void)={
+        hm_valency_transfer,hm_valency_movement,hm_valency_creation,hm_valency_communication,
+        hm_valency_social,hm_valency_exchange,hm_valency_physical,hm_valency_change,
+        hm_valency_knowledge,hm_valency_institution,hm_valency_nature,hm_valency_time,
+        hm_valency_purpose,hm_valency_quad
+};
+
+bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question,Evidence *out,bool *polar){
+    if(!g||!g->body||!question||!out||out->n||!polar)return false;
+    if(strlen(question)>CHAT_TEXT_MAX||strlen(g->body)>CHAT_DOCUMENT_MAX)return true;
+    EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
+    if(q.bad||q.n<3||q.n>HC_PATTERN_MAX)return true;
+    if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","did","does","do","is","are","was","were","has","have","had"))return true;
+    HcAnswer a={0};
+    for(size_t d=0;d<sizeof hv_domains/sizeof *hv_domains&&!a.failed&&!a.conflict;d++){
+        HmValencyDomain domain=hv_domains[d]();
+        for(size_t i=0;i<domain.n&&!a.failed&&!a.conflict;i++)hv_rule(k,g,domain.rules+i,&q,&a);
+    }
+    bool ok=!a.failed;
+    if(ok&&a.value&&!a.conflict&&hm_source_valid(g->body,a.proof)){
+        ok=evidence_add(out,a.value,a.relation,a.proof,"hds-valency-catalog-v1");
+        if(ok)*polar=a.polar;
+    }
+    free(a.value);free(a.proof);return ok;
+}
+
+/* Carry a proven source event through short subsequent role questions.
+ * Reconstruct the original anchored interaction; neither the previous
+ * answer nor a pronoun is promoted to a new source fact. */
+static bool hv_fragment(const EpTokens *q,const HmValencyRule *r,unsigned role){
+    size_t i=ep_eq(q,0,"and")?1u:0u;
+    if(i>=q->n)return false;
+    const char *type=role==0?"who":r->type[role]?r->type[role]:role==1?"what":NULL;
+    if(!type)return false;
+    const char *marker=r->marker[role];
+    if(q->n-i==1)return ep_eq(q,i,type)||(strcmp(type,"who")==0&&ep_eq(q,i,"whom"));
+    if(q->n-i!=2||!marker)return false;
+    return (ep_eq(q,i,marker)&&(ep_eq(q,i+1,type)||(!strcmp(type,"who")&&ep_eq(q,i+1,"whom"))))||
+           (ep_eq(q,i+1,marker)&&(ep_eq(q,i,type)||(!strcmp(type,"who")&&ep_eq(q,i,"whom"))));
+}
+bool hm_valency_followup(const Knowledge *k,const HmGraph *g,const char *oldq,const char *oldanswer,const char *proof,const char *question,Evidence *out){
+    if(!k||!g||!oldq||!oldanswer||!proof||!question||!out||out->n)return false;
+    if(!hm_source_valid(g->body,proof))return true;
+    EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
+    if(q.bad||!q.n||q.n>3)return true;
+    size_t w=ep_eq(&q,0,"and")?1u:0u;
+    if(w>=q.n||!EP_IS(q.w[w].k,"who","whom","what","where","when","why","how","to","from","with","for","in","on","at","by","about","during","through"))return true;
+    EpTokens old=ep_tokens((EpSpan){oldq,oldq+strlen(oldq)});
+    EpSpan src={proof,proof+strlen(proof)};EpTokens source=ep_tokens(src);
+    if(old.bad||!hc_source_clean(src,&source))return true;
+    HcAnswer a={0};
+    for(size_t d=0;d<sizeof hv_domains/sizeof *hv_domains&&!a.failed&&!a.conflict;d++){
+        HmValencyDomain dom=hv_domains[d]();
+        for(size_t n=0;n<dom.n&&!a.failed&&!a.conflict;n++){
+            const HmValencyRule *r=dom.rules+n;
+            for(unsigned ask=0;ask<4&&!a.failed&&!a.conflict;ask++){
+                if(!(r->roles&(1u<<ask)))continue;
+                HcAlternatives queries={r->ask[ask]};const char *start;size_t len;
+                while(hc_next(&queries,&start,&len)&&!a.failed&&!a.conflict){
+                    HcPattern p;HcMatch qm={0};
+                    if(!hc_pattern(start,len,&p)||(p.roles&~(r->roles^(1u<<ask)))||!hc_align(k,&p,&old,&qm))continue;
+                    HcAlternatives sources={r->source};
+                    while(hc_next(&sources,&start,&len)&&!a.failed&&!a.conflict){
+                        HcMatch sm={0};
+                        if(!hc_pattern(start,len,&p)||p.roles!=r->roles||!hc_align(k,&p,&source,&sm)||
+                           !hv_types(&source,&sm,r->type)||!hc_same_roles(&source,&sm,&old,&qm))continue;
+                        char *prior=hc_value(&source,&sm,ask);
+                        bool same=prior&&hm_same(prior,oldanswer);free(prior);if(!same)continue;
+                        for(unsigned role=0;role<4&&!a.failed&&!a.conflict;role++){
+                            if(role==ask||!(r->roles&(1u<<role))||!hv_fragment(&q,r,role))continue;
+                            hc_add(&a,hc_value(&source,&sm,role),src,false,r->id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    bool ok=!a.failed;
+    if(ok&&a.value&&!a.conflict)ok=evidence_add(out,a.value,a.relation,a.proof,"hds-valency-context-v1");
     free(a.value);free(a.proof);return ok;
 }

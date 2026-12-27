@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_hds_meaning.h"
 #include "chat_hds_catalog.h"
+#include "chat_hds_valency.h"
 bool reading_next_discourse_scope(const char*);
 
 /* Candidate interpretation is not dialogue state until the unchanged
@@ -9,7 +10,7 @@ bool reading_next_discourse_scope(const char*);
 static void state_free(HmContextState*s){
     if(!s)return;
     hm_requests_free(&s->requests);
-    free(s->question);free(s->answer);free(s->proof);free(s);
+    free(s->question);free(s->answer);free(s->proof);free(s->valency_question);free(s->valency_answer);free(s);
 }
 void hm_reading_state_clear(ReadIndex*i){
     state_free(i->meaning_pending);state_free(i->meaning_recent);
@@ -170,6 +171,15 @@ static bool remember_candidate(const Knowledge*k,ReadIndex*i,const char*q,const 
     else state_free(s);
     return ok;
 }
+static bool remember_valency(ReadIndex *i,const char *q,const Evidence *e,const HmContextState *anchor){
+    if(e->n!=1||!i->meaning||!hm_source_valid(i->meaning->body,e->e[0].document))return true;
+    HmContextState *s=calloc(1,sizeof *s);if(!s)return false;
+    s->question=chat_dup(q);s->answer=chat_dup(e->e[0].value);s->proof=chat_dup(e->e[0].document);
+    s->valency_question=chat_dup(anchor?anchor->valency_question:q);
+    s->valency_answer=chat_dup(anchor?anchor->valency_answer:e->e[0].value);
+    if(!s->question||!s->answer||!s->proof||!s->valency_question||!s->valency_answer){state_free(s);return false;}
+    state_free(i->meaning_pending);i->meaning_pending=s;return true;
+}
 /* Source observation is immutable across requests and owned by ReadIndex. */
 static bool source_graph(const Knowledge*k,const char*body,ReadIndex*i,const EventGraph*events){
     if(i->meaning&&!strcmp(i->meaning->body,body))return true;
@@ -288,6 +298,18 @@ bool hm_reading_query(const Knowledge*k,const char*body,ReadIndex*i,const EventG
     }
     if(ok&&!out->n&&!*conflict&&!r.limited){
         ok=hm_catalog_project(k,i->meaning,q,out,polar);
+        if(ok&&out->n==1)i->meaning_complete_operation=true;
+    }
+    if(ok&&!out->n&&!*conflict&&!r.limited){
+        const HmContextState *anchor=i->meaning_recent;
+        if(anchor&&anchor->valency_question&&anchor->valency_answer){
+            ok=hm_valency_followup(k,i->meaning,anchor->valency_question,anchor->valency_answer,anchor->proof,q,out);
+            if(ok&&out->n==1)ok=remember_valency(i,q,out,anchor);
+        }
+        if(ok&&!out->n){
+            ok=hm_valency_project(k,i->meaning,q,out,polar);
+            if(ok&&out->n==1&&!*polar)ok=remember_valency(i,q,out,NULL);
+        }
         if(ok&&out->n==1)i->meaning_complete_operation=true;
     }
     hm_requests_free(&r);return ok;

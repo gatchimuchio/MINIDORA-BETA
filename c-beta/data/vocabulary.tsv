@@ -746,3 +746,1973 @@ scene-ja	川	水面の細かな反射が流れ、岸の小石に水が触れる�
 scene-en	川	Reflections drifted along the surface, and water murmured against the stones.
 scene-ja	花火	暗い空に光が広がり、少し遅れて響く音が胸の奥まで届いた。
 scene-en	花火	Light spread across the dark sky; a moment later the sound echoed around them.
+entity-ja	実体	実体
+entity-en	entity	実体
+entity-ja	無脊椎動物	無脊椎動物
+entity-en	invertebrate	無脊椎動物
+entity-ja	オオカミ	オオカミ
+entity-en	wolf	オオカミ
+entity-ja	キツネ	キツネ
+entity-en	fox	キツネ
+entity-ja	タヌキ	タヌキ
+entity-en	raccoon dog	タヌキ
+entity-ja	ライオン	ライオン
+entity-en	lion	ライオン
+entity-ja	トラ	トラ
+entity-en	tiger	トラ
+entity-ja	ヒョウ	ヒョウ
+entity-en	leopard	ヒョウ
+entity-ja	チーター	チーター
+entity-en	cheetah	チーター
+entity-ja	ジャガー	ジャガー
+entity-en	jaguar	ジャガー
+entity-ja	クマ	クマ
+entity-en	bear	クマ
+entity-ja	パンダ	パンダ
+entity-en	giant panda	パンダ
+entity-ja	ウマ	ウマ
+entity-en	horse	ウマ
+entity-ja	シマウマ	シマウマ
+entity-en	zebra	シマウマ
+entity-ja	ロバ	ロバ
+entity-en	donkey	ロバ
+entity-ja	ウシ	ウシ
+entity-en	cattle	ウシ
+entity-ja	ヒツジ	ヒツジ
+entity-en	sheep	ヒツジ
+entity-ja	ヤギ	ヤギ
+entity-en	goat	ヤギ
+entity-ja	ブタ	ブタ
+entity-en	pig	ブタ
+entity-ja	ラクダ	ラクダ
+entity-en	camel	ラクダ
+entity-ja	ラマ	ラマ
+entity-en	llama	ラマ
+entity-ja	アルパカ	アルパカ
+entity-en	alpaca	アルパカ
+entity-ja	カバ	カバ
+entity-en	hippopotamus	カバ
+entity-ja	サイ	サイ
+entity-en	rhinoceros	サイ
+entity-ja	ゾウ	ゾウ
+entity-en	elephant	ゾウ
+entity-ja	キリン	キリン
+entity-en	giraffe	キリン
+entity-ja	シカ	シカ
+entity-en	deer	シカ
+entity-ja	ヘラジカ	ヘラジカ
+entity-en	moose	ヘラジカ
+entity-ja	トナカイ	トナカイ
+entity-en	reindeer	トナカイ
+entity-ja	イルカ	イルカ
+entity-en	dolphin	イルカ
+entity-ja	アザラシ	アザラシ
+entity-en	seal	アザラシ
+entity-ja	セイウチ	セイウチ
+entity-en	walrus	セイウチ
+entity-ja	マナティー	マナティー
+entity-en	manatee	マナティー
+entity-ja	カワウソ	カワウソ
+entity-en	otter	カワウソ
+entity-ja	ビーバー	ビーバー
+entity-en	beaver	ビーバー
+entity-ja	リス	リス
+entity-en	squirrel	リス
+entity-ja	ハムスター	ハムスター
+entity-en	hamster	ハムスター
+entity-ja	ウサギ	ウサギ
+entity-en	rabbit	ウサギ
+entity-ja	モルモット	モルモット
+entity-en	guinea pig	モルモット
+entity-ja	コウモリ	コウモリ
+entity-en	bat	コウモリ
+entity-ja	モグラ	モグラ
+entity-en	mole	モグラ
+entity-ja	ハリネズミ	ハリネズミ
+entity-en	hedgehog	ハリネズミ
+entity-ja	アルマジロ	アルマジロ
+entity-en	armadillo	アルマジロ
+entity-ja	カンガルー	カンガルー
+entity-en	kangaroo	カンガルー
+entity-ja	コアラ	コアラ
+entity-en	koala	コアラ
+entity-ja	オポッサム	オポッサム
+entity-en	opossum	オポッサム
+entity-ja	カモノハシ	カモノハシ
+entity-en	platypus	カモノハシ
+entity-ja	ゴリラ	ゴリラ
+entity-en	gorilla	ゴリラ
+entity-ja	チンパンジー	チンパンジー
+entity-en	chimpanzee	チンパンジー
+entity-ja	オランウータン	オランウータン
+entity-en	orangutan	オランウータン
+entity-ja	テナガザル	テナガザル
+entity-en	gibbon	テナガザル
+entity-ja	スズメ	スズメ
+entity-en	sparrow	スズメ
+entity-ja	カラス	カラス
+entity-en	crow	カラス
+entity-ja	ハト	ハト
+entity-en	pigeon	ハト
+entity-ja	ツバメ	ツバメ
+entity-en	swallow	ツバメ
+entity-ja	カモメ	カモメ
+entity-en	gull	カモメ
+entity-ja	アジサシ	アジサシ
+entity-en	tern	アジサシ
+entity-ja	ワシ	ワシ
+entity-en	eagle	ワシ
+entity-ja	タカ	タカ
+entity-en	hawk	タカ
+entity-ja	ハヤブサ	ハヤブサ
+entity-en	falcon	ハヤブサ
+entity-ja	フクロウ	フクロウ
+entity-en	owl	フクロウ
+entity-ja	ダチョウ	ダチョウ
+entity-en	ostrich	ダチョウ
+entity-ja	エミュー	エミュー
+entity-en	emu	エミュー
+entity-ja	ニワトリ	ニワトリ
+entity-en	chicken	ニワトリ
+entity-ja	アヒル	アヒル
+entity-en	duck	アヒル
+entity-ja	ガチョウ	ガチョウ
+entity-en	goose	ガチョウ
+entity-ja	ハクチョウ	ハクチョウ
+entity-en	swan	ハクチョウ
+entity-ja	シチメンチョウ	シチメンチョウ
+entity-en	turkey	シチメンチョウ
+entity-ja	クジャク	クジャク
+entity-en	peacock	クジャク
+entity-ja	キジ	キジ
+entity-en	pheasant	キジ
+entity-ja	フラミンゴ	フラミンゴ
+entity-en	flamingo	フラミンゴ
+entity-ja	ツル	ツル
+entity-en	crane bird	ツル
+entity-ja	コウノトリ	コウノトリ
+entity-en	stork	コウノトリ
+entity-ja	サギ	サギ
+entity-en	heron	サギ
+entity-ja	ペリカン	ペリカン
+entity-en	pelican	ペリカン
+entity-ja	カワセミ	カワセミ
+entity-en	kingfisher	カワセミ
+entity-ja	キツツキ	キツツキ
+entity-en	woodpecker	キツツキ
+entity-ja	オウム	オウム
+entity-en	parrot	オウム
+entity-ja	インコ	インコ
+entity-en	parakeet	インコ
+entity-ja	カナリア	カナリア
+entity-en	canary	カナリア
+entity-ja	ハチドリ	ハチドリ
+entity-en	hummingbird	ハチドリ
+entity-ja	ウグイス	ウグイス
+entity-en	Japanese bush warbler	ウグイス
+entity-ja	キーウィ	キーウィ
+entity-en	kiwi bird	キーウィ
+entity-ja	アホウドリ	アホウドリ
+entity-en	albatross	アホウドリ
+entity-ja	爬虫類	爬虫類
+entity-en	reptile	爬虫類
+entity-ja	ワニ	ワニ
+entity-en	crocodile	ワニ
+entity-ja	アリゲーター	アリゲーター
+entity-en	alligator	アリゲーター
+entity-ja	トカゲ	トカゲ
+entity-en	lizard	トカゲ
+entity-ja	イグアナ	イグアナ
+entity-en	iguana	イグアナ
+entity-ja	カメレオン	カメレオン
+entity-en	chameleon	カメレオン
+entity-ja	ヤモリ	ヤモリ
+entity-en	gecko	ヤモリ
+entity-ja	ヘビ	ヘビ
+entity-en	snake	ヘビ
+entity-ja	コブラ	コブラ
+entity-en	cobra	コブラ
+entity-ja	ニシキヘビ	ニシキヘビ
+entity-en	python snake	ニシキヘビ
+entity-ja	アナコンダ	アナコンダ
+entity-en	anaconda	アナコンダ
+entity-ja	カメ	カメ
+entity-en	turtle	カメ
+entity-ja	リクガメ	リクガメ
+entity-en	tortoise	リクガメ
+entity-ja	ウミガメ	ウミガメ
+entity-en	sea turtle	ウミガメ
+entity-ja	両生類	両生類
+entity-en	amphibian	両生類
+entity-ja	カエル	カエル
+entity-en	frog	カエル
+entity-ja	ヒキガエル	ヒキガエル
+entity-en	toad	ヒキガエル
+entity-ja	イモリ	イモリ
+entity-en	newt	イモリ
+entity-ja	サンショウウオ	サンショウウオ
+entity-en	salamander	サンショウウオ
+entity-ja	アホロートル	アホロートル
+entity-en	axolotl	アホロートル
+entity-ja	魚類	魚類
+entity-en	fish	魚類
+entity-ja	サケ	サケ
+entity-en	salmon	サケ
+entity-ja	マス	マス
+entity-en	trout	マス
+entity-ja	マグロ	マグロ
+entity-en	tuna	マグロ
+entity-ja	サバ	サバ
+entity-en	mackerel	サバ
+entity-ja	イワシ	イワシ
+entity-en	sardine	イワシ
+entity-ja	ニシン	ニシン
+entity-en	herring	ニシン
+entity-ja	タラ	タラ
+entity-en	cod	タラ
+entity-ja	カレイ	カレイ
+entity-en	flatfish	カレイ
+entity-ja	ヒラメ	ヒラメ
+entity-en	flounder	ヒラメ
+entity-ja	ウナギ	ウナギ
+entity-en	eel	ウナギ
+entity-ja	ドジョウ	ドジョウ
+entity-en	loach	ドジョウ
+entity-ja	コイ	コイ
+entity-en	carp	コイ
+entity-ja	キンギョ	キンギョ
+entity-en	goldfish	キンギョ
+entity-ja	メダカ	メダカ
+entity-en	medaka	メダカ
+entity-ja	ナマズ	ナマズ
+entity-en	catfish	ナマズ
+entity-ja	キス	キス
+entity-en	whiting fish	キス
+entity-ja	ティラピア	ティラピア
+entity-en	tilapia	ティラピア
+entity-ja	フグ	フグ
+entity-en	pufferfish	フグ
+entity-ja	タツノオトシゴ	タツノオトシゴ
+entity-en	seahorse	タツノオトシゴ
+entity-ja	サメ	サメ
+entity-en	shark	サメ
+entity-ja	エイ	エイ
+entity-en	ray fish	エイ
+entity-ja	マンタ	マンタ
+entity-en	manta ray	マンタ
+entity-ja	チョウザメ	チョウザメ
+entity-en	sturgeon	チョウザメ
+entity-ja	カクレクマノミ	カクレクマノミ
+entity-en	clownfish	カクレクマノミ
+entity-ja	バラクーダ	バラクーダ
+entity-en	barracuda	バラクーダ
+entity-ja	昆虫	昆虫
+entity-en	insect	昆虫
+entity-ja	アリ	アリ
+entity-en	ant	アリ
+entity-ja	ミツバチ	ミツバチ
+entity-en	honeybee	ミツバチ
+entity-ja	スズメバチ	スズメバチ
+entity-en	hornet	スズメバチ
+entity-ja	ハチ	ハチ
+entity-en	wasp	ハチ
+entity-ja	チョウ	チョウ
+entity-en	butterfly	チョウ
+entity-ja	ガ	ガ
+entity-en	moth	ガ
+entity-ja	ハエ	ハエ
+entity-en	fly insect	ハエ
+entity-ja	カ	カ
+entity-en	mosquito	カ
+entity-ja	トンボ	トンボ
+entity-en	dragonfly	トンボ
+entity-ja	バッタ	バッタ
+entity-en	grasshopper	バッタ
+entity-ja	コオロギ	コオロギ
+entity-en	cricket insect	コオロギ
+entity-ja	セミ	セミ
+entity-en	cicada	セミ
+entity-ja	カマキリ	カマキリ
+entity-en	mantis	カマキリ
+entity-ja	カブトムシ	カブトムシ
+entity-en	rhinoceros beetle	カブトムシ
+entity-ja	クワガタムシ	クワガタムシ
+entity-en	stag beetle	クワガタムシ
+entity-ja	テントウムシ	テントウムシ
+entity-en	ladybug	テントウムシ
+entity-ja	ホタル	ホタル
+entity-en	firefly	ホタル
+entity-ja	ゴキブリ	ゴキブリ
+entity-en	cockroach	ゴキブリ
+entity-ja	シロアリ	シロアリ
+entity-en	termite	シロアリ
+entity-ja	ノミ	ノミ
+entity-en	flea	ノミ
+entity-ja	アブラムシ	アブラムシ
+entity-en	aphid	アブラムシ
+entity-ja	ナナフシ	ナナフシ
+entity-en	stick insect	ナナフシ
+entity-ja	クモ形類	クモ形類
+entity-en	arachnid	クモ形類
+entity-ja	クモ	クモ
+entity-en	spider	クモ
+entity-ja	サソリ	サソリ
+entity-en	scorpion	サソリ
+entity-ja	ダニ	ダニ
+entity-en	mite	ダニ
+entity-ja	マダニ	マダニ
+entity-en	tick	マダニ
+entity-ja	甲殻類	甲殻類
+entity-en	crustacean	甲殻類
+entity-ja	カニ	カニ
+entity-en	crab	カニ
+entity-ja	エビ	エビ
+entity-en	shrimp	エビ
+entity-ja	ロブスター	ロブスター
+entity-en	lobster	ロブスター
+entity-ja	ザリガニ	ザリガニ
+entity-en	crayfish	ザリガニ
+entity-ja	オキアミ	オキアミ
+entity-en	krill	オキアミ
+entity-ja	フジツボ	フジツボ
+entity-en	barnacle	フジツボ
+entity-ja	ヤドカリ	ヤドカリ
+entity-en	hermit crab	ヤドカリ
+entity-ja	軟体動物	軟体動物
+entity-en	mollusk	軟体動物
+entity-ja	タコ	タコ
+entity-en	octopus	タコ
+entity-ja	イカ	イカ
+entity-en	squid	イカ
+entity-ja	コウイカ	コウイカ
+entity-en	cuttlefish	コウイカ
+entity-ja	オウムガイ	オウムガイ
+entity-en	nautilus	オウムガイ
+entity-ja	カタツムリ	カタツムリ
+entity-en	snail	カタツムリ
+entity-ja	ナメクジ	ナメクジ
+entity-en	slug	ナメクジ
+entity-ja	カキ	カキ
+entity-en	oyster	カキ
+entity-ja	アサリ	アサリ
+entity-en	clam	アサリ
+entity-ja	ホタテガイ	ホタテガイ
+entity-en	scallop	ホタテガイ
+entity-ja	ムール貝	ムール貝
+entity-en	mussel	ムール貝
+entity-ja	アワビ	アワビ
+entity-en	abalone	アワビ
+entity-ja	棘皮動物	棘皮動物
+entity-en	echinoderm	棘皮動物
+entity-ja	ヒトデ	ヒトデ
+entity-en	starfish	ヒトデ
+entity-ja	ウニ	ウニ
+entity-en	sea urchin	ウニ
+entity-ja	ナマコ	ナマコ
+entity-en	sea cucumber	ナマコ
+entity-ja	刺胞動物	刺胞動物
+entity-en	cnidarian	刺胞動物
+entity-ja	クラゲ	クラゲ
+entity-en	jellyfish	クラゲ
+entity-ja	サンゴ	サンゴ
+entity-en	coral	サンゴ
+entity-ja	イソギンチャク	イソギンチャク
+entity-en	sea anemone	イソギンチャク
+entity-ja	樹木	樹木
+entity-en	tree	樹木
+entity-ja	マツ	マツ
+entity-en	pine tree	マツ
+entity-ja	スギ	スギ
+entity-en	Japanese cedar	スギ
+entity-ja	ヒノキ	ヒノキ
+entity-en	Japanese cypress	ヒノキ
+entity-ja	モミ	モミ
+entity-en	fir tree	モミ
+entity-ja	トウヒ	トウヒ
+entity-en	spruce	トウヒ
+entity-ja	イチョウ	イチョウ
+entity-en	ginkgo	イチョウ
+entity-ja	ヤナギ	ヤナギ
+entity-en	willow	ヤナギ
+entity-ja	カエデ	カエデ
+entity-en	maple	カエデ
+entity-ja	ブナ	ブナ
+entity-en	beech	ブナ
+entity-ja	カシ	カシ
+entity-en	oak	カシ
+entity-ja	シラカバ	シラカバ
+entity-en	birch	シラカバ
+entity-ja	サクラ	サクラ
+entity-en	cherry tree	サクラ
+entity-ja	ポプラ	ポプラ
+entity-en	poplar	ポプラ
+entity-ja	ユーカリ	ユーカリ
+entity-en	eucalyptus	ユーカリ
+entity-ja	セコイア	セコイア
+entity-en	sequoia	セコイア
+entity-ja	バオバブ	バオバブ
+entity-en	baobab	バオバブ
+entity-ja	オリーブ	オリーブ
+entity-en	olive tree	オリーブ
+entity-ja	ムクノキ	ムクノキ
+entity-en	muku tree	ムクノキ
+entity-ja	クルミ	クルミ
+entity-en	walnut tree	クルミ
+entity-ja	ヤシ	ヤシ
+entity-en	palm tree	ヤシ
+entity-ja	顕花植物	顕花植物
+entity-en	flowering plant	顕花植物
+entity-ja	バラ	バラ
+entity-en	rose	バラ
+entity-ja	チューリップ	チューリップ
+entity-en	tulip	チューリップ
+entity-ja	ヒマワリ	ヒマワリ
+entity-en	sunflower	ヒマワリ
+entity-ja	ユリ	ユリ
+entity-en	lily	ユリ
+entity-ja	スミレ	スミレ
+entity-en	violet flower	スミレ
+entity-ja	アサガオ	アサガオ
+entity-en	morning glory	アサガオ
+entity-ja	アジサイ	アジサイ
+entity-en	hydrangea	アジサイ
+entity-ja	キク	キク
+entity-en	chrysanthemum	キク
+entity-ja	タンポポ	タンポポ
+entity-en	dandelion	タンポポ
+entity-ja	スイセン	スイセン
+entity-en	daffodil	スイセン
+entity-ja	カーネーション	カーネーション
+entity-en	carnation	カーネーション
+entity-ja	ラン	ラン
+entity-en	orchid	ラン
+entity-ja	ラベンダー	ラベンダー
+entity-en	lavender	ラベンダー
+entity-ja	ジャスミン	ジャスミン
+entity-en	jasmine	ジャスミン
+entity-ja	ハス	ハス
+entity-en	lotus	ハス
+entity-ja	ハイビスカス	ハイビスカス
+entity-en	hibiscus	ハイビスカス
+entity-ja	コスモス	コスモス
+entity-en	cosmos flower	コスモス
+entity-ja	ガーベラ	ガーベラ
+entity-en	gerbera	ガーベラ
+entity-ja	ツツジ	ツツジ
+entity-en	azalea	ツツジ
+entity-ja	ツバキ	ツバキ
+entity-en	camellia	ツバキ
+entity-ja	フリージア	フリージア
+entity-en	freesia	フリージア
+entity-ja	アネモネ	アネモネ
+entity-en	anemone flower	アネモネ
+entity-ja	穀物	穀物
+entity-en	cereal grain	穀物
+entity-ja	食材	食材
+entity-en	food ingredient	食材
+entity-ja	米	米
+entity-en	rice	米
+entity-ja	小麦	小麦
+entity-en	wheat	小麦
+entity-ja	大麦	大麦
+entity-en	barley	大麦
+entity-ja	トウモロコシ	トウモロコシ
+entity-en	maize	トウモロコシ
+entity-ja	ライ麦	ライ麦
+entity-en	rye	ライ麦
+entity-ja	オート麦	オート麦
+entity-en	oats	オート麦
+entity-ja	キビ	キビ
+entity-en	millet	キビ
+entity-ja	モロコシ	モロコシ
+entity-en	sorghum	モロコシ
+entity-ja	果物	果物
+entity-en	fruit	果物
+entity-ja	ナシ	ナシ
+entity-en	pear	ナシ
+entity-ja	モモ	モモ
+entity-en	peach	モモ
+entity-ja	バナナ	バナナ
+entity-en	banana	バナナ
+entity-ja	オレンジ	オレンジ
+entity-en	orange fruit	オレンジ
+entity-ja	レモン	レモン
+entity-en	lemon	レモン
+entity-ja	ライム	ライム
+entity-en	lime fruit	ライム
+entity-ja	グレープフルーツ	グレープフルーツ
+entity-en	grapefruit	グレープフルーツ
+entity-ja	ブドウ	ブドウ
+entity-en	grape	ブドウ
+entity-ja	イチゴ	イチゴ
+entity-en	strawberry	イチゴ
+entity-ja	ブルーベリー	ブルーベリー
+entity-en	blueberry	ブルーベリー
+entity-ja	ラズベリー	ラズベリー
+entity-en	raspberry	ラズベリー
+entity-ja	ブラックベリー	ブラックベリー
+entity-en	blackberry	ブラックベリー
+entity-ja	サクランボ	サクランボ
+entity-en	cherry	サクランボ
+entity-ja	ウメ	ウメ
+entity-en	Japanese plum	ウメ
+entity-ja	スモモ	スモモ
+entity-en	plum	スモモ
+entity-ja	アンズ	アンズ
+entity-en	apricot	アンズ
+entity-ja	スイカ	スイカ
+entity-en	watermelon	スイカ
+entity-ja	メロン	メロン
+entity-en	melon	メロン
+entity-ja	パイナップル	パイナップル
+entity-en	pineapple	パイナップル
+entity-ja	マンゴー	マンゴー
+entity-en	mango	マンゴー
+entity-ja	パパイヤ	パパイヤ
+entity-en	papaya	パパイヤ
+entity-ja	グアバ	グアバ
+entity-en	guava	グアバ
+entity-ja	アボカド	アボカド
+entity-en	avocado	アボカド
+entity-ja	キウイフルーツ	キウイフルーツ
+entity-en	kiwifruit	キウイフルーツ
+entity-ja	イチジク	イチジク
+entity-en	fig	イチジク
+entity-ja	ザクロ	ザクロ
+entity-en	pomegranate	ザクロ
+entity-ja	ライチ	ライチ
+entity-en	lychee	ライチ
+entity-ja	ドリアン	ドリアン
+entity-en	durian	ドリアン
+entity-ja	マンゴスチン	マンゴスチン
+entity-en	mangosteen	マンゴスチン
+entity-ja	野菜	野菜
+entity-en	vegetable	野菜
+entity-ja	ニンジン	ニンジン
+entity-en	carrot	ニンジン
+entity-ja	ダイコン	ダイコン
+entity-en	daikon	ダイコン
+entity-ja	カブ	カブ
+entity-en	turnip	カブ
+entity-ja	ジャガイモ	ジャガイモ
+entity-en	potato	ジャガイモ
+entity-ja	サツマイモ	サツマイモ
+entity-en	sweet potato	サツマイモ
+entity-ja	タマネギ	タマネギ
+entity-en	onion	タマネギ
+entity-ja	ニンニク	ニンニク
+entity-en	garlic	ニンニク
+entity-ja	ネギ	ネギ
+entity-en	green onion	ネギ
+entity-ja	セロリ	セロリ
+entity-en	celery	セロリ
+entity-ja	アスパラガス	アスパラガス
+entity-en	asparagus	アスパラガス
+entity-ja	キャベツ	キャベツ
+entity-en	cabbage	キャベツ
+entity-ja	レタス	レタス
+entity-en	lettuce	レタス
+entity-ja	ホウレンソウ	ホウレンソウ
+entity-en	spinach	ホウレンソウ
+entity-ja	ケール	ケール
+entity-en	kale	ケール
+entity-ja	ブロッコリー	ブロッコリー
+entity-en	broccoli	ブロッコリー
+entity-ja	カリフラワー	カリフラワー
+entity-en	cauliflower	カリフラワー
+entity-ja	ナス	ナス
+entity-en	eggplant	ナス
+entity-ja	キュウリ	キュウリ
+entity-en	cucumber	キュウリ
+entity-ja	カボチャ	カボチャ
+entity-en	pumpkin	カボチャ
+entity-ja	ズッキーニ	ズッキーニ
+entity-en	zucchini	ズッキーニ
+entity-ja	オクラ	オクラ
+entity-en	okra	オクラ
+entity-ja	ピーマン	ピーマン
+entity-en	green pepper	ピーマン
+entity-ja	パプリカ	パプリカ
+entity-en	bell pepper	パプリカ
+entity-ja	トマト	トマト
+entity-en	tomato	トマト
+entity-ja	ゴボウ	ゴボウ
+entity-en	burdock root	ゴボウ
+entity-ja	レンコン	レンコン
+entity-en	lotus root	レンコン
+entity-ja	タケノコ	タケノコ
+entity-en	bamboo shoot	タケノコ
+entity-ja	豆類	豆類
+entity-en	legume crop	豆類
+entity-ja	大豆	大豆
+entity-en	soybean	大豆
+entity-ja	アズキ	アズキ
+entity-en	adzuki bean	アズキ
+entity-ja	エンドウ豆	エンドウ豆
+entity-en	pea	エンドウ豆
+entity-ja	ヒヨコ豆	ヒヨコ豆
+entity-en	chickpea	ヒヨコ豆
+entity-ja	レンズ豆	レンズ豆
+entity-en	lentil	レンズ豆
+entity-ja	ソラ豆	ソラ豆
+entity-en	broad bean	ソラ豆
+entity-ja	インゲン豆	インゲン豆
+entity-en	common bean	インゲン豆
+entity-ja	ラッカセイ	ラッカセイ
+entity-en	peanut	ラッカセイ
+entity-ja	菌類	菌類
+entity-en	fungus	菌類
+entity-ja	シイタケ	シイタケ
+entity-en	shiitake	シイタケ
+entity-ja	マイタケ	マイタケ
+entity-en	maitake	マイタケ
+entity-ja	エノキタケ	エノキタケ
+entity-en	enoki	エノキタケ
+entity-ja	マツタケ	マツタケ
+entity-en	matsutake	マツタケ
+entity-ja	トリュフ	トリュフ
+entity-en	truffle	トリュフ
+entity-ja	酵母	酵母
+entity-en	yeast	酵母
+entity-ja	カビ	カビ
+entity-en	mold fungus	カビ
+entity-ja	道具	道具
+entity-ja	人工物	人工物
+entity-en	artifact	人工物
+entity-ja	手工具	手工具
+entity-en	hand tool	手工具
+entity-ja	ハンマー	ハンマー
+entity-en	hammer	ハンマー
+entity-ja	くぎ抜き	くぎ抜き
+entity-en	nail puller	くぎ抜き
+entity-ja	ペンチ	ペンチ
+entity-en	pliers	ペンチ
+entity-ja	ニッパー	ニッパー
+entity-en	wire cutters	ニッパー
+entity-ja	レンチ	レンチ
+entity-en	wrench	レンチ
+entity-ja	スパナ	スパナ
+entity-en	spanner	スパナ
+entity-ja	ドライバー工具	ドライバー工具
+entity-en	screwdriver	ドライバー工具
+entity-ja	ノミ工具	ノミ工具
+entity-en	chisel	ノミ工具
+entity-ja	ヤスリ	ヤスリ
+entity-en	file tool	ヤスリ
+entity-ja	ノコギリ	ノコギリ
+entity-en	hand saw	ノコギリ
+entity-ja	かんな	かんな
+entity-en	hand plane	かんな
+entity-ja	万力	万力
+entity-en	vise	万力
+entity-ja	クランプ	クランプ
+entity-en	clamp	クランプ
+entity-ja	六角レンチ	六角レンチ
+entity-en	hex key	六角レンチ
+entity-ja	はさみ	はさみ
+entity-en	scissors	はさみ
+entity-ja	カッター	カッター
+entity-en	utility knife	カッター
+entity-ja	ピンセット	ピンセット
+entity-en	tweezers	ピンセット
+entity-ja	トング	トング
+entity-en	tongs	トング
+entity-ja	シャベル	シャベル
+entity-en	shovel	シャベル
+entity-ja	つるはし	つるはし
+entity-en	pickaxe	つるはし
+entity-ja	熊手	熊手
+entity-en	rake	熊手
+entity-ja	鎌	鎌
+entity-en	sickle	鎌
+entity-ja	測定器	測定器
+entity-en	measuring instrument	測定器
+entity-ja	定規	定規
+entity-en	ruler	定規
+entity-ja	巻尺	巻尺
+entity-en	tape measure	巻尺
+entity-ja	ノギス	ノギス
+entity-en	caliper	ノギス
+entity-ja	マイクロメーター	マイクロメーター
+entity-en	micrometer	マイクロメーター
+entity-ja	温度計	温度計
+entity-en	thermometer	温度計
+entity-ja	気圧計	気圧計
+entity-en	barometer	気圧計
+entity-ja	湿度計	湿度計
+entity-en	hygrometer	湿度計
+entity-ja	風速計	風速計
+entity-en	anemometer	風速計
+entity-ja	雨量計	雨量計
+entity-en	rain gauge	雨量計
+entity-ja	電流計	電流計
+entity-en	ammeter	電流計
+entity-ja	電圧計	電圧計
+entity-en	voltmeter	電圧計
+entity-ja	抵抗計	抵抗計
+entity-en	ohmmeter	抵抗計
+entity-ja	オシロスコープ	オシロスコープ
+entity-en	oscilloscope	オシロスコープ
+entity-ja	分光計	分光計
+entity-en	spectrometer	分光計
+entity-ja	加速度計	加速度計
+entity-en	accelerometer	加速度計
+entity-ja	速度計	速度計
+entity-en	speedometer	速度計
+entity-ja	騒音計	騒音計
+entity-en	sound level meter	騒音計
+entity-ja	ストップウォッチ	ストップウォッチ
+entity-en	stopwatch	ストップウォッチ
+entity-ja	分度器	分度器
+entity-en	protractor	分度器
+entity-ja	水準器	水準器
+entity-en	spirit level	水準器
+entity-ja	秤	秤
+entity-en	weighing scale	秤
+entity-ja	光学機器	光学機器
+entity-en	optical instrument	光学機器
+entity-ja	顕微鏡	顕微鏡
+entity-en	microscope	顕微鏡
+entity-ja	望遠鏡	望遠鏡
+entity-en	telescope	望遠鏡
+entity-ja	双眼鏡	双眼鏡
+entity-en	binoculars	双眼鏡
+entity-ja	ルーペ	ルーペ
+entity-en	magnifying glass	ルーペ
+entity-ja	カメラ	カメラ
+entity-en	camera	カメラ
+entity-ja	潜望鏡	潜望鏡
+entity-en	periscope	潜望鏡
+entity-ja	圧縮機	圧縮機
+entity-en	compressor	圧縮機
+entity-ja	クレーン機械	クレーン機械
+entity-en	crane machine	クレーン機械
+entity-ja	旋盤	旋盤
+entity-en	lathe	旋盤
+entity-ja	フライス盤	フライス盤
+entity-en	milling machine	フライス盤
+entity-ja	ボール盤	ボール盤
+entity-en	drill press	ボール盤
+entity-ja	研削盤	研削盤
+entity-en	grinding machine	研削盤
+entity-ja	プレス機	プレス機
+entity-en	press machine	プレス機
+entity-ja	ベルトコンベヤ	ベルトコンベヤ
+entity-en	belt conveyor	ベルトコンベヤ
+entity-ja	エレベーター	エレベーター
+entity-en	elevator	エレベーター
+entity-ja	エスカレーター	エスカレーター
+entity-en	escalator	エスカレーター
+entity-ja	扇風機	扇風機
+entity-en	electric fan	扇風機
+entity-ja	洗濯機	洗濯機
+entity-en	washing machine	洗濯機
+entity-ja	乾燥機	乾燥機
+entity-en	dryer	乾燥機
+entity-ja	冷蔵庫	冷蔵庫
+entity-en	refrigerator	冷蔵庫
+entity-ja	食器洗浄機	食器洗浄機
+entity-en	dishwasher	食器洗浄機
+entity-ja	掃除機	掃除機
+entity-en	vacuum cleaner	掃除機
+entity-ja	ミシン	ミシン
+entity-en	sewing machine	ミシン
+entity-ja	印刷機	印刷機
+entity-en	printing press	印刷機
+entity-ja	電子部品	電子部品
+entity-en	electronic component	電子部品
+entity-ja	抵抗器	抵抗器
+entity-en	resistor	抵抗器
+entity-ja	コンデンサ	コンデンサ
+entity-en	capacitor	コンデンサ
+entity-ja	インダクタ	インダクタ
+entity-en	inductor	インダクタ
+entity-ja	ダイオード	ダイオード
+entity-en	diode	ダイオード
+entity-ja	トランジスタ	トランジスタ
+entity-en	transistor	トランジスタ
+entity-ja	集積回路	集積回路
+entity-en	integrated circuit	集積回路
+entity-ja	リレー	リレー
+entity-en	relay	リレー
+entity-ja	ヒューズ	ヒューズ
+entity-en	fuse	ヒューズ
+entity-ja	サーミスタ	サーミスタ
+entity-en	thermistor	サーミスタ
+entity-ja	発光ダイオード	発光ダイオード
+entity-en	light emitting diode	発光ダイオード
+entity-ja	フォトダイオード	フォトダイオード
+entity-en	photodiode	フォトダイオード
+entity-ja	水晶振動子	水晶振動子
+entity-en	quartz crystal oscillator	水晶振動子
+entity-ja	陸上交通機関	陸上交通機関
+entity-en	land vehicle	陸上交通機関
+entity-ja	交通機関	交通機関
+entity-en	vehicle	交通機関
+entity-ja	自転車	自転車
+entity-en	bicycle	自転車
+entity-ja	自動車	自動車
+entity-en	automobile	自動車
+entity-ja	バス	バス
+entity-en	bus	バス
+entity-ja	トラック	トラック
+entity-en	truck	トラック
+entity-ja	オートバイ	オートバイ
+entity-en	motorcycle	オートバイ
+entity-ja	タクシー	タクシー
+entity-en	taxi	タクシー
+entity-ja	路面電車	路面電車
+entity-en	tram	路面電車
+entity-ja	地下鉄車両	地下鉄車両
+entity-en	subway train	地下鉄車両
+entity-ja	救急車	救急車
+entity-en	ambulance	救急車
+entity-ja	消防車	消防車
+entity-en	fire engine	消防車
+entity-ja	トラクター	トラクター
+entity-en	tractor	トラクター
+entity-ja	ブルドーザー	ブルドーザー
+entity-en	bulldozer	ブルドーザー
+entity-ja	フォークリフト	フォークリフト
+entity-en	forklift	フォークリフト
+entity-ja	水上交通機関	水上交通機関
+entity-en	watercraft	水上交通機関
+entity-ja	帆船	帆船
+entity-en	sailboat	帆船
+entity-ja	カヌー	カヌー
+entity-en	canoe	カヌー
+entity-ja	カヤック	カヤック
+entity-en	kayak	カヤック
+entity-ja	フェリー	フェリー
+entity-en	ferry	フェリー
+entity-ja	貨物船	貨物船
+entity-en	cargo ship	貨物船
+entity-ja	タンカー	タンカー
+entity-en	tanker ship	タンカー
+entity-ja	漁船	漁船
+entity-en	fishing vessel	漁船
+entity-ja	タグボート	タグボート
+entity-en	tugboat	タグボート
+entity-ja	潜水艦	潜水艦
+entity-en	submarine	潜水艦
+entity-ja	客船	客船
+entity-en	passenger ship	客船
+entity-ja	航空機	航空機
+entity-en	aircraft	航空機
+entity-ja	飛行機	飛行機
+entity-en	airplane	飛行機
+entity-ja	ヘリコプター	ヘリコプター
+entity-en	helicopter	ヘリコプター
+entity-ja	グライダー	グライダー
+entity-en	glider	グライダー
+entity-ja	飛行船	飛行船
+entity-en	airship	飛行船
+entity-ja	熱気球	熱気球
+entity-en	hot air balloon	熱気球
+entity-ja	無人航空機	無人航空機
+entity-en	unmanned aerial vehicle	無人航空機
+entity-ja	楽器	楽器
+entity-en	musical instrument	楽器
+entity-ja	弦楽器	弦楽器
+entity-en	string instrument	弦楽器
+entity-ja	バイオリン	バイオリン
+entity-en	violin	バイオリン
+entity-ja	ビオラ	ビオラ
+entity-en	viola	ビオラ
+entity-ja	チェロ	チェロ
+entity-en	cello	チェロ
+entity-ja	コントラバス	コントラバス
+entity-en	double bass	コントラバス
+entity-ja	ギター	ギター
+entity-en	guitar	ギター
+entity-ja	ウクレレ	ウクレレ
+entity-en	ukulele	ウクレレ
+entity-ja	ハープ	ハープ
+entity-en	harp	ハープ
+entity-ja	三味線	三味線
+entity-en	shamisen	三味線
+entity-ja	琴	琴
+entity-en	koto	琴
+entity-ja	マンドリン	マンドリン
+entity-en	mandolin	マンドリン
+entity-ja	バンジョー	バンジョー
+entity-en	banjo	バンジョー
+entity-ja	リュート	リュート
+entity-en	lute	リュート
+entity-ja	木管楽器	木管楽器
+entity-en	woodwind instrument	木管楽器
+entity-ja	フルート	フルート
+entity-en	flute	フルート
+entity-ja	ピッコロ	ピッコロ
+entity-en	piccolo	ピッコロ
+entity-ja	クラリネット	クラリネット
+entity-en	clarinet	クラリネット
+entity-ja	オーボエ	オーボエ
+entity-en	oboe	オーボエ
+entity-ja	ファゴット	ファゴット
+entity-en	bassoon	ファゴット
+entity-ja	サクソフォン	サクソフォン
+entity-en	saxophone	サクソフォン
+entity-ja	リコーダー	リコーダー
+entity-en	recorder instrument	リコーダー
+entity-ja	篠笛	篠笛
+entity-en	shinobue	篠笛
+entity-ja	金管楽器	金管楽器
+entity-en	brass instrument	金管楽器
+entity-ja	トランペット	トランペット
+entity-en	trumpet	トランペット
+entity-ja	トロンボーン	トロンボーン
+entity-en	trombone	トロンボーン
+entity-ja	ホルン	ホルン
+entity-en	French horn	ホルン
+entity-ja	チューバ	チューバ
+entity-en	tuba	チューバ
+entity-ja	ユーフォニアム	ユーフォニアム
+entity-en	euphonium	ユーフォニアム
+entity-ja	コルネット	コルネット
+entity-en	cornet	コルネット
+entity-ja	打楽器	打楽器
+entity-en	percussion instrument	打楽器
+entity-ja	ドラム	ドラム
+entity-en	drum	ドラム
+entity-ja	ティンパニ	ティンパニ
+entity-en	timpani	ティンパニ
+entity-ja	シンバル	シンバル
+entity-en	cymbal	シンバル
+entity-ja	タンバリン	タンバリン
+entity-en	tambourine	タンバリン
+entity-ja	マリンバ	マリンバ
+entity-en	marimba	マリンバ
+entity-ja	木琴	木琴
+entity-en	xylophone	木琴
+entity-ja	ビブラフォン	ビブラフォン
+entity-en	vibraphone	ビブラフォン
+entity-ja	カスタネット	カスタネット
+entity-en	castanets	カスタネット
+entity-ja	トライアングル	トライアングル
+entity-en	triangle instrument	トライアングル
+entity-ja	コンガ	コンガ
+entity-en	conga	コンガ
+entity-ja	ボンゴ	ボンゴ
+entity-en	bongo	ボンゴ
+entity-ja	マラカス	マラカス
+entity-en	maracas	マラカス
+entity-ja	鍵盤楽器	鍵盤楽器
+entity-en	keyboard instrument	鍵盤楽器
+entity-ja	ピアノ	ピアノ
+entity-en	piano	ピアノ
+entity-ja	オルガン	オルガン
+entity-en	organ instrument	オルガン
+entity-ja	チェンバロ	チェンバロ
+entity-en	harpsichord	チェンバロ
+entity-ja	クラヴィコード	クラヴィコード
+entity-en	clavichord	クラヴィコード
+entity-ja	アコーディオン	アコーディオン
+entity-en	accordion	アコーディオン
+entity-ja	電子キーボード	電子キーボード
+entity-en	electronic keyboard	電子キーボード
+entity-ja	地形	地形
+entity-en	landform	地形
+entity-ja	地理的対象	地理的対象
+entity-en	geographical feature	地理的対象
+entity-ja	丘	丘
+entity-en	hill	丘
+entity-ja	台地	台地
+entity-en	plateau	台地
+entity-ja	平野	平野
+entity-en	plain	平野
+entity-ja	盆地	盆地
+entity-en	basin	盆地
+entity-ja	谷	谷
+entity-en	valley	谷
+entity-ja	渓谷	渓谷
+entity-en	canyon	渓谷
+entity-ja	崖	崖
+entity-en	cliff	崖
+entity-ja	砂丘	砂丘
+entity-en	sand dune	砂丘
+entity-ja	半島	半島
+entity-en	peninsula	半島
+entity-ja	岬	岬
+entity-en	cape	岬
+entity-ja	島	島
+entity-en	island	島
+entity-ja	群島	群島
+entity-en	archipelago	群島
+entity-ja	峡谷	峡谷
+entity-en	gorge	峡谷
+entity-ja	洞窟	洞窟
+entity-en	cave	洞窟
+entity-ja	デルタ	デルタ
+entity-en	river delta	デルタ
+entity-ja	氷河	氷河
+entity-en	glacier	氷河
+entity-ja	火山	火山
+entity-en	volcano	火山
+entity-ja	水域	水域
+entity-en	body of water	水域
+entity-ja	海洋	海洋
+entity-en	ocean	海洋
+entity-ja	湖	湖
+entity-en	lake	湖
+entity-ja	池	池
+entity-en	pond	池
+entity-ja	小川	小川
+entity-en	stream	小川
+entity-ja	沼	沼
+entity-en	marsh	沼
+entity-ja	湾	湾
+entity-en	bay	湾
+entity-ja	海峡	海峡
+entity-en	strait	海峡
+entity-ja	水路	水路
+entity-en	channel	水路
+entity-ja	潟	潟
+entity-en	lagoon	潟
+entity-ja	貯水池	貯水池
+entity-en	reservoir	貯水池
+entity-ja	物理的対象	物理的対象
+entity-en	physical object	物理的対象
+entity-ja	水星	水星
+entity-en	Mercury planet	水星
+entity-ja	金星	金星
+entity-en	Venus	金星
+entity-ja	土星	土星
+entity-en	Saturn	土星
+entity-ja	天王星	天王星
+entity-en	Uranus	天王星
+entity-ja	海王星	海王星
+entity-en	Neptune	海王星
+entity-ja	シリウス	シリウス
+entity-en	Sirius	シリウス
+entity-ja	ベテルギウス	ベテルギウス
+entity-en	Betelgeuse	ベテルギウス
+entity-ja	リゲル	リゲル
+entity-en	Rigel	リゲル
+entity-ja	ベガ	ベガ
+entity-en	Vega	ベガ
+entity-ja	アルタイル	アルタイル
+entity-en	Altair	アルタイル
+entity-ja	デネブ	デネブ
+entity-en	Deneb	デネブ
+entity-ja	ポルックス	ポルックス
+entity-en	Pollux	ポルックス
+entity-ja	アンタレス	アンタレス
+entity-en	Antares	アンタレス
+entity-ja	プロキオン	プロキオン
+entity-en	Procyon	プロキオン
+entity-ja	アルデバラン	アルデバラン
+entity-en	Aldebaran	アルデバラン
+entity-ja	準惑星	準惑星
+entity-en	dwarf planet	準惑星
+entity-ja	冥王星	冥王星
+entity-en	Pluto	冥王星
+entity-ja	エリス	エリス
+entity-en	Eris	エリス
+entity-ja	ケレス	ケレス
+entity-en	Ceres	ケレス
+entity-ja	マケマケ	マケマケ
+entity-en	Makemake	マケマケ
+entity-ja	ハウメア	ハウメア
+entity-en	Haumea	ハウメア
+entity-ja	天然衛星	天然衛星
+entity-en	natural satellite	天然衛星
+entity-ja	フォボス	フォボス
+entity-en	Phobos	フォボス
+entity-ja	ダイモス	ダイモス
+entity-en	Deimos	ダイモス
+entity-ja	イオ	イオ
+entity-en	Io	イオ
+entity-ja	エウロパ	エウロパ
+entity-en	Europa	エウロパ
+entity-ja	ガニメデ	ガニメデ
+entity-en	Ganymede	ガニメデ
+entity-ja	カリスト	カリスト
+entity-en	Callisto	カリスト
+entity-ja	タイタン	タイタン
+entity-en	Titan moon	タイタン
+entity-ja	エンケラドゥス	エンケラドゥス
+entity-en	Enceladus	エンケラドゥス
+entity-ja	トリトン	トリトン
+entity-en	Triton	トリトン
+entity-ja	金属元素	金属元素
+entity-en	metallic element	金属元素
+entity-ja	化学元素	化学元素
+entity-en	chemical element	化学元素
+entity-ja	鉄	鉄
+entity-en	iron	鉄
+entity-ja	銅	銅
+entity-en	copper	銅
+entity-ja	アルミニウム	アルミニウム
+entity-en	aluminium	アルミニウム
+entity-ja	金	金
+entity-en	gold	金
+entity-ja	銀	銀
+entity-en	silver	銀
+entity-ja	亜鉛	亜鉛
+entity-en	zinc	亜鉛
+entity-ja	ニッケル	ニッケル
+entity-en	nickel	ニッケル
+entity-ja	クロム	クロム
+entity-en	chromium	クロム
+entity-ja	チタン	チタン
+entity-en	titanium	チタン
+entity-ja	スズ	スズ
+entity-en	tin	スズ
+entity-ja	鉛	鉛
+entity-en	lead metal	鉛
+entity-ja	マンガン	マンガン
+entity-en	manganese	マンガン
+entity-ja	コバルト	コバルト
+entity-en	cobalt	コバルト
+entity-ja	マグネシウム	マグネシウム
+entity-en	magnesium	マグネシウム
+entity-ja	カルシウム	カルシウム
+entity-en	calcium	カルシウム
+entity-ja	ナトリウム	ナトリウム
+entity-en	sodium	ナトリウム
+entity-ja	カリウム	カリウム
+entity-en	potassium	カリウム
+entity-ja	リチウム	リチウム
+entity-en	lithium	リチウム
+entity-ja	バリウム	バリウム
+entity-en	barium	バリウム
+entity-ja	タングステン	タングステン
+entity-en	tungsten	タングステン
+entity-ja	モリブデン	モリブデン
+entity-en	molybdenum	モリブデン
+entity-ja	白金	白金
+entity-en	platinum	白金
+entity-ja	パラジウム	パラジウム
+entity-en	palladium	パラジウム
+entity-ja	イリジウム	イリジウム
+entity-en	iridium	イリジウム
+entity-ja	水銀	水銀
+entity-en	mercury metal	水銀
+entity-ja	ウラン	ウラン
+entity-en	uranium	ウラン
+entity-ja	ジルコニウム	ジルコニウム
+entity-en	zirconium	ジルコニウム
+entity-ja	バナジウム	バナジウム
+entity-en	vanadium	バナジウム
+entity-ja	タンタル	タンタル
+entity-en	tantalum	タンタル
+entity-ja	ニオブ	ニオブ
+entity-en	niobium	ニオブ
+entity-ja	非金属元素	非金属元素
+entity-en	nonmetallic element	非金属元素
+entity-ja	窒素	窒素
+entity-en	nitrogen	窒素
+entity-ja	硫黄	硫黄
+entity-en	sulfur	硫黄
+entity-ja	リン	リン
+entity-en	phosphorus	リン
+entity-ja	フッ素	フッ素
+entity-en	fluorine	フッ素
+entity-ja	塩素	塩素
+entity-en	chlorine	塩素
+entity-ja	臭素	臭素
+entity-en	bromine	臭素
+entity-ja	ヨウ素	ヨウ素
+entity-en	iodine	ヨウ素
+entity-ja	ヘリウム	ヘリウム
+entity-en	helium	ヘリウム
+entity-ja	ネオン	ネオン
+entity-en	neon	ネオン
+entity-ja	アルゴン	アルゴン
+entity-en	argon	アルゴン
+entity-ja	クリプトン	クリプトン
+entity-en	krypton	クリプトン
+entity-ja	キセノン	キセノン
+entity-en	xenon	キセノン
+entity-ja	ラドン	ラドン
+entity-en	radon	ラドン
+entity-ja	歯車・機械要素	歯車・機械要素
+entity-en	machine element	歯車・機械要素
+entity-ja	ねじ	ねじ
+entity-en	screw	ねじ
+entity-ja	ボルト	ボルト
+entity-en	bolt	ボルト
+entity-ja	ナット	ナット
+entity-en	nut	ナット
+entity-ja	座金	座金
+entity-en	washer	座金
+entity-ja	リベット	リベット
+entity-en	rivet	リベット
+entity-ja	歯車	歯車
+entity-en	gear	歯車
+entity-ja	軸受	軸受
+entity-en	bearing	軸受
+entity-ja	ばね	ばね
+entity-en	spring	ばね
+entity-ja	滑車	滑車
+entity-en	pulley	滑車
+entity-ja	軸	軸
+entity-en	shaft	軸
+entity-ja	カップリング	カップリング
+entity-en	shaft coupling	カップリング
+entity-ja	ガスケット	ガスケット
+entity-en	gasket	ガスケット
+entity-ja	フランジ	フランジ
+entity-en	flange	フランジ
+entity-ja	パッキン	パッキン
+entity-en	packing seal	パッキン
+entity-ja	ベルト	ベルト
+entity-en	drive belt	ベルト
+entity-ja	クラッチ	クラッチ
+entity-en	clutch	クラッチ
+entity-ja	ブレーキ	ブレーキ
+entity-en	brake	ブレーキ
+entity-ja	化学化合物	化学化合物
+entity-en	chemical compound	化学化合物
+entity-ja	化学物質	化学物質
+entity-en	chemical substance	化学物質
+entity-ja	一酸化炭素	一酸化炭素
+entity-en	carbon monoxide	一酸化炭素
+entity-ja	メタン	メタン
+entity-en	methane	メタン
+entity-ja	エタン	エタン
+entity-en	ethane	エタン
+entity-ja	プロパン	プロパン
+entity-en	propane	プロパン
+entity-ja	ブタン	ブタン
+entity-en	butane	ブタン
+entity-ja	エタノール	エタノール
+entity-en	ethanol	エタノール
+entity-ja	メタノール	メタノール
+entity-en	methanol	メタノール
+entity-ja	アセトン	アセトン
+entity-en	acetone	アセトン
+entity-ja	アンモニア	アンモニア
+entity-en	ammonia	アンモニア
+entity-ja	炭酸カルシウム	炭酸カルシウム
+entity-en	calcium carbonate	炭酸カルシウム
+entity-ja	硫酸	硫酸
+entity-en	sulfuric acid	硫酸
+entity-ja	硝酸	硝酸
+entity-en	nitric acid	硝酸
+entity-ja	酢酸	酢酸
+entity-en	acetic acid	酢酸
+entity-ja	過酸化水素	過酸化水素
+entity-en	hydrogen peroxide	過酸化水素
+entity-ja	二酸化ケイ素	二酸化ケイ素
+entity-en	silicon dioxide	二酸化ケイ素
+entity-ja	酸化アルミニウム	酸化アルミニウム
+entity-en	aluminium oxide	酸化アルミニウム
+entity-ja	ブドウ糖	ブドウ糖
+entity-en	glucose	ブドウ糖
+entity-ja	ショ糖	ショ糖
+entity-en	sucrose	ショ糖
+entity-ja	乳糖	乳糖
+entity-en	lactose	乳糖
+entity-ja	果糖	果糖
+entity-en	fructose	果糖
+entity-ja	セルロース	セルロース
+entity-en	cellulose	セルロース
+entity-ja	尿素	尿素
+entity-en	urea	尿素
+entity-ja	合金	合金
+entity-en	alloy	合金
+entity-ja	材料	材料
+entity-en	material	材料
+entity-ja	鋼	鋼
+entity-en	steel	鋼
+entity-ja	鋳鉄	鋳鉄
+entity-en	cast iron	鋳鉄
+entity-ja	ステンレス鋼	ステンレス鋼
+entity-en	stainless steel	ステンレス鋼
+entity-ja	真鍮	真鍮
+entity-en	brass	真鍮
+entity-ja	青銅	青銅
+entity-en	bronze	青銅
+entity-ja	はんだ	はんだ
+entity-en	solder	はんだ
+entity-ja	ジュラルミン	ジュラルミン
+entity-en	duralumin	ジュラルミン
+entity-ja	インコネル	インコネル
+entity-en	inconel	インコネル
+entity-ja	ニクロム	ニクロム
+entity-en	nichrome	ニクロム
+entity-ja	岩石	岩石
+entity-en	rock	岩石
+entity-ja	地質物質	地質物質
+entity-en	geological material	地質物質
+entity-ja	火成岩	火成岩
+entity-en	igneous rock	火成岩
+entity-ja	花崗岩	花崗岩
+entity-en	granite	花崗岩
+entity-ja	玄武岩	玄武岩
+entity-en	basalt	玄武岩
+entity-ja	安山岩	安山岩
+entity-en	andesite	安山岩
+entity-ja	流紋岩	流紋岩
+entity-en	rhyolite	流紋岩
+entity-ja	閃緑岩	閃緑岩
+entity-en	diorite	閃緑岩
+entity-ja	斑れい岩	斑れい岩
+entity-en	gabbro	斑れい岩
+entity-ja	軽石	軽石
+entity-en	pumice	軽石
+entity-ja	黒曜石	黒曜石
+entity-en	obsidian	黒曜石
+entity-ja	堆積岩	堆積岩
+entity-en	sedimentary rock	堆積岩
+entity-ja	砂岩	砂岩
+entity-en	sandstone	砂岩
+entity-ja	泥岩	泥岩
+entity-en	mudstone	泥岩
+entity-ja	頁岩	頁岩
+entity-en	shale	頁岩
+entity-ja	石灰岩	石灰岩
+entity-en	limestone	石灰岩
+entity-ja	礫岩	礫岩
+entity-en	conglomerate	礫岩
+entity-ja	凝灰岩	凝灰岩
+entity-en	tuff	凝灰岩
+entity-ja	チャート	チャート
+entity-en	chert	チャート
+entity-ja	変成岩	変成岩
+entity-en	metamorphic rock	変成岩
+entity-ja	大理石	大理石
+entity-en	marble	大理石
+entity-ja	片麻岩	片麻岩
+entity-en	gneiss	片麻岩
+entity-ja	結晶片岩	結晶片岩
+entity-en	schist	結晶片岩
+entity-ja	粘板岩	粘板岩
+entity-en	slate	粘板岩
+entity-ja	珪岩	珪岩
+entity-en	quartzite	珪岩
+entity-ja	角閃岩	角閃岩
+entity-en	amphibolite	角閃岩
+entity-ja	鉱物	鉱物
+entity-en	mineral	鉱物
+entity-ja	石英	石英
+entity-en	quartz	石英
+entity-ja	長石	長石
+entity-en	feldspar	長石
+entity-ja	方解石	方解石
+entity-en	calcite	方解石
+entity-ja	雲母	雲母
+entity-en	mica	雲母
+entity-ja	黄鉄鉱	黄鉄鉱
+entity-en	pyrite	黄鉄鉱
+entity-ja	磁鉄鉱	磁鉄鉱
+entity-en	magnetite	磁鉄鉱
+entity-ja	赤鉄鉱	赤鉄鉱
+entity-en	hematite	赤鉄鉱
+entity-ja	石膏	石膏
+entity-en	gypsum	石膏
+entity-ja	蛍石	蛍石
+entity-en	fluorite	蛍石
+entity-ja	岩塩	岩塩
+entity-en	halite	岩塩
+entity-ja	ダイヤモンド	ダイヤモンド
+entity-en	diamond	ダイヤモンド
+entity-ja	黒鉛	黒鉛
+entity-en	graphite	黒鉛
+entity-ja	滑石	滑石
+entity-en	talc	滑石
+entity-ja	かんらん石	かんらん石
+entity-en	olivine	かんらん石
+entity-ja	ざくろ石	ざくろ石
+entity-en	garnet	ざくろ石
+entity-ja	トルマリン	トルマリン
+entity-en	tourmaline	トルマリン
+entity-ja	物理現象	物理現象
+entity-en	physical phenomenon	物理現象
+entity-ja	現象	現象
+entity-en	phenomenon	現象
+entity-ja	反射	反射
+entity-en	reflection	反射
+entity-ja	屈折	屈折
+entity-en	refraction	屈折
+entity-ja	回折	回折
+entity-en	diffraction	回折
+entity-ja	干渉	干渉
+entity-en	interference	干渉
+entity-ja	共振	共振
+entity-en	resonance	共振
+entity-ja	拡散	拡散
+entity-en	diffusion	拡散
+entity-ja	浸透	浸透
+entity-en	osmosis	浸透
+entity-ja	蒸発	蒸発
+entity-en	evaporation	蒸発
+entity-ja	凝縮	凝縮
+entity-en	condensation	凝縮
+entity-ja	融解	融解
+entity-en	melting	融解
+entity-ja	凝固	凝固
+entity-en	solidification	凝固
+entity-ja	昇華	昇華
+entity-en	sublimation	昇華
+entity-ja	対流	対流
+entity-en	convection	対流
+entity-ja	熱伝導	熱伝導
+entity-en	thermal conduction	熱伝導
+entity-ja	放射	放射
+entity-en	radiation	放射
+entity-ja	摩擦	摩擦
+entity-en	friction	摩擦
+entity-ja	静電誘導	静電誘導
+entity-en	electrostatic induction	静電誘導
+entity-ja	電磁誘導	電磁誘導
+entity-en	electromagnetic induction	電磁誘導
+entity-ja	熱膨張	熱膨張
+entity-en	thermal expansion	熱膨張
+entity-ja	ドップラー効果	ドップラー効果
+entity-en	Doppler effect	ドップラー効果
+entity-ja	浮力	浮力
+entity-en	buoyancy	浮力
+entity-ja	気象現象	気象現象
+entity-en	weather phenomenon	気象現象
+entity-ja	自然現象	自然現象
+entity-en	natural phenomenon	自然現象
+entity-ja	霧	霧
+entity-en	fog	霧
+entity-ja	霜	霜
+entity-en	frost	霜
+entity-ja	露	露
+entity-en	dew	露
+entity-ja	雨	雨
+entity-en	rain	雨
+entity-ja	雹	雹
+entity-en	hail	雹
+entity-ja	霰	霰
+entity-en	graupel	霰
+entity-ja	雷	雷
+entity-en	thunder	雷
+entity-ja	稲妻	稲妻
+entity-en	lightning	稲妻
+entity-ja	竜巻	竜巻
+entity-en	tornado	竜巻
+entity-ja	台風	台風
+entity-en	typhoon	台風
+entity-ja	吹雪	吹雪
+entity-en	blizzard	吹雪
+entity-ja	虹	虹
+entity-en	rainbow	虹
+entity-ja	蜃気楼	蜃気楼
+entity-en	mirage	蜃気楼
+entity-ja	砂嵐	砂嵐
+entity-en	sandstorm	砂嵐
+entity-ja	寒波	寒波
+entity-en	cold wave	寒波
+entity-ja	熱波	熱波
+entity-en	heat wave	熱波
+entity-ja	社会制度	社会制度
+entity-en	social institution	社会制度
+entity-ja	社会的構造	社会的構造
+entity-en	social structure	社会的構造
+entity-ja	司法制度	司法制度
+entity-en	judicial system	司法制度
+entity-ja	教育制度	教育制度
+entity-en	education system	教育制度
+entity-ja	医療制度	医療制度
+entity-en	healthcare system	医療制度
+entity-ja	年金制度	年金制度
+entity-en	pension system	年金制度
+entity-ja	税制	税制
+entity-en	tax system	税制
+entity-ja	選挙制度	選挙制度
+entity-en	electoral system	選挙制度
+entity-ja	婚姻制度	婚姻制度
+entity-en	marriage institution	婚姻制度
+entity-ja	法制度	法制度
+entity-en	legal system	法制度
+entity-ja	職業	職業
+entity-en	occupation	職業
+entity-ja	社会的役割	社会的役割
+entity-en	social role	社会的役割
+entity-ja	医師	医師
+entity-en	physician	医師
+entity-ja	看護師	看護師
+entity-en	nurse	看護師
+entity-ja	薬剤師	薬剤師
+entity-en	pharmacist	薬剤師
+entity-ja	歯科医師	歯科医師
+entity-en	dentist	歯科医師
+entity-ja	獣医師	獣医師
+entity-en	veterinarian	獣医師
+entity-ja	教師	教師
+entity-en	teacher	教師
+entity-ja	教授	教授
+entity-en	professor	教授
+entity-ja	研究者	研究者
+entity-en	researcher	研究者
+entity-ja	弁護士	弁護士
+entity-en	lawyer	弁護士
+entity-ja	裁判官	裁判官
+entity-en	judge	裁判官
+entity-ja	会計士	会計士
+entity-en	accountant	会計士
+entity-ja	建築家	建築家
+entity-en	architect	建築家
+entity-ja	技師	技師
+entity-en	engineer	技師
+entity-ja	電気工事士	電気工事士
+entity-en	electrician	電気工事士
+entity-ja	配管工	配管工
+entity-en	plumber	配管工
+entity-ja	大工	大工
+entity-en	carpenter	大工
+entity-ja	溶接工	溶接工
+entity-en	welder	溶接工
+entity-ja	整備士	整備士
+entity-en	mechanic	整備士
+entity-ja	運転手	運転手
+entity-en	driver	運転手
+entity-ja	操縦士	操縦士
+entity-en	pilot	操縦士
+entity-ja	船員	船員
+entity-en	sailor	船員
+entity-ja	農家	農家
+entity-en	farmer	農家
+entity-ja	漁師	漁師
+entity-en	fisherman	漁師
+entity-ja	パン職人	パン職人
+entity-en	baker	パン職人
+entity-ja	郵便配達員	郵便配達員
+entity-en	mail carrier	郵便配達員
+entity-ja	記者	記者
+entity-en	journalist	記者
+entity-ja	編集者	編集者
+entity-en	editor	編集者
+entity-ja	翻訳者	翻訳者
+entity-en	translator	翻訳者
+entity-ja	司書	司書
+entity-en	librarian	司書
+entity-ja	写真家	写真家
+entity-en	photographer	写真家
+entity-ja	俳優	俳優
+entity-en	actor	俳優
+entity-ja	作曲家	作曲家
+entity-en	composer	作曲家
+entity-ja	演奏家	演奏家
+entity-en	musician	演奏家
+entity-ja	画家	画家
+entity-en	painter	画家
+entity-ja	彫刻家	彫刻家
+entity-en	sculptor	彫刻家
+entity-ja	消防士	消防士
+entity-en	firefighter	消防士
+entity-ja	警察官	警察官
+entity-en	police officer	警察官
+entity-ja	救急救命士	救急救命士
+entity-en	paramedic	救急救命士
+entity-ja	測量士	測量士
+entity-en	surveyor	測量士
+entity-ja	気象予報士	気象予報士
+entity-en	meteorologist	気象予報士
+entity-ja	考古学者	考古学者
+entity-en	archaeologist	考古学者
+entity-ja	心理学者	心理学者
+entity-en	psychologist	心理学者
+entity-ja	統計学者	統計学者
+entity-en	statistician	統計学者
+entity-ja	学問	学問
+entity-en	academic discipline	学問
+entity-ja	知識領域	知識領域
+entity-en	field of knowledge	知識領域
+entity-ja	物理学	物理学
+entity-en	physics	物理学
+entity-ja	化学	化学
+entity-en	chemistry	化学
+entity-ja	生物学	生物学
+entity-en	biology	生物学
+entity-ja	地質学	地質学
+entity-en	geology	地質学
+entity-ja	天文学	天文学
+entity-en	astronomy	天文学
+entity-ja	数学	数学
+entity-en	mathematics	数学
+entity-ja	統計学	統計学
+entity-en	statistics	統計学
+entity-ja	経済学	経済学
+entity-en	economics	経済学
+entity-ja	社会学	社会学
+entity-en	sociology	社会学
+entity-ja	心理学	心理学
+entity-en	psychology	心理学
+entity-ja	言語学	言語学
+entity-en	linguistics	言語学
+entity-ja	考古学	考古学
+entity-en	archaeology	考古学
+entity-ja	人類学	人類学
+entity-en	anthropology	人類学
+entity-ja	歴史学	歴史学
+entity-en	history discipline	歴史学
+entity-ja	哲学	哲学
+entity-en	philosophy	哲学
+entity-ja	論理学	論理学
+entity-en	logic	論理学
+entity-ja	地理学	地理学
+entity-en	geography	地理学
+entity-ja	情報科学	情報科学
+entity-en	computer science	情報科学
+entity-ja	政治学	政治学
+entity-en	political science	政治学
+entity-ja	法学	法学
+entity-en	jurisprudence	法学
+entity-ja	教育学	教育学
+entity-en	pedagogy	教育学
+entity-ja	音楽学	音楽学
+entity-en	musicology	音楽学
+entity-ja	植物学	植物学
+entity-en	botany	植物学
+entity-ja	動物学	動物学
+entity-en	zoology	動物学
+entity-ja	生態学	生態学
+entity-en	ecology	生態学
+entity-ja	遺伝学	遺伝学
+entity-en	genetics	遺伝学
+entity-ja	微生物学	微生物学
+entity-en	microbiology	微生物学
+entity-ja	免疫学	免疫学
+entity-en	immunology	免疫学
+entity-ja	海洋学	海洋学
+entity-en	oceanography	海洋学
+entity-ja	気象学	気象学
+entity-en	meteorology	気象学
+entity-ja	鉱物学	鉱物学
+entity-en	mineralogy	鉱物学
+entity-ja	機械工学	機械工学
+entity-en	mechanical engineering	機械工学
+entity-ja	電気工学	電気工学
+entity-en	electrical engineering	電気工学
+entity-ja	土木工学	土木工学
+entity-en	civil engineering	土木工学
+entity-ja	化学工学	化学工学
+entity-en	chemical engineering	化学工学
+entity-ja	材料科学	材料科学
+entity-en	materials science	材料科学
+entity-ja	航空宇宙工学	航空宇宙工学
+entity-en	aerospace engineering	航空宇宙工学
+entity-ja	文書	文書
+entity-en	document	文書
+entity-ja	情報媒体	情報媒体
+entity-en	information medium	情報媒体
+entity-ja	報告書	報告書
+entity-en	report	報告書
+entity-ja	契約書	契約書
+entity-en	contract	契約書
+entity-ja	請求書	請求書
+entity-en	invoice	請求書
+entity-ja	領収書	領収書
+entity-en	receipt	領収書
+entity-ja	議事録	議事録
+entity-en	meeting minutes	議事録
+entity-ja	履歴書	履歴書
+entity-en	resume	履歴書
+entity-ja	説明書	説明書
+entity-en	instruction manual	説明書
+entity-ja	辞書	辞書
+entity-en	dictionary	辞書
+entity-ja	百科事典	百科事典
+entity-en	encyclopedia	百科事典
+entity-ja	教科書	教科書
+entity-en	textbook	教科書
+entity-ja	地図	地図
+entity-en	map	地図
+entity-ja	新聞	新聞
+entity-en	newspaper	新聞
+entity-ja	雑誌	雑誌
+entity-en	magazine	雑誌
+entity-ja	論文	論文
+entity-en	research paper	論文
+entity-ja	特許文書	特許文書
+entity-en	patent document	特許文書
+entity-ja	証明書	証明書
+entity-en	certificate	証明書
+entity-ja	日記	日記
+entity-en	diary	日記
+entity-ja	目録	目録
+entity-en	catalog	目録
+entity-ja	目次	目次
+entity-en	table of contents	目次
+entity-ja	索引	索引
+entity-en	index	索引
+entity-ja	脚本	脚本
+entity-en	script	脚本
+entity-ja	建築物	建築物
+entity-en	building	建築物
+entity-ja	住宅	住宅
+entity-en	house	住宅
+entity-en	school building	学校
+entity-en	hospital building	病院
+entity-en	library building	図書館
+entity-ja	博物館	博物館
+entity-en	museum building	博物館
+entity-ja	劇場	劇場
+entity-en	theater	劇場
+entity-ja	映画館	映画館
+entity-en	cinema	映画館
+entity-ja	工場	工場
+entity-en	factory	工場
+entity-ja	倉庫	倉庫
+entity-en	warehouse	倉庫
+entity-ja	駅舎	駅舎
+entity-en	station building	駅舎
+entity-ja	空港ターミナル	空港ターミナル
+entity-en	airport terminal	空港ターミナル
+entity-ja	灯台	灯台
+entity-en	lighthouse	灯台
+entity-ja	温室	温室
+entity-en	greenhouse	温室
+entity-ja	体育館	体育館
+entity-en	gymnasium	体育館
+entity-ja	塔	塔
+entity-en	tower	塔
+entity-ja	礼拝堂	礼拝堂
+entity-en	chapel	礼拝堂
+entity-ja	城	城
+entity-en	castle	城
+entity-ja	宮殿	宮殿
+entity-en	palace	宮殿
+entity-ja	寺院	寺院
+entity-en	temple	寺院
+entity-ja	モスク	モスク
+entity-en	mosque	モスク
+entity-ja	教会堂	教会堂
+entity-en	church building	教会堂
+entity-ja	消防署	消防署
+entity-en	fire station	消防署
+entity-ja	郵便局	郵便局
+entity-en	post office	郵便局
+entity-ja	衣類	衣類
+entity-en	clothing	衣類
+entity-ja	シャツ	シャツ
+entity-en	shirt	シャツ
+entity-ja	ブラウス	ブラウス
+entity-en	blouse	ブラウス
+entity-ja	ズボン	ズボン
+entity-en	trousers	ズボン
+entity-ja	ジーンズ	ジーンズ
+entity-en	jeans	ジーンズ
+entity-ja	スカート	スカート
+entity-en	skirt	スカート
+entity-ja	ドレス	ドレス
+entity-en	dress	ドレス
+entity-ja	ジャケット	ジャケット
+entity-en	jacket	ジャケット
+entity-ja	コート	コート
+entity-en	coat	コート
+entity-ja	セーター	セーター
+entity-en	sweater	セーター
+entity-ja	カーディガン	カーディガン
+entity-en	cardigan	カーディガン
+entity-ja	パーカー	パーカー
+entity-en	hoodie	パーカー
+entity-ja	手袋	手袋
+entity-en	gloves	手袋
+entity-ja	靴下	靴下
+entity-en	socks	靴下
+entity-ja	マフラー	マフラー
+entity-en	scarf	マフラー
+entity-ja	帽子	帽子
+entity-en	hat	帽子
+entity-ja	ネクタイ	ネクタイ
+entity-en	necktie	ネクタイ
+entity-ja	ベスト	ベスト
+entity-en	vest	ベスト
+entity-ja	エプロン	エプロン
+entity-en	apron	エプロン
+entity-ja	制服	制服
+entity-en	uniform	制服
+entity-ja	着物	着物
+entity-en	kimono	着物
+entity-ja	浴衣	浴衣
+entity-en	yukata	浴衣
+entity-ja	家具	家具
+entity-en	furniture	家具
+entity-ja	テーブル	テーブル
+entity-en	table	テーブル
+entity-ja	ソファ	ソファ
+entity-en	sofa	ソファ
+entity-ja	ベッド	ベッド
+entity-en	bed	ベッド
+entity-ja	本棚	本棚
+entity-en	bookshelf	本棚
+entity-ja	食器棚	食器棚
+entity-en	cupboard	食器棚
+entity-ja	たんす	たんす
+entity-en	chest of drawers	たんす
+entity-ja	戸棚	戸棚
+entity-en	cabinet	戸棚
+entity-ja	ベンチ	ベンチ
+entity-en	bench	ベンチ
+entity-ja	スツール	スツール
+entity-en	stool	スツール
+entity-ja	衣装戸棚	衣装戸棚
+entity-en	wardrobe	衣装戸棚
+entity-ja	調理器具	調理器具
+entity-en	cooking utensil	調理器具
+entity-ja	鍋	鍋
+entity-en	cooking pot	鍋
+entity-ja	フライパン	フライパン
+entity-en	frying pan	フライパン
+entity-ja	包丁	包丁
+entity-en	kitchen knife	包丁
+entity-ja	まな板	まな板
+entity-en	cutting board	まな板
+entity-ja	おたま	おたま
+entity-en	ladle	おたま
+entity-ja	泡立て器	泡立て器
+entity-en	whisk	泡立て器
+entity-ja	へら	へら
+entity-en	spatula	へら
+entity-ja	ざる	ざる
+entity-en	colander	ざる
+entity-ja	ふるい	ふるい
+entity-en	sieve	ふるい
+entity-ja	計量カップ	計量カップ
+entity-en	measuring cup	計量カップ
+entity-ja	計量スプーン	計量スプーン
+entity-en	measuring spoon	計量スプーン
+entity-ja	すり鉢	すり鉢
+entity-en	mortar bowl	すり鉢
+entity-ja	麺棒	麺棒
+entity-en	rolling pin	麺棒
+entity-ja	おろし金	おろし金
+entity-en	grater	おろし金
+entity-ja	圧力鍋	圧力鍋
+entity-en	pressure cooker	圧力鍋
+entity-ja	蒸し器	蒸し器
+entity-en	steamer	蒸し器
+entity-ja	幾何図形	幾何図形
+entity-en	geometric figure	幾何図形
+entity-ja	数学的対象	数学的対象
+entity-en	mathematical object	数学的対象
+entity-ja	点	点
+entity-en	point	点
+entity-ja	直線	直線
+entity-en	straight line	直線
+entity-ja	線分	線分
+entity-en	line segment	線分
+entity-ja	半直線	半直線
+entity-en	ray geometry	半直線
+entity-ja	五角形	五角形
+entity-en	pentagon	五角形
+entity-ja	六角形	六角形
+entity-en	hexagon	六角形
+entity-ja	円	円
+entity-en	circle	円
+entity-ja	楕円	楕円
+entity-en	ellipse	楕円
+entity-ja	長方形	長方形
+entity-en	rectangle	長方形
+entity-ja	正方形	正方形
+entity-en	square	正方形
+entity-ja	平行四辺形	平行四辺形
+entity-en	parallelogram	平行四辺形
+entity-ja	ひし形	ひし形
+entity-en	rhombus	ひし形
+entity-ja	台形	台形
+entity-en	trapezoid	台形
+entity-ja	立方体	立方体
+entity-en	cube	立方体
+entity-ja	直方体	直方体
+entity-en	cuboid	直方体
+entity-ja	球	球
+entity-en	sphere	球
+entity-ja	円柱	円柱
+entity-en	cylinder	円柱
+entity-ja	円錐	円錐
+entity-en	cone	円錐
+entity-ja	角柱	角柱
+entity-en	prism	角柱
+entity-ja	角錐	角錐
+entity-en	pyramid	角錐
+entity-ja	トーラス	トーラス
+entity-en	torus	トーラス
+entity-ja	数学的演算	数学的演算
+entity-en	mathematical operation	数学的演算
+entity-ja	加算	加算
+entity-en	addition	加算
+entity-ja	減算	減算
+entity-en	subtraction	減算
+entity-ja	乗算	乗算
+entity-en	multiplication	乗算
+entity-ja	除算	除算
+entity-en	division	除算
+entity-ja	指数演算	指数演算
+entity-en	exponentiation	指数演算
+entity-ja	剰余演算	剰余演算
+entity-en	modulo operation	剰余演算
+entity-ja	微分	微分
+entity-en	differentiation	微分
+entity-ja	積分	積分
+entity-en	integration	積分
+entity-ja	転置	転置
+entity-en	matrix transpose	転置
+entity-ja	内積	内積
+entity-en	dot product	内積
+entity-ja	外積	外積
+entity-en	cross product	外積
+entity-ja	畳み込み	畳み込み
+entity-en	convolution	畳み込み
+entity-ja	時間単位	時間単位
+entity-en	unit of time	時間単位
+entity-ja	測定単位	測定単位
+entity-en	unit of measurement	測定単位
+entity-ja	秒	秒
+entity-en	second	秒
+entity-ja	分	分
+entity-en	minute	分
+entity-ja	時	時
+entity-en	hour	時
+entity-ja	日	日
+entity-en	day	日
+entity-ja	週	週
+entity-en	week	週
+entity-ja	ミリ秒	ミリ秒
+entity-en	millisecond	ミリ秒
+entity-ja	マイクロ秒	マイクロ秒
+entity-en	microsecond	マイクロ秒
+entity-ja	ナノ秒	ナノ秒
+entity-en	nanosecond	ナノ秒
+entity-ja	長さ単位	長さ単位
+entity-en	unit of length	長さ単位
+entity-ja	メートル	メートル
+entity-en	metre	メートル
+entity-ja	キロメートル	キロメートル
+entity-en	kilometre	キロメートル
+entity-ja	センチメートル	センチメートル
+entity-en	centimetre	センチメートル
+entity-ja	ミリメートル	ミリメートル
+entity-en	millimetre	ミリメートル
+entity-ja	マイクロメートル	マイクロメートル
+entity-en	micrometre	マイクロメートル
+entity-ja	ナノメートル	ナノメートル
+entity-en	nanometre	ナノメートル
+entity-ja	インチ	インチ
+entity-en	inch	インチ
+entity-ja	フィート	フィート
+entity-en	foot unit	フィート
+entity-ja	ヤード	ヤード
+entity-en	yard	ヤード
+entity-ja	マイル	マイル
+entity-en	mile	マイル
+entity-ja	海里	海里
+entity-en	nautical mile	海里
+entity-ja	光年	光年
+entity-en	light year	光年
+entity-ja	パーセク	パーセク
+entity-en	parsec	パーセク
+entity-ja	質量単位	質量単位
+entity-en	unit of mass	質量単位
+entity-ja	キログラム	キログラム
+entity-en	kilogram	キログラム
+entity-ja	グラム	グラム
+entity-en	gram	グラム
+entity-ja	ミリグラム	ミリグラム
+entity-en	milligram	ミリグラム
+entity-ja	トン	トン
+entity-en	metric tonne	トン
+entity-ja	カラット	カラット
+entity-en	carat	カラット
+entity-ja	ポンド	ポンド
+entity-en	pound mass	ポンド
+entity-ja	オンス	オンス
+entity-en	ounce mass	オンス

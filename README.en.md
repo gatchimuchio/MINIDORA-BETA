@@ -10,7 +10,13 @@ The active implementation is [**`c-beta/` — modular, code-based C17 chat AI**]
 - [Linux, Windows and sanitizer CI](.github/workflows/minidora-c-beta-ci.yml)
 - [Optional IFEval workflow (manual dispatch)](.github/workflows/minidora-c-beta-ifeval.yml)
 
-### Active C BETA construction — candidate 24 (2026-12-27 JST)
+### Active C BETA construction — candidate 25 (2026-12-27 JST)
+
+The active source scales the previous binary semantic catalog with **14 additional domain providers, 571 independently declared lexical valency frames (1,142 tense-specific definitions)** for recipient, material, location, origin, destination, method, time, purpose, movement, physical change, institutional and communication relations. Three- and four-coordinate event roles share a source-anchored reader; subsequent short role questions can reuse a decision-adopted original event without treating its answer as a separate fact. Temporal and spatial roles remain distinct.
+
+The Japanese-canonical knowledge store gains **1,976 classification facts covering 1,000 concepts, and 1,970 Japanese/English vocabulary aliases**, spanning biology, tools, transport, arts, materials, geography, science, occupations, documents, mathematics and units. These additions are independent of benchmark inputs. Local C17 build, 12 independently authored direct valency examples, and one anchored continuation passed; the new knowledge files loaded (2,409 facts and 2,713 aliases at runtime). The fixed general benchmark observation runs separately and does not block further implementation. The decision engine, official scorer and frozen implementations are unchanged. Candidate 25's official scores are not yet observed.
+
+### Previous C BETA construction — candidate 24 (2026-12-27 JST)
 
 The development source integrates the candidate-23 reconstruction lineage and a new source-bound semantic relation catalog: **16 domain providers, 681 tense/role relation definitions, and 10,062 declared source and request surface alternatives**. The catalog supports directional and inverse roles, active/passive forms, explicit polarity, particle predicates, nominal property questions, and possessive forms. It is connected to the ordinary reading path; original source spans are submitted to the unchanged decision engine. These counts describe implemented definitions and forms, not independently measured language proficiency.
 

@@ -55,6 +55,7 @@ typedef struct {HmRequest v[HM_REQUEST_CAP];size_t n;bool limited;} HmRequests;
 typedef struct HmContextState {
  HmRequests requests;
  char *question,*answer,*proof;
+ char *valency_question,*valency_answer; /* original adopted multi-role anchor */
 } HmContextState;
 void hm_reading_state_clear(ReadIndex*);
 bool hm_reading_commit(ReadIndex*,const char*,bool);

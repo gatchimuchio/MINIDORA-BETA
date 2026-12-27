@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_hds_valency_forms.h"
+/* Independently declared participant/adjunct frames. */
+static const HmValencyRule rules[]={
+    HV3("学習・根拠","learn","learned","learns","learned","from","what","what"),
+    HV3("学習・根拠英","learn","learnt","learns","learnt","from","what","what"),
+    HV3("推定・根拠","infer","inferred","infers","inferred","from","what","what"),
+    HV3("導出・根拠","derive","derived","derives","derived","from","what","what"),
+    HV3("計算・根拠","calculate","calculated","calculates","calculated","from","what","what"),
+    HV3("認識・根拠","recognize","recognized","recognizes","recognized","from","what","what"),
+    HV3("取得・根拠","extract","extracted","extracts","extracted","from","what","what"),
+    HV3("観測・根拠","identify","identified","identifies","identified","from","what","what"),
+    HV3("要約・根拠","summarize","summarized","summarizes","summarized","from","what","what"),
+    HV3("解読・根拠","decode","decoded","decodes","decoded","from","what","what"),
+    HV3("理解・根拠","understand","understood","understands","understood","from","what","what"),
+    HV3("推論・根拠","deduce","deduced","deduces","deduced","from","what","what"),
+    HV3("比較・対象","compare","compared","compares","compared","with","what","what"),
+    HV3("照合・対象","match","matched","matches","matched","with","what","what"),
+    HV3("検証・根拠","verify","verified","verifies","verified","with","what","what"),
+    HV3("確認・根拠","confirm","confirmed","confirms","confirmed","with","what","what"),
+    HV3("評価・方法","evaluate","evaluated","evaluates","evaluated","with","what","what"),
+    HV3("測定・手段","measure","measured","measures","measured","with","what","what"),
+    HV3("分析・手段","analyze","analyzed","analyzes","analyzed","with","what","what"),
+    HV3("分析英・手段","analyse","analysed","analyses","analysed","with","what","what"),
+    HV3("調査・資料","investigate","investigated","investigates","investigated","with","what","what"),
+    HV3("関連・対象","correlate","correlated","correlates","correlated","with","what","what"),
+    HV3("分類・結果","classify","classified","classifies","classified","as","what","what"),
+    HV3("定義・結果","define","defined","defines","defined","as","what","what"),
+    HV3("識別・結果","identify","identified","identifies","identified","as","what","what"),
+    HV3("解釈・結果","interpret","interpreted","interprets","interpreted","as","what","what"),
+    HV3("記述・結果","describe","described","describes","described","as","what","what"),
+    HV3("評価・結果","regard","regarded","regards","regarded","as","what","what"),
+    HV3("命名・結果","label","labeled","labels","labeled","as","what","what"),
+    HV3("認知・結果","recognize","recognized","recognizes","recognized","as","what","what"),
+    HV3("選定・結果","select","selected","selects","selected","as","what","what"),
+};
+HV_TABLE(knowledge)
