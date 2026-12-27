@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_hds_meaning.h"
 static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*q++))return false;}return true;}
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool ends(const char *s,const char *q){size_t n=strlen(s),z=strlen(q);return n>=z&&at(s+n-z,q);}
@@ -23,6 +24,8 @@ static bool safe_clause(const char *s){
 }
 static void observation_free(ReadObservation *o){free(o->subject);free(o->value);free(o->relation);free(o->source);*o=(ReadObservation){0};}
 void reading_index_free(ReadIndex *r){
+    hm_reading_state_clear(r);
+    if(r->meaning){hm_graph_free(r->meaning);free(r->meaning);r->meaning=NULL;}
     for(size_t i=0;i<r->count;i++)observation_free(&r->items[i]);
     for(size_t i=0;i<r->ja_count;i++){event_frame_free(&r->ja_edges[i].from);event_frame_free(&r->ja_edges[i].to);free(r->ja_edges[i].source);}
     free(r->ja_edges);result_free(&r->accepted);doc_graph_free(r->graph);doc_graph_free(r->extended_graph);free(r->items);free(r->focus);free(r->antecedent);free(r->antecedent_source);free(r->recent_question);free(r->recent_answer);free(r->question_focus);*r=(ReadIndex){0};
@@ -77,7 +80,7 @@ bool reading_record_results(ReadIndex *index,const ResultSet *result){
 }
 static bool add(ReadIndex *r,ReadKind kind,const char *subject,const char *relation,const char *value,EvTense tense,bool negative,const char *source){
     if(!subject||!*subject||!value||!*value||!source||!*source)return true;
-    if(r->count==READ_OBSERVATIONS){r->limited=true;return true;}
+    if(r->count==READ_OBSERVATIONS){r->limited=r->hard_limited=true;return true;}
     ReadObservation *o=&r->items[r->count++];
     o->kind=kind;o->tense=tense;o->negative=negative;
     o->subject=chat_dup(subject);o->value=chat_dup(value);o->relation=chat_dup(relation);o->source=chat_dup(source);
@@ -177,7 +180,7 @@ static bool count_value(const Knowledge*k,const char *theme,const char *noun,con
  * main-clause. Keep original proof, not the reconstructed surface. */
 static bool add_event(const Knowledge *k,ReadIndex *r,EventGraph *events,const char *clause,const char *original,const char *reason,bool force_negative,bool *added){
     *added=false;EventFrame f={0};
-    if(events->count==EVENT_CAP){r->limited=true;return true;}
+    if(events->count==EVENT_CAP){r->limited=r->hard_limited=true;return true;}
     if(!event_parse(k,clause,&f))return true;
     if(f.ask!=-2||f.modal||!f.role[EV_AGENT]||!safe_subject(f.role[EV_AGENT])){event_frame_free(&f);return true;}
     bool resolved=false,ok=resolve_subject(r,&f.role[EV_AGENT],&resolved);
@@ -361,7 +364,7 @@ static bool read_ja_state(const Knowledge*k,ReadIndex*r,const char*clause,const 
     free(a);free(rel);free(v);return ok;
 }
 static bool ja_edge_append(ReadIndex*r,JaEdge*x){
-    if(r->ja_count==JA_EDGE_CAP){r->limited=true;return true;}
+    if(r->ja_count==JA_EDGE_CAP){r->limited=r->hard_limited=true;return true;}
     if(r->ja_count==r->ja_capacity){
         size_t n=r->ja_capacity?r->ja_capacity*2:16;if(n>JA_EDGE_CAP)n=JA_EDGE_CAP;
         JaEdge*v=realloc(r->ja_edges,n*sizeof(*v));if(!v)return false;r->ja_edges=v;r->ja_capacity=n;
@@ -456,7 +459,7 @@ bool reading_index_build(const Knowledge *k,const char *body,ReadIndex *index,Ev
     *index=(ReadIndex){0};index->accepted.complete=true;index->items=calloc(READ_OBSERVATIONS,sizeof(*index->items));if(!index->items)return false;
     char **parts=calloc(CHAT_DOCUMENT_SEGMENTS,sizeof(*parts));if(!parts){reading_index_free(index);return false;}
     size_t n=lang_sentences(body,parts,CHAT_DOCUMENT_SEGMENTS);bool ok=true;
-    if(n>=CHAT_DOCUMENT_SEGMENTS)index->limited=true;
+    if(n>=CHAT_DOCUMENT_SEGMENTS)index->limited=index->hard_limited=true;
     for(size_t i=0;i<n;i++){
         bool used=false;
         if(ok&&chat_is_english(parts[i])&&safe_clause(parts[i])&&!find(parts[i]," because "))ok=coordinate_sentence(k,index,events,parts[i],&used);
@@ -5530,6 +5533,7 @@ static char *question_topic(const Knowledge*k,const char*body,const char*questio
 }
 bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const char *question,const char *answer){
     if(!question){
+        hm_reading_state_clear(index);
         free(index->recent_question);free(index->recent_answer);free(index->question_focus);
         index->recent_question=index->recent_answer=index->question_focus=NULL;return true;
     }
@@ -5538,7 +5542,7 @@ bool reading_recent(const Knowledge*k,ReadIndex *index,const char*body,const cha
     char*topic=chat_is_english(question)?question_topic(k,body,question):NULL;
     if(topic){free(index->question_focus);index->question_focus=topic;}
     else{
-        SpanWord w[96];size_t n=span_words(question,w,96);bool reference=n==1;
+        SpanWord w[96];size_t n=span_words(question,w,96);bool reference=n==1||hm_context_role_fragment(question);
         /* Preserve the explicitly identified discourse subject only
            across a pronominal/elliptical continuation. */
         for(size_t j=0;j<n&&j<5;j++)if(pronoun(w[j].stem)||span_raw_is(w+j,"his")||span_raw_is(w+j,"her")||span_raw_is(w+j,"its")||span_raw_is(w+j,"their"))reference=true;

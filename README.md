@@ -4,7 +4,13 @@
 
 [English entry and quick start](README.en.md)
 
-### Latest verified C BETA development build
+### Active C BETA construction — candidate 24 (2026-12-27 JST)
+
+The development source integrates the candidate-23 reconstruction lineage and a new source-bound semantic relation catalog: **16 domain providers, 681 tense/role relation definitions, and 10,062 declared source and request surface alternatives**. The catalog supports directional and inverse roles, active/passive forms, explicit polarity, particle predicates, nominal property questions, and possessive forms. It is connected to the ordinary reading path; original source spans are submitted to the unchanged decision engine. These counts describe implemented definitions and forms, not independently measured language proficiency.
+
+The C17 build and 32 independently authored catalog cases passed locally; two ordinary-entry examples returned the requested result. The fixed general benchmark observation is separate and does not block further capability construction. Candidate 24's official scores are not yet measured. Candidate 23's [completed official CoQA observation](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/52021567338) was EM **7.1214%**, F1 **10.0458%** (7,983 turns, 104 improved and 23 regressed against the old baseline). [Native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/52021567369) and [actual WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/52021567380) completed successfully for candidate 23. No benchmark labels, scorer changes, neural models or external LLMs are used. The official observations below are historical snapshots; earlier statements about the old main product describe their original checkpoints. Main is now the active capability construction tree; product completion and final quality acceptance remain pending.
+
+### Historical accepted C BETA comparison baseline
 
 Implementation [30cd51d](https://github.com/gatchimuchio/MINIDORA-BETA/commit/30cd51d12cac551ebeed3ba79c56b8f03f1fc0ce) adds independent reference alignment, semantic entailment, nominal-relation extraction, and a provider registry (1,065 C17 source lines). Existing HDS decision machinery remains unchanged.
 

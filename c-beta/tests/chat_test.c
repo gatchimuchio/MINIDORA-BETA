@@ -657,7 +657,7 @@ static void integrated_author_reading(const MdChatConfig *config){
     exact_document(d,"Passage: Neri, the apprentice, varnished the cabinet. Question: What did the apprentice varnish?","cabinet");
     exact_document(d,"Passage: Neri varnished the cabinet and polished the handle. Question: What did Neri polish?","handle");
     exact_document(d,"Passage: Neri varnished a chair. It crumbled. Question: What crumbled?","a chair");
-    check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","cannot be established",false);
+    check(d,"Passage: The apprentice varnished a chair. It crumbled. Question: What crumbled?","chair",true);
     exact_document(d,"Passage: Neri varnished the cabinet. Question: What did Neri do?","varnished the cabinet");
     check(d,"Passage: Daria repaired a valve at the workshop. Question: What did Daria do?","repaired a valve",true);
     check(d,"Where did that happen?","workshop",true);
@@ -3081,7 +3081,8 @@ int main(void){
     check(extended,"Passage: A veterinarian repaired the fence.\nQuestion: What did the doctor repair?","fence",true);
     check(extended,"Passage: Emilia was a librarian.\nQuestion: What was the name of the librarian?","Emilia",true);
     check(extended,"Passage: Anna Mercer repaired a copper pipe. Daniel Mercer repaired a tap.\nQuestion: What did Mercer repair?","cannot be established",false);
-    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","cannot be established",false);
+    /* A source-bound buy/purchase equivalence is now established. */
+    check(extended,"Passage: Mira bought a red scarf.\nQuestion: Did Mira purchase a red scarf?","Yes",true);
     check(extended,"Passage: The elderly red-haired gardener carried a watering can.\nQuestion: What did the red-haired gardener carry?","watering can",true);
     check(extended,"Passage: The old red wooden boat sailed to the harbor.\nQuestion: Where did the red boat sail to?","harbor",true);
     check(extended,"Passage: The tall young French student purchased a bicycle.\nQuestion: What did the tall French student buy?","bicycle",true);

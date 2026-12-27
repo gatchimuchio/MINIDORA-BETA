@@ -14,16 +14,25 @@ typedef struct {
 typedef enum {JA_EDGE_BEFORE,JA_EDGE_CAUSE} JaEdgeKind;
 typedef struct {EventFrame from,to;char *source;JaEdgeKind kind;bool from_asserted,to_asserted;} JaEdge;
 #define JA_EDGE_CAP 512u
+struct HmGraph;
+struct HmContextState;
 typedef struct {
     ReadObservation *items;size_t count;
     DocGraph *graph,*extended_graph;
+    struct HmGraph *meaning; /* source-local shared meaning observation, owned */
+    struct HmContextState *meaning_pending,*meaning_recent; /* source-bound adopted request, owned */
+    bool meaning_complete_operation; /* fully established composite request, not a competing member */
+    /* Compatibility-lane audit. A prior accepted answer is not a new fact
+       and disagreement does not grant permission to replace it. */
+    size_t meaning_legacy_checked,meaning_legacy_agreed,meaning_legacy_different,meaning_legacy_unobserved;
     JaEdge *ja_edges;size_t ja_count,ja_capacity;
     char *focus,*antecedent,*antecedent_source;
     /* recent_answer は原文グラフに束縛できる参照座標。全採用回答は accepted に保持。 */
     char *recent_question,*recent_answer,*question_focus;
     ResultSet accepted; /* accepted coordinates belonging only to this source */
     size_t accepted_bytes;
-    bool limited;
+    bool limited;       /* existing observation index is incomplete */
+    bool hard_limited;  /* actual source/index capacity exhausted */
 } ReadIndex;
 typedef struct {bool handled,polar,conflict,focus_ambiguous,blocked,event_focus_valid;size_t event_focus;char *focus;} ReadResult;
 void reading_index_free(ReadIndex *r);
