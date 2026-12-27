@@ -134,6 +134,20 @@ static bool hc_same_roles(const EpTokens *source,const HcMatch *s,const EpTokens
     }
     return true;
 }
+static bool hc_same_source_roles(const EpTokens *left,const HcMatch *left_match,
+                                 const EpTokens *right,const HcMatch *right_match){
+    if(left_match->bound!=right_match->bound||left_match->possessive!=right_match->possessive)return false;
+    for(unsigned role=0;role<4;role++){
+        if(!(left_match->bound&(1u<<role)))continue;
+        EpRange a=left_match->role[role],b=right_match->role[role];
+        const size_t count=a.z-a.a;
+        if(count!=b.z-b.a)return false;
+        for(size_t i=0;i<count;i++){
+            if(!ep_eq(right,b.a+i,left->w[a.a+i].k))return false;
+        }
+    }
+    return true;
+}
 static void hc_add(HcAnswer *a,char *value,EpSpan proof,bool polar,const char *relation){
     if(!value){a->failed=true;return;}
     if(a->value){
@@ -176,6 +190,12 @@ static bool hv_types(const EpTokens *t,const HcMatch *m,const char *const *types
     }
     return true;
 }
+static bool hc_source_align(const Knowledge *k,const char *pattern,size_t length,
+                            unsigned roles,const char *const *types,const EpTokens *source,HcMatch *match){
+    HcPattern p;
+    return hc_pattern(pattern,length,&p)&&p.roles==roles&&hc_align(k,&p,source,match)&&
+           hv_types(source,match,types);
+}
 static void hc_source(const Knowledge *k,const HmGraph *g,const char *id,const char *positive,const char *negative,unsigned roles,const char *const *types,const EpTokens *q,const HcMatch *qm,int ask,HcAnswer *answer){
     const char *sentence=g->body;EpSpan span;
     while(!answer->failed&&!answer->conflict&&ep_sentence(&sentence,&span)){
@@ -186,9 +206,8 @@ static void hc_source(const Knowledge *k,const HmGraph *g,const char *id,const c
             HcAlternatives a={neg?negative:positive};
             const char *start;size_t length;
             while(hc_next(&a,&start,&length)){
-                HcPattern p;HcMatch sm={0};
-                if(!hc_pattern(start,length,&p)||p.roles!=roles||!hc_align(k,&p,&s,&sm)||
-                   !hv_types(&s,&sm,types)||!hc_same_roles(&s,&sm,q,qm))continue;
+                HcMatch sm={0};
+                if(!hc_source_align(k,start,length,roles,types,&s,&sm)||!hc_same_roles(&s,&sm,q,qm))continue;
                 hc_add(answer,ask<0?chat_dup(neg?"反証":"一致"):hc_value(&s,&sm,(unsigned)ask),span,ask<0,id);
                 if(answer->conflict||answer->failed)break;
             }
@@ -236,6 +255,12 @@ bool hm_catalog_project(const Knowledge *k,const HmGraph *g,const char *question
 /* Valency requests may bind fewer than all the source roles. Every bound
  * role must agree, and the requested role must be actually present in the
  * source. Polar requests must bind all roles. */
+static bool hv_question_match(const Knowledge *k,const char *pattern,size_t length,
+                              unsigned allowed,bool exact,const EpTokens *q,HcMatch *qm){
+    HcPattern p;
+    return hc_pattern(pattern,length,&p)&&p.roles&&!(p.roles&~allowed)&&
+           (!exact||p.roles==allowed)&&hc_align(k,&p,q,qm);
+}
 static void hv_rule(const Knowledge *k,const HmGraph *g,const HmValencyRule *r,const EpTokens *q,HcAnswer *a){
     for(int ask=-1;ask<4&&!a->failed&&!a->conflict;ask++){
         if(ask>=0&&!(r->roles&(1u<<(unsigned)ask)))continue;
@@ -243,9 +268,8 @@ static void hv_rule(const Knowledge *k,const HmGraph *g,const HmValencyRule *r,c
         HcAlternatives alt={patterns};const char *start;size_t length;
         unsigned allowed=ask<0?r->roles:r->roles^(1u<<(unsigned)ask);
         while(hc_next(&alt,&start,&length)){
-            HcPattern p;HcMatch qm={0};
-            if(hc_pattern(start,length,&p)&&p.roles&&!(p.roles&~allowed)&&
-               (ask>=0||p.roles==allowed)&&hc_align(k,&p,q,&qm))
+            HcMatch qm={0};
+            if(hv_question_match(k,start,length,allowed,ask<0,q,&qm))
                 hc_source(k,g,r->id,r->source,r->negative,r->roles,r->type,q,&qm,ask,a);
             if(a->failed||a->conflict)break;
         }
@@ -253,10 +277,69 @@ static void hv_rule(const Knowledge *k,const HmGraph *g,const HmValencyRule *r,c
 }
 static HmValencyDomain (*const hv_domains[])(void)={
         hm_valency_transfer,hm_valency_movement,hm_valency_creation,hm_valency_communication,
-        hm_valency_social,hm_valency_exchange,hm_valency_physical,hm_valency_change,
+        hm_valency_social,hm_valency_protection,hm_valency_exchange,hm_valency_physical,hm_valency_change,
         hm_valency_knowledge,hm_valency_institution,hm_valency_nature,hm_valency_time,
         hm_valency_purpose,hm_valency_quad
 };
+
+static bool hv_grounded_source(const Knowledge *k,const char **cursor,const HmValencyRule *rule,
+                               const char *patterns,const EpTokens *reference,const HcMatch *bound,
+                               bool exact_source_roles,
+                               EpTokens *source,HcMatch *match){
+    EpSpan span;
+    while(ep_sentence(cursor,&span)){
+        *source=ep_tokens(span);
+        if(!hc_source_clean(span,source))continue;
+        HcAlternatives alt={patterns};
+        const char *start;size_t length;
+        while(hc_next(&alt,&start,&length)){
+            if(!hc_source_align(k,start,length,rule->roles,rule->type,source,match))continue;
+            if(exact_source_roles?hc_same_source_roles(source,match,reference,bound):
+                                  hc_same_roles(source,match,reference,bound))return true;
+        }
+    }
+    return false;
+}
+
+/* A WH answer cannot adopt an event both asserted and denied with the same
+ * actor, protected entity and hazard. Each separately supported hazard is
+ * still available to the ordinary collection provider. */
+static bool hv_protection_conflict(const Knowledge *k,const char *body,const EpTokens *q){
+    if(q->bad||q->n<3||q->n>HC_PATTERN_MAX||
+       !EP_IS(q->w[0].k,"who","whom","what","from","by"))return false;
+    bool from=false;
+    for(size_t i=0;i<q->n;i++)if(ep_eq(q,i,"from"))from=true;
+    if(!from)return false;
+    HmValencyDomain domain=hm_valency_protection();
+    for(size_t i=0;i<domain.n;i++){
+        const HmValencyRule *rule=domain.rules+i;
+        for(unsigned ask=0;ask<4;ask++){
+            const unsigned bit=1u<<ask;
+            if(!(rule->roles&bit))continue;
+            HcAlternatives alt={rule->ask[ask]};
+            const char *start;size_t length;
+            while(hc_next(&alt,&start,&length)){
+                HcMatch qm={0};
+                if(!hv_question_match(k,start,length,rule->roles^bit,true,q,&qm))continue;
+                const char *next_negative=body;
+                EpTokens negative;HcMatch denied;
+                while(hv_grounded_source(k,&next_negative,rule,rule->negative,q,&qm,false,&negative,&denied)){
+                    const char *next_positive=body;
+                    EpTokens positive;HcMatch affirmed;
+                    if(hv_grounded_source(k,&next_positive,rule,rule->source,
+                                          &negative,&denied,true,&positive,&affirmed))return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool hm_valency_protection_conflict(const Knowledge *k,const char *body,const char *question){
+    if(!body||!question||strlen(question)>CHAT_TEXT_MAX||strlen(body)>CHAT_DOCUMENT_MAX)return false;
+    EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
+    return hv_protection_conflict(k,body,&q);
+}
 
 bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question,Evidence *out,bool *polar){
     if(!g||!g->body||!question||!out||out->n||!polar)return false;
@@ -264,6 +347,7 @@ bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
     if(q.bad||q.n<3||q.n>HC_PATTERN_MAX)return true;
     if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","did","does","do","is","are","was","were","has","have","had"))return true;
+    if(hv_protection_conflict(k,g->body,&q))return true;
     HcAnswer a={0};
     for(size_t d=0;d<sizeof hv_domains/sizeof *hv_domains&&!a.failed&&!a.conflict;d++){
         HmValencyDomain domain=hv_domains[d]();

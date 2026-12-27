@@ -17,6 +17,7 @@ HV_DOMAIN(movement);
 HV_DOMAIN(creation);
 HV_DOMAIN(communication);
 HV_DOMAIN(social);
+HV_DOMAIN(protection);
 HV_DOMAIN(exchange);
 HV_DOMAIN(physical);
 HV_DOMAIN(change);
@@ -27,5 +28,6 @@ HV_DOMAIN(time);
 HV_DOMAIN(purpose);
 HV_DOMAIN(quad);
 bool hm_valency_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_valency_protection_conflict(const Knowledge*,const char*,const char*);
 bool hm_valency_followup(const Knowledge*,const HmGraph*,const char*,const char*,const char*,const char*,Evidence*);
 #endif

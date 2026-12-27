@@ -2,6 +2,7 @@
 #include "chat_internal.h"
 #include "chat_exp_repair.h"
 #include "chat_hds_meaning.h"
+#include "chat_hds_valency.h"
 typedef struct {MdDecisionQuery qs[8];Evidence evidence[8];char *relations[8],*subjects[8];size_t n;} Work;
 static void work_free(Work *w){for(size_t i=0;i<w->n;i++){evidence_free(&w->evidence[i]);free(w->relations[i]);free(w->subjects[i]);}}
 static Evidence *coordinate(Work *w,const char *s,const char *r){
@@ -1722,6 +1723,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
         goto reading_adopt;
     }
+    if(ok&&en&&hm_valency_protection_conflict(&c->knowledge,doc->text,question)){
+        rd.conflict=true;
+        goto reading_adopt;
+    }
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
     if(ok)ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&shared,&shared_polar,&shared_conflict);
@@ -2186,7 +2191,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     if(ok&&legacy_owned)ok=reading_legacy_preview(c,input,body,question,fresh,&legacy_reply,&legacy_result);
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
-    if(ok&&use_legacy){
+    if(ok&&use_legacy&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)){
         /* Even compatibility-preserved results pass the shared meaning
            observation and proof operation. Never change a known accepted
            result merely because a new parser has a different hypothesis.
