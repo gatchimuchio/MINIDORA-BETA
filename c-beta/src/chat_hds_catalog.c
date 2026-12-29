@@ -181,12 +181,34 @@ static bool hv_temporal(const EpTokens *t,EpRange r){
     }
     return false;
 }
+/* "Spring" is also a physical water source. Only the explicit two-place
+ * frame of a fluid-motion predicate licenses that reading; a seasonal
+ * qualifier or a separate temporal role is not reclassified. */
+static bool hv_water_source(const EpTokens *t,const HcMatch *m,
+                            const char *const *types,unsigned role){
+    if(role==0||role>2||!types[1]||!types[2]||
+       strcmp(types[1],"where")||strcmp(types[2],"where")||
+       (m->bound&7u)!=7u)return false;
+    EpRange r=m->role[role];
+    if(r.a>=r.z||!ep_eq(t,r.z-1,"spring"))return false;
+    for(size_t i=r.a;i+1<r.z;i++)
+        if(!EP_IS(t->w[i].k,"a","the","hot","cold","thermal","natural","mineral","freshwater"))return false;
+    size_t first=m->role[1].a<m->role[2].a?m->role[1].a:m->role[2].a;
+    for(size_t i=m->role[0].z;i<first;i++)
+        if(EP_IS(t->w[i].k,"gush","gushed","gushes","flow","flowed","flows",
+                 "spill","spilled","spilt","spills","seep","seeped","seeps",
+                 "ooze","oozed","oozes","drain","drained","drains",
+                 "stream","streamed","streams","trickle","trickled","trickles",
+                 "pour","poured","pours","leak","leaked","leaks"))return true;
+    return false;
+}
 static bool hv_types(const EpTokens *t,const HcMatch *m,const char *const *types){
     if(!types)return true;
     for(unsigned i=0;i<4;i++){
         if(!types[i]||!(m->bound&(1u<<i)))continue;
         if(!strcmp(types[i],"when")&&!hv_temporal(t,m->role[i]))return false;
-        if(!strcmp(types[i],"where")&&hv_temporal(t,m->role[i]))return false;
+        if(!strcmp(types[i],"where")&&hv_temporal(t,m->role[i])&&
+           !hv_water_source(t,m,types,i))return false;
     }
     return true;
 }

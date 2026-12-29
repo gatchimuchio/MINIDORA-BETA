@@ -83,5 +83,9 @@ static const HmValencyRule rules[] = {
     HV3("相関・比較相手","correlate","correlated","correlates","correlated","with","what","what"),
     HV3("整列英・基準","alphabetise","alphabetised","alphabetises","alphabetised","by","what","what"),
     HV3("再分類英・区分","recategorise","recategorised","recategorises","recategorised","as","what","what"),
+    HV3("比較基準","contrast","contrasted","contrasts","contrasted","against","what","what"),
+    HV3("分類見出し","group","grouped","groups","grouped","under","what","what"),
+    HV3("評点基準","grade","graded","grades","graded","by","what","what"),
+    HV3("整合調整","harmonize","harmonized","harmonizes","harmonized","with","what","what"),
 };
 HV_TABLE(evaluation)

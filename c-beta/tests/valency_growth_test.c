@@ -202,6 +202,22 @@ static const Case attachment[] = {
     WH("Ravi unthreads the cord from the eyelet.", "What does Ravi unthread the cord from?", "the eyelet"),
     WH("Ravi unthreaded the cord from the eyelet.", "What did Ravi unthread from the eyelet?", "the cord"),
     ABSENT("Ravi unthreaded the cord from the eyelet. Ravi did not unthread the cord from the eyelet.", "What did Ravi unthread the cord from?"),
+    WH("Nora interlocked the gears with the rack.", "What did Nora interlock the gears with?", "the rack"),
+    WH("Nora interlocks the gears with the rack.", "What does Nora interlock the gears with?", "the rack"),
+    WH("Nora interlocked the gears with the rack.", "What did Nora interlock with the rack?", "the gears"),
+    ABSENT("Nora interlocked the gears with the rack. Nora did not interlock the gears with the rack.", "What did Nora interlock the gears with?"),
+    WH("Mira interwove the silk with the linen.", "What did Mira interweave the silk with?", "the linen"),
+    WH("Mira interweaves the silk with the linen.", "What does Mira interweave the silk with?", "the linen"),
+    WH("Mira interwove the silk with the linen.", "What did Mira interweave with the linen?", "the silk"),
+    ABSENT("Mira interwove the silk with the linen. Mira did not interweave the silk with the linen.", "What did Mira interweave the silk with?"),
+    WH("Lio sheathed the cable in rubber.", "What did Lio sheathe the cable in?", "rubber"),
+    WH("Lio sheathes the cable in rubber.", "What does Lio sheathe the cable in?", "rubber"),
+    WH("Lio sheathed the cable in rubber.", "What did Lio sheathe in rubber?", "the cable"),
+    ABSENT("Lio sheathed the cable in rubber. Lio did not sheathe the cable in rubber.", "What did Lio sheathe the cable in?"),
+    WH("Tala enveloped the parcel in paper.", "What did Tala envelop the parcel in?", "paper"),
+    WH("Tala envelops the parcel in paper.", "What does Tala envelop the parcel in?", "paper"),
+    WH("Tala enveloped the parcel in paper.", "What did Tala envelop in paper?", "the parcel"),
+    ABSENT("Tala enveloped the parcel in paper. Tala did not envelop the parcel in paper.", "What did Tala envelop the parcel in?"),
 };
 
 static const Case evaluation[] = {
@@ -367,6 +383,22 @@ static const Case evaluation[] = {
     WH("Ravi recategorises the entry as a receipt.", "What does Ravi recategorise the entry as?", "a receipt"),
     WH("Ravi recategorised the entry as a receipt.", "What did Ravi recategorise as a receipt?", "the entry"),
     ABSENT("Ravi recategorised the entry as a receipt. Ravi did not recategorise the entry as a receipt.", "What did Ravi recategorise the entry as?"),
+    WH("Nora contrasted the sketch against the photograph.", "What did Nora contrast the sketch against?", "the photograph"),
+    WH("Nora contrasts the sketch against the photograph.", "What does Nora contrast the sketch against?", "the photograph"),
+    WH("Nora contrasted the sketch against the photograph.", "What did Nora contrast against the photograph?", "the sketch"),
+    ABSENT("Nora contrasted the sketch against the photograph. Nora did not contrast the sketch against the photograph.", "What did Nora contrast the sketch against?"),
+    WH("Mira grouped the entries under one heading.", "What did Mira group the entries under?", "one heading"),
+    WH("Mira groups the entries under one heading.", "What does Mira group the entries under?", "one heading"),
+    WH("Mira grouped the entries under one heading.", "What did Mira group under one heading?", "the entries"),
+    ABSENT("Mira grouped the entries under one heading. Mira did not group the entries under one heading.", "What did Mira group the entries under?"),
+    WH("Lio graded the essays by accuracy.", "What did Lio grade the essays by?", "accuracy"),
+    WH("Lio grades the essays by accuracy.", "What does Lio grade the essays by?", "accuracy"),
+    WH("Lio graded the essays by accuracy.", "What did Lio grade by accuracy?", "the essays"),
+    ABSENT("Lio graded the essays by accuracy. Lio did not grade the essays by accuracy.", "What did Lio grade the essays by?"),
+    WH("Tala harmonized the rules with the policy.", "What did Tala harmonize the rules with?", "the policy"),
+    WH("Tala harmonizes the rules with the policy.", "What does Tala harmonize the rules with?", "the policy"),
+    WH("Tala harmonized the rules with the policy.", "What did Tala harmonize with the policy?", "the rules"),
+    ABSENT("Tala harmonized the rules with the policy. Tala did not harmonize the rules with the policy.", "What did Tala harmonize the rules with?"),
 };
 
 static const Case compliance[] = {
@@ -689,6 +721,11 @@ static const Case journey[] = {
     ABSENT("Neris hiked from Alder to Brook. Neris did not hike to Brook from Alder.", "Where did Neris hike from Alder to?"),
     ABSENT("Neris hikes from Alder to Brook. Neris does not hike to Brook from Alder.", "Where does Neris hike from Alder to?"),
     POLAR("Neris did not hike to Brook from Alder.", "Did Neris hike from Alder to Brook?", "反証"),
+    WH("The water seeped from a thermal spring to the stream.", "Where did The water seep from?", "a thermal spring"),
+    WH("The water leaked from the hot spring into the ditch.", "Where did The water leak from the hot spring into?", "the ditch"),
+    ABSENT("Nora hiked from spring to summer.", "Where did Nora hike from?"),
+    ABSENT("The water gushed from the spring of 2023 into the pool.", "Where did The water gush from?"),
+    ABSENT("The water gushed from the spring into the pool. The water did not gush from the spring into the pool.", "Where did The water gush from?"),
 };
 
 static size_t run_cases(const Knowledge *k, const Case *cases, size_t n, const char *name)
@@ -873,6 +910,10 @@ static const ChatCase chats[] = {
     {ABSENT("Mina grafted the branch to the stock. Mina did not graft the branch to the stock.", "What did Mina graft the branch to?"), NULL, true},
     {WH("Mina compared the draft with the original.", "What did Mina compare the draft with?", "the original"), "with", false},
     {ABSENT("Mina compared the draft with the original. Mina did not compare the draft with the original.", "What did Mina compare the draft with?"), NULL, true},
+    {WH("Nora interlocked the gears with the rack.", "What did Nora interlock the gears with?", "the rack"), "with", false},
+    {ABSENT("Nora interlocked the gears with the rack. Nora did not interlock the gears with the rack.", "What did Nora interlock the gears with?"), NULL, true},
+    {WH("Tala harmonized the rules with the policy.", "What did Tala harmonize the rules with?", "the policy"), "with", false},
+    {ABSENT("Tala harmonized the rules with the policy. Tala did not harmonize the rules with the policy.", "What did Tala harmonize the rules with?"), NULL, true},
 };
 
 static bool same_answer(const ChatCase *c, const char *answer)

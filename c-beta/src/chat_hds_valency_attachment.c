@@ -88,5 +88,9 @@ static const HmValencyRule rules[] = {
     HV3("再取付","reattach","reattached","reattaches","reattached","to","what","what"),
     HV3("固定解除","unclamp","unclamped","unclamps","unclamped","from","what","what"),
     HV3("通線解除","unthread","unthreaded","unthreads","unthreaded","from","what","what"),
+    HV3("相互結合","interlock","interlocked","interlocks","interlocked","with","what","what"),
+    HV3("織込","interweave","interwove","interweaves","interwoven","with","what","what"),
+    HV3("被覆","sheathe","sheathed","sheathes","sheathed","in","what","what"),
+    HV3("包囲","envelop","enveloped","envelops","enveloped","in","what","what"),
 };
 HV_TABLE(attachment)
