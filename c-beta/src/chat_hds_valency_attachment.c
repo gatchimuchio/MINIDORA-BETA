@@ -79,5 +79,10 @@ static const HmValencyRule rules[] = {
     HV3("留具解除","unsnap","unsnapped","unsnaps","unsnapped","from","what","what"),
     HV3("掻取","scrape","scraped","scrapes","scraped","from","what","what"),
     HV3("囲込","enclose","enclosed","encloses","enclosed","in","what","what"),
+    HV3("接合・対象","bond","bonded","bonds","bonded","to","what","what"),
+    HV3("積層・対象","laminate","laminated","laminates","laminated","to","what","what"),
+    HV3("離脱・起点","dislodge","dislodged","dislodges","dislodged","from","what","what"),
+    HV3("こじ開け・起点","pry","pried","pries","pried","from","what","what"),
+    HV3("封入・媒体","encapsulate","encapsulated","encapsulates","encapsulated","in","what","what"),
 };
 HV_TABLE(attachment)

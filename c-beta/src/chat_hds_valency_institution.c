@@ -56,5 +56,10 @@ static const HmValencyRule rules[]={
     HV3("案内","orient","oriented","orients","oriented","to","what","who"),
     HV3("相談","counsel","counseled","counsels","counseled","on","what","who"),
     HV3("試問","quiz","quizzed","quizzes","quizzed","on","what","who"),
+    HV3("理解促進・話題","enlighten","enlightened","enlightens","enlightened","about","what","who"),
+    HV3("尋問・話題","interrogate","interrogated","interrogates","interrogated","about","what","who"),
+    HV3("紹介英・対象","familiarise","familiarised","familiarises","familiarised","with","what","who"),
+    HV3("警告・内容","warn","warned","warns","warned","of","what","who"),
+    HV3("通知・内容","inform","informed","informs","informed","of","what","who"),
 };
 HV_TABLE(institution)
