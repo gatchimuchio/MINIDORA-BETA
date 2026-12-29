@@ -51,5 +51,11 @@ static const HmValencyRule rules[] = {
     HV3("接続・funnel・funnelled","funnel","funnelled","funnels","funnelled","through","what","what"),
     HV3("接続・pump・pumped","pump","pumped","pumps","pumped","through","what","what"),
     HV3("接続・siphon・siphoned","siphon","siphoned","siphons","siphoned","from","what","what"),
+    HV3("圧着","crimp","crimped","crimps","crimped","to","what","what"),
+    HV3("綴付","staple","stapled","staples","stapled","to","what","what"),
+    HV3("留付","clip","clipped","clips","clipped","to","what","what"),
+    HV3("掛止","hook","hooked","hooks","hooked","to","what","what"),
+    HV3("掛金","latch","latched","latches","latched","to","what","what"),
+    HV3("接着固定","cement","cemented","cements","cemented","to","what","what"),
 };
 HV_TABLE(attachment)

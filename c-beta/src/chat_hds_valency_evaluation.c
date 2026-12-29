@@ -49,5 +49,11 @@ static const HmValencyRule rules[] = {
     HV3("評価・appraise・appraised","appraise","appraised","appraises","appraised","against","what","what"),
     HV3("評価・audit・audited","audit","audited","audits","audited","against","what","what"),
     HV3("評価・screen・screened","screen","screened","screens","screened","for","what","what"),
+    HV3("整合照合","reconcile","reconciled","reconciles","reconciled","with","what","what"),
+    HV3("対応付け","map","mapped","maps","mapped","to","what","what"),
+    HV3("裏付け","corroborate","corroborated","corroborates","corroborated","with","what","what"),
+    HV3("分類集約","group","grouped","groups","grouped","by","what","what"),
+    HV3("選別","sort","sorted","sorts","sorted","by","what","what"),
+    HV3("評価基準","grade","graded","grades","graded","against","what","what"),
 };
 HV_TABLE(evaluation)

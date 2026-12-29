@@ -24,6 +24,11 @@ with the Japanese-canonical knowledge fact.
 [System completion ledger](SYSTEM_COMPLETION.md). Official fixed-oracle and
 platform/live-WebRun results for the new revision are not yet measured.
 
+
+### Follow-up candidate — 2026-12-29 JST
+
+Extend attachment and evaluation with 12 additional lexical frames (24 tense-specific definitions) and 37 independent test cases, including ordinary entry and exact role correction. The prior candidate `ecddedb` failed its ordinary-entry notification case on Windows, Linux and sanitizer CI: the returned span contained both recipient and notified content. Institution frames now participate in the existing source-bound correction and conflict checks. The original failing assertion is retained. No decision-core or scorer changes. This is a verification-branch candidate; native and live CI results are pending, not claimed passed. Local checkout was unavailable due to DNS resolution failure.
+
 ## Requirement
 
 Build a general-purpose, natural-language-only conversational AI in C,

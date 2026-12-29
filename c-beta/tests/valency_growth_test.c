@@ -91,6 +91,20 @@ static const Case attachment[] = {
     WH("Lio siphoned the water from the tank.", "What did Lio siphon the water from?", "the tank"),
     ABSENT("Mira might affix the label to the crate.", "What did Mira affix the label to?"),
     ABSENT("Mira affixed the label to the crate. Mira did not affix the label to the crate.", "What did Mira affix the label to?"),
+    WH("Mira crimped the terminal to the wire.", "What did Mira crimp the terminal to?", "the wire"),
+    WH("Mira crimps the terminal to the wire.", "What does Mira crimp the terminal to?", "the wire"),
+    WH("Lio stapled the notice to the board.", "What did Lio staple the notice to?", "the board"),
+    WH("Lio staples the notice to the board.", "What does Lio staple the notice to?", "the board"),
+    WH("Tala clipped the tag to the bag.", "What did Tala clip the tag to?", "the bag"),
+    WH("Tala clips the tag to the bag.", "What does Tala clip the tag to?", "the bag"),
+    WH("Jora hooked the rope to the ring.", "What did Jora hook the rope to?", "the ring"),
+    WH("Jora hooks the rope to the ring.", "What does Jora hook the rope to?", "the ring"),
+    WH("Neris latched the gate to the post.", "What did Neris latch the gate to?", "the post"),
+    WH("Neris latches the gate to the post.", "What does Neris latch the gate to?", "the post"),
+    WH("Iona cemented the tile to the wall.", "What did Iona cement the tile to?", "the wall"),
+    WH("Iona cements the tile to the wall.", "What does Iona cement the tile to?", "the wall"),
+    ABSENT("Mira did not crimp the terminal to the wire.", "What did Mira crimp the terminal to?"),
+    ABSENT("Mira might crimp the terminal to the wire.", "What did Mira crimp the terminal to?"),
 };
 
 static const Case evaluation[] = {
@@ -157,6 +171,20 @@ static const Case evaluation[] = {
     WH("Mira screened the sample for lead.", "What did Mira screen the sample for?", "lead"),
     ABSENT("Mira screened the sample for lead.", "Did the sample contain lead?"),
     ABSENT("Lio likened the shape to a bell. Lio likened the shape to a cone.", "What did Lio liken the shape to?"),
+    WH("Mira reconciled the ledger with the statement.", "What did Mira reconcile the ledger with?", "the statement"),
+    WH("Mira reconciles the ledger with the statement.", "What does Mira reconcile the ledger with?", "the statement"),
+    WH("Lio mapped the symbol to the category.", "What did Lio map the symbol to?", "the category"),
+    WH("Lio maps the symbol to the category.", "What does Lio map the symbol to?", "the category"),
+    WH("Tala corroborated the account with the record.", "What did Tala corroborate the account with?", "the record"),
+    WH("Tala corroborates the account with the record.", "What does Tala corroborate the account with?", "the record"),
+    WH("Jora grouped the samples by color.", "What did Jora group the samples by?", "color"),
+    WH("Jora groups the samples by color.", "What does Jora group the samples by?", "color"),
+    WH("Neris sorted the cards by size.", "What did Neris sort the cards by?", "size"),
+    WH("Neris sorts the cards by size.", "What does Neris sort the cards by?", "size"),
+    WH("Iona graded the essay against the rubric.", "What did Iona grade the essay against?", "the rubric"),
+    WH("Iona grades the essay against the rubric.", "What does Iona grade the essay against?", "the rubric"),
+    ABSENT("Mira did not reconcile the ledger with the statement.", "What did Mira reconcile the ledger with?"),
+    ABSENT("Mira might reconcile the ledger with the statement.", "What did Mira reconcile the ledger with?"),
 };
 
 static const Case compliance[] = {
@@ -367,6 +395,9 @@ static const Correction corrections[] = {
      "Where did the liquid spill from?", "from the jar into the basin", NULL},
     {"The investigator might accuse Mave of negligence.", "Of what did the investigator accuse Mave?", "Mave of negligence", NULL},
     {"The investigator accused Mave of negligence.", "What did the investigator accuse?", "Mave of negligence", NULL},
+    {"The office notified Lio of the delay.", "What did the office notify Lio of?", "Lio of the delay", "the delay"},
+    {"The firm reimbursed Tala for travel.", "What did the firm reimburse Tala for?", "Tala for travel", "travel"},
+    {"The office notified Lio of the delay.", "What did the office notify Lio of?", "Lio of the change", NULL},
 };
 static size_t run_corrections(const Knowledge *k)
 {
@@ -416,6 +447,12 @@ static const ChatCase chats[] = {
     {WH("Lio likened the shape to a bell.", "What did Lio liken the shape to?", "a bell"), "to", false},
     {WH("The office notified Lio of the delay.", "What did the office notify Lio of?", "the delay"), "of", false},
     {WH("Mira paddled from Cove to Inlet.", "Where did Mira paddle from Cove to?", "Inlet"), "to", false},
+    {WH("Mira crimped the terminal to the wire.", "What did Mira crimp the terminal to?", "the wire"), "to", false},
+    {WH("Lio stapled the notice to the board.", "What did Lio staple the notice to?", "the board"), "to", false},
+    {WH("Mira reconciled the ledger with the statement.", "What did Mira reconcile the ledger with?", "the statement"), "with", false},
+    {WH("Iona graded the essay against the rubric.", "What did Iona grade the essay against?", "the rubric"), "against", false},
+    {WH("The firm reimbursed Tala for travel.", "What did the firm reimburse Tala for?", "travel"), "for", false},
+    {ABSENT("The office notified Lio of the delay. The office did not notify Lio of the delay.", "What did the office notify Lio of?"), NULL, true},
 };
 
 static bool same_answer(const ChatCase *c, const char *answer)
