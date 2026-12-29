@@ -92,5 +92,9 @@ static const HmValencyRule rules[] = {
     HV3("織込","interweave","interwove","interweaves","interwoven","with","what","what"),
     HV3("被覆","sheathe","sheathed","sheathes","sheathed","in","what","what"),
     HV3("包囲","envelop","enveloped","envelops","enveloped","in","what","what"),
+    HV3("縫付・接続先","sew","sewed","sews","sewn","onto","what","what"),
+    HV3("織込・対象","weave","wove","weaves","woven","into","what","what"),
+    HV3("編込・対象","braid","braided","braids","braided","into","what","what"),
+    HV3("綴付・接続先","staple","stapled","staples","stapled","onto","what","what"),
 };
 HV_TABLE(attachment)

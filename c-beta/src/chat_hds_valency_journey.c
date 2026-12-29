@@ -74,5 +74,9 @@ static const HmValencyRule rules[] = {
     HVI("浸出経路","ooze","oozed","oozes","from","into","where","where"),
     HVI("流動経路","stream","streamed","streams","from","to","where","where"),
     HVI("噴流経路","gush","gushed","gushes","from","into","where","where"),
+    HVI("緩歩・経路","amble","ambled","ambles","from","to","where","where"),
+    HVI("軽走・経路","lope","loped","lopes","from","to","where","where"),
+    HVI("歩行・経路","sashay","sashayed","sashays","from","to","where","where"),
+    HVI("潜行・経路","skulk","skulked","skulks","from","to","where","where"),
 };
 HV_TABLE(journey)

@@ -87,5 +87,9 @@ static const HmValencyRule rules[] = {
     HV3("分類見出し","group","grouped","groups","grouped","under","what","what"),
     HV3("評点基準","grade","graded","grades","graded","by","what","what"),
     HV3("整合調整","harmonize","harmonized","harmonizes","harmonized","with","what","what"),
+    HV3("注釈・内容","annotate","annotated","annotates","annotated","with","what","what"),
+    HV3("標準化・基準","standardize","standardized","standardizes","standardized","against","what","what"),
+    HV3("正規化・基準","normalize","normalized","normalizes","normalized","to","what","what"),
+    HV3("分類・基準","classify","classified","classifies","classified","by","what","what"),
 };
 HV_TABLE(evaluation)

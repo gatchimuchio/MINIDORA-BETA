@@ -53,5 +53,9 @@ static const HmValencyRule rules[] = {
     HV3("罷免・役職","depose","deposed","deposes","deposed","from","what","who"),
     HV3("量刑・処分","sentence","sentenced","sentences","sentenced","to","what","who"),
     HV3("訴追・理由","prosecute","prosecuted","prosecutes","prosecuted","for","what","who"),
+    HV3("再入会・対象","readmit","readmitted","readmits","readmitted","to","what","who"),
+    HV3("処罰・理由","penalize","penalized","penalizes","penalized","for","what","who"),
+    HV3("再免許・用途","relicense","relicensed","relicenses","relicensed","for","what","what"),
+    HV3("再認定・用途","reaccredit","reaccredited","reaccredits","reaccredited","for","what","what"),
 };
 HV_TABLE(compliance)
