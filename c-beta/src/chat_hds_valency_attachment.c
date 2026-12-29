@@ -57,5 +57,13 @@ static const HmValencyRule rules[] = {
     HV3("掛止","hook","hooked","hooks","hooked","to","what","what"),
     HV3("掛金","latch","latched","latches","latched","to","what","what"),
     HV3("接着固定","cement","cemented","cements","cemented","to","what","what"),
+    HV3("継接","splice","spliced","splices","spliced","to","what","what"),
+    HV3("縫合","suture","sutured","sutures","sutured","to","what","what"),
+    HV3("くさび固定","wedge","wedged","wedges","wedged","into","what","what"),
+    HV3("掛止解除","unhook","unhooked","unhooks","unhooked","from","what","what"),
+    HV3("留具解除","unclip","unclipped","unclips","unclipped","from","what","what"),
+    HV3("ボルト解除","unbolt","unbolted","unbolts","unbolted","from","what","what"),
+    HV3("ねじ解除","unscrew","unscrewed","unscrews","unscrewed","from","what","what"),
+    HV3("ピン解除","unpin","unpinned","unpins","unpinned","from","what","what"),
 };
 HV_TABLE(attachment)

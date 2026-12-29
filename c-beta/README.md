@@ -25,6 +25,11 @@ with the Japanese-canonical knowledge fact.
 platform/live-WebRun results for the new revision are not yet measured.
 
 
+
+### Source-role expansion — 2026-12-29 16:24 JST
+
+The previous two commits were fast-forwarded to main after successful [C17 verification](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/52464104667) (Windows 161/161, Linux and sanitizer valency 333/333 and dialogue 2279/2279) and [live WebRun](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/52464104638). The configured-endpoint optional step was skipped. This candidate extends four existing registered providers (attachment/removal, evaluation/classification, institution/communication, journey/flow) with 32 independently defined lexical frames / 64 tense-specific rules and 92 new independent cases including ordinary entry, explicit negation, modal non-assertion, and contradictory evidence. Source roles and accepted proof remain separate from inferred consequences. No changes to the decision core, frozen versions, benchmark data or scorers. Native and live verification of this new candidate is pending; local checkout remains unavailable due to DNS. BETA_COMPLETE=false.
+
 ### Follow-up candidate — 2026-12-29 JST
 
 Extend attachment and evaluation with 12 additional lexical frames (24 tense-specific definitions) and 37 independent test cases, including ordinary entry and exact role correction. The prior candidate `ecddedb` failed its ordinary-entry notification case on Windows, Linux and sanitizer CI: the returned span contained both recipient and notified content. Institution frames now participate in the existing source-bound correction and conflict checks. The original failing assertion is retained. No decision-core or scorer changes. This is a verification-branch candidate; native and live CI results are pending, not claimed passed. Local checkout was unavailable due to DNS resolution failure.

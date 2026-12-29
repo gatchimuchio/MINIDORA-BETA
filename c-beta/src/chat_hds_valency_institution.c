@@ -37,5 +37,13 @@ static const HmValencyRule rules[]={
     HV3("組織・notify・notified","notify","notified","notifies","notified","of","what","who"),
     HV3("組織・reimburse・reimbursed","reimburse","reimbursed","reimburses","reimbursed","for","what","who"),
     HV3("組織・compensate・compensated","compensate","compensated","compensates","compensated","for","what","who"),
+    HV3("想起促進・内容","remind","reminded","reminds","reminded","of","what","who"),
+    HV3("説明・話題","brief","briefed","briefs","briefed","on","what","who"),
+    HV3("通知・内容","apprise","apprised","apprises","apprised","of","what","who"),
+    HV3("紹介・対象","acquaint","acquainted","acquaints","acquainted","with","what","who"),
+    HV3("降格・役職","demote","demoted","demotes","demoted","to","what","who"),
+    HV3("召喚・行事","summon","summoned","summons","summoned","to","what","who"),
+    HV3("派遣・行先","dispatch","dispatched","dispatches","dispatched","to","where","who"),
+    HV3("避難・起点","evacuate","evacuated","evacuates","evacuated","from","where","who"),
 };
 HV_TABLE(institution)
