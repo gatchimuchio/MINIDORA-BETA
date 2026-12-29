@@ -100,5 +100,9 @@ static const HmValencyRule rules[] = {
     HV3("結索解除","unlash","unlashed","unlashes","unlashed","from","what","what"),
     HV3("紐解除","unlace","unlaced","unlaces","unlaced","from","what","what"),
     HV3("縫付・支持体","sew","sewed","sews","sewn","to","what","what"),
+    HV3("仮留・接続先","tack","tacked","tacks","tacked","to","what","what"),
+    HV3("組合・相手","dovetail","dovetailed","dovetails","dovetailed","with","what","what"),
+    HV3("縫付・接続面","stitch","stitched","stitches","stitched","onto","what","what"),
+    HV3("帯固定・接続面","strap","strapped","straps","strapped","onto","what","what"),
 };
 HV_TABLE(attachment)
