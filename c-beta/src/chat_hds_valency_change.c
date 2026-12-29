@@ -71,5 +71,13 @@ static const HmValencyRule rules[]={
     HV3("再成形・結果","reshape","reshaped","reshapes","reshaped","into","what","what"),
     HV3("再配置・結果","reorganize","reorganized","reorganizes","reorganized","into","what","what"),
     HV3("再書式・結果","reformat","reformatted","reformats","reformatted","into","what","what"),
+    HV3("微粉砕・結果","pulverize","pulverized","pulverizes","pulverized","into","what","what"),
+    HV3("造粒・結果","granulate","granulated","granulates","granulated","into","what","what"),
+    HV3("液化・結果","liquefy","liquefied","liquefies","liquefied","into","what","what"),
+    HV3("固化・結果","solidify","solidified","solidifies","solidified","into","what","what"),
+    HV3("結晶化・結果","crystallize","crystallized","crystallizes","crystallized","into","what","what"),
+    HV3("乳化・結果","emulsify","emulsified","emulsifies","emulsified","into","what","what"),
+    HV3("平坦化・結果","flatten","flattened","flattens","flattened","into","what","what"),
+    HV3("焼成・結果","bake","baked","bakes","baked","into","what","what"),
 };
 HV_TABLE(change)

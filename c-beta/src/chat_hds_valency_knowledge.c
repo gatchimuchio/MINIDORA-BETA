@@ -69,5 +69,13 @@ static const HmValencyRule rules[]={
     HV3("再構成・出所","recreate","recreated","recreates","recreated","from","what","what"),
     HV3("再定式化・根拠","reformulate","reformulated","reformulates","reformulated","from","what","what"),
     HV3("再導出・根拠","rederive","rederived","rederives","rederived","from","what","what"),
+    HV3("抜粋・出所","excerpt","excerpted","excerpts","excerpted","from","what","what"),
+    HV3("翻案・出所","adapt","adapted","adapts","adapted","from","what","what"),
+    HV3("電子化・出所","digitize","digitized","digitizes","digitized","from","what","what"),
+    HV3("再印刷・出所","reprint","reprinted","reprints","reprinted","from","what","what"),
+    HV3("符号変換・出所","transcode","transcoded","transcodes","transcoded","from","what","what"),
+    HV3("再組立・根拠","reassemble","reassembled","reassembles","reassembled","from","what","what"),
+    HV3("復元・出所","restore","restored","restores","restored","from","what","what"),
+    HV3("抽出要約・根拠","distill","distilled","distills","distilled","from","what","what"),
 };
 HV_TABLE(knowledge)
