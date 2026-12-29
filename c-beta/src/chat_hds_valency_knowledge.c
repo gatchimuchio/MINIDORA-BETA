@@ -51,5 +51,11 @@ static const HmValencyRule rules[]={
     HV3("要約英・根拠","summarise","summarised","summarises","summarised","from","what","what"),
     HV3("判読・根拠","decipher","deciphered","deciphers","deciphered","from","what","what"),
     HV3("復旧・根拠","recover","recovered","recovers","recovered","from","what","what"),
+    HV3("追跡復元・根拠","retrace","retraced","retraces","retraced","from","what","what"),
+    HV3("補間・根拠","interpolate","interpolated","interpolates","interpolated","from","what","what"),
+    HV3("再演算・根拠","recompute","recomputed","recomputes","recomputed","from","what","what"),
+    HV3("三角測量・根拠","triangulate","triangulated","triangulates","triangulated","from","what","what"),
+    HV3("列挙・根拠","enumerate","enumerated","enumerates","enumerated","from","what","what"),
+    HV3("朗読・根拠","recite","recited","recites","recited","from","what","what"),
 };
 HV_TABLE(knowledge)

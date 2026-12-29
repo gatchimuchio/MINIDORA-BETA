@@ -53,5 +53,11 @@ static const HmValencyRule rules[]={
     HV3("圧縮成形・結果","press","pressed","presses","pressed","into","what","what"),
     HV3("細断・結果","shred","shredded","shreds","shredded","into","what","what"),
     HV3("刻断・結果","chop","chopped","chops","chopped","into","what","what"),
+    HV3("角切・結果","dice","diced","dices","diced","into","what","what"),
+    HV3("微塵切・結果","mince","minced","minces","minced","into","what","what"),
+    HV3("薄切・結果","slice","sliced","slices","sliced","into","what","what"),
+    HV3("鋸断・結果","saw","sawed","saws","sawn","into","what","what"),
+    HV3("押出・結果","extrude","extruded","extrudes","extruded","into","what","what"),
+    HV3("鋳造・結果","cast","cast","casts","cast","into","what","what"),
 };
 HV_TABLE(change)

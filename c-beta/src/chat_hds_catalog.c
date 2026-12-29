@@ -410,8 +410,9 @@ bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question
  * marker explicitly requests only one. Correct only when (1) the whole
  * source has a unique valency projection, (2) a new-domain frame binds the
  * marked requested role, and (3) the old answer is the literal composition
- * of that role and another role in the same proof. This never substitutes
- * an arbitrary different candidate or changes an already-correct role. */
+ * of that role and another role in the same proof, or a strict literal
+ * prefix of the requested role alone. This never substitutes an arbitrary
+ * different candidate or changes an already-correct role. */
 static bool hv_role_marked(const EpTokens *q,const char *marker,const char *type){
     if(!type||!marker||q->n<3)return false;
     const bool front=ep_eq(q,0,marker)&&
@@ -447,6 +448,32 @@ static bool hv_two_roles_in_old(const EpTokens *source,const HcMatch *sm,
     return false;
 }
 
+/* A compatibility extractor may stop at a modifier or the first noun.
+ * Repair only a strict source-token prefix of the independently bound
+ * requested role. Reject a prefix that is also a different complete
+ * participant; that is a role ambiguity, not a demonstrated truncation. */
+static bool hv_truncated_role(const EpTokens *source,const HcMatch *sm,
+                              unsigned ask,const EpTokens *prior,const char *old,
+                              bool *failed){
+    EpRange r=sm->role[ask];
+    if(!prior->n||prior->n>=r.z-r.a)return false;
+    EpSpan prefix={source->w[r.a].raw.a,source->w[r.a+prior->n-1].raw.z};
+    char *value=hc_span(prefix);
+    if(!value){*failed=true;return false;}
+    bool same=hm_same(value,old);
+    free(value);
+    if(!same)return false;
+    for(unsigned other=0;other<4;other++){
+        if(other==ask||!(sm->bound&(1u<<other)))continue;
+        value=hc_value(source,sm,other);
+        if(!value){*failed=true;return false;}
+        same=hm_same(value,old);
+        free(value);
+        if(same)return false;
+    }
+    return true;
+}
+
 bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*question,
                                   const char*old,Evidence*out){
     if(!k||!body||!question||!old||!out||out->n)return false;
@@ -454,14 +481,13 @@ bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*q
        strlen(old)>CHAT_TEXT_MAX)return true;
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
     EpTokens prior=ep_tokens((EpSpan){old,old+strlen(old)});
-    if(q.bad||q.n<3||q.n>HC_PATTERN_MAX||prior.bad||prior.n<3)return true;
+    if(q.bad||q.n<3||q.n>HC_PATTERN_MAX||prior.bad||!prior.n)return true;
     const char *marker=NULL;
     if(ep_prep(q.w[0].k)&&EP_IS(q.w[1].k,"what","who","whom","where","when","how","why"))marker=q.w[0].k;
     else if(EP_IS(q.w[0].k,"what","who","whom","where","when","how","why")&&ep_prep(q.w[q.n-1].k))marker=q.w[q.n-1].k;
     if(!marker)return true;
     bool marker_present=false;
     for(size_t i=0;i<prior.n;i++)if(ep_eq(&prior,i,marker))marker_present=true;
-    if(!marker_present)return true;
     HmGraph graph={.body=body};Evidence candidate={0};bool polar=false;
     bool ok=hm_valency_project(k,&graph,question,&candidate,&polar);
     if(!ok||polar||candidate.n!=1||hm_same(candidate.e[0].value,old)||
@@ -495,7 +521,10 @@ bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*q
                         if(!value){failed=true;break;}
                         const bool same=hm_same(value,candidate.e[0].value);
                         free(value);
-                        if(same)corrected=hv_two_roles_in_old(&source,&sm,r,ask,old,&failed);
+                        if(same&&marker_present&&prior.n>=3)
+                            corrected=hv_two_roles_in_old(&source,&sm,r,ask,old,&failed);
+                        if(same&&!corrected&&!failed&&!marker_present)
+                            corrected=hv_truncated_role(&source,&sm,ask,&prior,old,&failed);
                     }
                 }
             }
