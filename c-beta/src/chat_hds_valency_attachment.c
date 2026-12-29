@@ -84,5 +84,9 @@ static const HmValencyRule rules[] = {
     HV3("離脱・起点","dislodge","dislodged","dislodges","dislodged","from","what","what"),
     HV3("こじ開け・起点","pry","pried","pries","pried","from","what","what"),
     HV3("封入・媒体","encapsulate","encapsulated","encapsulates","encapsulated","in","what","what"),
+    HV3("接合移植","graft","grafted","grafts","grafted","to","what","what"),
+    HV3("再取付","reattach","reattached","reattaches","reattached","to","what","what"),
+    HV3("固定解除","unclamp","unclamped","unclamps","unclamped","from","what","what"),
+    HV3("通線解除","unthread","unthreaded","unthreads","unthreaded","from","what","what"),
 };
 HV_TABLE(attachment)

@@ -186,6 +186,22 @@ static const Case attachment[] = {
     ABSENT("Iona attaches the panels to the shelves. The panels are not attached to the shelves by Iona.", "What does Iona attach the panels to?"),
     ABSENT("Iona attaches the panel to the shelf. The panel is not attached by Iona to the shelf.", "What does Iona attach the panel to?"),
     POLAR("The panel was not attached by Iona to the shelf.", "Did Iona attach the panel to the shelf?", "反証"),
+    WH("Mina grafted the branch to the stock.", "What did Mina graft the branch to?", "the stock"),
+    WH("Mina grafts the branch to the stock.", "What does Mina graft the branch to?", "the stock"),
+    WH("Mina grafted the branch to the stock.", "What did Mina graft to the stock?", "the branch"),
+    ABSENT("Mina grafted the branch to the stock. Mina did not graft the branch to the stock.", "What did Mina graft the branch to?"),
+    WH("Soren reattached the cover to the housing.", "What did Soren reattach the cover to?", "the housing"),
+    WH("Soren reattaches the cover to the housing.", "What does Soren reattach the cover to?", "the housing"),
+    WH("Soren reattached the cover to the housing.", "What did Soren reattach to the housing?", "the cover"),
+    ABSENT("Soren reattached the cover to the housing. Soren did not reattach the cover to the housing.", "What did Soren reattach the cover to?"),
+    WH("Talia unclamped the sheet from the bench.", "What did Talia unclamp the sheet from?", "the bench"),
+    WH("Talia unclamps the sheet from the bench.", "What does Talia unclamp the sheet from?", "the bench"),
+    WH("Talia unclamped the sheet from the bench.", "What did Talia unclamp from the bench?", "the sheet"),
+    ABSENT("Talia unclamped the sheet from the bench. Talia did not unclamp the sheet from the bench.", "What did Talia unclamp the sheet from?"),
+    WH("Ravi unthreaded the cord from the eyelet.", "What did Ravi unthread the cord from?", "the eyelet"),
+    WH("Ravi unthreads the cord from the eyelet.", "What does Ravi unthread the cord from?", "the eyelet"),
+    WH("Ravi unthreaded the cord from the eyelet.", "What did Ravi unthread from the eyelet?", "the cord"),
+    ABSENT("Ravi unthreaded the cord from the eyelet. Ravi did not unthread the cord from the eyelet.", "What did Ravi unthread the cord from?"),
 };
 
 static const Case evaluation[] = {
@@ -335,6 +351,22 @@ static const Case evaluation[] = {
     WH("Oren collates the records by date.", "What does Oren collate the records by?", "date"),
     WH("Oren collated the records by date.", "What did Oren collate by date?", "the records"),
     ABSENT("Oren collated the records by date. Oren did not collate the records by date.", "What did Oren collate the records by?"),
+    WH("Mina compared the draft with the original.", "What did Mina compare the draft with?", "the original"),
+    WH("Mina compares the draft with the original.", "What does Mina compare the draft with?", "the original"),
+    WH("Mina compared the draft with the original.", "What did Mina compare with the original?", "the draft"),
+    ABSENT("Mina compared the draft with the original. Mina did not compare the draft with the original.", "What did Mina compare the draft with?"),
+    WH("Soren correlated the readings with the temperature.", "What did Soren correlate the readings with?", "the temperature"),
+    WH("Soren correlates the readings with the temperature.", "What does Soren correlate the readings with?", "the temperature"),
+    WH("Soren correlated the readings with the temperature.", "What did Soren correlate with the temperature?", "the readings"),
+    ABSENT("Soren correlated the readings with the temperature. Soren did not correlate the readings with the temperature.", "What did Soren correlate the readings with?"),
+    WH("Talia alphabetised the names by surname.", "What did Talia alphabetise the names by?", "surname"),
+    WH("Talia alphabetises the names by surname.", "What does Talia alphabetise the names by?", "surname"),
+    WH("Talia alphabetised the names by surname.", "What did Talia alphabetise by surname?", "the names"),
+    ABSENT("Talia alphabetised the names by surname. Talia did not alphabetise the names by surname.", "What did Talia alphabetise the names by?"),
+    WH("Ravi recategorised the entry as a receipt.", "What did Ravi recategorise the entry as?", "a receipt"),
+    WH("Ravi recategorises the entry as a receipt.", "What does Ravi recategorise the entry as?", "a receipt"),
+    WH("Ravi recategorised the entry as a receipt.", "What did Ravi recategorise as a receipt?", "the entry"),
+    ABSENT("Ravi recategorised the entry as a receipt. Ravi did not recategorise the entry as a receipt.", "What did Ravi recategorise the entry as?"),
 };
 
 static const Case compliance[] = {
@@ -837,6 +869,10 @@ static const ChatCase chats[] = {
     {ABSENT("Nela exonerated Tavi of the allegation. Nela did not exonerate Tavi of the allegation.", "What did Nela exonerate Tavi of?"), NULL, true},
     {WH("The water drained from the basin into the pipe.", "Where did The water drain from the basin into?", "the pipe"), "into", false},
     {ABSENT("The water drained from the basin into the pipe. The water did not drain from the basin into the pipe.", "Where did The water drain from the basin into?"), NULL, true},
+    {WH("Mina grafted the branch to the stock.", "What did Mina graft the branch to?", "the stock"), "to", false},
+    {ABSENT("Mina grafted the branch to the stock. Mina did not graft the branch to the stock.", "What did Mina graft the branch to?"), NULL, true},
+    {WH("Mina compared the draft with the original.", "What did Mina compare the draft with?", "the original"), "with", false},
+    {ABSENT("Mina compared the draft with the original. Mina did not compare the draft with the original.", "What did Mina compare the draft with?"), NULL, true},
 };
 
 static bool same_answer(const ChatCase *c, const char *answer)

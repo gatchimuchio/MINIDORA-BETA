@@ -79,5 +79,9 @@ static const HmValencyRule rules[] = {
     HV3("分離解釈","divorce","divorced","divorces","divorced","from","what","what"),
     HV3("整列・文字基準","alphabetize","alphabetized","alphabetizes","alphabetized","by","what","what"),
     HV3("照合整理","collate","collated","collates","collated","by","what","what"),
+    HV3("比較・比較相手","compare","compared","compares","compared","with","what","what"),
+    HV3("相関・比較相手","correlate","correlated","correlates","correlated","with","what","what"),
+    HV3("整列英・基準","alphabetise","alphabetised","alphabetises","alphabetised","by","what","what"),
+    HV3("再分類英・区分","recategorise","recategorised","recategorises","recategorised","as","what","what"),
 };
 HV_TABLE(evaluation)

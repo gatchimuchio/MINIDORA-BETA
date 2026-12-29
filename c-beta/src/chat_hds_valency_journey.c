@@ -70,9 +70,9 @@ static const HmValencyRule rules[] = {
     HVI("忍歩","creep","crept","creeps","from","to","where","where"),
     HVI("急降下","swoop","swooped","swoops","from","to","where","where"),
     HVI("急移動","dart","darted","darts","from","to","where","where"),
-    HVI("排流経路","drain","drained","drains","from","into","where"),
-    HVI("浸出経路","ooze","oozed","oozes","from","into","where"),
-    HVI("流動経路","stream","streamed","streams","from","to","where"),
-    HVI("噴流経路","gush","gushed","gushes","from","into","where"),
+    HVI("排流経路","drain","drained","drains","from","into","where","where"),
+    HVI("浸出経路","ooze","oozed","oozes","from","into","where","where"),
+    HVI("流動経路","stream","streamed","streams","from","to","where","where"),
+    HVI("噴流経路","gush","gushed","gushes","from","into","where","where"),
 };
 HV_TABLE(journey)
