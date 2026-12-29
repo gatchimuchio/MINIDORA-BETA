@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "../src/chat_internal.h"
+#include <assert.h>
+typedef bool (*Provider)(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_growth_ratio(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_growth_partwhole(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_raw_proof_valid(const char*,const Evidence*);
+typedef struct {unsigned provider;const char*body,*question,*expected;} Case;
+static const Case cases[]={
+ {0,"Reva collected 30 shells. Nalin collected 12 shells.","How many times as many shells did Reva collect as Nalin?","2.5"},
+ {0,"Reva collected 30 shells. Nalin collected 12 shells.","What percentage more shells did Reva collect than Nalin?","150%"},
+ {0,"Reva collected 30 shells. Nalin collected 12 shells.","What percentage fewer shells did Nalin collect than Reva?","60%"},
+ {0,"Reva collected 30 shells. Nalin collected 12 shells.","What percent more shells did Reva collect than Nalin did?","150%"},
+ {0,"Reva collected three shells. Nalin collected two shells.","How many times as many shells did Reva collect as Nalin?","1.5"},
+ {0,"Reva collected one shell. Nalin collected three shells.","How many times as many shells did Reva collect as Nalin?","1/3"},
+ {0,"Reva collected 1 shell. Nalin collected 3 shells.","How many times as many shells did Reva collect as Nalin?","1/3"},
+ {0,"Reva collected 1,200 shells. Nalin collected 800 shells.","What percentage more shells did Reva collect than Nalin?","50%"},
+ {0,"Reva collected one hundred and twenty shells. Nalin collected eighty shells.","What percentage more shells did Reva collect than Nalin?","50%"},
+ {0,"Reva collects forty shells. Nalin collects twenty shells.","How many times as many shells does Reva collect as Nalin?","2"},
+ {0,"The divers collect 40 shells. The hikers collect 20 shells.","How many times as many shells do the divers collect as the hikers?","2"},
+ {0,"Reva collected 12 blue shells. Nalin collected 6 blue shells.","How many times as many blue shells did Reva collect as Nalin?","2"},
+ {0,"Reva collected 12 shells. Nalin collected 12 shells.","What percentage fewer shells did Reva collect than Nalin?","0%"},
+ {0,"Reva collected 0 shells. Nalin collected 12 shells.","What percentage fewer shells did Reva collect than Nalin?","100%"},
+ {0,"Reva collected 12 shells. Nalin collected 0 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6 shells.","What percent fewer shells did Reva collect than Nalin?",NULL},
+ {0,"Reva collected 12 blue shells. Nalin collected 6 red shells.","How many times as many blue shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6 stones.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin lost 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collects 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected about 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6 shells. Nalin collected 8 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6 shells. Nalin did not collect 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin might collect 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. \"Nalin collected 6 shells.\"","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. If Nalin collected 6 shells, they would leave.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6.5 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected -6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 1000000000001 shells. Nalin collected 6 shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected 12 shells. Nalin collected 6 shells.","How many times as many shells did Reva collect as Reva?",NULL},
+ {1,"12 of the 30 visitors were adults.","What percentage of the visitors were adults?","40%"},
+ {1,"12 out of 30 visitors were adults.","What percent of the visitors were adults?","40%"},
+ {1,"Of the 30 visitors, 12 were adults.","What percentage of the visitors were adults?","40%"},
+ {1,"Of thirty visitors, twelve were adults.","What fraction of the visitors were adults?","2/5"},
+ {1,"Twelve of thirty visitors were adults.","What proportion of the visitors were adults?","0.4"},
+ {1,"12 of the 30 visitors were adults.","What fraction of visitors were adults?","2/5"},
+ {1,"3 out of 8 boxes are empty.","What percentage of the boxes are empty?","37.5%"},
+ {1,"Of 3 boxes, 1 is empty.","What percentage of boxes are empty?","100/3%"},
+ {1,"Of 3 boxes, 1 was empty.","What percentage of boxes were empty?","100/3%"},
+ {1,"1 of 3 boxes was empty.","What percentage of boxes were empty?","100/3%"},
+ {1,"0 of 20 packages were damaged.","What percent of packages were damaged?","0%"},
+ {1,"20 of 20 packages were damaged.","What percent of packages were damaged?","100%"},
+ {1,"25 of 20 packages were damaged.","What percent of packages were damaged?",NULL},
+ {1,"0 of 0 packages were damaged.","What percent of packages were damaged?",NULL},
+ {1,"Of the 2,000 baskets, 500 were full.","What percentage of the baskets were full?","25%"},
+ {1,"1 of 5 packages was damaged. 2 of 5 packages were damaged.","What percent of packages were damaged?",NULL},
+ {1,"1 of 5 packages was damaged. 1 of 5 parcels was damaged.","What percent of packages were damaged?","20%"},
+ {1,"Approximately 10 of 20 packages were damaged.","What percent of packages were damaged?",NULL},
+ {1,"10 of 20 packages were not damaged.","What percent of packages were damaged?",NULL},
+ {1,"10 of 20 packages might be damaged.","What percent of packages are damaged?",NULL},
+ {1,"Sam claimed that 10 of 20 packages were damaged.","What percent of packages were damaged?",NULL},
+ {1,"10 of 20 packages were damaged.","What percent of packages are damaged?",NULL},
+ {1,"10 of 20 packages were damaged.","What percent of crates were damaged?",NULL},
+ {1,"10 of 20 packages were damaged.","What percent of packages were missing?",NULL},
+ {1,"10 of 20 packages were damaged and three were lost.","What percent of packages were damaged?",NULL},
+ {1,"10 of 20 packages were damaged.","How many packages were damaged?",NULL},
+};
+typedef struct {const char*input,*expected,*proof_a,*proof_b;} RuntimeCase;
+static const RuntimeCase ordinary[]={
+ {"Passage: Reva collected 30 shells. Nalin collected 12 shells.\nQuestion: How many times as many shells did Reva collect as Nalin?","2.5","Reva collected 30 shells","Nalin collected 12 shells"},
+ {"Passage: Reva collected 30 shells. Nalin collected 12 shells.\nQuestion: What percentage more shells did Reva collect than Nalin?","150%","Reva collected 30 shells","Nalin collected 12 shells"},
+ {"Passage: Reva collected 30 shells. Nalin collected 12 shells.\nQuestion: What percentage fewer shells did Nalin collect than Reva?","60%","Reva collected 30 shells","Nalin collected 12 shells"},
+ {"Passage: 12 of the 30 visitors were adults.\nQuestion: What percentage of the visitors were adults?","40%","12 of the 30 visitors were adults",NULL},
+ {"Passage: Of the 30 visitors, 12 were adults.\nQuestion: What fraction of the visitors were adults?","2/5","Of the 30 visitors, 12 were adults",NULL},
+ {"Passage: Reva collected 12 shells. Nalin collected 0 shells.\nQuestion: How many times as many shells did Reva collect as Nalin?",NULL,NULL,NULL},
+ {"Passage: 1 of 5 packages was damaged. 2 of 5 packages were damaged.\nQuestion: What percent of packages were damaged?",NULL,NULL,NULL},
+ {"Passage: Reva collected 12 shells. Nalin collected about 6 shells.\nQuestion: What percentage more shells did Reva collect than Nalin?",NULL,NULL,NULL},
+ {"Passage: 25 of 20 packages were damaged.\nQuestion: What percent of packages were damaged?",NULL,NULL,NULL},
+ {"Passage: Reva collected 12 shells. Nalin collected 6 stones.\nQuestion: What percentage more shells did Reva collect than Nalin?",NULL,NULL,NULL}
+};
+int main(void){
+    MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+    MdChat*c=md_chat_open(&config);assert(c);
+    static const Provider providers[]={reading_growth_ratio,reading_growth_partwhole};
+    size_t passed=0;ReadIndex index={0};
+    for(size_t j=0;j<sizeof cases/sizeof *cases;j++){
+        const Case*t=cases+j;Evidence e={0};bool polar=false;
+        bool ok=providers[t->provider](&c->knowledge,t->body,&index,t->question,&e,&polar);
+        bool good=ok&&!polar&&(t->expected?e.n==1&&chat_equal(e.e[0].value,t->expected)&&reading_raw_proof_valid(t->body,&e):!e.n);
+        if(!good)fprintf(stderr,"FAIL numeric %zu: %s -> [%s], expected [%s]\n",j+1,t->question,e.n?e.e[0].value:"none",t->expected?t->expected:"none");
+        passed+=good;evidence_free(&e);
+    }
+    size_t n=sizeof cases/sizeof *cases;
+    printf("Growth numeric providers: %zu/%zu\n",passed,n);
+    size_t ordinary_passed=0;size_t count=sizeof ordinary/sizeof *ordinary;
+    for(size_t j=0;j<count;j++){
+        const RuntimeCase*t=ordinary+j;MdChatReply r={0};
+        bool ok=md_chat_turn(c,t->input,&r),proof=false;
+        if(t->expected){
+            const ResultSet*source=&c->reading_index.accepted;
+            for(size_t z=0;z<source->n;z++){
+                const ResultItem*x=source->items+z;
+                if(x->kind==RESULT_SOURCE_ANSWER&&x->supplied&&x->value&&x->document&&
+                   chat_equal(x->value,t->expected)&&strstr(x->document,t->proof_a)&&
+                   (!t->proof_b||strstr(x->document,t->proof_b)))proof=true;
+            }
+        }
+        bool good=ok&&r.decision_actions&&!r.web_searches&&
+            (t->expected?r.resolved&&r.text&&chat_equal(r.text,t->expected)&&proof:!r.resolved);
+        if(!good)fprintf(stderr,"FAIL ordinary numeric %zu: %s => %s (proof=%d)\n",j+1,t->input,r.text?r.text:"none",proof);
+        ordinary_passed+=good;md_chat_reply_free(&r);
+    }
+    printf("Growth numeric ordinary entry: %zu/%zu\n",ordinary_passed,count);
+    md_chat_close(c);return passed==n&&ordinary_passed==count?0:1;
+}

@@ -1,0 +1,55 @@
+{
+  "base": "a1f7554320ce5a79fc06d25b9d1af97c04f32986",
+  "date_jst": "2026-12-29",
+  "scope": "c-beta active construction",
+  "environment": {
+    "platform": "Linux x86_64",
+    "compiler": "GCC 14.2.0",
+    "standard": "C17",
+    "web": false
+  },
+  "construction": {
+    "new_capability_providers": 12,
+    "new_dispatch_modules": 1,
+    "new_lexical_frames": 123,
+    "new_tense_specific_definitions": 246,
+    "source_and_header_lines_added": 1805,
+    "source_and_header_lines_removed": 16,
+    "test_lines_added": 968
+  },
+  "verification": {
+    "command": "make -j8 WEB=0 test",
+    "exit_code": 0,
+    "test_programs": 161,
+    "existing_chat_dialogue_turns_passed": 2279,
+    "local_full_log_sha256": "81b0f45100e62e31864590d7e4100c94eeaa5db0e11b6c219413964d5b9aa13e",
+    "added_assertions": {
+      "numeric_source": 56,
+      "numeric_ordinary": 10,
+      "valency_and_corrections": 234,
+      "semantic_source": 88,
+      "semantic_applicability": 66,
+      "semantic_ordinary": 19,
+      "reciprocal_and_pair_context": 105,
+      "total_passed": 578,
+      "total": 578
+    }
+  },
+  "observed_baseline_defect": {
+    "expected": "electrical equipment",
+    "baseline": "machine",
+    "action": "align generator and motor English classification with existing Japanese-canonical fact; existing regression expectation unchanged"
+  },
+  "preserved": {
+    "decision_core": true,
+    "frozen_c_python_rust": true,
+    "benchmark_dataset_and_scorer": true
+  },
+  "scope_limits": {
+    "official_oracle_measurements": "pending",
+    "windows_and_sanitizer_ci": "pending",
+    "live_webrun": "not run locally; pending existing CI",
+    "unrestricted_language_comprehension": "not established",
+    "BETA_COMPLETE": false
+  }
+}

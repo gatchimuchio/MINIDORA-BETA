@@ -8,6 +8,22 @@ This independent successor starts from the original Python Beta 1 at
 the exact dependency declared by nano-dora. The legacy `c/`, Python, and Rust
 implementations remain unchanged.
 
+## Current construction — 2026-12-29 JST
+
+Twelve new C17 capability providers extend explicit source correspondence,
+exception and ordering semantics, reciprocal and pair-context reference,
+relative and part/whole calculation, and four additional lexical-role
+domains (123 lexical frames / 246 tense-specific definitions). All are
+connected to the ordinary document-reading route and submit evidence to
+the existing HDS decision authority. An explicit source/request coordinate
+must not fall back to an incompatible generic reading when its operation is
+unresolved. The previous English generator/motor classification is aligned
+with the Japanese-canonical knowledge fact.
+
+[Local construction evidence](evidence/cbeta-growth-20261229/local.json) ·
+[System completion ledger](SYSTEM_COMPLETION.md). Official fixed-oracle and
+platform/live-WebRun results for the new revision are not yet measured.
+
 ## Requirement
 
 Build a general-purpose, natural-language-only conversational AI in C,

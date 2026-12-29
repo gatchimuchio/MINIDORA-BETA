@@ -1,0 +1,435 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "../src/chat_hds_valency.h"
+
+typedef struct {
+    const char *body, *question, *answer, *proof;
+    bool polar;
+} Case;
+
+/* Each expected span is written independently of the frame catalogue.
+ * These are invented source assertions, not fact records or benchmark cases. */
+#define WH(B,Q,A) {B,Q,A,B,false}
+#define SOURCE(B,Q,A,P) {B,Q,A,P,false}
+#define POLAR(B,Q,A) {B,Q,A,B,true}
+#define ABSENT(B,Q) {B,Q,NULL,NULL,false}
+
+static const Case attachment[] = {
+    WH("Iona attached the panel to the shelf.", "What did Iona attach the panel to?", "the shelf"),
+    WH("Iona attached the panel to the shelf.", "What did Iona attach to the shelf?", "the panel"),
+    WH("Iona attached the panel to the shelf.", "Who attached the panel to the shelf?", "Iona"),
+    WH("Iona attached the panel to the shelf.", "To what did Iona attach the panel?", "the shelf"),
+    WH("The panel was attached to the shelf by Iona.", "What did Iona attach the panel to?", "the shelf"),
+    WH("The panel was attached by Iona to the shelf.", "What was attached to the shelf by Iona?", "The panel"),
+    WH("The boxes were fastened to the pallet by Rina.", "What did Rina fasten to the pallet?", "The boxes"),
+    WH("Garen fixes the hinge to the lid.", "What does Garen fix the hinge to?", "the lid"),
+    WH("Ada joined the flange to the pipe.", "What did Ada join the flange to?", "the pipe"),
+    WH("Tomas linked the rods to the supports.", "What did Tomas link to the supports?", "the rods"),
+    WH("Evan coupled the motor to the pump.", "What did Evan couple the motor to?", "the pump"),
+    WH("Nira connected the cable to the terminal.", "What did Nira connect to the terminal?", "the cable"),
+    WH("Maro screwed the bracket to the board.", "What did Maro screw the bracket to?", "the board"),
+    WH("The workers bolt the base to the floor.", "What do the workers bolt the base to?", "the floor"),
+    WH("Kito welded the flange to the pipe.", "What did Kito weld the flange to?", "the pipe"),
+    WH("Lora brazed the plate to the frame.", "What did Lora braze to the frame?", "the plate"),
+    WH("Arin soldered the lead to the pad.", "What did Arin solder the lead to?", "the pad"),
+    WH("The cups were clamped to the table by Olin.", "What did Olin clamp to the table?", "The cups"),
+    WH("Mira tapes the label to the carton.", "What does Mira tape to the carton?", "the label"),
+    WH("Rina adhered the foil to the panel.", "What did Rina adhere the foil to?", "the panel"),
+    WH("Durin glued the tile to the board.", "What did Durin glue to the board?", "the tile"),
+    WH("Ida pinned the note to the curtain.", "What did Ida pin the note to?", "the curtain"),
+    WH("Tovin nailed the strip to the wall.", "What did Tovin nail to the wall?", "the strip"),
+    WH("Senna stitched the lining to the sleeve.", "What did Senna stitch the lining to?", "the sleeve"),
+    WH("Rul tied the ribbon to the handle.", "What did Rul tie the ribbon to?", "the handle"),
+    WH("The crew moored the boat to the dock.", "What did the crew moor to the dock?", "the boat"),
+    WH("The crew anchored the pontoon to the pier.", "What did the crew anchor the pontoon to?", "the pier"),
+    WH("Mave secured the cover to the housing.", "What did Mave secure to the housing?", "the cover"),
+    WH("Aro suspended the lamp from the ceiling.", "What did Aro suspend the lamp from?", "the ceiling"),
+    WH("Iona hung the lantern from the beam.", "What did Iona hang from the beam?", "the lantern"),
+    WH("Olin unplugged the cord from the outlet.", "What did Olin unplug the cord from?", "the outlet"),
+    WH("Lira disconnects the hose from the valve.", "What does Lira disconnect from the valve?", "the hose"),
+    WH("Yuna unfastened the strap from the buckle.", "What did Yuna unfasten the strap from?", "the buckle"),
+    WH("Kito untied the ribbon from the handle.", "What did Kito untie from the handle?", "the ribbon"),
+    WH("Neris routed the cable through the conduit.", "What did Neris route the cable through?", "the conduit"),
+    WH("Neris routed the cable through the conduit.", "Through what did Neris route the cable?", "the conduit"),
+    WH("Doran threaded the string through the loop.", "What did Doran thread through the loop?", "the string"),
+    WH("Aro channeled runoff through the culvert.", "Where did Aro channel runoff?", "the culvert"),
+    WH("Aro channelled runoff through the culvert.", "Where did Aro channel runoff?", "the culvert"),
+    SOURCE("Neris routed the cable through the conduit. Lira routed the hose through the duct.",
+           "What did Lira route through the duct?", "the hose", "Lira routed the hose through the duct."),
+    POLAR("Rina glued the tile to the board.", "Did Rina glue the tile to the board?", "一致"),
+    POLAR("Rina did not glue the tile to the board.", "Did Rina glue the tile to the board?", "反証"),
+    POLAR("Rina does not glue the tile to the board.", "Does Rina glue the tile to the board?", "反証"),
+    ABSENT("Rina did not glue the tile to the board.", "What did Rina glue the tile to?"),
+    ABSENT("Rina might glue the tile to the board.", "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board.", "What does Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board.", "What did Rina glue the shelf to?"),
+    ABSENT("Rina glued the tile to the board.", "What did Rina glue the board to?"),
+    ABSENT("Rina glued the tile to the board.", "What did Rina glue the tile with?"),
+    ABSENT("Rina glued the tile to the board. Rina glued the tile to the wall.", "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board. Rina did not glue the tile to the board.", "Did Rina glue the tile to the board?"),
+    ABSENT("Rina glued the tile to the board. Rina did not glue the tile to the board.", "What did Rina glue the tile to?"),
+    ABSENT("Rina did not glue the tile to the board. Rina glued the tile to the board.", "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board. Rina didn't glue the tile to the board.",
+           "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board. Rina didn’t glue the tile to the board.",
+           "What did Rina glue the tile to?"),
+    SOURCE("Rina glued the tile to the board. Rina did not glue the tile to the wall.",
+           "What did Rina glue the tile to?", "the board", "Rina glued the tile to the board."),
+    ABSENT("If Rina glued the tile to the board.", "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile.", "What did Rina glue the tile to?"),
+    ABSENT("Rina glued the tile to the board or the wall.", "What did Rina glue the tile to?"),
+};
+
+static const Case evaluation[] = {
+    WH("Iona compared the two designs to the reference.", "What did Iona compare the two designs to?", "the reference"),
+    WH("Tovin contrasted the draft with the revision.", "What did Tovin contrast with the revision?", "the draft"),
+    WH("Kito distinguished the green sample from the blue sample.", "What did Kito distinguish the green sample from?", "the blue sample"),
+    WH("Ida differentiates the circles from the ellipses.", "What does Ida differentiate from the ellipses?", "the circles"),
+    WH("Rina discriminated the signal from the noise.", "What did Rina discriminate the signal from?", "the noise"),
+    WH("Maro related the observation to the hypothesis.", "What did Maro relate to the hypothesis?", "the observation"),
+    WH("Olin correlated the readings to the measurements.", "What did Olin correlate the readings to?", "the measurements"),
+    WH("Nira equated the mark with the code.", "What did Nira equate the mark with?", "the code"),
+    WH("Lora confused the serial number with the batch number.", "What did Lora confuse the serial number with?", "the batch number"),
+    WH("Arin mistook the reflection for a doorway.", "What did Arin mistake the reflection for?", "a doorway"),
+    WH("Evan prefers paper to plastic.", "What does Evan prefer paper to?", "plastic"),
+    WH("Evan preferred paper over plastic.", "What did Evan prefer over plastic?", "paper"),
+    WH("Evan preferred paper over plastic.", "Over what did Evan prefer paper?", "plastic"),
+    WH("The planners prioritize maintenance over expansion.", "What do the planners prioritize over expansion?", "maintenance"),
+    WH("The planners prioritise maintenance over expansion.", "What do the planners prioritise maintenance over?", "expansion"),
+    WH("Neris benchmarked the prototype against the baseline.", "What did Neris benchmark the prototype against?", "the baseline"),
+    WH("Neris benchmarked the prototype against the baseline.", "Against what did Neris benchmark the prototype?", "the baseline"),
+    WH("Doran checked the manifest against the receipt.", "What did Doran check against the receipt?", "the manifest"),
+    WH("Senna verified the readings against the standard.", "What did Senna verify the readings against?", "the standard"),
+    WH("Rul validated the model against the records.", "What did Rul validate against the records?", "the model"),
+    WH("Yuna tested the assembly against the tolerance.", "What did Yuna test the assembly against?", "the tolerance"),
+    WH("Durin matched the sample against the control.", "What did Durin match against the control?", "the sample"),
+    WH("Iona calibrated the instrument against the reference.", "What did Iona calibrate the instrument against?", "the reference"),
+    WH("Kito normalized the values against the baseline.", "What did Kito normalize against the baseline?", "the values"),
+    WH("Rina scaled the observations against the reference.", "What did Rina scale the observations against?", "the reference"),
+    WH("Garen attributed the discoloration to moisture.", "What did Garen attribute the discoloration to?", "moisture"),
+    WH("Mave ascribed the delay to congestion.", "What did Mave ascribe to congestion?", "the delay"),
+    WH("Lira traced the error to the connector.", "What did Lira trace the error to?", "the connector"),
+    WH("Maro based the estimate on the invoice.", "What did Maro base the estimate on?", "the invoice"),
+    WH("Olin grounded the argument in the records.", "What did Olin ground the argument in?", "the records"),
+    WH("Ida characterized the shape as a cylinder.", "What did Ida characterize the shape as?", "a cylinder"),
+    WH("Ida characterises the sample as a mixture.", "What does Ida characterise the sample as?", "a mixture"),
+    WH("Nira cited the passage as evidence.", "What did Nira cite as evidence?", "the passage"),
+    WH("The reflection was mistaken for a doorway by Arin.", "What did Arin mistake for a doorway?", "The reflection"),
+    WH("The shape was characterized as a cylinder by Ida.", "What did Ida characterize the shape as?", "a cylinder"),
+    POLAR("Lora confused the serial number with the batch number.", "Did Lora confuse the serial number with the batch number?", "一致"),
+    POLAR("Lora did not confuse the serial number with the batch number.", "Did Lora confuse the serial number with the batch number?", "反証"),
+    ABSENT("Lora did not confuse the serial number with the batch number.", "What did Lora confuse the serial number with?"),
+    ABSENT("Lora confused the serial number with the batch number. Lora did not confuse the serial number with the batch number.",
+           "What did Lora confuse the serial number with?"),
+    SOURCE("Lora confused the serial number with the batch number. Lora did not confuse the batch number with the serial number.",
+           "What did Lora confuse the serial number with?", "the batch number", "Lora confused the serial number with the batch number."),
+    ABSENT("Evan preferred paper to plastic.", "What did Evan prefer plastic to?"),
+    ABSENT("Mave ascribed the delay to congestion.", "What did Mave ascribe congestion to?"),
+    ABSENT("Mave might ascribe the delay to congestion.", "What did Mave ascribe the delay to?"),
+    ABSENT("Mave ascribed the delay to congestion.", "Did congestion cause the delay?"),
+    ABSENT("Neris benchmarked the prototype against the baseline.", "Was the prototype better than the baseline?"),
+    ABSENT("Iona preferred paper over plastic. Iona preferred paper over canvas.", "What did Iona prefer paper over?"),
+};
+
+static const Case compliance[] = {
+    WH("Maro registered the patent with the agency.", "Who did Maro register the patent with?", "the agency"),
+    WH("Ida filed the application with the clerk.", "What did Ida file with the clerk?", "the application"),
+    WH("The board licensed the document for publication.", "What did the board license the document for?", "publication"),
+    WH("The board authorized the funds for restoration.", "What did the board authorize for restoration?", "the funds"),
+    WH("The board authorised the funds for renovation.", "What did the board authorise the funds for?", "renovation"),
+    WH("The committee approved the design for construction.", "What did the committee approve the design for?", "construction"),
+    WH("The association qualified Neris for the final.", "Who did the association qualify for the final?", "Neris"),
+    WH("The assessor certified the device for laboratory use.", "What did the assessor certify the device for?", "laboratory use"),
+    WH("The council accredited the workshop for instruction.", "What did the council accredit the workshop for?", "instruction"),
+    WH("The firm contracted Arin for maintenance.", "Who did the firm contract for maintenance?", "Arin"),
+    WH("The manager recruited Iona for the project.", "What did the manager recruit Iona for?", "the project"),
+    WH("The institute trained Lira for fieldwork.", "Who did the institute train for fieldwork?", "Lira"),
+    WH("The committee endorsed Rina for the position.", "What did the committee endorse Rina for?", "the position"),
+    WH("The institute enrolled Garen in the course.", "What did the institute enroll Garen in?", "the course"),
+    WH("The institute enrols Senna in the programme.", "What does the institute enrol Senna in?", "the programme"),
+    WH("The academy admitted Tovin to the programme.", "Who did the academy admit to the programme?", "Tovin"),
+    WH("The school banned Doran from the laboratory.", "What did the school ban Doran from?", "the laboratory"),
+    WH("The stewards barred Kito from the contest.", "What did the stewards bar Kito from?", "the contest"),
+    WH("The group excluded Arin from the panel.", "Who did the group exclude from the panel?", "Arin"),
+    WH("The jury disqualified Rina from the contest.", "What did the jury disqualify Rina from?", "the contest"),
+    WH("The board exempted Iona from the fee.", "What did the board exempt Iona from?", "the fee"),
+    WH("The association expelled Tovin from the league.", "Who did the association expel from the league?", "Tovin"),
+    WH("The firm dismissed Garen for misconduct.", "What did the firm dismiss Garen for?", "misconduct"),
+    WH("The supervisor disciplined Neris for tardiness.", "What did the supervisor discipline Neris for?", "tardiness"),
+    WH("The director reprimanded Yuna for carelessness.", "Who did the director reprimand for carelessness?", "Yuna"),
+    WH("The authority fined Rul for obstruction.", "What did the authority fine Rul for?", "obstruction"),
+    WH("The association sanctioned Durin for misconduct.", "Who did the association sanction for misconduct?", "Durin"),
+    WH("The investigator accused Mave of negligence.", "What did the investigator accuse Mave of?", "negligence"),
+    WH("The investigator accused Mave of negligence.", "Of what did the investigator accuse Mave?", "negligence"),
+    WH("The board removed Iona as secretary.", "What did the board remove Iona as?", "secretary"),
+    WH("The firm dismissed Maro as treasurer.", "What did the firm dismiss Maro as?", "treasurer"),
+    WH("The committee absolved Rina of blame.", "What did the committee absolve Rina of?", "blame"),
+    WH("Neris was qualified for the final by the association.", "What did the association qualify Neris for?", "the final"),
+    POLAR("The board exempted Iona from the fee.", "Did the board exempt Iona from the fee?", "一致"),
+    POLAR("The board did not exempt Iona from the fee.", "Did the board exempt Iona from the fee?", "反証"),
+    ABSENT("The board did not exempt Iona from the fee.", "What did the board exempt Iona from?"),
+    ABSENT("The board might exempt Iona from the fee.", "What did the board exempt Iona from?"),
+    ABSENT("The committee approved the design for construction.", "Did the builders construct the design?"),
+    ABSENT("The group excluded Arin from the panel.", "What did the group exclude the panel from?"),
+    ABSENT("The board exempted Iona from the fee. The board did not exempt Iona from the fee.", "Did the board exempt Iona from the fee?"),
+    ABSENT("The board exempted Iona from the fee. The board did not exempt Iona from the fee.", "What did the board exempt Iona from?"),
+    SOURCE("The board exempted Iona from the fee. The board did not exempt Senna from the fee.",
+           "What did the board exempt Iona from?", "the fee", "The board exempted Iona from the fee."),
+    ABSENT("The board exempted Iona from the fee. The board exempted Iona from the survey.", "What did the board exempt Iona from?"),
+};
+
+static const Case journey[] = {
+    WH("Neris hiked from Alder to Brook.", "Where did Neris hike from Alder to?", "Brook"),
+    WH("Neris hiked from Alder to Brook.", "Where did Neris hike to Brook from?", "Alder"),
+    WH("Neris hiked to Brook from Alder.", "Where did Neris hike from Alder to?", "Brook"),
+    WH("Neris hiked from Alder to Brook.", "Who hiked from Alder to Brook?", "Neris"),
+    WH("Olin cycled from Holt to Vale.", "Where did Olin cycle from?", "Holt"),
+    WH("Yuna journeyed from Ridge to Marsh.", "Where did Yuna journey from Ridge to?", "Marsh"),
+    WH("Evan trekked from Cedar to Oak.", "Where did Evan trek from?", "Cedar"),
+    WH("Iona strolls from Shore to Hill.", "Where does Iona stroll from Shore to?", "Hill"),
+    WH("Rul sprinted from Lane to Gate.", "Where did Rul sprint from Lane to?", "Gate"),
+    WH("Maro wandered from Crest to Lake.", "Where did Maro wander from?", "Crest"),
+    WH("The climbers climb from the valley to the summit.", "Where do the climbers climb from?", "the valley"),
+    WH("Tovin descended from the ridge to the plain.", "Where did Tovin descend from the ridge to?", "the plain"),
+    WH("The balloon drifted from the field to the river.", "Where did the balloon drift from?", "the field"),
+    WH("Mave rowed from the pier to the island.", "Where did Mave row from the pier to?", "the island"),
+    WH("Rina kayaked from Cove to Bay.", "Where did Rina kayak from?", "Cove"),
+    WH("Garen skied from Summit to Chalet.", "Where did Garen ski from Summit to?", "Chalet"),
+    WH("The bird glided from the tree to the roof.", "Where did the bird glide from?", "the tree"),
+    WH("The beetle crawled from the hedge to the bank.", "Where did the beetle crawl from the hedge to?", "the bank"),
+    WH("Senna escaped from the shed to the yard.", "Where did Senna escape from?", "the shed"),
+    WH("Arin retreated from the bluff to the valley.", "Where did Arin retreat from the bluff to?", "the valley"),
+    WH("The team advanced from the camp to the ridge.", "Where did the team advance from?", "the camp"),
+    WH("The rabbit emerged from the tunnel into the field.", "Where did the rabbit emerge from the tunnel into?", "the field"),
+    WH("The liquid spilled from the jar into the basin.", "Where did the liquid spill from?", "the jar"),
+    WH("The liquid spilled from the jar into the basin.", "Into where did the liquid spill from the jar?", "the basin"),
+    WH("The liquid spilt from the jar into the basin.", "Where did the liquid spill from the jar into?", "the basin"),
+    WH("Water leaked from the tank into the trench.", "Where did water leak from?", "the tank"),
+    WH("Nira arrived at Brook from Alder.", "Where did Nira arrive from Alder at?", "Brook"),
+    WH("Lora arrived in Alder from Brook.", "Where did Lora arrive from Brook in?", "Alder"),
+    WH("Tomas departed from Cedar for Marsh.", "Where did Tomas depart from Cedar for?", "Marsh"),
+    WH("Ida left from the pier for the island.", "Where did Ida leave from?", "the pier"),
+    WH("Rina set off from the camp for the ridge.", "Where did Rina set off from the camp for?", "the ridge"),
+    WH("Neris headed from the station for the theater.", "Where did Neris head from?", "the station"),
+    POLAR("Neris hiked from Alder to Brook.", "Did Neris hike from Alder to Brook?", "一致"),
+    POLAR("Neris did not hike from Alder to Brook.", "Did Neris hike from Alder to Brook?", "反証"),
+    ABSENT("Neris did not hike from Alder to Brook.", "Where did Neris hike from Alder to?"),
+    ABSENT("Neris hiked from Alder to Brook.", "Where did Neris hike from Brook to?"),
+    ABSENT("Neris hiked from Alder to Brook.", "Where does Neris hike from Alder to?"),
+    ABSENT("Neris hiked from Alder to Brook. Neris hiked from Alder to Crest.", "Where did Neris hike from Alder to?"),
+    ABSENT("Neris hiked from Alder to Brook. Neris did not hike from Alder to Brook.", "Did Neris hike from Alder to Brook?"),
+    ABSENT("Neris hiked from Alder to Brook. Neris did not hike from Alder to Brook.", "Where did Neris hike from Alder to?"),
+    SOURCE("Neris hiked from Alder to Brook. Neris did not hike from Brook to Alder.",
+           "Where did Neris hike from Alder to?", "Brook", "Neris hiked from Alder to Brook."),
+    WH("The travelers hike from Brook to Alder.", "Where do the travelers hike from Brook to?", "Alder"),
+    WH("The travelers hike from Brook to Alder.", "From where do the travelers hike to Alder?", "Brook"),
+    ABSENT("Neris might hike from Alder to Brook.", "Where did Neris hike from Alder to?"),
+    ABSENT("Neris hiked from Alder.", "Where did Neris hike from Alder to?"),
+    ABSENT("Neris hiked from Alder to dawn.", "Where did Neris hike from Alder to?"),
+    ABSENT("The liquid spilled from the jar into the basin.", "When did the liquid spill from the jar?"),
+    ABSENT("Tomas departed from Cedar for Marsh.", "Did Tomas arrive at Marsh?"),
+};
+
+static size_t run_cases(const Knowledge *k, const Case *cases, size_t n, const char *name)
+{
+    size_t pass = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const Case *t = cases + i;
+        HmGraph source = {.body = t->body};
+        Evidence e = {0};
+        bool polar = false;
+        const bool ok = hm_valency_project(k, &source, t->question, &e, &polar);
+        bool same = ok && (t->answer ?
+            e.n == 1 && t->polar == polar &&
+            !strcmp(e.e[0].value, t->answer) &&
+            !strcmp(e.e[0].document, t->proof) &&
+            !strcmp(e.e[0].version, "hds-valency-catalog-v1") :
+            e.n == 0);
+        if (!same) fprintf(stderr, "%s %zu: %s | %s -> %s (expected %s; proof %s)\n",
+                           name, i, t->body, t->question,
+                           e.n ? e.e[0].value : "(none)", t->answer ? t->answer : "(none)",
+                           e.n ? e.e[0].document : "(none)");
+        pass += same;
+        evidence_free(&e);
+    }
+    printf("%s: %zu/%zu\n", name, pass, n);
+    return pass;
+}
+
+typedef struct {
+    const char *body, *original, *adopted, *follow, *answer;
+} Follow;
+
+static const Follow followups[] = {
+    {"Iona attached the panel to the shelf.", "What did Iona attach to the shelf?",
+     "the panel", "To what?", "the shelf"},
+    {"Neris hiked from Alder to Brook.", "Where did Neris hike from?",
+     "Alder", "To where?", "Brook"},
+    {"Neris hiked from Alder to Brook.", "Where did Neris hike from?",
+     "Alder", "Who?", "Neris"},
+    {"The board exempted Iona from the fee.", "Who did the board exempt from the fee?",
+     "Iona", "From what?", "the fee"},
+    {"Iona attached the panel to the shelf.", "What did Iona attach to the shelf?",
+     "the door", "To what?", NULL},
+    {"Neris hiked from Alder to Brook.", "Where did Neris hike from?",
+     "Alder", "When?", NULL},
+};
+
+static size_t run_followups(const Knowledge *k)
+{
+    size_t pass = 0;
+    for (size_t i = 0; i < sizeof followups / sizeof *followups; ++i) {
+        const Follow *t = followups + i;
+        HmGraph graph = {.body = t->body};
+        Evidence e = {0};
+        const bool ok = hm_valency_followup(k, &graph, t->original, t->adopted, t->body, t->follow, &e);
+        const bool same = ok && (t->answer ?
+            e.n == 1 && !strcmp(e.e[0].value, t->answer) && !strcmp(e.e[0].document, t->body) &&
+            !strcmp(e.e[0].version, "hds-valency-context-v1") : e.n == 0);
+        if (!same) fprintf(stderr, "follow %zu: %s -> %s (expected %s)\n", i, t->follow,
+                           e.n ? e.e[0].value : "(none)", t->answer ? t->answer : "(none)");
+        pass += same;
+        evidence_free(&e);
+    }
+    printf("followups: %zu/%zu\n", pass, sizeof followups / sizeof *followups);
+    return pass;
+}
+
+typedef struct {const char *body,*question,*old,*answer;} Correction;
+static const Correction corrections[] = {
+    {"The investigator accused Mave of negligence.", "Of what did the investigator accuse Mave?", "Mave of negligence", "negligence"},
+    {"The liquid spilled from the jar into the basin.", "Where did the liquid spill from?", "from the jar into the basin", "the jar"},
+    {"The liquid spilled from the jar into the basin.", "Into where did the liquid spill from the jar?", "from the jar into the basin", "the basin"},
+    {"The investigator accused Mave of negligence.", "Of what did the investigator accuse Mave?", "negligence", NULL},
+    {"The liquid spilled from the jar into the basin.", "Where did the liquid spill from?", "from the jar", NULL},
+    {"The liquid spilled from the jar into the basin.", "Where did the liquid spill from?", "from the barrel into the basin", NULL},
+    {"The liquid spilled from the jar into the basin.", "Where did the oil spill from?", "from the jar into the basin", NULL},
+    {"The liquid spilled from the jar into the basin. The liquid did not spill from the jar into the basin.",
+     "Where did the liquid spill from?", "from the jar into the basin", NULL},
+    {"The liquid spilled from the jar into the basin. The liquid spilled from the bottle into the basin.",
+     "Where did the liquid spill from?", "from the jar into the basin", NULL},
+    {"The investigator might accuse Mave of negligence.", "Of what did the investigator accuse Mave?", "Mave of negligence", NULL},
+    {"The investigator accused Mave of negligence.", "What did the investigator accuse?", "Mave of negligence", NULL},
+};
+static size_t run_corrections(const Knowledge *k)
+{
+    size_t pass = 0;
+    for(size_t i=0;i<sizeof corrections/sizeof *corrections;i++){
+        const Correction *t=corrections+i;
+        Evidence e={0};
+        const bool ok=hm_valency_growth_correction(k,t->body,t->question,t->old,&e);
+        const bool same=ok&&(t->answer?
+            e.n==1&&!strcmp(e.e[0].value,t->answer)&&!strcmp(e.e[0].document,t->body):!e.n);
+        if(!same)fprintf(stderr,"correction %zu: %s | %s -> %s (expected %s)\n",i,t->question,t->old,
+                        e.n?e.e[0].value:"(none)",t->answer?t->answer:"(none)");
+        pass+=same;evidence_free(&e);
+    }
+    printf("role corrections: %zu/%zu\n",pass,sizeof corrections/sizeof *corrections);
+    return pass;
+}
+typedef struct {
+    Case source;
+    const char *role_marker;
+    bool conflict;
+} ChatCase;
+
+static const ChatCase chats[] = {
+    {WH("Iona attached the panel to the shelf.", "What did Iona attach the panel to?", "the shelf"), "to", false},
+    {WH("Neris routed the cable through the conduit.", "What did Neris route the cable through?", "the conduit"), "through", false},
+    {WH("The panel was attached to the shelf by Iona.", "What did Iona attach the panel to?", "the shelf"), "to", false},
+    {WH("Neris benchmarked the prototype against the baseline.", "What did Neris benchmark the prototype against?", "the baseline"), "against", false},
+    {WH("Garen attributed the discoloration to moisture.", "What did Garen attribute the discoloration to?", "moisture"), "to", false},
+    {WH("Arin mistook the reflection for a doorway.", "What did Arin mistake the reflection for?", "a doorway"), "for", false},
+    {WH("The manager recruited Iona for the project.", "What did the manager recruit Iona for?", "the project"), "for", false},
+    {WH("The academy admitted Tovin to the programme.", "Who did the academy admit to the programme?", "Tovin"), NULL, false},
+    {WH("The board exempted Iona from the fee.", "What did the board exempt Iona from?", "the fee"), "from", false},
+    {WH("Neris hiked from Alder to Brook.", "Where did Neris hike from Alder to?", "Brook"), "to", false},
+    {WH("Garen skied from Summit to Chalet.", "Where did Garen ski from Summit to?", "Chalet"), "to", false},
+    {WH("The investigator accused Mave of negligence.", "Of what did the investigator accuse Mave?", "negligence"), "of", false},
+    {WH("The liquid spilled from the jar into the basin.", "Where did the liquid spill from?", "the jar"), "from", false},
+    {POLAR("Rina did not glue the tile to the board.", "Did Rina glue the tile to the board?", "反証"), NULL, false},
+    {ABSENT("Rina did not glue the tile to the board.", "What did Rina glue the tile to?"), NULL, false},
+    {ABSENT("Rina glued the tile to the board. Rina did not glue the tile to the board.", "What did Rina glue the tile to?"), NULL, true},
+    {ABSENT("Rina glued the tile to the board. Rina didn't glue the tile to the board.", "What did Rina glue the tile to?"), NULL, true},
+    {ABSENT("Rina glued the tile to the board. Rina didn’t glue the tile to the board.", "What did Rina glue the tile to?"), NULL, true},
+    {ABSENT("Lora confused the serial number with the batch number. Lora did not confuse the serial number with the batch number.", "What did Lora confuse the serial number with?"), NULL, true},
+    {ABSENT("The board exempted Iona from the fee. The board did not exempt Iona from the fee.", "What did the board exempt Iona from?"), NULL, true},
+    {ABSENT("Neris hiked from Alder to Brook. Neris did not hike from Alder to Brook.", "Where did Neris hike from Alder to?"), NULL, true},
+};
+
+static bool same_answer(const ChatCase *c, const char *answer)
+{
+    const Case *t = &c->source;
+    if (!answer || !t->answer) return false;
+    if (t->polar) return chat_equal(answer, !strcmp(t->answer, "一致") ? "Yes" : "No");
+    if (hm_same(answer, t->answer)) return true;
+    if (!c->role_marker) return false;
+    const size_t n = strlen(c->role_marker);
+    return strlen(answer) > n && !strncmp(answer, c->role_marker, n) &&
+           answer[n] == ' ' && hm_same(answer + n + 1, t->answer);
+}
+
+static bool same_proof(const char *actual, const char *expected)
+{
+    if (!actual || !expected) return false;
+    const size_t n = strlen(actual), m = strlen(expected);
+    return (n == m || (n + 1 == m && expected[m - 1] == '.')) &&
+           !memcmp(actual, expected, n);
+}
+
+static size_t run_chat(void)
+{
+    const MdChatConfig cfg = {.knowledge_path = "data/knowledge.tsv",
+                              .vocabulary_path = "data/vocabulary.tsv"};
+    MdChat *chat = md_chat_open(&cfg);
+    if (!chat) return 0;
+    size_t pass = 0;
+    for (size_t i = 0; i < sizeof chats / sizeof *chats; ++i) {
+        const ChatCase *c = chats + i;
+        const Case *t = &c->source;
+        ChatBuf input = {0};
+        MdChatReply reply = {0};
+        bool ok = cb_fmt(&input, "Passage: %s\nQuestion: %s", t->body, t->question) &&
+                  md_chat_turn(chat, input.s, &reply);
+        const ResultSet *accepted = &chat->reading_index.accepted;
+        ok = ok && reply.decision_actions && !reply.web_searches;
+        if (t->answer) {
+            ok = ok && reply.resolved && same_answer(c, reply.text) &&
+                 accepted->n == 1 && accepted->complete && accepted->items[0].supplied &&
+                 accepted->items[0].kind == RESULT_SOURCE_ANSWER &&
+                 chat_equal(accepted->items[0].value, reply.text) &&
+                 same_proof(accepted->items[0].document, t->proof);
+        } else {
+            ok = ok && !reply.resolved && !accepted->n;
+            if (c->conflict) ok = ok && reply.text && strstr(reply.text, "conflicting evidence");
+        }
+        if (!ok) fprintf(stderr, "chat %zu: %s -> %s (resolved=%d, proof=%s)\n", i,
+                         t->question, reply.text ? reply.text : "(none)", reply.resolved,
+                         accepted->n && accepted->items[0].document ?
+                         accepted->items[0].document : "(none)");
+        pass += ok;
+        md_chat_reply_free(&reply);
+        free(input.s);
+    }
+    md_chat_close(chat);
+    printf("ordinary entry: %zu/%zu\n", pass, sizeof chats / sizeof *chats);
+    return pass;
+}
+
+#define COUNT(A) (sizeof(A) / sizeof *(A))
+int main(void)
+{
+    Knowledge k = {0};
+    if (!kb_open(&k, "data/knowledge.tsv", "data/vocabulary.tsv", NULL)) return 2;
+    size_t pass = 0;
+    pass += run_cases(&k, attachment, COUNT(attachment), "attachment");
+    pass += run_cases(&k, evaluation, COUNT(evaluation), "evaluation");
+    pass += run_cases(&k, compliance, COUNT(compliance), "compliance");
+    pass += run_cases(&k, journey, COUNT(journey), "journey");
+    pass += run_followups(&k);
+    pass += run_corrections(&k);
+    pass += run_chat();
+    const size_t n = COUNT(attachment) + COUNT(evaluation) + COUNT(compliance) + COUNT(journey) + COUNT(followups) + COUNT(corrections) + COUNT(chats);
+    printf("new independent valency cases: %zu/%zu\n", pass, n);
+    kb_close(&k);
+    return pass == n ? 0 : 1;
+}

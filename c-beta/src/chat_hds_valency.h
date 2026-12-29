@@ -27,7 +27,13 @@ HV_DOMAIN(nature);
 HV_DOMAIN(time);
 HV_DOMAIN(purpose);
 HV_DOMAIN(quad);
+HV_DOMAIN(attachment);
+HV_DOMAIN(evaluation);
+HV_DOMAIN(compliance);
+HV_DOMAIN(journey);
 bool hm_valency_project(const Knowledge*,const HmGraph*,const char*,Evidence*,bool*);
+bool hm_valency_growth_conflict(const Knowledge*,const char*,const char*);
+bool hm_valency_growth_correction(const Knowledge*,const char*,const char*,const char*,Evidence*);
 bool hm_valency_protection_conflict(const Knowledge*,const char*,const char*);
 bool hm_valency_followup(const Knowledge*,const HmGraph*,const char*,const char*,const char*,const char*,Evidence*);
 #endif

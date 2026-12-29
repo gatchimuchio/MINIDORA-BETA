@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_growth_number.h"
+
+/* An explicit subset cardinality and explicit containing cardinality are
+ * separate observations. A percentage query requires the identical group,
+ * property and tense, and cannot infer the rest of an open list. */
+typedef enum {GP_PERCENT,GP_FRACTION,GP_PROPORTION} GpOp;
+typedef struct{GpOp op;NrxSpan group,property;size_t cop;} GpRequest;
+typedef struct{uint64_t part,whole;bool found,conflict;ExText proof;} GpCounts;
+
+static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
+    if(t->overflow||t->n<6||!nrx_eq(t,0,"what")||!nrx_eq(t,2,"of")||!gn_contiguous(t,0,t->n))return false;
+    if(NRX_IS(t->w[1].k,"percentage","percent"))r->op=GP_PERCENT;
+    else if(nrx_eq(t,1,"fraction"))r->op=GP_FRACTION;
+    else if(nrx_eq(t,1,"proportion"))r->op=GP_PROPORTION;
+    else return false;
+    size_t v=4;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were"))v++;
+    if(v>=t->n-1)return false;
+    r->group=(NrxSpan){3,v};r->property=(NrxSpan){v+1,t->n};r->cop=v;
+    return gn_query_nominal(k,t,r->group)&&gn_query_nominal(k,t,r->property);
+}
+static bool gp_of(const NrxTokens*t,size_t a,size_t*z){
+    if(nrx_eq(t,a,"of"))*z=a+1;
+    else if(nrx_eq(t,a,"out")&&nrx_eq(t,a+1,"of")&&gn_space(t->w[a].z,t->w[a+1].a))*z=a+2;
+    else return false;
+    return true;
+}
+static void gp_record(GpCounts*c,uint64_t part,uint64_t whole,ExText proof){
+    if(!whole||part>whole||(c->found&&(c->part!=part||c->whole!=whole))){c->conflict=true;return;}
+    c->part=part;c->whole=whole;c->found=true;c->proof=proof;
+}
+static bool gp_nominal(const NrxTokens*t,size_t a,size_t z,const NrxTokens*q,NrxSpan query){
+    return gn_words(t,(NrxSpan){a,z},q,query);
+}
+/* Postposed and fronted forms each fully consume a source coordinate, not
+ * just tokens near two numbers. Fronted form requires the written comma. */
+static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExText proof,GpCounts*c){
+    if(t->overflow||t->n<6||!gn_endpoint(proof.a,proof.z,t))return;
+    size_t v=1;bool past=nrx_eq(q,r->cop,"were");
+    while(v<t->n&&!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is")))v++;
+    if(v>=t->n-1||!gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;
+    uint64_t n=0,d=0;size_t j=0,h=0,z=0;
+    if(nrx_eq(t,0,"of")){
+        j=1;if(nrx_eq(t,j,"the"))j++;
+        if(!gn_number(t,j,v,&d,&h)||h>=v) return;
+        size_t comma=h+1;while(comma<v&&!nrx_gap(t,comma,","))comma++;
+        if(comma>=v||!gp_nominal(t,h,comma,q,r->group)||!gn_number(t,comma,v,&n,&z)||z!=v)return;
+        const char*p=t->w[comma-1].z;while(p<t->w[comma].a&&isspace((unsigned char)*p))p++;
+        if(p==t->w[comma].a||*p++!=',')return;
+        if(p<t->w[comma].a&&!gn_space(p,t->w[comma].a))return;
+        if(!gn_contiguous(t,0,j+1)||!gn_space(t->w[h-1].z,t->w[h].a)||!gn_space(t->w[v-1].z,t->w[v].a))return;
+    }else{
+        if(!gn_number(t,0,v,&n,&j)||j>=v||!gp_of(t,j,&h))return;
+        if(!gn_space(t->w[j-1].z,t->w[j].a)||h>=v)return;
+        if(nrx_eq(t,h,"the"))h++;
+        if(h>=v||!gn_number(t,h,v,&d,&z)||z>=v||!gp_nominal(t,z,v,q,r->group))return;
+        if(!gn_space(t->w[h-1].z,t->w[h].a)||!gn_space(t->w[z-1].z,t->w[z].a)||!gn_space(t->w[v-1].z,t->w[v].a))return;
+    }
+    if(nrx_risky(t)){c->conflict=true;return;}
+    if((nrx_eq(t,v,"is")||nrx_eq(t,v,"was"))&&n!=1)return;
+    gp_record(c,n,d,proof);
+}
+bool reading_growth_partwhole_scope(const Knowledge*k,const char*q){
+    if(!k||!q||strlen(q)>CHAT_TEXT_MAX)return false;
+    NrxTokens t=nrx_tokenize(q,q+strlen(q));GpRequest request={0};
+    return gp_parse(k,&t,&request);
+}
+bool reading_growth_partwhole_project(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar,bool*conflict){
+    if(conflict)*conflict=false;
+    (void)i;if(!k||!b||!q||!out||!polar||out->n)return true;
+    *polar=false;NrxTokens ask=nrx_tokenize(q,q+strlen(q));GpRequest req={0};
+    if(!gp_parse(k,&ask,&req))return true;
+    GpCounts counts={0};const char*cursor=b,*a,*z;
+    while(!counts.conflict&&nrx_sentence(&cursor,&a,&z)){
+        while(z>a&&isspace((unsigned char)z[-1]))z--;
+        NrxTokens t=nrx_tokenize(a,z);
+        gp_observe(&t,&ask,&req,(ExText){a,z},&counts);
+    }
+    if(conflict)*conflict=counts.conflict;
+    if(!counts.found||counts.conflict)return true;
+    char value[96];uint64_t n=counts.part,d=counts.whole;
+    if(req.op==GP_FRACTION){uint64_t g=gn_gcd(n,d);snprintf(value,sizeof value,"%llu/%llu",(unsigned long long)(n/g),(unsigned long long)(d/g));}
+    else if(!gn_fraction(req.op==GP_PERCENT?n*100u:n,d,req.op==GP_PERCENT?"%":"",value))return true;
+    NrxPick pick={0};
+    nrx_accept_value(&pick,value,counts.proof.a,counts.proof.z);
+    return nrx_finish(&pick,out,"reading-growth-partwhole-v1");
+}
+
+bool reading_growth_partwhole(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
+    return reading_growth_partwhole_project(k,b,i,q,out,polar,NULL);
+}

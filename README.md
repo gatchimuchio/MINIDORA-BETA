@@ -4,7 +4,13 @@
 
 [English entry and quick start](README.en.md)
 
-### Active C BETA construction — candidate 25 (2026-12-27 JST)
+### Active C BETA construction — source-bound composition and role growth (2026-12-29 JST)
+
+Eight independent reading providers add explicit relative amounts, part/whole calculation, ordered correspondence, exception scope, ordinal position, reciprocal roles, original-source pair references, and conversational pair references. Four more valency providers add 123 lexical frames (246 tense-specific definitions) in attachment, evaluation, compliance, and journey relations. Source-bound requests own their exact coordinate before compatible single-slot extraction; ambiguity and contradictory source material are not treated as confirmed answers. The generator and motor English classification facts now agree with the existing Japanese-canonical electrical-equipment classification. The existing HDS decision core and the frozen implementations are unchanged.
+
+See the [C-beta construction ledger](c-beta/SYSTEM_COMPLETION.md) and [local evidence](c-beta/evidence/cbeta-growth-20261229/local.json). Official fixed-oracle measurements and platform/live-WebRun CI for the new revision are pending. BETA_COMPLETE=false.
+
+### Previous C BETA construction — candidate 25 (2026-12-27 JST)
 
 The active source scales the previous binary semantic catalog with **14 additional domain providers, 571 independently declared lexical valency frames (1,142 tense-specific definitions)** for recipient, material, location, origin, destination, method, time, purpose, movement, physical change, institutional and communication relations. Three- and four-coordinate event roles share a source-anchored reader; subsequent short role questions can reuse a decision-adopted original event without treating its answer as a separate fact. Temporal and spatial roles remain distinct.
 

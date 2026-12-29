@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_growth_number.h"
+
+/* The comparison has two identified actors, one shared action, one shared
+ * counted entity type, and an explicit reference denominator. Neither a
+ * different entity nor a superficially related event may supply a count. */
+typedef enum {GR_MULTIPLE,GR_MORE,GR_FEWER} GrOp;
+typedef struct{GrOp op;NrxSpan type,actor[2];char lemma[80];unsigned forms;} GrQuery;
+typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
+static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
+    size_t a=0;const char*join=NULL;
+    if(t->n>=10&&nrx_eq(t,0,"how")&&nrx_eq(t,1,"many")&&nrx_eq(t,2,"times")&&nrx_eq(t,3,"as")&&nrx_eq(t,4,"many")){
+        q->op=GR_MULTIPLE;a=5;join="as";
+    }else if(t->n>=8&&nrx_eq(t,0,"what")&&NRX_IS(t->w[1].k,"percent","percentage")&&NRX_IS(t->w[2].k,"more","fewer","less")){
+        q->op=nrx_eq(t,2,"more")?GR_MORE:GR_FEWER;a=3;join="than";
+    }else return false;
+    if(t->overflow||!gn_contiguous(t,0,t->n))return false;
+    size_t aux=a+1;while(aux<t->n&&!nrx_do(t->w[aux].k))aux++;
+    if(aux>=t->n)return false;
+    size_t j=aux+1;while(j<t->n&&!nrx_eq(t,j,join))j++;
+    if(j<aux+3||j+1>=t->n)return false;
+    size_t e=t->n;
+    if(nrx_do(t->w[e-1].k)){if(!nrx_eq(t,e-1,t->w[aux].k))return false;e--;}
+    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};q->actor[1]=(NrxSpan){j+1,e};
+    q->forms=nrx_eq(t,aux,"did")?LX_PAST:nrx_eq(t,aux,"does")?LX_THIRD:LX_BASE;
+    return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
+           !gn_words(t,q->actor[0],t,q->actor[1])&&nrx_lemma(k,t,j-1,LX_BASE,q->lemma);
+}
+static void gr_observe(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,const GrQuery*r,ExText proof,GrValue*values){
+    if(t->overflow||t->n<4||!gn_endpoint(proof.a,proof.z,t))return;
+    for(size_t which=0;which<2;which++){
+        for(size_t v=1;v+2<t->n;v++){
+            if(!gn_words(t,(NrxSpan){0,v},q,r->actor[which]))continue;
+            size_t num_at=v+1;
+            bool clear=nrx_match(k,t,v,r->forms,r->lemma);
+            /* Negative events are never operands; a directly denied role
+             * independently contradicts a matching positive count. */
+            if(!clear&&nrx_do(t->w[v].k)&&v+3<t->n&&nrx_eq(t,v+1,"not")&&nrx_match(k,t,v+2,LX_BASE,r->lemma)&&
+               (r->forms==LX_PAST?nrx_eq(t,v,"did"):(r->forms==LX_THIRD?nrx_eq(t,v,"does"):nrx_eq(t,v,"do"))))num_at=v+3;
+            else if(!clear)continue;
+            const size_t type_len=r->type.z-r->type.a;
+            if(t->n<=num_at+type_len-1)continue;
+            const size_t type_at=t->n-type_len;
+            if(type_at<=num_at||!gn_count_type(t,(NrxSpan){type_at,t->n},q,r->type))continue;
+            if(!gn_space(t->w[v-1].z,t->w[v].a)||!gn_space(t->w[num_at-1].z,t->w[num_at].a)||
+               !gn_space(t->w[type_at-1].z,t->w[type_at].a))continue;
+            uint64_t n=0;size_t end=0;GrValue*x=values+which;
+            if(!clear||nrx_risky(t)||!gn_number(t,num_at,type_at,&n,&end)||end!=type_at){x->conflict=true;continue;}
+            if(x->found&&x->count!=n){x->conflict=true;continue;}
+            x->found=true;x->count=n;x->proof=proof;
+        }
+    }
+}
+bool reading_growth_ratio_scope(const Knowledge*k,const char*q){
+    if(!k||!q||strlen(q)>CHAT_TEXT_MAX)return false;
+    NrxTokens t=nrx_tokenize(q,q+strlen(q));GrQuery request={0};
+    return gr_parse(k,&t,&request)&&request.op!=GR_MULTIPLE;
+}
+bool reading_growth_ratio(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
+    (void)i;if(!k||!b||!q||!out||!polar||out->n)return true;
+    *polar=false;NrxTokens ask=nrx_tokenize(q,q+strlen(q));GrQuery request={0};
+    if(!gr_parse(k,&ask,&request))return true;
+    GrValue val[2]={0};const char*cursor=b,*a,*z;
+    while(!val[0].conflict&&!val[1].conflict&&nrx_sentence(&cursor,&a,&z)){
+        while(z>a&&isspace((unsigned char)z[-1]))z--;
+        NrxTokens t=nrx_tokenize(a,z);
+        gr_observe(k,&t,&ask,&request,(ExText){a,z},val);
+    }
+    if(!val[0].found||!val[1].found||val[0].conflict||val[1].conflict||!val[1].count)return true;
+    uint64_t n=val[0].count,d=val[1].count;
+    if(request.op==GR_MORE){if(n<d)return true;n=(n-d)*100u;}
+    else if(request.op==GR_FEWER){if(n>d)return true;n=(d-n)*100u;}
+    char result[96];if(!gn_fraction(n,d,request.op==GR_MULTIPLE?"":"%",result))return true;
+    /* Both original source coordinates are preserved as one evidence bundle. */
+    ChatBuf proof={0};
+    bool ok=cb_addn(&proof,val[0].proof.a,(size_t)(val[0].proof.z-val[0].proof.a))&&cb_add(&proof,"\n")&&
+            cb_addn(&proof,val[1].proof.a,(size_t)(val[1].proof.z-val[1].proof.a));
+    if(ok)ok=evidence_add(out,result,"基準量に対する比率（同一作用・対象型）",proof.s,"reading-growth-ratio-v1");
+    free(proof.s);return ok;
+}

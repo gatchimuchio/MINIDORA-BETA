@@ -1686,6 +1686,12 @@ bool reading_next_discourse_anchor(const Knowledge*,const char*,const ReadIndex*
 bool reading_next_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool);
 bool reading_exp4_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_growth_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_growth_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const char*,Evidence*);
+bool reading_growth_numeric_scope(const Knowledge*,const char*);
+bool reading_growth_semantic_scope(const Knowledge*,const char*,const char*);
+bool reading_growth_semantic_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_growth_numeric_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_exp5_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_exp5_role_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp6_wh_conjunction(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
@@ -1723,15 +1729,32 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
         goto reading_adopt;
     }
-    if(ok&&en&&hm_valency_protection_conflict(&c->knowledge,doc->text,question)){
+    if(ok&&en&&(hm_valency_protection_conflict(&c->knowledge,doc->text,question)||hm_valency_growth_conflict(&c->knowledge,doc->text,question))){
         rd.conflict=true;
         goto reading_adopt;
+    }
+    /* A fully parsed relative-count operation owns its semantic coordinate:
+       a literal number or subset phrase cannot answer that computation.
+       Insufficient/contradictory operands never fall through to retrieval. */
+    if(ok&&en&&reading_growth_numeric_scope(&c->knowledge,question)){
+        if(!index->hard_limited)ok=reading_growth_numeric_project(&c->knowledge,doc->text,index,question,e,&polar);
+        typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;goto reading_adopt;
+    }
+    if(ok&&en&&reading_growth_semantic_scope(&c->knowledge,doc->text,question)){
+        if(!index->hard_limited)ok=reading_growth_semantic_project(&c->knowledge,doc->text,index,question,e,&polar);
+        typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;goto reading_adopt;
     }
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
     if(ok)ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&shared,&shared_polar,&shared_conflict);
     if(ok&&legacy_rejected&&(hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||hm_causal_legacy_rejected(&c->knowledge,index->meaning,question,legacy_rejected)||reading_wh_privative_rejected(&c->knowledge,doc->text,question,legacy_rejected)||reading_wh_nonliteral_rejected(&c->knowledge,doc->text,question,legacy_rejected))){
         evidence_free(&shared);rd.blocked=true;unbound_projection=true;goto reading_adopt;
+    }
+    if(ok&&legacy_rejected&&!shared_conflict){
+        ok=reading_growth_correction(&c->knowledge,doc->text,index,question,legacy_rejected,e);
+        if(ok&&!e->n&&!index->hard_limited)ok=hm_valency_growth_correction(&c->knowledge,doc->text,question,legacy_rejected,e);
+        if(ok&&e->n==1){polar=false;typed_read=true;unbound_projection=true;goto reading_adopt;}
+        if(ok&&e->n)evidence_free(e);
     }
     if(ok&&legacy_rejected){
         ok=reading_wh_role_correction(&c->knowledge,doc->text,question,legacy_rejected,e);
@@ -2078,6 +2101,17 @@ reading_decide:
         if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
             free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};}
     }
+    /* Further grounded providers only supplement an unestablished route.
+       They adjudicate no answer themselves; all evidence enters decide(). */
+    if(ok&&en&&!e->n&&!rd.conflict&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_growth_route(&c->knowledge,doc->text,index,question,e,&projected_polar,
+            identity_stop&&!er_explicit(question));
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2105,6 +2139,19 @@ reading_decide:
         evidence_free(&corrected);
     }
 reading_adopt:
+    /* Correct a proved reference placeholder or a non-composed quantity
+       independently, without assigning a new decision authority. */
+    if(ok&&en&&e->n==1&&!polar&&!rd.conflict&&!shared_conflict&&!rd.blocked&&!identity_stop&&
+       !reading_next_discourse_scope(question)){
+        Evidence corrected={0};
+        ok=reading_growth_correction(&c->knowledge,doc->text,index,question,e->e[0].value,&corrected);
+        if(ok&&!corrected.n&&!index->hard_limited)ok=hm_valency_growth_correction(&c->knowledge,doc->text,question,e->e[0].value,&corrected);
+        if(ok&&corrected.n==1){
+            evidence_free(e);*e=corrected;corrected=(Evidence){0};typed_read=true;use_event=false;unbound_projection=true;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+        evidence_free(&corrected);
+    }
     /* Contradictory shared proof candidates are submitted to the same
        decision authority if no compatibility route established a value. */
     if(ok&&!e->n&&!rd.conflict&&!identity_stop&&!rd.blocked&&shared.n&&shared_conflict){
@@ -2191,7 +2238,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     if(ok&&legacy_owned)ok=reading_legacy_preview(c,input,body,question,fresh,&legacy_reply,&legacy_result);
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
-    if(ok&&use_legacy&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)){
+    if(ok&&use_legacy&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
         /* Even compatibility-preserved results pass the shared meaning
            observation and proof operation. Never change a known accepted
            result merely because a new parser has a different hypothesis.
@@ -2223,7 +2270,11 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         Evidence wh_correction={0};
         if(ok)ok=reading_wh_role_correction(&c->knowledge,doc->text,question,legacy_reply.text,&wh_correction);
         bool wh_corrected=ok&&wh_correction.n==1;evidence_free(&wh_correction);
-        bool correction=ok&&(wh_corrected||hm_reference_correction(index,&common,polar,conflict,legacy_reply.text)||complete_chain||hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_causal_legacy_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||reading_wh_privative_rejected(&c->knowledge,doc->text,question,legacy_reply.text)||reading_wh_nonliteral_rejected(&c->knowledge,doc->text,question,legacy_reply.text));
+        Evidence growth_correction={0};
+        if(ok&&!conflict)ok=reading_growth_correction(&c->knowledge,doc->text,index,question,legacy_reply.text,&growth_correction);
+        if(ok&&!conflict&&!growth_correction.n&&!index->hard_limited)ok=hm_valency_growth_correction(&c->knowledge,doc->text,question,legacy_reply.text,&growth_correction);
+        bool growth_corrected=ok&&growth_correction.n==1;evidence_free(&growth_correction);
+        bool correction=ok&&(growth_corrected||wh_corrected||hm_reference_correction(index,&common,polar,conflict,legacy_reply.text)||complete_chain||hm_legacy_class_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_mental_actuality_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||hm_causal_legacy_rejected(&c->knowledge,index->meaning,question,legacy_reply.text)||reading_wh_privative_rejected(&c->knowledge,doc->text,question,legacy_reply.text)||reading_wh_nonliteral_rejected(&c->knowledge,doc->text,question,legacy_reply.text));
         evidence_free(&common);
         if(correction){
             ok=scoped_read_answer(c,input,question,doc,index,events,reply,true,legacy_reply.text);

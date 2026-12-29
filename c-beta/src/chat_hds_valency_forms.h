@@ -59,8 +59,8 @@ WC " did $A " V " " P " $B " Q "|" WC " did $A " V " " P " $B|" Q " " WC " did $
 {ID "・現在", "$A " TH " " P " $B " Q " $C|$A " V " " P " $B " Q " $C|$A " TH " " Q " $C " P " $B|$A " V " " Q " $C " P " $B", \
 "$A does not " V " " P " $B " Q " $C|$A do not " V " " P " $B " Q " $C", \
 {"who " TH " " P " $B " Q " $C|what " TH " " P " $B " Q " $C|who " TH " " Q " $C|who " TH " " P " $B", \
-WB " does $A " V " " P " " Q " $C|" WB " does $A " V " " Q " $C " P "|" P " " WB " does $A " V " " Q " $C|" WB " does $A " V " " P, \
-WC " does $A " V " " P " $B " Q "|" WC " does $A " V " " P " $B|" Q " " WC " does $A " V " " P " $B|" WC " does $A " V " " Q,NULL}, \
+WB " does $A " V " " P " " Q " $C|" WB " does $A " V " " Q " $C " P "|" P " " WB " does $A " V " " Q " $C|" WB " does $A " V " " P "|" WB " do $A " V " " P " " Q " $C|" WB " do $A " V " " Q " $C " P "|" P " " WB " do $A " V " " Q " $C|" WB " do $A " V " " P, \
+WC " does $A " V " " P " $B " Q "|" WC " does $A " V " " P " $B|" Q " " WC " does $A " V " " P " $B|" WC " does $A " V " " Q "|" WC " do $A " V " " P " $B " Q "|" WC " do $A " V " " P " $B|" Q " " WC " do $A " V " " P " $B|" WC " do $A " V " " Q,NULL}, \
 "does $A " V " " P " $B " Q " $C|do $A " V " " P " $B " Q " $C",7u,{NULL,WB,WC,NULL},{NULL,P,Q,NULL}}
 #define HVI(ID,V,PA,TH,P,Q,WB,WC) HVI_PAST(ID,V,PA,P,Q,WB,WC),HVI_PRESENT(ID,V,TH,P,Q,WB,WC)
 /* Quadruple role relation: both prepositional constraints remain

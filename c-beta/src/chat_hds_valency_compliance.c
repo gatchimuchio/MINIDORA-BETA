@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_hds_valency_forms.h"
+
+/* Institutional acts with overt objects and scope. A sanction, permit,
+ * designation, or registration is not evidence that the sanctioned,
+ * permitted, designated or registered activity actually occurred. */
+static const HmValencyRule rules[] = {
+    HV3("登録・窓口","register","registered","registers","registered","with","who","what"),
+    HV3("提出・窓口","file","filed","files","filed","with","who","what"),
+    HV3("免許・用途","license","licensed","licenses","licensed","for","what","what"),
+    HV3("認可・用途","authorize","authorized","authorizes","authorized","for","what","what"),
+    HV3("認可英・用途","authorise","authorised","authorises","authorised","for","what","what"),
+    HV3("承認・用途","approve","approved","approves","approved","for","what","what"),
+    HV3("適格認定・用途","qualify","qualified","qualifies","qualified","for","what","who"),
+    HV3("認定・用途","certify","certified","certifies","certified","for","what","what"),
+    HV3("認定・用途","accredit","accredited","accredits","accredited","for","what","what"),
+    HV3("委託契約・用途","contract","contracted","contracts","contracted","for","what","who"),
+    HV3("雇用募集・用途","recruit","recruited","recruits","recruited","for","what","who"),
+    HV3("訓練・用途","train","trained","trains","trained","for","what","who"),
+    HV3("候補者推薦・用途","endorse","endorsed","endorses","endorsed","for","what","who"),
+    HV3("所属登録・対象","enroll","enrolled","enrolls","enrolled","in","what","who"),
+    HV3("所属登録英・対象","enrol","enrolled","enrols","enrolled","in","what","who"),
+    HV3("加入承認・対象","admit","admitted","admits","admitted","to","what","who"),
+    HV3("禁止・対象","ban","banned","bans","banned","from","what","who"),
+    HV3("禁止・対象","bar","barred","bars","barred","from","what","who"),
+    HV3("除外・集合","exclude","excluded","excludes","excluded","from","what","who"),
+    HV3("資格取消・対象","disqualify","disqualified","disqualifies","disqualified","from","what","who"),
+    HV3("免除・対象","exempt","exempted","exempts","exempted","from","what","who"),
+    HV3("退会処分・対象","expel","expelled","expels","expelled","from","what","who"),
+    HV3("解雇・理由","dismiss","dismissed","dismisses","dismissed","for","what","who"),
+    HV3("懲戒・理由","discipline","disciplined","disciplines","disciplined","for","what","who"),
+    HV3("戒告・理由","reprimand","reprimanded","reprimands","reprimanded","for","what","who"),
+    HV3("罰金・理由","fine","fined","fines","fined","for","what","who"),
+    HV3("制裁・理由","sanction","sanctioned","sanctions","sanctioned","for","what","who"),
+    HV3("告発・内容","accuse","accused","accuses","accused","of","what","who"),
+    HV3("解任・役割","remove","removed","removes","removed","as","what","who"),
+    HV3("解任・役割","dismiss","dismissed","dismisses","dismissed","as","what","who"),
+    HV3("免責・対象","absolve","absolved","absolves","absolved","of","what","who"),
+};
+HV_TABLE(compliance)

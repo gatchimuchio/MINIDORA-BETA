@@ -279,7 +279,8 @@ static HmValencyDomain (*const hv_domains[])(void)={
         hm_valency_transfer,hm_valency_movement,hm_valency_creation,hm_valency_communication,
         hm_valency_social,hm_valency_protection,hm_valency_exchange,hm_valency_physical,hm_valency_change,
         hm_valency_knowledge,hm_valency_institution,hm_valency_nature,hm_valency_time,
-        hm_valency_purpose,hm_valency_quad
+        hm_valency_purpose,hm_valency_quad,hm_valency_attachment,
+        hm_valency_evaluation,hm_valency_compliance,hm_valency_journey
 };
 
 static bool hv_grounded_source(const Knowledge *k,const char **cursor,const HmValencyRule *rule,
@@ -304,13 +305,8 @@ static bool hv_grounded_source(const Knowledge *k,const char **cursor,const HmVa
 /* A WH answer cannot adopt an event both asserted and denied with the same
  * actor, protected entity and hazard. Each separately supported hazard is
  * still available to the ordinary collection provider. */
-static bool hv_protection_conflict(const Knowledge *k,const char *body,const EpTokens *q){
-    if(q->bad||q->n<3||q->n>HC_PATTERN_MAX||
-       !EP_IS(q->w[0].k,"who","whom","what","from","by"))return false;
-    bool from=false;
-    for(size_t i=0;i<q->n;i++)if(ep_eq(q,i,"from"))from=true;
-    if(!from)return false;
-    HmValencyDomain domain=hm_valency_protection();
+static bool hv_domain_conflict(const Knowledge *k,const char *body,const EpTokens *q,
+                               HmValencyDomain domain,bool complete_request){
     for(size_t i=0;i<domain.n;i++){
         const HmValencyRule *rule=domain.rules+i;
         for(unsigned ask=0;ask<4;ask++){
@@ -320,7 +316,7 @@ static bool hv_protection_conflict(const Knowledge *k,const char *body,const EpT
             const char *start;size_t length;
             while(hc_next(&alt,&start,&length)){
                 HcMatch qm={0};
-                if(!hv_question_match(k,start,length,rule->roles^bit,true,q,&qm))continue;
+                if(!hv_question_match(k,start,length,rule->roles^bit,complete_request,q,&qm))continue;
                 const char *next_negative=body;
                 EpTokens negative;HcMatch denied;
                 while(hv_grounded_source(k,&next_negative,rule,rule->negative,q,&qm,false,&negative,&denied)){
@@ -335,6 +331,32 @@ static bool hv_protection_conflict(const Knowledge *k,const char *body,const EpT
     return false;
 }
 
+/* The existing protection guard retains its original scope. The new
+ * domains use the same exact role-identity operation, including every
+ * observed participant of an otherwise partially specified WH request. */
+static bool hv_protection_conflict(const Knowledge *k,const char *body,const EpTokens *q){
+    if(q->bad||q->n<3||q->n>HC_PATTERN_MAX||
+       !EP_IS(q->w[0].k,"who","whom","what","from","by"))return false;
+    bool from=false;
+    for(size_t i=0;i<q->n;i++)if(ep_eq(q,i,"from"))from=true;
+    return from&&hv_domain_conflict(k,body,q,hm_valency_protection(),true);
+}
+static bool hv_growth_conflict(const Knowledge*k,const char*body,const EpTokens*q){
+    if(q->bad||q->n<3||q->n>HC_PATTERN_MAX||(!chat_ascii_word_match(body,"not")&&!strstr(body,"n't")&&!strstr(body,"n’t")&&!strstr(body,"N'T")&&!strstr(body,"N’T"))||
+       !EP_IS(q->w[0].k,"who","whom","what","which","where","when","how","why","from","by","to","with","against","for","of","on","in","through","over","as","into","during"))return false;
+    static HmValencyDomain (*const domains[])(void)={
+        hm_valency_attachment,hm_valency_evaluation,hm_valency_compliance,hm_valency_journey
+    };
+    for(size_t i=0;i<sizeof domains/sizeof *domains;i++)
+        if(hv_domain_conflict(k,body,q,domains[i](),false))return true;
+    return false;
+}
+bool hm_valency_growth_conflict(const Knowledge*k,const char*body,const char*question){
+    if(!body||!question||strlen(question)>CHAT_TEXT_MAX||strlen(body)>CHAT_DOCUMENT_MAX)return false;
+    EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
+    return hv_growth_conflict(k,body,&q);
+}
+
 bool hm_valency_protection_conflict(const Knowledge *k,const char *body,const char *question){
     if(!body||!question||strlen(question)>CHAT_TEXT_MAX||strlen(body)>CHAT_DOCUMENT_MAX)return false;
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
@@ -346,8 +368,8 @@ bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question
     if(strlen(question)>CHAT_TEXT_MAX||strlen(g->body)>CHAT_DOCUMENT_MAX)return true;
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
     if(q.bad||q.n<3||q.n>HC_PATTERN_MAX)return true;
-    if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","did","does","do","is","are","was","were","has","have","had"))return true;
-    if(hv_protection_conflict(k,g->body,&q))return true;
+    if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","against","of","through","over","as","into","during","did","does","do","is","are","was","were","has","have","had"))return true;
+    if(hv_protection_conflict(k,g->body,&q)||hv_growth_conflict(k,g->body,&q))return true;
     HcAnswer a={0};
     for(size_t d=0;d<sizeof hv_domains/sizeof *hv_domains&&!a.failed&&!a.conflict;d++){
         HmValencyDomain domain=hv_domains[d]();
@@ -359,6 +381,105 @@ bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question
         if(ok)*polar=a.polar;
     }
     free(a.value);free(a.proof);return ok;
+}
+
+/* A legacy WH span can include two neighboring roles even though a role
+ * marker explicitly requests only one. Correct only when (1) the whole
+ * source has a unique valency projection, (2) a new-domain frame binds the
+ * marked requested role, and (3) the old answer is the literal composition
+ * of that role and another role in the same proof. This never substitutes
+ * an arbitrary different candidate or changes an already-correct role. */
+static bool hv_role_marked(const EpTokens *q,const char *marker,const char *type){
+    if(!type||!marker||q->n<3)return false;
+    const bool front=ep_eq(q,0,marker)&&
+        (ep_eq(q,1,type)||(!strcmp(type,"who")&&ep_eq(q,1,"whom")));
+    const bool back=ep_eq(q,q->n-1,marker)&&
+        (ep_eq(q,0,type)||(!strcmp(type,"who")&&ep_eq(q,0,"whom")));
+    return front||back;
+}
+
+static bool hv_two_roles_in_old(const EpTokens *source,const HcMatch *sm,
+                                const HmValencyRule *rule,unsigned ask,
+                                const char *old,bool *failed){
+    for(unsigned other=1;other<4;other++){
+        if(other==ask||!(sm->bound&(1u<<other)))continue;
+        unsigned left=ask,right=other;
+        if(sm->role[left].a>sm->role[right].a){left=other;right=ask;}
+        EpRange x=sm->role[left],y=sm->role[right];
+        /* Do not infer contamination for independent or remote spans.
+         * The explicit second role marker must join the two captures. */
+        if(x.z+1!=y.a||!rule->marker[right]||
+           !ep_eq(source,x.z,rule->marker[right]))continue;
+        size_t begin=x.a;
+        if(begin&&rule->marker[left]&&ep_eq(source,begin-1,rule->marker[left]))begin--;
+        for(size_t start=begin;start<=x.a;start++){
+            EpSpan combined={source->w[start].raw.a,source->w[y.z-1].raw.z};
+            char *value=hc_span(combined);
+            if(!value){*failed=true;return false;}
+            const bool same=hm_same(value,old);
+            free(value);
+            if(same)return true;
+        }
+    }
+    return false;
+}
+
+bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*question,
+                                  const char*old,Evidence*out){
+    if(!k||!body||!question||!old||!out||out->n)return false;
+    if(strlen(body)>CHAT_DOCUMENT_MAX||strlen(question)>CHAT_TEXT_MAX||
+       strlen(old)>CHAT_TEXT_MAX)return true;
+    EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
+    EpTokens prior=ep_tokens((EpSpan){old,old+strlen(old)});
+    if(q.bad||q.n<3||q.n>HC_PATTERN_MAX||prior.bad||prior.n<3)return true;
+    const char *marker=NULL;
+    if(ep_prep(q.w[0].k)&&EP_IS(q.w[1].k,"what","who","whom","where","when","how","why"))marker=q.w[0].k;
+    else if(EP_IS(q.w[0].k,"what","who","whom","where","when","how","why")&&ep_prep(q.w[q.n-1].k))marker=q.w[q.n-1].k;
+    if(!marker)return true;
+    bool marker_present=false;
+    for(size_t i=0;i<prior.n;i++)if(ep_eq(&prior,i,marker))marker_present=true;
+    if(!marker_present)return true;
+    HmGraph graph={.body=body};Evidence candidate={0};bool polar=false;
+    bool ok=hm_valency_project(k,&graph,question,&candidate,&polar);
+    if(!ok||polar||candidate.n!=1||hm_same(candidate.e[0].value,old)||
+       !hm_source_valid(body,candidate.e[0].document)){
+        evidence_free(&candidate);return ok;
+    }
+    EpSpan proof={candidate.e[0].document,candidate.e[0].document+strlen(candidate.e[0].document)};
+    EpTokens source=ep_tokens(proof);
+    if(!hc_source_clean(proof,&source)){evidence_free(&candidate);return true;}
+    static HmValencyDomain (*const domains[])(void)={
+        hm_valency_attachment,hm_valency_evaluation,hm_valency_compliance,hm_valency_journey
+    };
+    bool corrected=false,failed=false;
+    for(size_t d=0;d<sizeof domains/sizeof *domains&&!corrected&&!failed;d++){
+        HmValencyDomain domain=domains[d]();
+        for(size_t i=0;i<domain.n&&!corrected&&!failed;i++){
+            const HmValencyRule *r=domain.rules+i;
+            for(unsigned ask=1;ask<4&&!corrected&&!failed;ask++){
+                if(!(r->roles&(1u<<ask))||!hv_role_marked(&q,r->marker[ask],r->type[ask]))continue;
+                HcAlternatives queries={r->ask[ask]};const char *p;size_t len;
+                while(!corrected&&!failed&&hc_next(&queries,&p,&len)){
+                    HcMatch qm={0};
+                    if(!hv_question_match(k,p,len,r->roles^(1u<<ask),false,&q,&qm))continue;
+                    HcAlternatives sources={r->source};
+                    while(!corrected&&!failed&&hc_next(&sources,&p,&len)){
+                        HcMatch sm={0};
+                        if(!hc_source_align(k,p,len,r->roles,r->type,&source,&sm)||
+                           !hc_same_roles(&source,&sm,&q,&qm))continue;
+                        char *value=hc_value(&source,&sm,ask);
+                        if(!value){failed=true;break;}
+                        const bool same=hm_same(value,candidate.e[0].value);
+                        free(value);
+                        if(same)corrected=hv_two_roles_in_old(&source,&sm,r,ask,old,&failed);
+                    }
+                }
+            }
+        }
+    }
+    if(corrected&&!failed){*out=candidate;candidate=(Evidence){0};}
+    evidence_free(&candidate);
+    return !failed;
 }
 
 /* Carry a proven source event through short subsequent role questions.
