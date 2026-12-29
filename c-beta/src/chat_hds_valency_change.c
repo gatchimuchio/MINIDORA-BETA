@@ -59,5 +59,17 @@ static const HmValencyRule rules[]={
     HV3("鋸断・結果","saw","sawed","saws","sawn","into","what","what"),
     HV3("押出・結果","extrude","extruded","extrudes","extruded","into","what","what"),
     HV3("鋳造・結果","cast","cast","casts","cast","into","what","what"),
+    HV3("形成・結果","form","formed","forms","formed","into","what","what"),
+    HV3("加工・結果","fashion","fashioned","fashions","fashioned","into","what","what"),
+    HV3("製作・結果","fabricate","fabricated","fabricates","fabricated","into","what","what"),
+    HV3("編成・結果","knit","knitted","knits","knitted","into","what","what"),
+    HV3("捻転・結果","twist","twisted","twists","twisted","into","what","what"),
+    HV3("曲げ・結果","bend","bent","bends","bent","into","what","what"),
+    HV3("巻曲・結果","curl","curled","curls","curled","into","what","what"),
+    HV3("巻取・結果","coil","coiled","coils","coiled","into","what","what"),
+    HV3("成形英・結果","mould","moulded","moulds","moulded","into","what","what"),
+    HV3("再成形・結果","reshape","reshaped","reshapes","reshaped","into","what","what"),
+    HV3("再配置・結果","reorganize","reorganized","reorganizes","reorganized","into","what","what"),
+    HV3("再書式・結果","reformat","reformatted","reformats","reformatted","into","what","what"),
 };
 HV_TABLE(change)

@@ -57,5 +57,17 @@ static const HmValencyRule rules[]={
     HV3("三角測量・根拠","triangulate","triangulated","triangulates","triangulated","from","what","what"),
     HV3("列挙・根拠","enumerate","enumerated","enumerates","enumerated","from","what","what"),
     HV3("朗読・根拠","recite","recited","recites","recited","from","what","what"),
+    HV3("複写・出所","copy","copied","copies","copied","from","what","what"),
+    HV3("引用・出所","quote","quoted","quotes","quoted","from","what","what"),
+    HV3("換言・出所","paraphrase","paraphrased","paraphrases","paraphrased","from","what","what"),
+    HV3("収集・根拠","glean","gleaned","gleans","gleaned","from","what","what"),
+    HV3("聞取・根拠","elicit","elicited","elicits","elicited","from","what","what"),
+    HV3("転字・出所","transliterate","transliterated","transliterates","transliterated","from","what","what"),
+    HV3("再描画・出所","redraw","redrew","redraws","redrawn","from","what","what"),
+    HV3("再起草・根拠","redraft","redrafted","redrafts","redrafted","from","what","what"),
+    HV3("再入力・出所","retype","retyped","retypes","retyped","from","what","what"),
+    HV3("再構成・出所","recreate","recreated","recreates","recreated","from","what","what"),
+    HV3("再定式化・根拠","reformulate","reformulated","reformulates","reformulated","from","what","what"),
+    HV3("再導出・根拠","rederive","rederived","rederives","rederived","from","what","what"),
 };
 HV_TABLE(knowledge)
