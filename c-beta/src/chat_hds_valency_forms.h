@@ -66,21 +66,21 @@ WC " does $A " V " " P " $B " Q "|" WC " does $A " V " " P " $B|" Q " " WC " doe
 /* Quadruple role relation: both prepositional constraints remain
  * independently queryable; omission is allowed only for unrequested roles. */
 #define HV4_PAST(ID,V,PA,PP,P,Q,WC,WD,WB) \
-{ID "・過去", "$A " PA " $B " P " $C " Q " $D|$A " PA " $B " Q " $D " P " $C|$B was " PP " " P " $C " Q " $D by $A|$B was " PP " by $A " P " $C " Q " $D", \
-"$A did not " V " $B " P " $C " Q " $D|$A did not " V " $B " Q " $D " P " $C|$B was not " PP " " P " $C " Q " $D by $A|$B was not " PP " by $A " P " $C " Q " $D", \
-{"who " PA " $B " P " $C " Q " $D|what " PA " $B " P " $C " Q " $D|who " PA " $B " P " $C|who " PA " $B " Q " $D|who " PA " $B", \
+{ID "・過去", "$A " PA " $B " P " $C " Q " $D|$A " PA " $B " Q " $D " P " $C|$B was " PP " " P " $C " Q " $D by $A|$B was " PP " by $A " P " $C " Q " $D|$B were " PP " " P " $C " Q " $D by $A|$B were " PP " by $A " P " $C " Q " $D", \
+"$A did not " V " $B " P " $C " Q " $D|$A did not " V " $B " Q " $D " P " $C|$B was not " PP " " P " $C " Q " $D by $A|$B was not " PP " by $A " P " $C " Q " $D|$B were not " PP " " P " $C " Q " $D by $A|$B were not " PP " by $A " P " $C " Q " $D", \
+{"who " PA " $B " P " $C " Q " $D|what " PA " $B " P " $C " Q " $D|who " PA " $B " P " $C|who " PA " $B " Q " $D|who " PA " $B|who was $B " PP " " P " $C " Q " $D by|who were $B " PP " " P " $C " Q " $D by|by whom was $B " PP " " P " $C " Q " $D|by whom were $B " PP " " P " $C " Q " $D", \
 WB " did $A " V " " P " $C " Q " $D|" WB " did $A " V " " P " $C|" WB " did $A " V " " Q " $D|" WB " did $A " V, \
 WC " did $A " V " $B " Q " $D " P "|" WC " did $A " V " $B " P " " Q " $D|" P " " WC " did $A " V " $B " Q " $D|" WC " did $A " V " $B " P, \
 WD " did $A " V " $B " P " $C " Q "|" WD " did $A " V " $B " P " $C|" Q " " WD " did $A " V " $B " P " $C|" WD " did $A " V " $B " Q}, \
-"did $A " V " $B " P " $C " Q " $D|did $A " V " $B " Q " $D " P " $C",15u,{NULL,NULL,WC,WD},{NULL,NULL,P,Q}}
+"did $A " V " $B " P " $C " Q " $D|did $A " V " $B " Q " $D " P " $C|was $B " PP " " P " $C " Q " $D by $A|were $B " PP " " P " $C " Q " $D by $A|was $B " PP " by $A " P " $C " Q " $D|were $B " PP " by $A " P " $C " Q " $D",15u,{NULL,NULL,WC,WD},{NULL,NULL,P,Q}}
 #define HV4_PRESENT(ID,V,TH,PP,P,Q,WC,WD,WB) \
-{ID "・現在", "$A " TH " $B " P " $C " Q " $D|$A " V " $B " P " $C " Q " $D|$A " TH " $B " Q " $D " P " $C|$B is " PP " " P " $C " Q " $D by $A", \
-"$A does not " V " $B " P " $C " Q " $D|$A do not " V " $B " P " $C " Q " $D|$A does not " V " $B " Q " $D " P " $C|$A do not " V " $B " Q " $D " P " $C|$B is not " PP " " P " $C " Q " $D by $A", \
-{"who " TH " $B " P " $C " Q " $D|who " TH " $B " P " $C|who " TH " $B " Q " $D|who " TH " $B", \
+{ID "・現在", "$A " TH " $B " P " $C " Q " $D|$A " V " $B " P " $C " Q " $D|$A " TH " $B " Q " $D " P " $C|$A " V " $B " Q " $D " P " $C|$B is " PP " " P " $C " Q " $D by $A|$B are " PP " " P " $C " Q " $D by $A|$B is " PP " by $A " P " $C " Q " $D|$B are " PP " by $A " P " $C " Q " $D", \
+"$A does not " V " $B " P " $C " Q " $D|$A do not " V " $B " P " $C " Q " $D|$A does not " V " $B " Q " $D " P " $C|$A do not " V " $B " Q " $D " P " $C|$B is not " PP " " P " $C " Q " $D by $A|$B are not " PP " " P " $C " Q " $D by $A|$B is not " PP " by $A " P " $C " Q " $D|$B are not " PP " by $A " P " $C " Q " $D", \
+{"who " TH " $B " P " $C " Q " $D|who " TH " $B " P " $C|who " TH " $B " Q " $D|who " TH " $B|who is $B " PP " " P " $C " Q " $D by|who are $B " PP " " P " $C " Q " $D by|by whom is $B " PP " " P " $C " Q " $D|by whom are $B " PP " " P " $C " Q " $D", \
 WB " does $A " V " " P " $C " Q " $D|" WB " does $A " V " " P " $C|" WB " does $A " V " " Q " $D|" WB " does $A " V, \
 WC " does $A " V " $B " Q " $D " P "|" WC " does $A " V " $B " P " " Q " $D|" P " " WC " does $A " V " $B " Q " $D|" WC " does $A " V " $B " P, \
 WD " does $A " V " $B " P " $C " Q "|" WD " does $A " V " $B " P " $C|" Q " " WD " does $A " V " $B " P " $C|" WD " does $A " V " $B " Q}, \
-"does $A " V " $B " P " $C " Q " $D|do $A " V " $B " P " $C " Q " $D",15u,{NULL,NULL,WC,WD},{NULL,NULL,P,Q}}
+"does $A " V " $B " P " $C " Q " $D|do $A " V " $B " P " $C " Q " $D|does $A " V " $B " Q " $D " P " $C|do $A " V " $B " Q " $D " P " $C|is $B " PP " " P " $C " Q " $D by $A|are $B " PP " " P " $C " Q " $D by $A|is $B " PP " by $A " P " $C " Q " $D|are $B " PP " by $A " P " $C " Q " $D",15u,{NULL,NULL,WC,WD},{NULL,NULL,P,Q}}
 #define HV4(ID,V,PA,TH,PP,P,Q,WC,WD,WB) HV4_PAST(ID,V,PA,PP,P,Q,WC,WD,WB),HV4_PRESENT(ID,V,TH,PP,P,Q,WC,WD,WB)
 /* Purposive nonfinite phrase. A purpose is not an assertion of its result. */
 #define HVP_PAST(ID,V,PA) \

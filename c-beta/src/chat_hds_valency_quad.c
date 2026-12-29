@@ -63,5 +63,13 @@ static const HmValencyRule rules[]={
     HV4("研究・場所期間","study","studied","studies","studied","in","during","where","when","what"),
     HV4("観察・場所期間","observe","observed","observes","observed","in","during","where","when","what"),
     HV4("収集・場所期間","collect","collected","collects","collected","in","during","where","when","what"),
+    HV4("渡送・始終点","ferry","ferried","ferries","ferried","from","to","where","where","what"),
+    HV4("往復輸送・始終点","shuttle","shuttled","shuttles","shuttled","from","to","where","where","what"),
+    HV4("運搬・始終点","cart","carted","carts","carted","from","to","where","where","what"),
+    HV4("押送・始終点","push","pushed","pushes","pushed","from","to","where","where","what"),
+    HV4("引送・始終点","pull","pulled","pulls","pulled","from","to","where","where","what"),
+    HV4("引摺・始終点","drag","dragged","drags","dragged","from","to","where","where","what"),
+    HV4("回送・始終点","return","returned","returns","returned","from","to","where","where","what"),
+    HV4("転送・始終点","forward","forwarded","forwards","forwarded","from","to","where","where","what"),
 };
 HV_TABLE(quad)

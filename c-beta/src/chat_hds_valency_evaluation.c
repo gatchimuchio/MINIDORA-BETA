@@ -98,5 +98,13 @@ static const HmValencyRule rules[] = {
     HV3("測定・基準","measure","measured","measures","measured","against","what","what"),
     HV3("比較・基準","compare","compared","compares","compared","against","what","what"),
     HV3("分類・見出し","classify","classified","classifies","classified","under","what","what"),
+    HV3("再照合","recheck","rechecked","rechecks","rechecked","against","what","what"),
+    HV3("再検証","revalidate","revalidated","revalidates","revalidated","against","what","what"),
+    HV3("区分識別","separate","separated","separates","separated","into","what","what"),
+    HV3("照合・対象","match","matched","matches","matched","with","what","what"),
+    HV3("評価・根拠","evaluate","evaluated","evaluates","evaluated","against","what","what"),
+    HV3("統一・基準","standardise","standardised","standardises","standardised","against","what","what"),
+    HV3("分類・区分","allocate","allocated","allocates","allocated","into","what","what"),
+    HV3("分割・区分","split","split","splits","split","into","what","what"),
 };
 HV_TABLE(evaluation)
