@@ -234,6 +234,26 @@ static const Case attachment[] = {
     WH("Tavi staples the label onto the carton.", "What does Tavi staple the label onto?", "the carton"),
     WH("Tavi stapled the label onto the carton.", "What did Tavi staple onto the carton?", "the label"),
     ABSENT("Tavi stapled the label onto the carton. Tavi did not staple the label onto the carton.", "What did Tavi staple the label onto?"),
+    WH("Sela unmoored the boat from the pier.", "What did Sela unmoor the boat from?", "the pier"),
+    WH("Sela unmoors the boat from the pier.", "What does Sela unmoor the boat from?", "the pier"),
+    WH("Sela unmoored the boat from the pier.", "What did Sela unmoor from the pier?", "the boat"),
+    ABSENT("Sela unmoored the boat from the pier. Sela did not unmoor the boat from the pier.", "What did Sela unmoor the boat from?"),
+    WH("Oren unlashed the crate from the sled.", "What did Oren unlash the crate from?", "the sled"),
+    WH("Oren unlashes the crate from the sled.", "What does Oren unlash the crate from?", "the sled"),
+    WH("Oren unlashed the crate from the sled.", "What did Oren unlash from the sled?", "the crate"),
+    ABSENT("Oren unlashed the crate from the sled. Oren did not unlash the crate from the sled.", "What did Oren unlash the crate from?"),
+    WH("Vela unlaced the ribbon from the eyelet.", "What did Vela unlace the ribbon from?", "the eyelet"),
+    WH("Vela unlaces the ribbon from the eyelet.", "What does Vela unlace the ribbon from?", "the eyelet"),
+    WH("Vela unlaced the ribbon from the eyelet.", "What did Vela unlace from the eyelet?", "the ribbon"),
+    ABSENT("Vela unlaced the ribbon from the eyelet. Vela did not unlace the ribbon from the eyelet.", "What did Vela unlace the ribbon from?"),
+    WH("Daro sewed the lining to the coat.", "What did Daro sew the lining to?", "the coat"),
+    WH("Daro sews the lining to the coat.", "What does Daro sew the lining to?", "the coat"),
+    WH("Daro sewed the lining to the coat.", "What did Daro sew to the coat?", "the lining"),
+    ABSENT("Daro sewed the lining to the coat. Daro did not sew the lining to the coat.", "What did Daro sew the lining to?"),
+    POLAR("The panel was attached to the shelf by Sela.", "Was the panel attached by Sela to the shelf?", "一致"),
+    POLAR("The boxes were not fastened to the pallet by Oren.", "Were the boxes fastened by Oren to the pallet?", "反証"),
+    POLAR("The strip is glued to the wall by Vela.", "Is the strip glued by Vela to the wall?", "一致"),
+    POLAR("The labels are not stapled to the carton by Daro.", "Are the labels stapled by Daro to the carton?", "反証"),
 };
 
 static const Case evaluation[] = {
@@ -431,6 +451,18 @@ static const Case evaluation[] = {
     WH("Tavi classifies the samples by color.", "What does Tavi classify the samples by?", "color"),
     WH("Tavi classified the samples by color.", "What did Tavi classify by color?", "the samples"),
     ABSENT("Tavi classified the samples by color. Tavi did not classify the samples by color.", "What did Tavi classify the samples by?"),
+    WH("Sela recalibrated the meter against the reference.", "What did Sela recalibrate the meter against?", "the reference"),
+    WH("Sela recalibrates the meter against the reference.", "What does Sela recalibrate the meter against?", "the reference"),
+    WH("Sela recalibrated the meter against the reference.", "What did Sela recalibrate against the reference?", "the meter"),
+    ABSENT("Sela recalibrated the meter against the reference. Sela did not recalibrate the meter against the reference.", "What did Sela recalibrate the meter against?"),
+    WH("Oren reassessed the proposal against the criteria.", "What did Oren reassess the proposal against?", "the criteria"),
+    WH("Oren reassesses the proposal against the criteria.", "What does Oren reassess the proposal against?", "the criteria"),
+    WH("Oren reassessed the proposal against the criteria.", "What did Oren reassess against the criteria?", "the proposal"),
+    ABSENT("Oren reassessed the proposal against the criteria. Oren did not reassess the proposal against the criteria.", "What did Oren reassess the proposal against?"),
+    WH("Vela subsumed the cases under one category.", "What did Vela subsume the cases under?", "one category"),
+    WH("Vela subsumes the cases under one category.", "What does Vela subsume the cases under?", "one category"),
+    WH("Vela subsumed the cases under one category.", "What did Vela subsume under one category?", "the cases"),
+    ABSENT("Vela subsumed the cases under one category. Vela did not subsume the cases under one category.", "What did Vela subsume the cases under?"),
 };
 
 static const Case compliance[] = {
@@ -625,6 +657,14 @@ static const Case compliance[] = {
     WH("Tavi reaccredits the laboratory for testing.", "What does Tavi reaccredit the laboratory for?", "testing"),
     WH("Tavi reaccredited the laboratory for testing.", "What did Tavi reaccredit for testing?", "the laboratory"),
     ABSENT("Tavi reaccredited the laboratory for testing. Tavi did not reaccredit the laboratory for testing.", "What did Tavi reaccredit the laboratory for?"),
+    WH("Sela reenrolled Daro in the course.", "What did Sela reenroll Daro in?", "the course"),
+    WH("Sela reenrolls Daro in the course.", "What does Sela reenroll Daro in?", "the course"),
+    WH("Sela reenrolled Daro in the course.", "Who did Sela reenroll in the course?", "Daro"),
+    ABSENT("Sela reenrolled Daro in the course. Sela did not reenroll Daro in the course.", "What did Sela reenroll Daro in?"),
+    WH("Oren reassigned Vela to the workshop.", "What did Oren reassign Vela to?", "the workshop"),
+    WH("Oren reassigns Vela to the workshop.", "What does Oren reassign Vela to?", "the workshop"),
+    WH("Oren reassigned Vela to the workshop.", "Who did Oren reassign to the workshop?", "Vela"),
+    ABSENT("Oren reassigned Vela to the workshop. Oren did not reassign Vela to the workshop.", "What did Oren reassign Vela to?"),
 };
 
 static const Case journey[] = {
@@ -792,6 +832,18 @@ static const Case journey[] = {
     ABSENT("Tavi skulked from the shed to the hedge. Tavi did not skulk from the shed to the hedge.", "Where did Tavi skulk from the shed to?"),
     POLAR("Iven ambles from the gate to the orchard.", "Does Iven amble to the orchard from the gate?", "一致"),
     POLAR("Meri does not lope from the barn to the meadow.", "Does Meri lope to the meadow from the barn?", "反証"),
+    WH("Sela tiptoed from the hall to the porch.", "Where did Sela tiptoe from the hall to?", "the porch"),
+    WH("Sela tiptoes from the hall to the porch.", "Where does Sela tiptoe from the hall to?", "the porch"),
+    WH("Sela tiptoed from the hall to the porch.", "Where did Sela tiptoe from?", "the hall"),
+    ABSENT("Sela tiptoed from the hall to the porch. Sela did not tiptoe from the hall to the porch.", "Where did Sela tiptoe from the hall to?"),
+    WH("Oren waltzed from the stage to the foyer.", "Where did Oren waltz from the stage to?", "the foyer"),
+    WH("Oren waltzes from the stage to the foyer.", "Where does Oren waltz from the stage to?", "the foyer"),
+    WH("Oren waltzed from the stage to the foyer.", "Where did Oren waltz from?", "the stage"),
+    ABSENT("Oren waltzed from the stage to the foyer. Oren did not waltz from the stage to the foyer.", "Where did Oren waltz from the stage to?"),
+    WH("Vela stumbled from the path to the gate.", "Where did Vela stumble from the path to?", "the gate"),
+    WH("Vela stumbles from the path to the gate.", "Where does Vela stumble from the path to?", "the gate"),
+    WH("Vela stumbled from the path to the gate.", "Where did Vela stumble from?", "the path"),
+    ABSENT("Vela stumbled from the path to the gate. Vela did not stumble from the path to the gate.", "Where did Vela stumble from the path to?"),
 };
 
 static size_t run_cases(const Knowledge *k, const Case *cases, size_t n, const char *name)
@@ -988,6 +1040,14 @@ static const ChatCase chats[] = {
     {ABSENT("Iven readmitted Meri to the program. Iven did not readmit Meri to the program.", "What did Iven readmit Meri to?"), NULL, true},
     {WH("Iven ambled from the gate to the orchard.", "Where did Iven amble from the gate to?", "the orchard"), "to", false},
     {ABSENT("Iven ambled from the gate to the orchard. Iven did not amble from the gate to the orchard.", "Where did Iven amble from the gate to?"), NULL, true},
+    {WH("Sela unmoored the boat from the pier.", "What did Sela unmoor the boat from?", "the pier"), "from", false},
+    {ABSENT("Sela unmoored the boat from the pier. Sela did not unmoor the boat from the pier.", "What did Sela unmoor the boat from?"), NULL, true},
+    {WH("Sela recalibrated the meter against the reference.", "What did Sela recalibrate the meter against?", "the reference"), "against", false},
+    {ABSENT("Sela recalibrated the meter against the reference. Sela did not recalibrate the meter against the reference.", "What did Sela recalibrate the meter against?"), NULL, true},
+    {WH("Sela reenrolled Daro in the course.", "What did Sela reenroll Daro in?", "the course"), "in", false},
+    {ABSENT("Sela reenrolled Daro in the course. Sela did not reenroll Daro in the course.", "What did Sela reenroll Daro in?"), NULL, true},
+    {WH("Sela tiptoed from the hall to the porch.", "Where did Sela tiptoe from the hall to?", "the porch"), "to", false},
+    {ABSENT("Sela tiptoed from the hall to the porch. Sela did not tiptoe from the hall to the porch.", "Where did Sela tiptoe from the hall to?"), NULL, true},
 };
 
 static bool same_answer(const ChatCase *c, const char *answer)

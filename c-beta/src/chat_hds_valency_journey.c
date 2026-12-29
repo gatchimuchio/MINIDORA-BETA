@@ -78,5 +78,8 @@ static const HmValencyRule rules[] = {
     HVI("軽走・経路","lope","loped","lopes","from","to","where","where"),
     HVI("歩行・経路","sashay","sashayed","sashays","from","to","where","where"),
     HVI("潜行・経路","skulk","skulked","skulks","from","to","where","where"),
+    HVI("忍足・経路","tiptoe","tiptoed","tiptoes","from","to","where","where"),
+    HVI("舞歩・経路","waltz","waltzed","waltzes","from","to","where","where"),
+    HVI("つまずき歩行・経路","stumble","stumbled","stumbles","from","to","where","where"),
 };
 HV_TABLE(journey)

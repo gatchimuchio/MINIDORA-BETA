@@ -57,5 +57,7 @@ static const HmValencyRule rules[] = {
     HV3("処罰・理由","penalize","penalized","penalizes","penalized","for","what","who"),
     HV3("再免許・用途","relicense","relicensed","relicenses","relicensed","for","what","what"),
     HV3("再認定・用途","reaccredit","reaccredited","reaccredits","reaccredited","for","what","what"),
+    HV3("再登録・所属","reenroll","reenrolled","reenrolls","reenrolled","in","what","who"),
+    HV3("再配置・所属","reassign","reassigned","reassigns","reassigned","to","what","who"),
 };
 HV_TABLE(compliance)

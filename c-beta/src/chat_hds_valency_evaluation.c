@@ -91,5 +91,8 @@ static const HmValencyRule rules[] = {
     HV3("標準化・基準","standardize","standardized","standardizes","standardized","against","what","what"),
     HV3("正規化・基準","normalize","normalized","normalizes","normalized","to","what","what"),
     HV3("分類・基準","classify","classified","classifies","classified","by","what","what"),
+    HV3("再較正・基準","recalibrate","recalibrated","recalibrates","recalibrated","against","what","what"),
+    HV3("再評価・基準","reassess","reassessed","reassesses","reassessed","against","what","what"),
+    HV3("包含分類","subsume","subsumed","subsumes","subsumed","under","what","what"),
 };
 HV_TABLE(evaluation)
