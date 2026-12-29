@@ -45,5 +45,10 @@ static const HmValencyRule rules[]={
     HV3("召喚・行事","summon","summoned","summons","summoned","to","what","who"),
     HV3("派遣・行先","dispatch","dispatched","dispatches","dispatched","to","where","who"),
     HV3("避難・起点","evacuate","evacuated","evacuates","evacuated","from","where","who"),
+    HV3("連絡内容","alert","alerted","alerts","alerted","to","what","who"),
+    HV3("教育対象","educate","educated","educates","educated","about","what","who"),
+    HV3("指導対象","coach","coached","coaches","coached","in","what","who"),
+    HV3("事後聴取","debrief","debriefed","debriefs","debriefed","on","what","who"),
+    HV3("個別指導","tutor","tutored","tutors","tutored","in","what","who"),
 };
 HV_TABLE(institution)

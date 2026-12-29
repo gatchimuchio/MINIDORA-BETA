@@ -36,5 +36,12 @@ static const HmValencyRule rules[] = {
     HV3("解任・役割","remove","removed","removes","removed","as","what","who"),
     HV3("解任・役割","dismiss","dismissed","dismisses","dismissed","as","what","who"),
     HV3("免責・対象","absolve","absolved","absolves","absolved","of","what","who"),
+    HV3("処分理由","suspend","suspended","suspends","suspended","for","what","who"),
+    HV3("非難理由","censure","censured","censures","censured","for","what","who"),
+    HV3("赦免対象","pardon","pardoned","pardons","pardoned","for","what","who"),
+    HV3("釈放起点","release","released","releases","released","from","what","who"),
+    HV3("復職役割","reinstate","reinstated","reinstates","reinstated","as","what","who"),
+    HV3("認可用途","clear","cleared","clears","cleared","for","what","who"),
+    HV3("委任役割","retain","retained","retains","retained","as","what","who"),
 };
 HV_TABLE(compliance)

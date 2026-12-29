@@ -63,5 +63,11 @@ static const HmValencyRule rules[] = {
     HV3("層別・基準","stratify","stratified","stratifies","stratified","by","what","what"),
     HV3("索引・基準","index","indexed","indexes","indexed","by","what","what"),
     HV3("細分・区分","subdivide","subdivided","subdivides","subdivided","into","what","what"),
+    HV3("再照合","crosscheck","crosschecked","crosschecks","crosschecked","against","what","what"),
+    HV3("表集計","tabulate","tabulated","tabulates","tabulated","by","what","what"),
+    HV3("配列基準","arrange","arranged","arranges","arranged","by","what","what"),
+    HV3("順序基準","order","ordered","orders","ordered","by","what","what"),
+    HV3("分類区分","sort","sorted","sorts","sorted","into","what","what"),
+    HV3("分類群","group","grouped","groups","grouped","into","what","what"),
 };
 HV_TABLE(evaluation)
