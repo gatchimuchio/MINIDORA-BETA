@@ -33,5 +33,17 @@ static const HmValencyRule rules[]={
     HV3("命名・結果","label","labeled","labels","labeled","as","what","what"),
     HV3("認知・結果","recognize","recognized","recognizes","recognized","as","what","what"),
     HV3("選定・結果","select","selected","selects","selected","as","what","what"),
+    HV3("復元・根拠","reconstruct","reconstructed","reconstructs","reconstructed","from","what","what"),
+    HV3("確定・根拠","ascertain","ascertained","ascertains","ascertained","from","what","what"),
+    HV3("特定・根拠","determine","determined","determines","determined","from","what","what"),
+    HV3("推計・根拠","estimate","estimated","estimates","estimated","from","what","what"),
+    HV3("計算・根拠","compute","computed","computes","computed","from","what","what"),
+    HV3("外挿・根拠","extrapolate","extrapolated","extrapolates","extrapolated","from","what","what"),
+    HV3("再計算・根拠","recalculate","recalculated","recalculates","recalculated","from","what","what"),
+    HV3("転記・根拠","transcribe","transcribed","transcribes","transcribed","from","what","what"),
+    HV3("予測・根拠","predict","predicted","predicts","predicted","from","what","what"),
+    HV3("見通・根拠","project","projected","projects","projected","from","what","what"),
+    HV3("編集・根拠","compile","compiled","compiles","compiled","from","what","what"),
+    HV3("再現・根拠","reproduce","reproduced","reproduces","reproduced","from","what","what"),
 };
 HV_TABLE(knowledge)

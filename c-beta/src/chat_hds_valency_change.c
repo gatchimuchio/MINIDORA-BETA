@@ -35,5 +35,17 @@ static const HmValencyRule rules[]={
     HV3("連接・対象","connect","connected","connects","connected","with","what","what"),
     HV3("対応付・対象","associate","associated","associates","associated","with","what","what"),
     HV3("交換・対象","swap","swapped","swaps","swapped","with","what","what"),
+    HV3("精製・結果","refine","refined","refines","refined","into","what","what"),
+    HV3("蒸留・結果","distill","distilled","distills","distilled","into","what","what"),
+    HV3("折畳・結果","fold","folded","folds","folded","into","what","what"),
+    HV3("圧延・結果","roll","rolled","rolls","rolled","into","what","what"),
+    HV3("切断・結果","cut","cut","cuts","cut","into","what","what"),
+    HV3("溶融・結果","melt","melted","melts","melted","into","what","what"),
+    HV3("彫刻・結果","carve","carved","carves","carved","into","what","what"),
+    HV3("凝縮・結果","condense","condensed","condenses","condensed","into","what","what"),
+    HV3("破砕・結果","crush","crushed","crushes","crushed","into","what","what"),
+    HV3("粉砕・結果","grind","ground","grinds","ground","into","what","what"),
+    HV3("混成・結果","blend","blended","blends","blended","into","what","what"),
+    HV3("圧潰・結果","mash","mashed","mashes","mashed","into","what","what"),
 };
 HV_TABLE(change)
