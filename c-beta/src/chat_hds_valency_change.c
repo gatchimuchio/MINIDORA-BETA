@@ -47,5 +47,11 @@ static const HmValencyRule rules[]={
     HV3("粉砕・結果","grind","ground","grinds","ground","into","what","what"),
     HV3("混成・結果","blend","blended","blends","blended","into","what","what"),
     HV3("圧潰・結果","mash","mashed","mashes","mashed","into","what","what"),
+    HV3("混練・結果","knead","kneaded","kneads","kneaded","into","what","what"),
+    HV3("織成・結果","weave","wove","weaves","woven","into","what","what"),
+    HV3("打延・結果","hammer","hammered","hammers","hammered","into","what","what"),
+    HV3("圧縮成形・結果","press","pressed","presses","pressed","into","what","what"),
+    HV3("細断・結果","shred","shredded","shreds","shredded","into","what","what"),
+    HV3("刻断・結果","chop","chopped","chops","chopped","into","what","what"),
 };
 HV_TABLE(change)

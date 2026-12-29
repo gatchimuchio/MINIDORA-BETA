@@ -368,7 +368,7 @@ static bool hv_growth_conflict(const Knowledge*k,const char*body,const EpTokens*
        !EP_IS(q->w[0].k,"who","whom","what","which","where","when","how","why","from","by","to","with","against","for","of","on","in","through","over","as","into","during"))return false;
     static HmValencyDomain (*const domains[])(void)={
         hm_valency_attachment,hm_valency_evaluation,hm_valency_compliance,hm_valency_journey,
-        hm_valency_institution
+        hm_valency_institution,hm_valency_knowledge,hm_valency_change
     };
     for(size_t i=0;i<sizeof domains/sizeof *domains;i++)
         if(hv_domain_conflict(k,body,q,domains[i](),false))return true;
@@ -473,7 +473,7 @@ bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*q
     if(!hc_source_clean(proof,&source)){evidence_free(&candidate);return true;}
     static HmValencyDomain (*const domains[])(void)={
         hm_valency_attachment,hm_valency_evaluation,hm_valency_compliance,hm_valency_journey,
-        hm_valency_institution
+        hm_valency_institution,hm_valency_knowledge,hm_valency_change
     };
     bool corrected=false,failed=false;
     for(size_t d=0;d<sizeof domains/sizeof *domains&&!corrected&&!failed;d++){
