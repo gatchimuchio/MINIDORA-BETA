@@ -59,5 +59,9 @@ static const HmValencyRule rules[] = {
     HV3("再認定・用途","reaccredit","reaccredited","reaccredits","reaccredited","for","what","what"),
     HV3("再登録・所属","reenroll","reenrolled","reenrolls","reenrolled","in","what","who"),
     HV3("再配置・所属","reassign","reassigned","reassigns","reassigned","to","what","who"),
+    HV3("再資格認定","recertify","recertified","recertifies","recertified","for","what","what"),
+    HV3("再適格認定","requalify","requalified","requalifies","requalified","for","what","who"),
+    HV3("代表任命","deputize","deputized","deputizes","deputized","as","what","who"),
+    HV3("退職処分","retire","retired","retires","retired","from","what","who"),
 };
 HV_TABLE(compliance)

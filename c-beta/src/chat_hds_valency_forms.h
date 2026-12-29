@@ -16,7 +16,7 @@
 {ID "・過去", \
 "$A " PA " $B " P " $C|$B was " PP " " P " $C by $A|$B were " PP " " P " $C by $A|$B was " PP " by $A " P " $C|$B were " PP " by $A " P " $C", \
 "$A did not " V " $B " P " $C|$B was not " PP " " P " $C by $A|$B were not " PP " " P " $C by $A|$B was not " PP " by $A " P " $C|$B were not " PP " by $A " P " $C", \
-{"who " PA " $B " P " $C|what " PA " $B " P " $C|who " PA " $B|what " PA " $B|who was $B " PP " " P " $C by|who was $B " PP " by|by whom was $B " PP, \
+{"who " PA " $B " P " $C|what " PA " $B " P " $C|who " PA " $B|what " PA " $B|who was $B " PP " " P " $C by|who was $B " PP " by|by whom was $B " PP " " P " $C|who were $B " PP " " P " $C by|who were $B " PP " by|by whom were $B " PP " " P " $C|by whom was $B " PP "|by whom were $B " PP, \
 WB " did $A " V " " P " $C|" WB " did $A " V "|" WB " was " PP " " P " $C by $A|" WB " was " PP " by $A", \
 WC " did $A " V " $B " P "|" WC " did $A " V " $B|" P " " WC " did $A " V " $B|whom did $A " V " $B " P "|" WC " was $B " PP " " P " by $A|" WC " were $B " PP " " P " by $A|" WC " was $B " PP " by $A " P "|" WC " were $B " PP " by $A " P, NULL}, \
 "did $A " V " $B " P " $C|was $B " PP " " P " $C by $A|were $B " PP " " P " $C by $A|was $B " PP " by $A " P " $C|were $B " PP " by $A " P " $C",7u,{NULL,NULL,WC,NULL},{NULL,NULL,P,NULL}}
@@ -24,7 +24,7 @@ WC " did $A " V " $B " P "|" WC " did $A " V " $B|" P " " WC " did $A " V " $B|w
 {ID "・現在", \
 "$A " TH " $B " P " $C|$A " V " $B " P " $C|$B is " PP " " P " $C by $A|$B are " PP " " P " $C by $A|$B is " PP " by $A " P " $C|$B are " PP " by $A " P " $C", \
 "$A does not " V " $B " P " $C|$A do not " V " $B " P " $C|$B is not " PP " " P " $C by $A|$B are not " PP " " P " $C by $A|$B is not " PP " by $A " P " $C|$B are not " PP " by $A " P " $C", \
-{"who " TH " $B " P " $C|what " TH " $B " P " $C|who " TH " $B|what " TH " $B|who is $B " PP " by|by whom is $B " PP, \
+{"who " TH " $B " P " $C|what " TH " $B " P " $C|who " TH " $B|what " TH " $B|who is $B " PP " " P " $C by|who are $B " PP " " P " $C by|who is $B " PP " by|who are $B " PP " by|by whom is $B " PP " " P " $C|by whom are $B " PP " " P " $C|by whom is $B " PP "|by whom are $B " PP, \
 WB " does $A " V " " P " $C|" WB " do $A " V " " P " $C|" WB " does $A " V "|" WB " do $A " V "|" WB " is " PP " " P " $C by $A", \
 WC " does $A " V " $B " P "|" WC " does $A " V " $B|" WC " do $A " V " $B " P "|" WC " do $A " V " $B|" P " " WC " does $A " V " $B|" WC " is $B " PP " " P " by $A|" WC " are $B " PP " " P " by $A|" WC " is $B " PP " by $A " P "|" WC " are $B " PP " by $A " P, NULL}, \
 "does $A " V " $B " P " $C|do $A " V " $B " P " $C|is $B " PP " " P " $C by $A|are $B " PP " " P " $C by $A|is $B " PP " by $A " P " $C|are $B " PP " by $A " P " $C",7u,{NULL,NULL,WC,NULL},{NULL,NULL,P,NULL}}
