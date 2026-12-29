@@ -69,5 +69,11 @@ static const HmValencyRule rules[] = {
     HV3("順序基準","order","ordered","orders","ordered","by","what","what"),
     HV3("分類区分","sort","sorted","sorts","sorted","into","what","what"),
     HV3("分類群","group","grouped","groups","grouped","into","what","what"),
+    HV3("再分類","reclassify","reclassified","reclassifies","reclassified","as","what","what"),
+    HV3("再区分","recategorize","recategorized","recategorizes","recategorized","as","what","what"),
+    HV3("集群","cluster","clustered","clusters","clustered","by","what","what"),
+    HV3("分節","segment","segmented","segments","segmented","into","what","what"),
+    HV3("再標識","relabel","relabeled","relabels","relabeled","as","what","what"),
+    HV3("再整列","reorder","reordered","reorders","reordered","by","what","what"),
 };
 HV_TABLE(evaluation)

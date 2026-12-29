@@ -43,5 +43,11 @@ static const HmValencyRule rules[] = {
     HV3("復職役割","reinstate","reinstated","reinstates","reinstated","as","what","who"),
     HV3("認可用途","clear","cleared","clears","cleared","for","what","who"),
     HV3("委任役割","retain","retained","retains","retained","as","what","who"),
+    HV3("有罪認定","convict","convicted","convicts","convicted","of","what","who"),
+    HV3("無罪認定","acquit","acquitted","acquits","acquitted","of","what","who"),
+    HV3("退去","evict","evicted","evicts","evicted","from","what","who"),
+    HV3("追放","oust","ousted","ousts","ousted","from","what","who"),
+    HV3("資格剥奪","disbar","disbarred","disbars","disbarred","from","what","who"),
+    HV3("再任","reappoint","reappointed","reappoints","reappointed","as","what","who"),
 };
 HV_TABLE(compliance)

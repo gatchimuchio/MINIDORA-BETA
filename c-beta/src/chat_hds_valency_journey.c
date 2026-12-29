@@ -64,5 +64,11 @@ static const HmValencyRule rules[] = {
     HVI("駆走経路","scamper","scampered","scampers","from","to","where","where"),
     HVI("よろめき経路","stagger","staggered","staggers","from","to","where","where"),
     HVI("大股歩行経路","stride","strode","strides","from","to","where","where"),
+    HVI("重歩","plod","plodded","plods","from","to","where","where"),
+    HVI("跳行","bounce","bounced","bounces","from","to","where","where"),
+    HVI("難歩","hobble","hobbled","hobbles","from","to","where","where"),
+    HVI("忍歩","creep","crept","creeps","from","to","where","where"),
+    HVI("急降下","swoop","swooped","swoops","from","to","where","where"),
+    HVI("急移動","dart","darted","darts","from","to","where","where"),
 };
 HV_TABLE(journey)

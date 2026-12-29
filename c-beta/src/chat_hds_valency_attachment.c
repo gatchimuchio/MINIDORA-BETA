@@ -73,5 +73,11 @@ static const HmValencyRule rules[] = {
     HV3("連結解除","uncouple","uncoupled","uncouples","uncoupled","from","what","what"),
     HV3("包装解除","unwrap","unwrapped","unwraps","unwrapped","from","what","what"),
     HV3("帯解除","unstrap","unstrapped","unstraps","unstrapped","from","what","what"),
+    HV3("吊索","sling","slung","slings","slung","from","what","what"),
+    HV3("はめ込み","snap","snapped","snaps","snapped","onto","what","what"),
+    HV3("掛金解除","unlatch","unlatched","unlatches","unlatched","from","what","what"),
+    HV3("留具解除","unsnap","unsnapped","unsnaps","unsnapped","from","what","what"),
+    HV3("掻取","scrape","scraped","scrapes","scraped","from","what","what"),
+    HV3("囲込","enclose","enclosed","encloses","enclosed","in","what","what"),
 };
 HV_TABLE(attachment)

@@ -50,5 +50,11 @@ static const HmValencyRule rules[]={
     HV3("指導対象","coach","coached","coaches","coached","in","what","who"),
     HV3("事後聴取","debrief","debriefed","debriefs","debriefed","on","what","who"),
     HV3("個別指導","tutor","tutored","tutors","tutored","in","what","who"),
+    HV3("指導","instruct","instructed","instructs","instructed","in","what","who"),
+    HV3("講義","lecture","lectured","lectures","lectured","on","what","who"),
+    HV3("助言","mentor","mentored","mentors","mentored","in","what","who"),
+    HV3("案内","orient","oriented","orients","oriented","to","what","who"),
+    HV3("相談","counsel","counseled","counsels","counseled","on","what","who"),
+    HV3("試問","quiz","quizzed","quizzes","quizzed","on","what","who"),
 };
 HV_TABLE(institution)
