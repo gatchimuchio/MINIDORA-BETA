@@ -46,5 +46,17 @@ static const HmValencyRule rules[]={
     HVD("教示","teach","taught","teaches","taught","what"),
     HVD("読み聞かせ","read","read","reads","read","what"),
     HVD("記述伝達","write","wrote","writes","written","what"),
+    HV3("朗読・相手","recite","recited","recites","recited","to","who","what"),
+    HV3("翻訳伝達・相手","interpret","interpreted","interprets","interpreted","to","who","what"),
+    HV3("伝達・相手","convey","conveyed","conveys","conveyed","to","who","what"),
+    HV3("開示・相手","confess","confessed","confesses","confessed","to","who","what"),
+    HV3("宣言・相手","declare","declared","declares","declared","to","who","what"),
+    HV3("要約伝達・相手","summarize","summarized","summarizes","summarized","to","who","what"),
+    HV3("電送・相手","fax","faxed","faxes","faxed","to","who","what"),
+    HV3("電子通信・相手","email","emailed","emails","emailed","to","who","what"),
+    HV3("伝聞・相手","recount","recounted","recounts","recounted","to","who","what"),
+    HV3("口述・相手","dictate","dictated","dictates","dictated","to","who","what"),
+    HV3("ささやき・相手","whisper","whispered","whispers","whispered","to","who","what"),
+    HV3("送信・相手","transmit","transmitted","transmits","transmitted","to","who","what"),
 };
 HV_TABLE(communication)

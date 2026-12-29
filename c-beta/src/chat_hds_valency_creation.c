@@ -29,5 +29,17 @@ static const HmValencyRule rules[]={
     HV3("刻印・使用物","engrave","engraved","engraves","engraved","with","what","what"),
     HV3("包装・使用物","wrap","wrapped","wraps","wrapped","with","what","what"),
     HV3("結束・使用物","bind","bound","binds","bound","with","what","what"),
+    HV3("精錬・原料","smelt","smelted","smelts","smelted","from","what","what"),
+    HV3("蒸留・原料","distill","distilled","distills","distilled","from","what","what"),
+    HV3("発酵・原料","ferment","fermented","ferments","fermented","from","what","what"),
+    HV3("焼成・原料","bake","baked","bakes","baked","from","what","what"),
+    HV3("合成・原料","synthesize","synthesized","synthesizes","synthesized","from","what","what"),
+    HV3("編物・材料","knit","knitted","knits","knitted","from","what","what"),
+    HV3("粉砕・道具","grind","ground","grinds","ground","with","what","what"),
+    HV3("研磨・道具","polish","polished","polishes","polished","with","what","what"),
+    HV3("切断・道具","slice","sliced","slices","sliced","with","what","what"),
+    HV3("穿孔・道具","drill","drilled","drills","drilled","with","what","what"),
+    HV3("計量・道具","weigh","weighed","weighs","weighed","with","what","what"),
+    HV3("測定・道具","gauge","gauged","gauges","gauged","with","what","what"),
 };
 HV_TABLE(creation)
