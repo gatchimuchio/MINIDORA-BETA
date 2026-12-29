@@ -36,5 +36,18 @@ static const HmValencyRule rules[] = {
     HV3("解釈・表現","characterize","characterized","characterizes","characterized","as","what","what"),
     HV3("解釈英・表現","characterise","characterised","characterises","characterised","as","what","what"),
     HV3("参照・表現","cite","cited","cites","cited","as","what","what"),
+    HV3("評価・align・aligned","align","aligned","aligns","aligned","with","what","what"),
+    HV3("評価・synchronize・synchronized","synchronize","synchronized","synchronizes","synchronized","with","what","what"),
+    HV3("評価・synchronise・synchronised","synchronise","synchronised","synchronises","synchronised","with","what","what"),
+    HV3("評価・superimpose・superimposed","superimpose","superimposed","superimposes","superimposed","on","what","what"),
+    HV3("評価・juxtapose・juxtaposed","juxtapose","juxtaposed","juxtaposes","juxtaposed","with","what","what"),
+    HV3("評価・liken・likened","liken","likened","likens","likened","to","what","what"),
+    HV3("評価・conflate・conflated","conflate","conflated","conflates","conflated","with","what","what"),
+    HV3("評価・categorize・categorized","categorize","categorized","categorizes","categorized","as","what","what"),
+    HV3("評価・categorise・categorised","categorise","categorised","categorises","categorised","as","what","what"),
+    HV3("評価・assess・assessed","assess","assessed","assesses","assessed","against","what","what"),
+    HV3("評価・appraise・appraised","appraise","appraised","appraises","appraised","against","what","what"),
+    HV3("評価・audit・audited","audit","audited","audits","audited","against","what","what"),
+    HV3("評価・screen・screened","screen","screened","screens","screened","for","what","what"),
 };
 HV_TABLE(evaluation)

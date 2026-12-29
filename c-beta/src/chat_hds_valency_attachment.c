@@ -39,5 +39,17 @@ static const HmValencyRule rules[] = {
     HV3("通線・通過先","thread","threaded","threads","threaded","through","what","what"),
     HV3("通送・通過先","channel","channeled","channels","channeled","through","where","what"),
     HV3("通送英・通過先","channel","channelled","channels","channelled","through","where","what"),
+    HV3("接続・affix・affixed","affix","affixed","affixes","affixed","to","what","what"),
+    HV3("接続・rivet・riveted","rivet","riveted","rivets","riveted","to","what","what"),
+    HV3("接続・strap・strapped","strap","strapped","straps","strapped","to","what","what"),
+    HV3("接続・lash・lashed","lash","lashed","lashes","lashed","to","what","what"),
+    HV3("接続・tether・tethered","tether","tethered","tethers","tethered","to","what","what"),
+    HV3("接続・embed・embedded","embed","embedded","embeds","embedded","in","what","what"),
+    HV3("接続・feed・fed","feed","fed","feeds","fed","through","what","what"),
+    HV3("接続・pipe・piped","pipe","piped","pipes","piped","through","what","what"),
+    HV3("接続・funnel・funneled","funnel","funneled","funnels","funneled","through","what","what"),
+    HV3("接続・funnel・funnelled","funnel","funnelled","funnels","funnelled","through","what","what"),
+    HV3("接続・pump・pumped","pump","pumped","pumps","pumped","through","what","what"),
+    HV3("接続・siphon・siphoned","siphon","siphoned","siphons","siphoned","from","what","what"),
 };
 HV_TABLE(attachment)

@@ -77,6 +77,20 @@ static const Case attachment[] = {
     ABSENT("If Rina glued the tile to the board.", "What did Rina glue the tile to?"),
     ABSENT("Rina glued the tile.", "What did Rina glue the tile to?"),
     ABSENT("Rina glued the tile to the board or the wall.", "What did Rina glue the tile to?"),
+    WH("Mira affixed the label to the crate.", "What did Mira affix the label to?", "the crate"),
+    WH("The bracket was riveted to the plate by Lio.", "What did Lio rivet to the plate?", "The bracket"),
+    WH("Jora straps the case to the cart.", "What does Jora strap the case to?", "the cart"),
+    WH("Tala lashed the mast to the beam.", "Who lashed the mast to the beam?", "Tala"),
+    WH("The keeper tethered the pony to the post.", "What did the keeper tether the pony to?", "the post"),
+    WH("Lio embedded the tile in the clay.", "What did Lio embed the tile in?", "the clay"),
+    WH("Mira fed the cord through the sleeve.", "What did Mira feed through the sleeve?", "the cord"),
+    WH("Tala piped the water through the hose.", "What did Tala pipe the water through?", "the hose"),
+    WH("Jora funneled the grain through the chute.", "What did Jora funnel the grain through?", "the chute"),
+    WH("Jora funnelled the grain through the chute.", "What did Jora funnel through the chute?", "the grain"),
+    WH("Mira pumps the liquid through the filter.", "What does Mira pump the liquid through?", "the filter"),
+    WH("Lio siphoned the water from the tank.", "What did Lio siphon the water from?", "the tank"),
+    ABSENT("Mira might affix the label to the crate.", "What did Mira affix the label to?"),
+    ABSENT("Mira affixed the label to the crate. Mira did not affix the label to the crate.", "What did Mira affix the label to?"),
 };
 
 static const Case evaluation[] = {
@@ -128,6 +142,21 @@ static const Case evaluation[] = {
     ABSENT("Mave ascribed the delay to congestion.", "Did congestion cause the delay?"),
     ABSENT("Neris benchmarked the prototype against the baseline.", "Was the prototype better than the baseline?"),
     ABSENT("Iona preferred paper over plastic. Iona preferred paper over canvas.", "What did Iona prefer paper over?"),
+    WH("Lio aligned the grid with the edge.", "What did Lio align the grid with?", "the edge"),
+    WH("Mira synchronizes the timer with the clock.", "What does Mira synchronize the timer with?", "the clock"),
+    WH("Tala synchronised the display with the timer.", "What did Tala synchronise the display with?", "the timer"),
+    WH("The image was superimposed on the map by Jora.", "What did Jora superimpose the image on?", "the map"),
+    WH("Mira juxtaposed the drawing with the photograph.", "What did Mira juxtapose the drawing with?", "the photograph"),
+    WH("Lio likened the shape to a bell.", "What did Lio liken the shape to?", "a bell"),
+    WH("Tala conflated the estimate with the invoice.", "What did Tala conflate with the invoice?", "the estimate"),
+    WH("Jora categorized the specimen as a mineral.", "What did Jora categorize the specimen as?", "a mineral"),
+    WH("Mira categorised the object as a tool.", "What did Mira categorise the object as?", "a tool"),
+    WH("Lio assessed the proposal against the rubric.", "What did Lio assess the proposal against?", "the rubric"),
+    WH("Tala appraised the design against the criterion.", "What did Tala appraise the design against?", "the criterion"),
+    WH("Jora audited the record against the standard.", "What did Jora audit the record against?", "the standard"),
+    WH("Mira screened the sample for lead.", "What did Mira screen the sample for?", "lead"),
+    ABSENT("Mira screened the sample for lead.", "Did the sample contain lead?"),
+    ABSENT("Lio likened the shape to a bell. Lio likened the shape to a cone.", "What did Lio liken the shape to?"),
 };
 
 static const Case compliance[] = {
@@ -175,6 +204,17 @@ static const Case compliance[] = {
     SOURCE("The board exempted Iona from the fee. The board did not exempt Senna from the fee.",
            "What did the board exempt Iona from?", "the fee", "The board exempted Iona from the fee."),
     ABSENT("The board exempted Iona from the fee. The board exempted Iona from the survey.", "What did the board exempt Iona from?"),
+    WH("The guild inducted Mira into the council.", "What did the guild induct Mira into?", "the council"),
+    WH("The board commissioned Lio as a curator.", "Who did the board commission as a curator?", "Lio"),
+    WH("The assembly inaugurated Tala as chair.", "What did the assembly inaugurate Tala as?", "chair"),
+    WH("The firm seconded Jora to the branch.", "What did the firm second Jora to?", "the branch"),
+    WH("The group enlisted Mira for the survey.", "What did the group enlist Mira for?", "the survey"),
+    WH("The residents petitioned the council for a crossing.", "What did the residents petition the council for?", "a crossing"),
+    WH("The office notified Lio of the delay.", "What did the office notify Lio of?", "the delay"),
+    WH("The firm reimbursed Tala for travel.", "What did the firm reimburse Tala for?", "travel"),
+    WH("The board compensates Jora for overtime.", "What does the board compensate Jora for?", "overtime"),
+    ABSENT("The residents petitioned the council for a crossing.", "Did the council build a crossing?"),
+    ABSENT("The firm did not reimburse Tala for travel.", "What did the firm reimburse Tala for?"),
 };
 
 static const Case journey[] = {
@@ -227,6 +267,24 @@ static const Case journey[] = {
     ABSENT("Neris hiked from Alder to dawn.", "Where did Neris hike from Alder to?"),
     ABSENT("The liquid spilled from the jar into the basin.", "When did the liquid spill from the jar?"),
     ABSENT("Tomas departed from Cedar for Marsh.", "Did Tomas arrive at Marsh?"),
+    WH("Mira paddled from Cove to Inlet.", "Where did Mira paddle from Cove to?", "Inlet"),
+    WH("The vessel cruised from Bay to Port.", "Where did the vessel cruise from?", "Bay"),
+    WH("The leaf floated from Pool to Brook.", "Where did the leaf float from Pool to?", "Brook"),
+    WH("Lio waded from the bank to the island.", "Where did Lio wade from?", "the bank"),
+    WH("Tala jogs from Lane to Park.", "Where does Tala jog from Lane to?", "Park"),
+    WH("Jora limped from Gate to Hall.", "Where did Jora limp from?", "Gate"),
+    WH("The rabbit hopped from the field to the hedge.", "Where did the rabbit hop from the field to?", "the hedge"),
+    WH("Mira leaped from Rock to Shore.", "Where did Mira leap from?", "Rock"),
+    WH("Lio leapt from the ledge to the deck.", "Where did Lio leap from the ledge to?", "the deck"),
+    WH("Tala skated from the bridge to the rink.", "Where did Tala skate from?", "the bridge"),
+    WH("Jora dashed from the hall to the yard.", "Where did Jora dash from the hall to?", "the yard"),
+    WH("Mira raced from Hill to Vale.", "Who raced from Hill to Vale?", "Mira"),
+    WH("Lio rambled from Grove to Lake.", "Where did Lio ramble from?", "Grove"),
+    WH("Tala roamed from Ridge to Marsh.", "Where did Tala roam from Ridge to?", "Marsh"),
+    WH("The stream meandered from the hills to the lake.", "Where did the stream meander from?", "the hills"),
+    WH("The team withdrew from Camp to Base.", "Where did the team withdraw from Camp to?", "Base"),
+    ABSENT("Mira might paddle from Cove to Inlet.", "Where did Mira paddle from Cove to?"),
+    ABSENT("Mira paddled from Cove to Inlet. Mira paddled from Cove to Bay.", "Where did Mira paddle from Cove to?"),
 };
 
 static size_t run_cases(const Knowledge *k, const Case *cases, size_t n, const char *name)
@@ -354,6 +412,10 @@ static const ChatCase chats[] = {
     {ABSENT("Lora confused the serial number with the batch number. Lora did not confuse the serial number with the batch number.", "What did Lora confuse the serial number with?"), NULL, true},
     {ABSENT("The board exempted Iona from the fee. The board did not exempt Iona from the fee.", "What did the board exempt Iona from?"), NULL, true},
     {ABSENT("Neris hiked from Alder to Brook. Neris did not hike from Alder to Brook.", "Where did Neris hike from Alder to?"), NULL, true},
+    {WH("Mira affixed the label to the crate.", "What did Mira affix the label to?", "the crate"), "to", false},
+    {WH("Lio likened the shape to a bell.", "What did Lio liken the shape to?", "a bell"), "to", false},
+    {WH("The office notified Lio of the delay.", "What did the office notify Lio of?", "the delay"), "of", false},
+    {WH("Mira paddled from Cove to Inlet.", "Where did Mira paddle from Cove to?", "Inlet"), "to", false},
 };
 
 static bool same_answer(const ChatCase *c, const char *answer)

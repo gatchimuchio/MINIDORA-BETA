@@ -28,5 +28,14 @@ static const HmValencyRule rules[]={
     HV3("集会・場所","convene","convened","convenes","convened","in","where","what"),
     HV3("建設・場所","build","built","builds","built","in","where","what"),
     HV3("設置・場所","create","created","creates","created","in","where","what"),
+    HV3("組織・induct・inducted","induct","inducted","inducts","inducted","into","what","who"),
+    HV3("組織・commission・commissioned","commission","commissioned","commissions","commissioned","as","what","who"),
+    HV3("組織・inaugurate・inaugurated","inaugurate","inaugurated","inaugurates","inaugurated","as","what","who"),
+    HV3("組織・second・seconded","second","seconded","seconds","seconded","to","what","who"),
+    HV3("組織・enlist・enlisted","enlist","enlisted","enlists","enlisted","for","what","who"),
+    HV3("組織・petition・petitioned","petition","petitioned","petitions","petitioned","for","what","who"),
+    HV3("組織・notify・notified","notify","notified","notifies","notified","of","what","who"),
+    HV3("組織・reimburse・reimbursed","reimburse","reimbursed","reimburses","reimbursed","for","what","who"),
+    HV3("組織・compensate・compensated","compensate","compensated","compensates","compensated","for","what","who"),
 };
 HV_TABLE(institution)
