@@ -61,5 +61,13 @@ static const HmValencyRule rules[]={
     HV3("紹介英・対象","familiarise","familiarised","familiarises","familiarised","with","what","who"),
     HV3("警告・内容","warn","warned","warns","warned","of","what","who"),
     HV3("通知・内容","inform","informed","informs","informed","of","what","who"),
+    HV3("就任・役職","install","installed","installs","installed","as","what","who"),
+    HV3("採用・役割","recruit","recruited","recruits","recruited","as","what","who"),
+    HV3("承認・役職","confirm","confirmed","confirms","confirmed","as","what","who"),
+    HV3("再選・役職","reelect","reelected","reelects","reelected","as","what","who"),
+    HV3("再雇用・役職","rehire","rehired","rehires","rehired","as","what","who"),
+    HV3("登録・資格","register","registered","registers","registered","as","what","who"),
+    HV3("認定・資格","accredit","accredited","accredits","accredited","as","what","who"),
+    HV3("契約・役割","engage","engaged","engages","engaged","as","what","who"),
 };
 HV_TABLE(institution)

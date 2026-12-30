@@ -89,5 +89,13 @@ static const HmValencyRule rules[]={
     HV3("記録・出所","record","recorded","records","recorded","from","what","what"),
     HV3("模型化・根拠","model","modeled","models","modeled","from","what","what"),
     HV3("改稿・出所","rewrite","rewrote","rewrites","rewritten","from","what","what"),
+    HV3("見解・表現","view","viewed","views","viewed","as","what","what"),
+    HV3("取扱・分類","treat","treated","treats","treated","as","what","what"),
+    HV3("描写・表現","depict","depicted","depicts","depicted","as","what","what"),
+    HV3("描写・役割","portray","portrayed","portrays","portrayed","as","what","what"),
+    HV3("表現・形式","represent","represented","represents","represented","as","what","what"),
+    HV3("診断・結果","diagnose","diagnosed","diagnoses","diagnosed","as","what","what"),
+    HV3("解釈・結果","construe","construed","construes","construed","as","what","what"),
+    HV3("構想・表現","envision","envisioned","envisions","envisioned","as","what","what"),
 };
 HV_TABLE(knowledge)
