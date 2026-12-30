@@ -26,6 +26,23 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
            !gn_words(t,q->actor[0],t,q->actor[1])&&nrx_lemma(k,t,j-1,LX_BASE,q->lemma);
 }
+/* Exact total qualifiers belong to the count, not to the entity type.
+ * A dozen is a cardinal unit; vague plural dozens remain unsupported. */
+static bool gr_number(const NrxTokens*t,size_t a,size_t z,uint64_t*n,size_t*end){
+    if(a>=z)return false;
+    if(z-a>=4&&nrx_eq(t,a,"a")&&nrx_eq(t,a+1,"total")&&nrx_eq(t,a+2,"of")){
+        if(!gn_contiguous(t,a,a+4))return false;
+        a+=3;
+    }
+    if(z-a>=2&&nrx_eq(t,z-1,"dozen")){
+        uint64_t multiplier=0;size_t stop=0;
+        if(a+2==z&&nrx_eq(t,a,"a"))multiplier=1;
+        else if(!gn_number(t,a,z-1,&multiplier,&stop)||stop!=z-1)return false;
+        if(!gn_contiguous(t,a,z)||multiplier>GN_LIMIT/12u)return false;
+        *n=multiplier*12u;*end=z;return true;
+    }
+    return gn_number(t,a,z,n,end);
+}
 static void gr_observe(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,const GrQuery*r,ExText proof,GrValue*values){
     if(t->overflow||t->n<4||!gn_endpoint(proof.a,proof.z,t))return;
     for(size_t which=0;which<2;which++){
@@ -38,14 +55,19 @@ static void gr_observe(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,con
             if(!clear&&nrx_do(t->w[v].k)&&v+3<t->n&&nrx_eq(t,v+1,"not")&&nrx_match(k,t,v+2,LX_BASE,r->lemma)&&
                (r->forms==LX_PAST?nrx_eq(t,v,"did"):(r->forms==LX_THIRD?nrx_eq(t,v,"does"):nrx_eq(t,v,"do"))))num_at=v+3;
             else if(!clear)continue;
+            size_t end_type=t->n;
+            if(end_type>=2&&nrx_eq(t,end_type-2,"in")&&nrx_eq(t,end_type-1,"total")&&
+               gn_contiguous(t,end_type-2,end_type)&&gn_space(t->w[end_type-3].z,t->w[end_type-2].a))end_type-=2;
+            else if(end_type>=2&&nrx_eq(t,end_type-1,"altogether")&&
+                    gn_space(t->w[end_type-2].z,t->w[end_type-1].a))end_type--;
             const size_t type_len=r->type.z-r->type.a;
-            if(t->n<=num_at+type_len-1)continue;
-            const size_t type_at=t->n-type_len;
-            if(type_at<=num_at||!gn_count_type(t,(NrxSpan){type_at,t->n},q,r->type))continue;
+            if(end_type<=num_at+type_len-1)continue;
+            const size_t type_at=end_type-type_len;
+            if(type_at<=num_at||!gn_count_type(t,(NrxSpan){type_at,end_type},q,r->type))continue;
             if(!gn_space(t->w[v-1].z,t->w[v].a)||!gn_space(t->w[num_at-1].z,t->w[num_at].a)||
                !gn_space(t->w[type_at-1].z,t->w[type_at].a))continue;
             uint64_t n=0;size_t end=0;GrValue*x=values+which;
-            if(!clear||nrx_risky(t)||!gn_number(t,num_at,type_at,&n,&end)||end!=type_at){x->conflict=true;continue;}
+            if(!clear||nrx_risky(t)||!gr_number(t,num_at,type_at,&n,&end)||end!=type_at){x->conflict=true;continue;}
             if(x->found&&x->count!=n){x->conflict=true;continue;}
             x->found=true;x->count=n;x->proof=proof;
         }

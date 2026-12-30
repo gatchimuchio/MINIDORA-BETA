@@ -5,18 +5,30 @@
  * separate observations. A percentage query requires the identical group,
  * property and tense, and cannot infer the rest of an open list. */
 typedef enum {GP_PERCENT,GP_FRACTION,GP_PROPORTION} GpOp;
-typedef struct{GpOp op;NrxSpan group,property;size_t cop;} GpRequest;
+typedef struct{GpOp op;NrxSpan group,property;size_t cop;bool active;} GpRequest;
 typedef struct{uint64_t part,whole;bool found,conflict;ExText proof;} GpCounts;
 
 static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
-    if(t->overflow||t->n<6||!nrx_eq(t,0,"what")||!nrx_eq(t,2,"of")||!gn_contiguous(t,0,t->n))return false;
+    if(t->overflow||t->n<5||!nrx_eq(t,0,"what")||!nrx_eq(t,2,"of")||!gn_contiguous(t,0,t->n))return false;
     if(NRX_IS(t->w[1].k,"percentage","percent"))r->op=GP_PERCENT;
     else if(nrx_eq(t,1,"fraction"))r->op=GP_FRACTION;
     else if(nrx_eq(t,1,"proportion"))r->op=GP_PROPORTION;
     else return false;
-    size_t v=4;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were"))v++;
-    if(v>=t->n-1)return false;
-    r->group=(NrxSpan){3,v};r->property=(NrxSpan){v+1,t->n};r->cop=v;
+    size_t g=3;
+    if(nrx_eq(t,g,"all"))g++;
+    size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were"))v++;
+    if(v>=t->n-1){
+        /* A single unambiguous past predicate can describe a counted
+         * event instead of a copular property. Do not infer a missing object. */
+        v=t->n-1;
+        char past[80]={0},base[80]={0};
+        if(v<=g||nrx_aux(t->w[v].k)||ex_modal(t->w[v].k)||
+           !nrx_lemma(k,t,v,LX_PAST,past)||nrx_lemma(k,t,v,LX_BASE,base))return false;
+        r->active=true;
+        r->group=(NrxSpan){g,v};r->cop=v;
+        return gn_query_nominal(k,t,r->group);
+    }
+    r->group=(NrxSpan){g,v};r->property=(NrxSpan){v+1,t->n};r->cop=v;
     return gn_query_nominal(k,t,r->group)&&gn_query_nominal(k,t,r->property);
 }
 static bool gp_of(const NrxTokens*t,size_t a,size_t*z){
@@ -35,13 +47,19 @@ static bool gp_nominal(const NrxTokens*t,size_t a,size_t z,const NrxTokens*q,Nrx
 /* Postposed and fronted forms each fully consume a source coordinate, not
  * just tokens near two numbers. Fronted form requires the written comma. */
 static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExText proof,GpCounts*c){
-    if(t->overflow||t->n<6||!gn_endpoint(proof.a,proof.z,t))return;
+    if(t->overflow||t->n<5||!gn_endpoint(proof.a,proof.z,t))return;
     size_t v=1;bool past=nrx_eq(q,r->cop,"were");
-    while(v<t->n&&!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is")))v++;
-    if(v>=t->n-1||!gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;
+    if(r->active){
+        v=t->n-1;
+        if(!nrx_eq(t,v,q->w[r->cop].k))return;
+    }else{
+        while(v<t->n&&!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is")))v++;
+        if(v>=t->n-1||!gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;
+    }
     uint64_t n=0,d=0;size_t j=0,h=0,z=0;
-    if(nrx_eq(t,0,"of")){
-        j=1;if(nrx_eq(t,j,"the"))j++;
+    if(NRX_IS(t->w[0].k,"of","among")||(nrx_eq(t,0,"out")&&nrx_eq(t,1,"of"))){
+        j=nrx_eq(t,0,"out")?2:1;
+        if(nrx_eq(t,j,"the"))j++;
         if(!gn_number(t,j,v,&d,&h)||h>=v) return;
         size_t comma=h+1;while(comma<v&&!nrx_gap(t,comma,","))comma++;
         if(comma>=v||!gp_nominal(t,h,comma,q,r->group)||!gn_number(t,comma,v,&n,&z)||z!=v)return;

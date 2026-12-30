@@ -63,6 +63,28 @@ static const Case cases[]={
  {1,"10 of 20 packages were damaged.","What percent of packages were missing?",NULL},
  {1,"10 of 20 packages were damaged and three were lost.","What percent of packages were damaged?",NULL},
  {1,"10 of 20 packages were damaged.","How many packages were damaged?",NULL},
+
+ {0,"Reva collected a total of 30 shells. Nalin collected 12 shells in total.","What percentage more shells did Reva collect than Nalin?","150%"},
+ {0,"Reva collected 30 shells altogether. Nalin collected a dozen shells.","How many times as many shells did Reva collect as Nalin?","2.5"},
+ {0,"Reva collected two dozen shells. Nalin collected a dozen shells.","What percentage more shells did Reva collect than Nalin?","100%"},
+ {0,"Reva collected a total of two dozen shells. Nalin collected 6 shells in total.","What percentage fewer shells did Nalin collect than Reva?","75%"},
+ {0,"Reva collected dozens of shells. Nalin collected a dozen shells.","How many times as many shells did Reva collect as Nalin?",NULL},
+ {0,"Reva collected a total of 30 shells. Nalin collected a total of 12 stones.","What percentage more shells did Reva collect than Nalin?",NULL},
+ {0,"Reva collected two dozen shells. Nalin collected about a dozen shells.","What percentage more shells did Reva collect than Nalin?",NULL},
+ {0,"Reva collected a dozen shells. Reva collected 15 shells. Nalin collected 6 shells.","What percentage more shells did Reva collect than Nalin?",NULL},
+ {0,"Reva collected a total, of 30 shells. Nalin collected 12 shells.","What percentage more shells did Reva collect than Nalin?",NULL},
+ {1,"Out of the 30 visitors, 12 were adults.","What percentage of the visitors were adults?","40%"},
+ {1,"Among 20 packages, 5 were damaged.","What fraction of packages were damaged?","1/4"},
+ {1,"Out of 8 boxes, 3 are empty.","What percentage of all boxes are empty?","37.5%"},
+ {1,"12 of the 30 visitors arrived.","What percentage of the visitors arrived?","40%"},
+ {1,"Among 20 visitors, 5 departed.","What fraction of the visitors departed?","1/4"},
+ {1,"Out of 8 runners, 6 finished.","What proportion of all runners finished?","0.75"},
+ {1,"Among 20 visitors, 5 departed. 6 of 20 visitors departed.","What percentage of visitors departed?",NULL},
+ {1,"12 of 30 visitors arrived.","What percentage of the visitors departed?",NULL},
+ {1,"12 of 30 visitors arrived.","What percentage of the visitors arrive?",NULL},
+ {1,"Among 20 visitors 5 departed.","What fraction of the visitors departed?",NULL},
+ {1,"If 12 of 30 visitors arrived, the event would begin.","What percentage of the visitors arrived?",NULL},
+ {1,"Out of 8 runners, 9 finished.","What proportion of all runners finished?",NULL},
 };
 typedef struct {const char*input,*expected,*proof_a,*proof_b;} RuntimeCase;
 static const RuntimeCase ordinary[]={
@@ -76,6 +98,13 @@ static const RuntimeCase ordinary[]={
  {"Passage: Reva collected 12 shells. Nalin collected about 6 shells.\nQuestion: What percentage more shells did Reva collect than Nalin?",NULL,NULL,NULL},
  {"Passage: 25 of 20 packages were damaged.\nQuestion: What percent of packages were damaged?",NULL,NULL,NULL},
  {"Passage: Reva collected 12 shells. Nalin collected 6 stones.\nQuestion: What percentage more shells did Reva collect than Nalin?",NULL,NULL,NULL}
+,
+ {"Passage: Reva collected a total of 30 shells. Nalin collected 12 shells in total.\nQuestion: What percentage more shells did Reva collect than Nalin?","150%","Reva collected a total of 30 shells","Nalin collected 12 shells in total"},
+ {"Passage: Reva collected two dozen shells. Nalin collected a dozen shells.\nQuestion: What percentage more shells did Reva collect than Nalin?","100%","Reva collected two dozen shells","Nalin collected a dozen shells"},
+ {"Passage: Out of the 30 visitors, 12 were adults.\nQuestion: What percentage of the visitors were adults?","40%","Out of the 30 visitors, 12 were adults",NULL},
+ {"Passage: Among 20 packages, 5 were damaged.\nQuestion: What fraction of packages were damaged?","1/4","Among 20 packages, 5 were damaged",NULL},
+ {"Passage: 12 of the 30 visitors arrived.\nQuestion: What percentage of the visitors arrived?","40%","12 of the 30 visitors arrived",NULL},
+ {"Passage: Among 20 visitors, 5 departed. 6 of 20 visitors departed.\nQuestion: What percentage of visitors departed?",NULL,NULL,NULL}
 };
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
