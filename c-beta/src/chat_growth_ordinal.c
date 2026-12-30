@@ -20,9 +20,16 @@ static bool go_observe(const Knowledge*k,const NrxTokens*t,GoFrame*f){
     size_t found=0;
     for(size_t j=a+1;j+2<t->n;j++){
         unsigned tense=rg_cop_tense(t->w[j].k);
-        if(!tense)continue;
+        size_t val=j+1;bool neg=false;
+        if(tense){
+            neg=nrx_eq(t,val,"not");if(neg)val++;
+        }else if(NRX_IS(t->w[j].k,"consists","consisted")&&nrx_eq(t,val,"of")){
+            tense=nrx_eq(t,j,"consisted")?1:2;val++;
+        }else if(NRX_IS(t->w[j].k,"does","did")&&j+3<t->n&&
+                 nrx_eq(t,j+1,"not")&&nrx_eq(t,j+2,"consist")&&nrx_eq(t,j+3,"of")){
+            tense=nrx_eq(t,j,"did")?1:2;neg=true;val=j+4;
+        }else continue;
         if(j>a+1&&(!NRX_IS(t->w[a+1].k,"of","for")||!rg_np(k,t,(NrxSpan){a+2,j})))continue;
-        size_t val=j+1;bool neg=nrx_eq(t,val,"not");if(neg)val++;
         GoFrame x={.title={a,j},.tense=tense,.neg=neg};
         if(!rg_text_safe_at(t,true,val))continue;
         if(!rg_list(k,t,val,t->n,true,&x.entries)||x.entries.n<2||!rg_unique(t,&x.entries))continue;
@@ -30,6 +37,14 @@ static bool go_observe(const Knowledge*k,const NrxTokens*t,GoFrame*f){
         *f=x;
     }
     return found==1;
+}
+static void go_typed_wh(NrxTokens*q){
+    if(q->n<4||!NRX_IS(q->w[0].k,"which","what")||
+       !NRX_IS(q->w[1].k,"entry","item","element"))return;
+    strcpy(q->w[0].k,"what");
+    q->w[0].z=q->w[1].z;
+    memmove(q->w+1,q->w+2,(q->n-2)*sizeof q->w[0]);
+    q->n--;
 }
 static bool go_ordinal_query(const NrxTokens*q,const char*title,const char*ordinal,unsigned tense,bool human){
     const char*cop=tense==1?"was":"is",*come=tense==1?"came":"comes";
@@ -258,10 +273,11 @@ static bool go_reverse_position_query(const NrxTokens*q,const char*anchor,const 
 }
 static bool go_count_query(const NrxTokens*q,const char*title,unsigned tense){
     const char*cop=tense==1?"were":"are";
-    return rg_qfmt(q,"how many entries %s in the %s",cop,title)||
-           rg_qfmt(q,"how many items %s in the %s",cop,title)||
-           rg_qfmt(q,"how many entries %s there in the %s",cop,title)||
-           rg_qfmt(q,"how many items %s there in the %s",cop,title);
+    const char*const units[]={"entries","items","elements"};
+    for(size_t j=0;j<3;j++)
+        if(rg_qfmt(q,"how many %s %s in the %s",units[j],cop,title)||
+           rg_qfmt(q,"how many %s %s there in the %s",units[j],cop,title))return true;
+    return false;
 }
 /* Quantified cardinality is a proposition about the complete named
  * collection. Parse the observed numeric operand; do not enumerate
@@ -362,6 +378,7 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
     if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||
        (!chat_contains(q,"in the order")&&!chat_contains(q,"in the sequence")&&!chat_contains(q,"in the ranking")&&!chat_contains(q,"in the lineup")&&!chat_contains(q,"in the line-up")))return false;
     NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<3)return false;
+    go_typed_wh(&ask);
     ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;
     while(ex_next(&scan,&s)){
         if(++count>1024)return false;
@@ -416,6 +433,7 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
 bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
     (void)i;if(!k||!b||!q||!out||!polar||out->n||!rg_query_safe(q)||strlen(b)>65536)return true;
     *polar=false;NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<3)return true;
+    go_typed_wh(&ask);
     ExScan scan={b,b+strlen(b),false,false};ExText s;NrxPick pick={0};bool denied=false,vote=false;size_t count=0;
     while(!pick.conflict&&!pick.failed&&ex_next(&scan,&s)){
         if(++count>1024){pick.conflict=true;break;}

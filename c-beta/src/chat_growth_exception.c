@@ -51,7 +51,11 @@ static bool gx_excluded(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,Rg
 static size_t gx_marker(const NrxTokens*t,size_t j){
     if(nrx_eq(t,j,"except"))
         return j+1<t->n&&nrx_eq(t,j+1,"for")?j+2:j+1;
-    if(nrx_eq(t,j,"excluding"))return j+1;
+    if(NRX_IS(t->w[j].k,"excluding","excepting"))return j+1;
+    if(j+4<t->n&&nrx_eq(t,j,"with")&&nrx_eq(t,j+1,"the")&&
+       nrx_eq(t,j+2,"sole")&&nrx_eq(t,j+3,"exception")&&nrx_eq(t,j+4,"of")&&
+       !nrx_gap(t,j+1,",")&&!nrx_gap(t,j+2,",")&&!nrx_gap(t,j+3,",")&&!nrx_gap(t,j+4,","))
+        return j+5;
     /* The explicit two-word exclusion marker is recognized only by
        the universal-clause parser, not as a general verb sense. */
     if(j+1<t->n&&nrx_eq(t,j,"save")&&nrx_eq(t,j+1,"for")&&
@@ -145,13 +149,20 @@ static bool gx_observe_universal(const Knowledge*k,const NrxTokens*t,GxFrame*r){
  * lexical identity. Use a same-length token view, retaining all original
  * byte coordinates. Restrict the transformation to the quantified clause
  * boundary; a negative predicate would introduce a second negation. */
+static size_t gx_negative_width(const NrxTokens*t,size_t j){
+    if(j>=t->n)return 0;
+    if(nrx_eq(t,j,"no")&&j+1<t->n&&nrx_eq(t,j+1,"one")&&!nrx_gap(t,j+1,","))return 2;
+    if(nrx_eq(t,j,"not")&&j+2<t->n&&nrx_eq(t,j+1,"a")&&nrx_eq(t,j+2,"single")&&
+       !nrx_gap(t,j+1,",")&&!nrx_gap(t,j+2,","))return 3;
+    return NRX_IS(t->w[j].k,"no","none","nobody")?1:0;
+}
 static bool gx_observe_mode(const Knowledge*k,const NrxTokens*t,GxFrame*r,bool scope_only){
     if(t->overflow||!t->n)return false;
     size_t at=SIZE_MAX;
-    if(NRX_IS(t->w[0].k,"no","none","nobody"))at=0;
+    if(gx_negative_width(t,0))at=0;
     else if(gx_marker(t,0)){
         for(size_t j=1;j<t->n;j++)
-            if(nrx_gap(t,j,",")&&NRX_IS(t->w[j].k,"no","none","nobody")){
+            if(nrx_gap(t,j,",")&&gx_negative_width(t,j)){
                 if(at!=SIZE_MAX)return false;
                 at=j;
             }
@@ -161,16 +172,34 @@ static bool gx_observe_mode(const Knowledge*k,const NrxTokens*t,GxFrame*r,bool s
        (at+2>=t->n||!nrx_eq(t,at+1,"of")||!nrx_eq(t,at+2,"the")))return false;
     if(nrx_eq(t,at,"no")&&at+1<t->n&&nrx_eq(t,at+1,"of"))return false;
     NrxTokens view=*t;
-    strcpy(view.w[at].k,nrx_eq(t,at,"nobody")?"everyone":"all");
+    size_t width=gx_negative_width(t,at);
+    if(width>1){
+        view.w[at].z=t->w[at+width-1].z;
+        memmove(view.w+at+1,view.w+at+width,(t->n-at-width)*sizeof view.w[0]);
+        view.n-=width-1;
+    }
+    strcpy(view.w[at].k,width==2||nrx_eq(t,at,"nobody")?"everyone":width==3?"every":"all");
     if(!gx_observe_universal(k,&view,r)){
         /* "No technician" and "no technicians" share negative
            quantification but differ in nominal and verbal agreement.
            Only the bare no form can license this singular retry. */
-        if(!nrx_eq(t,at,"no"))return false;
+        if(width!=1||!nrx_eq(t,at,"no"))return false;
         GxFrame singular={0};
         strcpy(view.w[at].k,"every");
         if(!gx_observe_universal(k,&view,&singular))return false;
         *r=singular;
+    }
+    if(width>1){
+        NrxSpan *spans[2]={&r->cls,&r->tail};
+        for(size_t j=0;j<2;j++)if(ex_span(*spans[j])){
+            if(spans[j]->a>at)spans[j]->a+=width-1;
+            if(spans[j]->z>at)spans[j]->z+=width-1;
+        }
+        for(size_t j=0;j<r->excluded.n;j++){
+            NrxSpan *x=&r->excluded.item[j];
+            if(x->a>at)x->a+=width-1;
+            if(x->z>at)x->z+=width-1;
+        }
     }
     /* A recognizable but unsupported double-negative still owns its
      * request coordinate. It must not leak to a generic reading route.
@@ -324,7 +353,7 @@ static bool gx_opposed(const Knowledge*k,const char*b,const NrxTokens*rule,const
 }
 bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q){
     if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||(!chat_ascii_word_match(b,"except")&&!chat_ascii_word_match(b,"exception")&&
-        !chat_ascii_word_match(b,"excluding")&&
+        !chat_ascii_word_match(b,"excluding")&&!chat_ascii_word_match(b,"excepting")&&
         !(chat_ascii_word_match(b,"save")&&chat_ascii_word_match(b,"for"))&&
         !(chat_ascii_word_match(b,"other")&&chat_ascii_word_match(b,"than"))))return false;
     NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<2)return false;
