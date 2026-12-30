@@ -200,6 +200,57 @@ static bool go_count_query(const NrxTokens*q,const char*title,unsigned tense){
     return rg_qfmt(q,"how many entries %s in the %s",cop,title)||
            rg_qfmt(q,"how many items %s in the %s",cop,title);
 }
+/* Quantified cardinality is a proposition about the complete named
+ * collection. Parse the observed numeric operand; do not enumerate
+ * answers or infer a quantity from an unbound list. */
+typedef enum { GO_CARD_NONE, GO_CARD_EQ, GO_CARD_GE, GO_CARD_LE, GO_CARD_GT, GO_CARD_LT } GoCard;
+static bool go_card_number(const char*s,size_t*out){
+    static const char*const words[]={"zero","one","two","three","four","five","six",
+        "seven","eight","nine","ten","eleven","twelve","thirteen","fourteen",
+        "fifteen","sixteen","seventeen","eighteen","nineteen","twenty"};
+    for(size_t j=0;j<sizeof words/sizeof *words;j++)
+        if(!strcmp(s,words[j])){*out=j;return true;}
+    if(!*s)return false;
+    size_t n=0;
+    for(const unsigned char*p=(const unsigned char*)s;*p;p++){
+        if(*p<'0'||*p>'9')return false;
+        /* Every value above the list capacity has the same comparison
+         * result. Saturation also prevents numeric overflow. */
+        if(n<=RG_LIST_MAX)n=n*10u+(size_t)(*p-'0');
+        if(n>RG_LIST_MAX)n=RG_LIST_MAX+1u;
+    }
+    *out=n;return true;
+}
+static GoCard go_cardinality_query(const NrxTokens*q,const char*title,unsigned tense,size_t*out){
+    const char*cop=tense==1?"were":"are";
+    const char*units[]={"entries","items","elements"};
+    static const struct {const char*modifier;size_t words;GoCard op;} forms[]={
+        {"",0,GO_CARD_EQ},{"exactly ",1,GO_CARD_EQ},
+        {"at least ",2,GO_CARD_GE},{"at most ",2,GO_CARD_LE},
+        {"more than ",2,GO_CARD_GT},{"fewer than ",2,GO_CARD_LT},
+        {"no fewer than ",3,GO_CARD_GE},{"no more than ",3,GO_CARD_LE}
+    };
+    for(size_t f=0;f<sizeof forms/sizeof *forms;f++){
+        size_t p=2+forms[f].words,n=0;
+        if(p>=q->n||!go_card_number(q->w[p].k,&n))continue;
+        for(size_t u=0;u<sizeof units/sizeof *units;u++){
+            if(rg_qfmt(q,"%s there %s%s %s in the %s",cop,forms[f].modifier,q->w[p].k,units[u],title)){
+                *out=n;return forms[f].op;
+            }
+        }
+    }
+    return GO_CARD_NONE;
+}
+static bool go_cardinality_truth(GoCard op,size_t actual,size_t requested){
+    switch(op){
+        case GO_CARD_EQ:return actual==requested;
+        case GO_CARD_GE:return actual>=requested;
+        case GO_CARD_LE:return actual<=requested;
+        case GO_CARD_GT:return actual>requested;
+        case GO_CARD_LT:return actual<requested;
+        default:return false;
+    }
+}
 static void go_offer(const NrxTokens*t,const GoFrame*f,NrxSpan v,const char*value,ExText proof,NrxPick*r,bool*denied){
     if(f->neg){*denied=true;return;}
     if(value)nrx_accept_value(r,value,proof.a,proof.z);
@@ -215,7 +266,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);GoFrame f={0};if(!go_observe(k,&t,&f))continue;
         char*title=rg_copy(&t,f.title);if(!title)return false;
-        bool hit=go_ordinal_query(&ask,title,"last",f.tense,true)||go_count_query(&ask,title,f.tense);
+        size_t requested=0;
+        bool hit=go_ordinal_query(&ask,title,"last",f.tense,true)||go_count_query(&ask,title,f.tense)||
+            go_cardinality_query(&ask,title,f.tense,&requested)!=GO_CARD_NONE;
         /* A requested ordinal outside this finite list is still a
            recognized operation, without inventing a missing element. */
         for(size_t j=0;j<RG_LIST_MAX&&!hit;j++)hit=go_ordinal_query(&ask,title,go_ord[j],f.tense,true)||go_ordinal_query(&ask,title,go_num[j],f.tense,true);
@@ -276,6 +329,13 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 if(valid)go_offer(&t,&f,target,NULL,s,&pick,&denied);
                 else denied=true;
             }
+        }
+        size_t requested=0;
+        GoCard card=go_cardinality_query(&ask,title,f.tense,&requested);
+        if(card!=GO_CARD_NONE){
+            bool truth=go_cardinality_truth(card,f.entries.n,requested);
+            go_offer(&t,&f,f.entries.item[0],truth?"一致":"反証",s,&pick,&denied);
+            vote=true;
         }
         if(go_count_query(&ask,title,f.tense)){
             char number[24];int n=snprintf(number,sizeof number,"%zu",f.entries.n);

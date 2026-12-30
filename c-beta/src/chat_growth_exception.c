@@ -31,13 +31,23 @@ static bool gx_excluded(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,Rg
 /* A trailing, comma-delimited exception scopes over the complete
  * preceding universal proposition. Never attach a bare "except" at
  * the end of an object phrase to the subject by default. */
-static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,GxFrame*r){
-    if(!split||split+1>=t->n||!nrx_gap(t,split,","))return false;
+/* Resolve the lexical marker independently of the class and predicate.
+ * "With the exception of" is a single exclusion coordinate, not a
+ * prepositional argument of the universal predicate. */
+static size_t gx_marker(const NrxTokens*t,size_t j){
+    if(nrx_eq(t,j,"except"))
+        return j+1<t->n&&nrx_eq(t,j+1,"for")?j+2:j+1;
+    if(j+3<t->n&&nrx_eq(t,j,"with")&&nrx_eq(t,j+1,"the")&&
+       nrx_eq(t,j+2,"exception")&&nrx_eq(t,j+3,"of")&&
+       !nrx_gap(t,j+1,",")&&!nrx_gap(t,j+2,",")&&!nrx_gap(t,j+3,","))
+        return j+4;
+    return 0;
+}
+static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,size_t begin,GxFrame*r){
+    if(!split||begin>=t->n||!nrx_gap(t,split,","))return false;
     bool all=nrx_eq(t,0,"all"),single=NRX_IS(t->w[0].k,"every","each"),
          every=NRX_IS(t->w[0].k,"everyone","everybody");
     if(!all&&!single&&!every)return false;
-    size_t begin=split+1;
-    if(nrx_eq(t,begin,"for"))begin++;
     RgList excluded={0};
     if(!gx_excluded(k,t,begin,t->n,&excluded))return false;
     size_t found=0;
@@ -58,16 +68,18 @@ static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,GxFram
 }
 static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
     if(t->n<4||!rg_text_safe(t,true))return false;
-    size_t e=0,n=0,split=0;
-    for(size_t j=0;j<t->n;j++)if(nrx_eq(t,j,"except")){split=j;n++;}
-    if(n!=1)return false;
-    if(gx_postposed(k,t,split,r))return true;
-    if(split+2>=t->n)return false;
+    size_t e=0,n=0,split=0,begin=0;
+    for(size_t j=0;j<t->n;j++){
+        size_t end=gx_marker(t,j);
+        if(end){split=j;begin=end;n++;j=end-1;}
+    }
+    if(n!=1||begin>=t->n)return false;
+    if(gx_postposed(k,t,split,begin,r))return true;
+    if(begin+1>=t->n)return false;
     if(split==0){
         /* A comma-delimited leading exception has the same two operand
          * scopes as a medial exception. Its class and predicate remain
          * on the universal side of that boundary. */
-        size_t begin=nrx_eq(t,1,"for")?2:1;
         for(size_t q=begin+1;q+1<t->n;q++){
             bool all=nrx_eq(t,q,"all"),single=NRX_IS(t->w[q].k,"every","each"),
                  every=NRX_IS(t->w[q].k,"everyone","everybody");
@@ -93,7 +105,6 @@ static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
     if(!all&&!single&&!every)return false;
     if(every&&split!=1)return false;
     if(!every&&(!gx_class(k,t,(NrxSpan){1,split},all)))return false;
-    size_t begin=split+1;if(nrx_eq(t,begin,"for"))begin++;
     for(size_t p=begin+1;p<t->n;p++){
         GxFrame x={.cls=every?(NrxSpan){0,0}:(NrxSpan){1,split},.everyone=every};
         size_t tail=0;
@@ -228,7 +239,7 @@ static bool gx_opposed(const Knowledge*k,const char*b,const NrxTokens*rule,const
     return false;
 }
 bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q){
-    if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||!chat_ascii_word_match(b,"except"))return false;
+    if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||(!chat_ascii_word_match(b,"except")&&!chat_ascii_word_match(b,"exception")))return false;
     NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<2)return false;
     ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;bool failed=false;
     while(!failed&&ex_next(&scan,&s)){
