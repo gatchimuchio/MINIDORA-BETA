@@ -52,9 +52,18 @@ static bool go_neighbor_query(const NrxTokens*q,const char*anchor,const char*tit
 /* Explicit rank comparison is over the named order only; it does not
  * assert chronological events, or any ordering of unlisted entities. */
 static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
-                             const char*title,unsigned tense,bool*before,bool*adjacent){
+                             const char*title,unsigned tense,bool*before,bool*adjacent,bool*negated){
     const char*cop=tense==1?"was":"is",*aux=tense==1?"did":"does";
-    *adjacent=false;
+    *adjacent=false;*negated=false;
+    /* Negation applies to the requested relation, not to the list. */
+    const char*const sides[]={"before","after"};
+    for(size_t j=0;j<2;j++)for(size_t a=0;a<2;a++){
+        const char*adverb=a?" immediately":"";
+        if(rg_qfmt(q,"%s %s not%s %s %s in the %s",cop,left,adverb,sides[j],right,title)||
+           rg_qfmt(q,"%s %s not come%s %s %s in the %s",aux,left,adverb,sides[j],right,title)){
+            *before=j==0;*adjacent=a!=0;*negated=true;return true;
+        }
+    }
     if(rg_qfmt(q,"%s %s immediately before %s in the %s",cop,left,right,title)||
        rg_qfmt(q,"%s %s come immediately before %s in the %s",aux,left,right,title)){
         *before=true;*adjacent=true;return true;
@@ -180,9 +189,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 hit=go_offset_query(&ask,anchor,title,f.tense,d,true,true)||
                     go_offset_query(&ask,anchor,title,f.tense,d,false,true);
             for(size_t k2=0;k2<f.entries.n&&!hit;k2++)if(j!=k2){
-                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false,negated=false;
                 if(!other){free(anchor);free(title);return false;}
-                hit=go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)||
+                hit=go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent,&negated)||
                     go_between_query(&ask,anchor,other,title,f.tense)||
                     go_distance_query(&ask,anchor,other,title,f.tense)||
                     go_inclusive_query(&ask,anchor,other,title,f.tense);
@@ -255,7 +264,7 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 }
             }
             for(size_t k2=0;k2<f.entries.n&&!pick.conflict&&!pick.failed;k2++)if(j!=k2){
-                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false,negated=false;
                 if(!other){pick.failed=true;break;}
                 if(go_between_query(&ask,anchor,other,title,f.tense)){
                     size_t between=(j<k2?k2-j:j-k2)-1;
@@ -274,8 +283,8 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                         else go_offer(&t,&f,v,number,s,&pick,&denied);
                     }
                 }
-                if(go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)){
-                    bool truth=before?(adjacent?j+1==k2:j<k2):(adjacent?k2+1==j:j>k2);
+                if(go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent,&negated)){
+                    bool truth=(before?(adjacent?j+1==k2:j<k2):(adjacent?k2+1==j:j>k2))!=negated;
                     go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);
                     vote=true;
                 }

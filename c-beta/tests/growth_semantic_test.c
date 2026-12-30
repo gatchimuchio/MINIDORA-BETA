@@ -21,6 +21,22 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not immediately before Meva in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Galen not come after Neris in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Sova not come immediately after Neris in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva. The ranking of competitors was Neris, Sova, Galen, and Meva.","Was Galen not before Sova in the ranking of competitors?",NULL,false,NULL},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Is Galen not before Sova in the ranking of competitors?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a lamp?","Cira",false,"Rolen and Cira did not buy a map and a lamp, respectively."},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a map?","Rolen",false,"Rolen and Cira did not buy a map and a lamp, respectively."},
+ {0,"Nora and Serin were not in the workshop and the garden, respectively.","Who was not in the garden?","Serin",false,"Nora and Serin were not in the workshop and the garden, respectively."},
+ {0,"Rolen and Cira bought a map and a lamp, respectively.","Who did not buy a map?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a map.","Who did not buy a map?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a lamp.","Who did not buy a map?","Rolen",false,"Rolen and Cira did not buy a map and a lamp, respectively."},
+ {0,"Rolen and Cira bought a map and a lamp, respectively. Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a lamp?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Who does not buy a lamp?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a cup?",NULL,false,NULL},
+ {0,"Nora and Serin were not in the workshop and the garden, respectively. Serin was in the garden.","Who was not in the garden?",NULL,false,NULL},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen second in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen first in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not 2nd in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
@@ -203,6 +219,10 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?",true},
+ {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Is Galen not before Sova in the ranking of competitors?",false},
+ {0,"Rolen and Cira bought a map and a lamp, respectively.","Who did not buy a map?",true},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Who does not buy a lamp?",false},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not 2nd in the ranking of competitors?",true},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Is Galen second in the ranking of competitors?",false},
  {0,"Rolen and Cira bought a map and a lamp, respectively.","What did Rolen not buy?",true},
@@ -234,6 +254,19 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not immediately before Meva in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Galen not come after Neris in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Sova not come immediately after Neris in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva. The ranking of competitors was Neris, Sova, Galen, and Meva.","Was Galen not before Sova in the ranking of competitors?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a lamp?","Cira","Rolen and Cira did not buy a map and a lamp, respectively"},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a map?","Rolen","Rolen and Cira did not buy a map and a lamp, respectively"},
+ {"Nora and Serin were not in the workshop and the garden, respectively.","Who was not in the garden?","Serin","Nora and Serin were not in the workshop and the garden, respectively"},
+ {"Rolen and Cira bought a map and a lamp, respectively.","Who did not buy a map?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a map.","Who did not buy a map?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a lamp.","Who did not buy a map?","Rolen","Rolen and Cira did not buy a map and a lamp, respectively"},
+ {"Rolen and Cira bought a map and a lamp, respectively. Rolen and Cira did not buy a map and a lamp, respectively.","Who did not buy a lamp?",NULL,NULL},
+ {"Nora and Serin were not in the workshop and the garden, respectively. Serin was in the garden.","Who was not in the garden?",NULL,NULL},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen second in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, Sova, and Meva"},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen first in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not 2nd in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},
