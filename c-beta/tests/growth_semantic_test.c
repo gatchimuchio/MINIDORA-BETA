@@ -21,6 +21,27 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ O("The sequence of operations was inspection, calibration, and assembly.","What position from the end was inspection in the sequence of operations?","third"),
+ O("The sequence of operations was inspection, calibration, and assembly.","Which position from the end was assembly in the sequence of operations?","first"),
+ O("The ranking of competitors was Neris, Galen, Sova, and Meva.","What was the rank of Galen from the end in the ranking of competitors?","third"),
+ O("The sequence of operations was inspection, calibration, and assembly.","How many positions apart were calibration and calibration in the sequence of operations?","0"),
+ O("The sequence of operations was inspection, calibration, and assembly.","How many entries were there from assembly through assembly in the sequence of operations?","1"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was third in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection and calibration. The sequence of operations was inspection, calibration, and assembly.","What was the 3rd in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What position from the end was inspection in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly.","What position from the end is inspection in the sequence of operations?"),
+ R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To which place did Nolis travel?","Lisbon"),
+ R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","Which place did Ivaren travel to?","Madrid"),
+ R("Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To which place did Ivaren not travel?","Madrid"),
+ R("Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","Which place did Nolis not travel to?","Lisbon"),
+ R("Nora and Serin were in the workshop and the garden, respectively.","In which place was Serin?","the garden"),
+ R("Nora and Serin were in the workshop and the garden, respectively.","Which place was Nora in?","the workshop"),
+ R("Nora and Serin were not in the workshop and the garden, respectively.","In which place was Nora not?","the workshop"),
+ R("Nora and Serin were not in the workshop and the garden, respectively.","Which place was Serin not in?","the garden"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","From which place did Nolis travel?"),
+ N(0,"Liora and Vemi were born in 1974 and 1982, respectively.","In which place was Vemi born?"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively. Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To which place did Nolis travel?"),
+ N(0,"Nora and Serin were not in the workshop and the garden, respectively. Nora and Serin were in the workshop and the garden, respectively.","Which place was Nora not in?"),
  O("The sequence of operations was inspection, calibration, and assembly.","What was second from last in the sequence of operations?","calibration"),
  O("The sequence of operations was inspection, calibration, and assembly.","What was the 3rd from the end in the sequence of operations?","inspection"),
  O("The sequence of operations was inspection, calibration, and assembly.","What came first from last in the sequence of operations?","assembly"),
@@ -239,6 +260,11 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What position from the end was inspection in the sequence of operations?",true},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What position from the end is inspection in the sequence of operations?",false},
+ {0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To which place did Nolis travel?",true},
+ {0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","From which place did Nolis travel?",false},
+ {0,"Liora and Vemi were born in 1974 and 1982, respectively.","In which place was Vemi born?",false},
  {2,"The sequence of operations was inspection, calibration, and assembly.","What was fourth from last in the sequence of operations?",true},
  {2,"The sequence of operations was inspection, calibration, and assembly.","What is second from last in the sequence of operations?",false},
  {0,"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","From where did Nolis not travel?",false},
@@ -278,6 +304,22 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"The sequence of operations was inspection, calibration, and assembly.","What position from the end was inspection in the sequence of operations?","third","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Which position from the end was assembly in the sequence of operations?","first","The sequence of operations was inspection, calibration, and assembly"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","What was the rank of Galen from the end in the ranking of competitors?","third","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many positions apart were calibration and calibration in the sequence of operations?","0","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from assembly through assembly in the sequence of operations?","1","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was third in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What position from the end was inspection in the sequence of operations?",NULL,NULL},
+ {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To which place did Nolis travel?","Lisbon","Ivaren and Nolis traveled to Madrid and Lisbon, respectively"},
+ {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","Which place did Ivaren travel to?","Madrid","Ivaren and Nolis traveled to Madrid and Lisbon, respectively"},
+ {"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To which place did Ivaren not travel?","Madrid","Ivaren and Nolis did not travel to Madrid and Lisbon, respectively"},
+ {"Nora and Serin were in the workshop and the garden, respectively.","In which place was Serin?","the garden","Nora and Serin were in the workshop and the garden, respectively"},
+ {"Nora and Serin were in the workshop and the garden, respectively.","Which place was Nora in?","the workshop","Nora and Serin were in the workshop and the garden, respectively"},
+ {"Nora and Serin were not in the workshop and the garden, respectively.","In which place was Nora not?","the workshop","Nora and Serin were not in the workshop and the garden, respectively"},
+ {"Nora and Serin were not in the workshop and the garden, respectively.","Which place was Serin not in?","the garden","Nora and Serin were not in the workshop and the garden, respectively"},
+ {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively. Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To which place did Nolis travel?",NULL,NULL},
+ {"Nora and Serin were not in the workshop and the garden, respectively. Nora and Serin were in the workshop and the garden, respectively.","Which place was Nora not in?",NULL,NULL},
  {"The sequence of operations was inspection, calibration, and assembly.","What was second from last in the sequence of operations?","calibration","The sequence of operations was inspection, calibration, and assembly"},
  {"The sequence of operations was inspection, calibration, and assembly.","What was the 3rd from the end in the sequence of operations?","inspection","The sequence of operations was inspection, calibration, and assembly"},
  {"The sequence of operations was inspection, calibration, and assembly.","What was the penultimate in the sequence of operations?","calibration","The sequence of operations was inspection, calibration, and assembly"},

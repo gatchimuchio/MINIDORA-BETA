@@ -39,7 +39,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
         if(!p->neg&&(rg_qfmt(q,"what %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
            (target_person&&(rg_qfmt(q,"who %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
             rg_qfmt(q,"which person %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)))||
-           (place&&rg_qfmt(q,"where %s %s%s%s",cop,actor,ps,part))||
+           (place&&(rg_qfmt(q,"where %s %s%s%s",cop,actor,ps,part)||
+            rg_qfmt(q,"%s which place %s %s%s%s",p->prep,cop,actor,ps,part)||
+            rg_qfmt(q,"which place %s %s%s%s %s",cop,actor,ps,part,p->prep)))||
            (time&&rg_qfmt(q,"when %s %s%s%s",cop,actor,ps,part))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s%s%s",p->prep,cop,actor,ps,part))||
            (place&&rg_qfmt(q,"%s where %s %s%s%s",p->prep,cop,actor,ps,part))||
@@ -53,7 +55,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
            (person&&(rg_qfmt(q,"who %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
             rg_qfmt(q,"which person %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"what %s %s not%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
-           (place&&rg_qfmt(q,"where %s %s not%s%s",cop,actor,ps,part))||
+           (place&&(rg_qfmt(q,"where %s %s not%s%s",cop,actor,ps,part)||
+            rg_qfmt(q,"%s which place %s %s not%s%s",p->prep,cop,actor,ps,part)||
+            rg_qfmt(q,"which place %s %s not%s%s %s",cop,actor,ps,part,p->prep)))||
            (time&&rg_qfmt(q,"when %s %s not%s%s",cop,actor,ps,part))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s not%s%s",p->prep,cop,actor,ps,part))||
            (place&&rg_qfmt(q,"%s where %s %s not%s%s",p->prep,cop,actor,ps,part))||
@@ -75,7 +79,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
         if(!p->neg&&(rg_qfmt(q,"what %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)||
            (target_person&&(rg_qfmt(q,"who %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)||
             rg_qfmt(q,"which person %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)))||
-           (place&&rg_qfmt(q,"where %s %s %s",aux,actor,p->lemma))||
+           (place&&(rg_qfmt(q,"where %s %s %s",aux,actor,p->lemma)||
+            rg_qfmt(q,"%s which place %s %s %s",p->prep,aux,actor,p->lemma)||
+            rg_qfmt(q,"which place %s %s %s %s",aux,actor,p->lemma,p->prep)))||
            (time&&rg_qfmt(q,"when %s %s %s",aux,actor,p->lemma))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s %s",p->prep,aux,actor,p->lemma))||
            (place&&rg_qfmt(q,"%s where %s %s %s",p->prep,aux,actor,p->lemma))||
@@ -90,7 +96,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
             (person&&(rg_qfmt(q,"who %s%s%s %s",verb,sep,p->prep,value)||
             rg_qfmt(q,"which person %s%s%s %s",verb,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"what %s %s not %s%s%s",aux,actor,p->lemma,sep,p->prep)||
-           (place&&rg_qfmt(q,"where %s %s not %s",aux,actor,p->lemma))||
+           (place&&(rg_qfmt(q,"where %s %s not %s",aux,actor,p->lemma)||
+            rg_qfmt(q,"%s which place %s %s not %s",p->prep,aux,actor,p->lemma)||
+            rg_qfmt(q,"which place %s %s not %s %s",aux,actor,p->lemma,p->prep)))||
            (time&&rg_qfmt(q,"when %s %s not %s",aux,actor,p->lemma))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s not %s",p->prep,aux,actor,p->lemma))||
            (place&&rg_qfmt(q,"%s where %s %s not %s",p->prep,aux,actor,p->lemma))||

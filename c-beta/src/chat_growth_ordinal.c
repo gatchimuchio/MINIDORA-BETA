@@ -169,6 +169,13 @@ static bool go_position_query(const NrxTokens*q,const char*anchor,const char*tit
            rg_qfmt(q,"what %s the position of %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"what %s the rank of %s in the %s",cop,anchor,title);
 }
+/* Rank from the terminal boundary is a separate coordinate. */
+static bool go_reverse_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
+    const char*cop=tense==1?"was":"is";
+    return rg_qfmt(q,"what position from the end %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"which position from the end %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"what %s the rank of %s from the end in the %s",cop,anchor,title);
+}
 static bool go_count_query(const NrxTokens*q,const char*title,unsigned tense){
     const char*cop=tense==1?"were":"are";
     return rg_qfmt(q,"how many entries %s in the %s",cop,title)||
@@ -200,6 +207,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
             bool side_before=false;
             hit=go_side_count_query(&ask,anchor,title,f.tense,&side_before)||
                 go_position_query(&ask,anchor,title,f.tense)||
+                go_reverse_position_query(&ask,anchor,title,f.tense)||
+                go_distance_query(&ask,anchor,anchor,title,f.tense)||
+                go_inclusive_query(&ask,anchor,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
             if(!hit)hit=go_rank_query(&ask,anchor,title,"last",f.tense)!=0;
@@ -237,6 +247,10 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
             bool valid=rank<=f.entries.n;
             NrxSpan target=f.entries.item[valid?f.entries.n-rank:0];
             bool human=valid&&rg_human_compatible(k,&t,target);
+            /* A shorter competing list cannot corroborate an element
+             * at a forward rank it does not contain. */
+            if(!valid&&(go_ordinal_query(&ask,title,go_ord[rank-1],f.tense,true)||
+                        go_ordinal_query(&ask,title,go_num[rank-1],f.tense,true)))denied=true;
             if(go_reverse_rank_query(&ask,title,rank,f.tense,valid?human:true)){
                 if(valid)go_offer(&t,&f,target,NULL,s,&pick,&denied);
                 else denied=true;
@@ -263,6 +277,14 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
             }
             if(go_position_query(&ask,anchor,title,f.tense))
                 go_offer(&t,&f,v,go_ord[j],s,&pick,&denied);
+            if(go_reverse_position_query(&ask,anchor,title,f.tense))
+                go_offer(&t,&f,v,go_ord[f.entries.n-j-1],s,&pick,&denied);
+            /* The inclusive interval of one known element is one; its
+             * displacement from itself is zero. */
+            if(go_distance_query(&ask,anchor,anchor,title,f.tense))
+                go_offer(&t,&f,v,"0",s,&pick,&denied);
+            if(go_inclusive_query(&ask,anchor,anchor,title,f.tense))
+                go_offer(&t,&f,v,"1",s,&pick,&denied);
             for(size_t rank=0;rank<RG_LIST_MAX&&!pick.conflict&&!pick.failed;rank++){
                 unsigned form=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense);
                 if(!form)form=go_rank_query(&ask,anchor,title,go_num[rank],f.tense);
