@@ -61,6 +61,18 @@ static bool go_reverse_rank_query(const NrxTokens*q,const char*title,
 }
 static bool go_neighbor_query(const NrxTokens*q,const char*anchor,const char*title,const char*direction,unsigned tense,bool human,bool unique){
     const char*cop=tense==1?"was":"is",*come=tense==1?"came":"comes";
+    const char*const adjacent[]={"directly","right"};
+    const char*subjects[]={"what","who"};
+    const char*verb=!strcmp(direction,"before")?
+        (tense==1?"preceded":"precedes"):(tense==1?"followed":"follows");
+    for(size_t h=0;h<(human?2u:1u);h++){
+        if(rg_qfmt(q,"%s immediately %s %s in the %s",subjects[h],verb,anchor,title)||
+           rg_qfmt(q,"%s %s immediately %s in the %s",subjects[h],verb,anchor,title))return true;
+        for(size_t a=0;a<2;a++)
+            if(rg_qfmt(q,"%s %s %s %s in the %s",subjects[h],adjacent[a],verb,anchor,title)||
+               rg_qfmt(q,"%s %s %s %s %s in the %s",subjects[h],cop,adjacent[a],direction,anchor,title)||
+               rg_qfmt(q,"%s %s %s %s %s in the %s",subjects[h],come,adjacent[a],direction,anchor,title))return true;
+    }
     return rg_qfmt(q,"what %s immediately %s %s in the %s",cop,direction,anchor,title)||
        rg_qfmt(q,"what %s immediately %s %s in the %s",come,direction,anchor,title)||
        (unique&&rg_qfmt(q,"what %s %s %s in the %s",come,direction,anchor,title))||
@@ -84,6 +96,23 @@ static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
                        verbs[v],right,title))){
             *before=v==0;*adjacent=a!=0;*negated=n!=0;return true;
         }
+    }
+    /* Explicit adjacency and comparative rank paraphrases are scoped
+     * by the same named ordering, never by unstated temporal intervals. */
+    const char*const modifiers[]={"directly","right"};
+    const char*const relation[]={"before","after"};
+    const char*const relative[]={"earlier than","later than","ahead of","behind"};
+    for(size_t n=0;n<2;n++){
+        const char*notword=n?" not":"";
+        for(size_t a=0;a<2;a++)for(size_t d=0;d<2;d++)
+            if(rg_qfmt(q,"%s %s%s %s %s %s in the %s",cop,left,notword,modifiers[a],relation[d],right,title)||
+               rg_qfmt(q,"%s %s%s come %s %s %s in the %s",aux,left,notword,modifiers[a],relation[d],right,title)){
+                *before=d==0;*adjacent=true;*negated=n!=0;return true;
+            }
+        for(size_t d=0;d<4;d++)
+            if(rg_qfmt(q,"%s %s%s %s %s in the %s",cop,left,notword,relative[d],right,title)){
+                *before=d==0||d==2;*adjacent=false;*negated=n!=0;return true;
+            }
     }
     /* Negation applies to the requested relation, not to the list. */
     const char*const sides[]={"before","after"};

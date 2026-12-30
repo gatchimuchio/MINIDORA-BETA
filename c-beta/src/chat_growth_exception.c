@@ -83,7 +83,7 @@ static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,size_t
     }
     return found==1;
 }
-static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
+static bool gx_observe_universal(const Knowledge*k,const NrxTokens*t,GxFrame*r){
     if(t->n<4||!rg_text_safe(t,true))return false;
     size_t e=0,n=0,split=0,begin=0;
     for(size_t j=0;j<t->n;j++){
@@ -136,6 +136,31 @@ static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
         *r=x;
     }
     return e==1;
+}
+/* Negative quantifiers bind to the universal class, not its predicate's
+ * lexical identity. Use a same-length token view, retaining all original
+ * byte coordinates. Restrict the transformation to the quantified clause
+ * boundary; a negative predicate would introduce a second negation. */
+static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
+    if(t->overflow||!t->n)return false;
+    size_t at=SIZE_MAX;
+    if(nrx_eq(t,0,"no")||nrx_eq(t,0,"none"))at=0;
+    else if(gx_marker(t,0)){
+        for(size_t j=1;j<t->n;j++)
+            if(nrx_gap(t,j,",")&&NRX_IS(t->w[j].k,"no","none")){
+                if(at!=SIZE_MAX)return false;
+                at=j;
+            }
+    }
+    if(at==SIZE_MAX)return gx_observe_universal(k,t,r);
+    if(nrx_eq(t,at,"none")&&
+       (at+2>=t->n||!nrx_eq(t,at+1,"of")||!nrx_eq(t,at+2,"the")))return false;
+    if(nrx_eq(t,at,"no")&&at+1<t->n&&nrx_eq(t,at+1,"of"))return false;
+    NrxTokens view=*t;
+    strcpy(view.w[at].k,"all");
+    if(!gx_observe_universal(k,&view,r)||r->predicate.neg)return false;
+    r->predicate.neg=true;
+    return true;
 }
 static bool gx_make_tail(const Knowledge*k,const NrxTokens*t,const GxFrame*f,ChatBuf*tail){
     (void)k;
