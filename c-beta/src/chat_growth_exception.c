@@ -18,6 +18,20 @@ static bool gx_class(const Knowledge*k,const NrxTokens*t,NrxSpan s,bool plural){
     for(size_t j=s.a;j<s.z;j++)if(t->w[j].name)return false;
     return rg_plural(t,s)==plural;
 }
+/* Partitive quantifiers preserve the definite class, rather than
+ * treating "of" as a nominal member or changing predicate agreement. */
+static bool gx_class_at(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,
+                        bool plural,NrxSpan*out){
+    if(a>=z)return false;
+    if(nrx_eq(t,a,"of")){
+        if(a+1>=z||!nrx_eq(t,a+1,"the")||!a||
+           !NRX_IS(t->w[a-1].k,"all","each"))return false;
+        a++;plural=true;
+    }
+    NrxSpan s={a,z};
+    if(!gx_class(k,t,s,plural))return false;
+    *out=s;return true;
+}
 static bool gx_excluded(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,RgList*r){
     if(!rg_list(k,t,a,z,false,r)||!r->n||!rg_unique(t,r))return false;
     for(size_t j=0;j<r->n;j++){
@@ -55,7 +69,7 @@ static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,size_t
         GxFrame x={.cls=every?(NrxSpan){0,0}:(NrxSpan){1,p},
                    .excluded=excluded,.everyone=every};
         size_t tail=0;
-        if((every&&p!=1)||(!every&&!gx_class(k,t,x.cls,all)))continue;
+        if((every&&p!=1)||(!every&&!gx_class_at(k,t,x.cls.a,x.cls.z,all,&x.cls)))continue;
         if(!rg_pred_read(k,t,p,split,all,&x.predicate,&tail)||
            (tail<split&&!rg_np(k,t,(NrxSpan){tail,split}))||
            (*x.predicate.prep&&tail==split)||
@@ -88,7 +102,7 @@ static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
             for(size_t p=q+1;p<t->n;p++){
                 GxFrame x={.cls=every?(NrxSpan){0,0}:(NrxSpan){q+1,p},.excluded=excluded,.everyone=every};
                 size_t tail=0;
-                if((every&&p!=q+1)||(!every&&!gx_class(k,t,x.cls,all)))continue;
+                if((every&&p!=q+1)||(!every&&!gx_class_at(k,t,x.cls.a,x.cls.z,all,&x.cls)))continue;
                 if(!rg_pred_read(k,t,p,t->n,all,&x.predicate,&tail)||
                    (tail<t->n&&!rg_np(k,t,(NrxSpan){tail,t->n}))||
                    (*x.predicate.prep&&tail==t->n)||
@@ -104,9 +118,10 @@ static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
          every=NRX_IS(t->w[0].k,"everyone","everybody");
     if(!all&&!single&&!every)return false;
     if(every&&split!=1)return false;
-    if(!every&&(!gx_class(k,t,(NrxSpan){1,split},all)))return false;
+    NrxSpan cls={0,0};
+    if(!every&&!gx_class_at(k,t,1,split,all,&cls))return false;
     for(size_t p=begin+1;p<t->n;p++){
-        GxFrame x={.cls=every?(NrxSpan){0,0}:(NrxSpan){1,split},.everyone=every};
+        GxFrame x={.cls=cls,.everyone=every};
         size_t tail=0;
         if(!gx_excluded(k,t,begin,p,&x.excluded)||
            !rg_pred_read(k,t,p,t->n,all,&x.predicate,&tail)||

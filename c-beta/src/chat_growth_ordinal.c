@@ -251,6 +251,29 @@ static bool go_cardinality_truth(GoCard op,size_t actual,size_t requested){
         default:return false;
     }
 }
+/* A closed, explicitly named ordered enumeration also establishes
+ * membership of a definite entity. Never interpret an indefinite
+ * description or an arbitrary unbound role as a missing member. */
+static bool go_membership_query(const Knowledge*k,const NrxTokens*q,const char*title,
+                                unsigned tense,NrxSpan*entity,bool*neg){
+    if(q->n<5||(!q->w[1].name&&!nrx_eq(q,1,"the")))return false;
+    for(size_t z=2;z+2<q->n;z++){
+        NrxSpan span={1,z};
+        if(!rg_np(k,q,span))continue;
+        const char*cop=tense==1?(rg_plural(q,span)?"were":"was"):
+                                (rg_plural(q,span)?"are":"is");
+        if(!nrx_eq(q,0,cop))continue;
+        char*name=rg_copy(q,span);
+        if(!name)return false;
+        bool yes=rg_qfmt(q,"%s %s in the %s",cop,name,title)||
+                 rg_qfmt(q,"%s %s included in the %s",cop,name,title);
+        bool no=rg_qfmt(q,"%s %s not in the %s",cop,name,title)||
+                rg_qfmt(q,"%s %s not included in the %s",cop,name,title);
+        free(name);
+        if(yes||no){*entity=span;*neg=no;return true;}
+    }
+    return false;
+}
 static void go_offer(const NrxTokens*t,const GoFrame*f,NrxSpan v,const char*value,ExText proof,NrxPick*r,bool*denied){
     if(f->neg){*denied=true;return;}
     if(value)nrx_accept_value(r,value,proof.a,proof.z);
@@ -267,7 +290,8 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
         NrxTokens t=nrx_tokenize(s.a,s.z);GoFrame f={0};if(!go_observe(k,&t,&f))continue;
         char*title=rg_copy(&t,f.title);if(!title)return false;
         size_t requested=0;
-        bool hit=go_ordinal_query(&ask,title,"last",f.tense,true)||go_count_query(&ask,title,f.tense)||
+        NrxSpan member={0,0};bool neg_member=false;
+        bool hit=go_membership_query(k,&ask,title,f.tense,&member,&neg_member)||go_ordinal_query(&ask,title,"last",f.tense,true)||go_count_query(&ask,title,f.tense)||
             go_cardinality_query(&ask,title,f.tense,&requested)!=GO_CARD_NONE;
         /* A requested ordinal outside this finite list is still a
            recognized operation, without inventing a missing element. */
@@ -329,6 +353,14 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 if(valid)go_offer(&t,&f,target,NULL,s,&pick,&denied);
                 else denied=true;
             }
+        }
+        NrxSpan member={0,0};bool neg_member=false;
+        if(go_membership_query(k,&ask,title,f.tense,&member,&neg_member)){
+            bool present=false;
+            for(size_t j=0;j<f.entries.n;j++)
+                if(rg_same(&ask,member,&t,f.entries.item[j]))present=true;
+            go_offer(&t,&f,f.entries.item[0],present!=neg_member?"一致":"反証",s,&pick,&denied);
+            vote=true;
         }
         size_t requested=0;
         GoCard card=go_cardinality_query(&ask,title,f.tense,&requested);
