@@ -52,6 +52,10 @@ static size_t gx_marker(const NrxTokens*t,size_t j){
     if(nrx_eq(t,j,"except"))
         return j+1<t->n&&nrx_eq(t,j+1,"for")?j+2:j+1;
     if(nrx_eq(t,j,"excluding"))return j+1;
+    /* The explicit two-word exclusion marker is recognized only by
+       the universal-clause parser, not as a general verb sense. */
+    if(j+1<t->n&&nrx_eq(t,j,"save")&&nrx_eq(t,j+1,"for")&&
+       !nrx_gap(t,j+1,","))return j+2;
     if(j+1<t->n&&nrx_eq(t,j,"other")&&nrx_eq(t,j+1,"than")&&
        !nrx_gap(t,j+1,","))return j+2;
     if(j+3<t->n&&nrx_eq(t,j,"with")&&nrx_eq(t,j+1,"the")&&
@@ -158,7 +162,16 @@ static bool gx_observe_mode(const Knowledge*k,const NrxTokens*t,GxFrame*r,bool s
     if(nrx_eq(t,at,"no")&&at+1<t->n&&nrx_eq(t,at+1,"of"))return false;
     NrxTokens view=*t;
     strcpy(view.w[at].k,nrx_eq(t,at,"nobody")?"everyone":"all");
-    if(!gx_observe_universal(k,&view,r))return false;
+    if(!gx_observe_universal(k,&view,r)){
+        /* "No technician" and "no technicians" share negative
+           quantification but differ in nominal and verbal agreement.
+           Only the bare no form can license this singular retry. */
+        if(!nrx_eq(t,at,"no"))return false;
+        GxFrame singular={0};
+        strcpy(view.w[at].k,"every");
+        if(!gx_observe_universal(k,&view,&singular))return false;
+        *r=singular;
+    }
     /* A recognizable but unsupported double-negative still owns its
      * request coordinate. It must not leak to a generic reading route.
      * Scope discovery is not evidence and cannot authorize an answer. */
@@ -312,6 +325,7 @@ static bool gx_opposed(const Knowledge*k,const char*b,const NrxTokens*rule,const
 bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q){
     if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||(!chat_ascii_word_match(b,"except")&&!chat_ascii_word_match(b,"exception")&&
         !chat_ascii_word_match(b,"excluding")&&
+        !(chat_ascii_word_match(b,"save")&&chat_ascii_word_match(b,"for"))&&
         !(chat_ascii_word_match(b,"other")&&chat_ascii_word_match(b,"than"))))return false;
     NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<2)return false;
     ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;bool failed=false;

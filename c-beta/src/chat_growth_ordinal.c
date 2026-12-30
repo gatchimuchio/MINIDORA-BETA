@@ -151,8 +151,15 @@ static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
 }
 static bool go_between_query(const NrxTokens*q,const char*left,const char*right,const char*title,unsigned tense){
     const char*cop=tense==1?"were":"are";
-    return rg_qfmt(q,"how many entries %s between %s and %s in the %s",cop,left,right,title)||
-           rg_qfmt(q,"how many items %s between %s and %s in the %s",cop,left,right,title);
+    /* Count only the strictly intervening elements; the existential
+       paraphrase does not turn this into an inclusive interval. */
+    const char*const units[]={"entries","items"};
+    for(size_t u=0;u<2;u++)
+        if(rg_qfmt(q,"how many %s %s between %s and %s in the %s",units[u],cop,left,right,title)||
+           rg_qfmt(q,"how many %s %s there between %s and %s in the %s",units[u],cop,left,right,title)||
+           rg_qfmt(q,"how many %s %s %s and %s in the %s",units[u],
+                   tense==1?"separated":"separate",left,right,title))return true;
+    return false;
 }
 /* Distinguish distance in ranks from cardinality of an inclusive
  * forward interval. Neither implies distance in time or space. */
@@ -172,7 +179,8 @@ static bool go_side_count_query(const NrxTokens*q,const char*anchor,const char*t
     const char*const units[]={"entries","items"};
     const char*const sides[]={"before","after"};
     for(size_t i=0;i<2;i++)for(size_t j=0;j<2;j++)
-        if(rg_qfmt(q,"how many %s %s %s %s in the %s",units[i],cop,sides[j],anchor,title)){
+        if(rg_qfmt(q,"how many %s %s %s %s in the %s",units[i],cop,sides[j],anchor,title)||
+           rg_qfmt(q,"how many %s %s there %s %s in the %s",units[i],cop,sides[j],anchor,title)){
             *before=j==0;return true;
         }
     return false;
@@ -236,7 +244,10 @@ static bool go_position_query(const NrxTokens*q,const char*anchor,const char*tit
            rg_qfmt(q,"which rank %s %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"which position %s %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"what %s the position of %s in the %s",cop,anchor,title)||
-           rg_qfmt(q,"what %s the rank of %s in the %s",cop,anchor,title);
+           rg_qfmt(q,"what %s the rank of %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"what position %s %s occupy in the %s",tense==1?"did":"does",anchor,title)||
+           rg_qfmt(q,"which position %s %s occupy in the %s",tense==1?"did":"does",anchor,title)||
+           rg_qfmt(q,"what rank %s %s hold in the %s",tense==1?"did":"does",anchor,title);
 }
 /* Rank from the terminal boundary is a separate coordinate. */
 static bool go_reverse_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
@@ -248,7 +259,9 @@ static bool go_reverse_position_query(const NrxTokens*q,const char*anchor,const 
 static bool go_count_query(const NrxTokens*q,const char*title,unsigned tense){
     const char*cop=tense==1?"were":"are";
     return rg_qfmt(q,"how many entries %s in the %s",cop,title)||
-           rg_qfmt(q,"how many items %s in the %s",cop,title);
+           rg_qfmt(q,"how many items %s in the %s",cop,title)||
+           rg_qfmt(q,"how many entries %s there in the %s",cop,title)||
+           rg_qfmt(q,"how many items %s there in the %s",cop,title);
 }
 /* Quantified cardinality is a proposition about the complete named
  * collection. Parse the observed numeric operand; do not enumerate
