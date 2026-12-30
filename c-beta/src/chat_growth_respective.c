@@ -9,12 +9,12 @@ typedef enum { RES_NONE, RES_VALUE, RES_SUBJECT, RES_POLAR, RES_NEGATIVE_QUERY }
 typedef struct { RgList subject, value; RgPredicate predicate; } ResFrame;
 
 static bool res_observe(const Knowledge*k,const NrxTokens*t,ResFrame*r){
-    if(t->n<6||!nrx_eq(t,t->n-1,"respectively")||!rg_text_safe(t,false))return false;
+    if(t->n<6||!nrx_eq(t,t->n-1,"respectively")||!rg_text_safe(t,true))return false;
     size_t end=t->n-1;size_t found=0;
     for(size_t j=3;j+2<end;j++){
         ResFrame x={0};size_t tail=0;
         if(!rg_list(k,t,0,j,false,&x.subject)||x.subject.n<2||!rg_unique(t,&x.subject))continue;
-        if(!rg_pred_read(k,t,j,end,true,&x.predicate,&tail)||x.predicate.neg||
+        if(!rg_pred_read(k,t,j,end,true,&x.predicate,&tail)||
            !rg_list(k,t,tail,end,false,&x.value)||x.subject.n!=x.value.n)continue;
         /* The list ending immediately before "respectively" is the sole
            distinguished complement. Reject alternative predicate cuts. */
@@ -95,7 +95,10 @@ bool reading_growth_respective_scope(const Knowledge*k,const char*b,const char*q
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);ResFrame f={0};
         if(!res_observe(k,&t,&f))continue;
-        for(size_t j=0;j<f.subject.n&&!failed;j++)if(res_match(k,&t,f.subject.item[j],f.value.item[j],&f.predicate,&ask,&failed)!=RES_NONE)return true;
+        /* A negative paired assertion is also a scope boundary for a
+           positive WH question; it cannot itself supply that answer. */
+        RgPredicate positive=f.predicate;positive.neg=false;
+        for(size_t j=0;j<f.subject.n&&!failed;j++)if(res_match(k,&t,f.subject.item[j],f.value.item[j],&positive,&ask,&failed)!=RES_NONE)return true;
         /* A known cross-coordinate is within this grammar, but pairing
            alone supplies no refutation. A separate direct clause may
            prove either polarity. Do not admit a Cartesian legacy answer. */
@@ -138,6 +141,27 @@ static void res_check_direct(const Knowledge*k,const char*b,const NrxTokens*q,Nr
         }
     }
 }
+/* A denied coordinate may precede or follow an affirmative paired
+ * statement. Reconcile against the actual chosen WH value, not against
+ * an arbitrary value from the negative assertion. */
+static void res_check_denied_pairs(const Knowledge*k,const char*b,const NrxTokens*q,NrxPick*pick){
+    ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;
+    while(!pick->conflict&&!pick->failed&&ex_next(&scan,&s)){
+        if(++count>1024){pick->conflict=true;break;}
+        if(!rg_proof(&scan,s))continue;
+        NrxTokens t=nrx_tokenize(s.a,s.z);ResFrame f={0};
+        if(!res_observe(k,&t,&f)||!f.predicate.neg)continue;
+        RgPredicate positive=f.predicate;positive.neg=false;
+        for(size_t j=0;j<f.subject.n&&!pick->conflict&&!pick->failed;j++){
+            ResAnswer r=res_match(k,&t,f.subject.item[j],f.value.item[j],&positive,q,&pick->failed);
+            if(r!=RES_VALUE&&r!=RES_SUBJECT)continue;
+            char*denied=rg_copy(&t,r==RES_VALUE?f.value.item[j]:f.subject.item[j]);
+            if(!denied)pick->failed=true;
+            else if(chat_equal(denied,pick->value))pick->conflict=true;
+            free(denied);
+        }
+    }
+}
 bool reading_growth_respective(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
     (void)i;
     if(!k||!b||!q||!out||!polar||out->n||!rg_query_safe(q)||strlen(b)>65536)return true;
@@ -156,6 +180,7 @@ bool reading_growth_respective(const Knowledge*k,const char*b,const ReadIndex*i,
         }
     }
     if((pick.value||cross)&&!pick.conflict&&!pick.failed)res_check_direct(k,b,&ask,&pick,&vote);
+    if(pick.value&&!vote&&!pick.conflict&&!pick.failed)res_check_denied_pairs(k,b,&ask,&pick);
     bool ok=nrx_finish(&pick,out,"reading-growth-respective-v1");
     if(ok&&out->n)*polar=vote;
     return ok;

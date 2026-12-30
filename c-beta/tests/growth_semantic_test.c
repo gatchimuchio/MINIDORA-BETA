@@ -21,6 +21,20 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What was two positions after inspection in the sequence of operations?","assembly",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What came 2 entries before assembly in the sequence of operations?","inspection",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What was one place after calibration in the sequence of operations?","assembly",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What was three positions after inspection in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What is two positions after inspection in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","What was two positions after inspection in the sequence of operations?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Did Rolen buy a map?","反証",true,"Rolen and Cira did not buy a map and a lamp, respectively."},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Did Cira not buy a lamp?","一致",true,"Rolen and Cira did not buy a map and a lamp, respectively."},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Did Cira buy a map?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","What did Rolen buy?",NULL,false,NULL},
+ {0,"Rolen and Cira bought a map and a lamp, respectively. Rolen and Cira did not buy a map and a lamp, respectively.","What did Rolen buy?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively. Rolen and Cira bought a map and a lamp, respectively.","Did Rolen buy a map?",NULL,false,NULL},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a map.","Did Rolen buy a map?",NULL,false,NULL},
+ {0,"Rolen and Cira were not in the workshop and the garden, respectively.","Was Cira in the garden?","反証",true,"Rolen and Cira were not in the workshop and the garden, respectively."},
  {2,"The sequence of operations was inspection, calibration, and assembly.","How many positions apart were inspection and assembly in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
  {2,"The sequence of operations was inspection, calibration, and assembly.","How many places apart were assembly and inspection in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
  {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from inspection through assembly in the sequence of operations?","3",false,"The sequence of operations was inspection, calibration, and assembly."},
@@ -171,6 +185,10 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What was three positions after inspection in the sequence of operations?",true},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What is two positions after inspection in the sequence of operations?",false},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","What did Rolen buy?",true},
+ {0,"Rolen and Cira did not buy a map and a lamp, respectively.","Did Cira buy a map?",true},
  {0,"Rolen and Cira bought a map and a lamp, respectively.","Did Rolen buy a lamp?",true},
  {0,"Rolen and Cira bought a map and a lamp, respectively. Rolen did not buy a map.","Did Rolen buy a map?",true},
  {0,"Rolen and Cira bought a map and a lamp, respectively. Rolen bought a cup.","What did Rolen buy?",true},
@@ -194,6 +212,19 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"The sequence of operations was inspection, calibration, and assembly.","What was two positions after inspection in the sequence of operations?","assembly","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What came 2 entries before assembly in the sequence of operations?","inspection","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was one place after calibration in the sequence of operations?","assembly","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was three positions after inspection in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","What was two positions after inspection in the sequence of operations?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","Did Rolen buy a map?","No","Rolen and Cira did not buy a map and a lamp, respectively"},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","Did Cira not buy a lamp?","Yes","Rolen and Cira did not buy a map and a lamp, respectively"},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","Did Cira buy a map?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively.","What did Rolen buy?",NULL,NULL},
+ {"Rolen and Cira bought a map and a lamp, respectively. Rolen and Cira did not buy a map and a lamp, respectively.","What did Rolen buy?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively. Rolen and Cira bought a map and a lamp, respectively.","Did Rolen buy a map?",NULL,NULL},
+ {"Rolen and Cira did not buy a map and a lamp, respectively. Rolen bought a map.","Did Rolen buy a map?",NULL,NULL},
+ {"Rolen and Cira were not in the workshop and the garden, respectively.","Was Cira in the garden?","No","Rolen and Cira were not in the workshop and the garden, respectively"},
  {"The sequence of operations was inspection, calibration, and assembly.","How many positions apart were inspection and assembly in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
  {"The sequence of operations was inspection, calibration, and assembly.","How many places apart were assembly and inspection in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
  {"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from inspection through assembly in the sequence of operations?","3","The sequence of operations was inspection, calibration, and assembly"},

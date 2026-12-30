@@ -101,6 +101,28 @@ static bool go_side_count_query(const NrxTokens*q,const char*anchor,const char*t
         }
     return false;
 }
+/* A relative offset is a displacement in the stated collection, not
+ * an elapsed time. Recognition includes out-of-range offsets so a
+ * generic reader cannot silently turn them into adjacency. */
+static bool go_offset_query(const NrxTokens*q,const char*anchor,const char*title,
+                            unsigned tense,size_t distance,bool before,bool human){
+    static const char*const words[]={"zero","one","two","three","four","five","six","seven",
+        "eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen"};
+    if(distance==0||distance>RG_LIST_MAX)return false;
+    char number[24];int n=snprintf(number,sizeof number,"%zu",distance);
+    if(n<0||(size_t)n>=sizeof number)return false;
+    const char*forms[]={number,words[distance]};
+    const char*subjects[]={"what","who"};
+    const char*units[]={distance==1?"position":"positions",distance==1?"entry":"entries",
+                         distance==1?"place":"places"};
+    const char*cop=tense==1?"was":"is",*come=tense==1?"came":"comes",
+              *direction=before?"before":"after";
+    for(size_t f=0;f<2;f++)for(size_t h=0;h<(human?2u:1u);h++)for(size_t u=0;u<3;u++){
+        if(rg_qfmt(q,"%s %s %s %s %s %s in the %s",subjects[h],cop,forms[f],units[u],direction,anchor,title)||
+           rg_qfmt(q,"%s %s %s %s %s %s in the %s",subjects[h],come,forms[f],units[u],direction,anchor,title))return true;
+    }
+    return false;
+}
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
     return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
@@ -139,6 +161,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 go_position_query(&ask,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
+            if(!hit)for(size_t d=1;d<=RG_LIST_MAX&&!hit;d++)
+                hit=go_offset_query(&ask,anchor,title,f.tense,d,true,true)||
+                    go_offset_query(&ask,anchor,title,f.tense,d,false,true);
             for(size_t k2=0;k2<f.entries.n&&!hit;k2++)if(j!=k2){
                 char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
                 if(!other){free(anchor);free(title);return false;}
@@ -190,6 +215,17 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
             if(j&&go_neighbor_query(&ask,anchor,title,"before",f.tense,
                   rg_human_compatible(k,&t,f.entries.item[j-1]),j==1))
                 go_offer(&t,&f,f.entries.item[j-1],NULL,s,&pick,&denied);
+            for(size_t d=1;d<=RG_LIST_MAX&&!pick.conflict&&!pick.failed;d++){
+                for(size_t side=0;side<2;side++){
+                    bool before=side==0,valid=before?d<=j:d<f.entries.n-j;
+                    size_t target=valid?(before?j-d:j+d):0;
+                    bool person=valid&&rg_human_compatible(k,&t,f.entries.item[target]);
+                    if(go_offset_query(&ask,anchor,title,f.tense,d,before,person)){
+                        if(valid)go_offer(&t,&f,f.entries.item[target],NULL,s,&pick,&denied);
+                        else denied=true;
+                    }
+                }
+            }
             for(size_t k2=0;k2<f.entries.n&&!pick.conflict&&!pick.failed;k2++)if(j!=k2){
                 char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
                 if(!other){pick.failed=true;break;}
