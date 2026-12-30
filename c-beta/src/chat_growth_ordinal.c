@@ -254,21 +254,37 @@ static bool go_cardinality_truth(GoCard op,size_t actual,size_t requested){
 /* A closed, explicitly named ordered enumeration also establishes
  * membership of a definite entity. Never interpret an indefinite
  * description or an arbitrary unbound role as a missing member. */
+/* A rank complement is not part of the subject's identity. A bare
+ * membership question requires a proper name or definite nominal, not
+ * an arbitrary nominal-shaped subject plus predicate. */
+static bool go_member_np(const Knowledge*k,const NrxTokens*q,NrxSpan s){
+    if(!rg_np(k,q,s))return false;
+    if(!nrx_eq(q,s.a,"the")){
+        for(size_t j=s.a;j<s.z;j++)if(!q->w[j].name)return false;
+    }
+    const char*last=q->w[s.z-1].k;
+    if(NRX_IS(last,"last","penultimate","end","included","listed"))return false;
+    for(size_t j=0;j<RG_LIST_MAX;j++)
+        if(!strcmp(last,go_ord[j])||!strcmp(last,go_num[j]))return false;
+    return true;
+}
 static bool go_membership_query(const Knowledge*k,const NrxTokens*q,const char*title,
                                 unsigned tense,NrxSpan*entity,bool*neg){
     if(q->n<5||(!q->w[1].name&&!nrx_eq(q,1,"the")))return false;
     for(size_t z=2;z+2<q->n;z++){
         NrxSpan span={1,z};
-        if(!rg_np(k,q,span))continue;
+        if(!go_member_np(k,q,span))continue;
         const char*cop=tense==1?(rg_plural(q,span)?"were":"was"):
                                 (rg_plural(q,span)?"are":"is");
         if(!nrx_eq(q,0,cop))continue;
         char*name=rg_copy(q,span);
         if(!name)return false;
         bool yes=rg_qfmt(q,"%s %s in the %s",cop,name,title)||
-                 rg_qfmt(q,"%s %s included in the %s",cop,name,title);
+                 rg_qfmt(q,"%s %s included in the %s",cop,name,title)||
+                 rg_qfmt(q,"%s %s listed in the %s",cop,name,title);
         bool no=rg_qfmt(q,"%s %s not in the %s",cop,name,title)||
-                rg_qfmt(q,"%s %s not included in the %s",cop,name,title);
+                rg_qfmt(q,"%s %s not included in the %s",cop,name,title)||
+                rg_qfmt(q,"%s %s not listed in the %s",cop,name,title);
         free(name);
         if(yes||no){*entity=span;*neg=no;return true;}
     }

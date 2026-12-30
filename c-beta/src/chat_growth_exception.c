@@ -147,8 +147,24 @@ static bool gx_persons(const Knowledge*k,const NrxTokens*t,const GxFrame*f){
     for(size_t j=0;j<f->excluded.n;j++)if(!rg_human_compatible(k,t,f->excluded.item[j]))return false;
     return true;
 }
+/* Only an explicitly definite observed class licenses partitive WH.
+ * Normalize the query token view, never the evidence or its byte spans. */
+static const NrxTokens*gx_partitive_view(const NrxTokens*t,const GxFrame*f,
+                                        const NrxTokens*q,NrxTokens*view){
+    if(f->everyone||!ex_span(f->cls)||!nrx_eq(t,f->cls.a,"the"))return q;
+    size_t at=0;
+    if(nrx_eq(q,0,"which"))at=1;
+    else if(nrx_eq(q,0,"how")&&nrx_eq(q,1,"many"))at=2;
+    if(!at||q->n<=at+2||!nrx_eq(q,at,"of")||!nrx_eq(q,at+1,"the"))return q;
+    *view=*q;
+    memmove(view->w+at,view->w+at+2,(q->n-at-2)*sizeof view->w[0]);
+    view->n-=2;
+    return view;
+}
 static bool gx_who(const Knowledge*k,const NrxTokens*t,const GxFrame*f,const NrxTokens*q,const char*tail,bool*failed){
     const RgPredicate*p=&f->predicate;
+    NrxTokens view;
+    q=gx_partitive_view(t,f,q,&view);
     /* The exception has the exact opposite polarity of the universal.
        Preserve singular/plural query grammar; no antonym substitutions. */
     bool negative=!p->neg;
@@ -188,6 +204,8 @@ static bool gx_who(const Knowledge*k,const NrxTokens*t,const GxFrame*f,const Nrx
  * size of the universal class. Match its exact predicate and polarity. */
 static bool gx_count(const Knowledge*k,const NrxTokens*t,const GxFrame*f,const NrxTokens*q,const char*tail,bool*failed){
     const RgPredicate*p=&f->predicate;
+    NrxTokens view;
+    q=gx_partitive_view(t,f,q,&view);
     const char*notword=p->neg?"":" not";
     char*cls=f->everyone?NULL:rg_copy(t,f->cls);
     if(!f->everyone&&!cls){*failed=true;return false;}

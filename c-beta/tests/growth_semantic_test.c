@@ -21,6 +21,21 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {1,"All of the technicians except Evara repaired the instrument.","Which of the technicians did not repair the instrument?","Evara",false,"All of the technicians except Evara repaired the instrument."},
+ {1,"Each of the technicians except Evara repaired the instrument.","How many of the technicians did not repair the instrument?","1",false,"Each of the technicians except Evara repaired the instrument."},
+ {1,"All of the technicians repaired the instrument, except Evara.","Which of the technicians did not repair the instrument?","Evara",false,"All of the technicians repaired the instrument, except Evara."},
+ {1,"All technicians except Evara repaired the instrument.","Which of the technicians did not repair the instrument?",NULL,false,NULL},
+ {1,"All of the technicians except Evara repaired the instrument.","Which of the engineers did not repair the instrument?",NULL,false,NULL},
+ {1,"All of the technicians except Evara repaired the instrument.","How many of the technicians repaired the instrument?",NULL,false,NULL},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Was Galen listed in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, and Sova."},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Was Varo not listed in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, and Sova."},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the office listed in the order of rooms?","一致",true,"The order of rooms is the hall, the workshop, and the office."},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the kitchen listed in the order of rooms?","反証",true,"The order of rooms is the hall, the workshop, and the office."},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the office the last in the order of rooms?","一致",true,"The order of rooms is the hall, the workshop, and the office."},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the hall second in the order of rooms?","反証",true,"The order of rooms is the hall, the workshop, and the office."},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Was Varo the last in the ranking of competitors?",NULL,false,NULL},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the kitchen second in the order of rooms?",NULL,false,NULL},
+ {2,"The order of rooms is the hall, the workshop, and the office. The order of rooms is the hall and the kitchen.","Is the office listed in the order of rooms?",NULL,false,NULL},
  {1,"All of the technicians except Evara repaired the instrument.","Who did not repair the instrument?","Evara",false,"All of the technicians except Evara repaired the instrument."},
  {1,"All of the technicians except Evara repaired the instrument.","Did Evara repair the instrument?","反証",true,"All of the technicians except Evara repaired the instrument."},
  {1,"All of the technicians except Evara repaired the instrument.","How many technicians did not repair the instrument?","1",false,"All of the technicians except Evara repaired the instrument."},
@@ -341,6 +356,16 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {1,"All of the technicians except Evara repaired the instrument.","Which of the technicians did not repair the instrument?",true},
+ {1,"Each of the technicians except Evara repaired the instrument.","How many of the technicians did not repair the instrument?",true},
+ {1,"All technicians except Evara repaired the instrument.","Which of the technicians did not repair the instrument?",false},
+ {1,"All of the technicians except Evara repaired the instrument.","Which of the engineers did not repair the instrument?",false},
+ {1,"All of the technicians except Evara repaired the instrument.","How many of the technicians repaired the instrument?",false},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Was Galen listed in the ranking of competitors?",true},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the office listed in the order of rooms?",true},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Was Varo the last in the ranking of competitors?",false},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the kitchen second in the order of rooms?",false},
+ {2,"The order of rooms is the hall, the workshop, and the office. The order of rooms is the hall and the kitchen.","Is the office listed in the order of rooms?",true},
  {1,"All of the technicians except Evara repaired the instrument. All the technicians except Varo repaired the instrument.","Who did not repair the instrument?",true},
  {1,"All of the technicians except Evara repaired the instrument.","Does Evara repair the instrument?",false},
  {1,"All of the technicians except Evara repaired the instrument.","How many technicians repaired the instrument?",false},
@@ -407,6 +432,15 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"All of the technicians except Evara repaired the instrument.","Which of the technicians did not repair the instrument?","Evara","All of the technicians except Evara repaired the instrument"},
+ {"Each of the technicians except Evara repaired the instrument.","How many of the technicians did not repair the instrument?","1","Each of the technicians except Evara repaired the instrument"},
+ {"All of the technicians repaired the instrument, except Evara.","Which of the technicians did not repair the instrument?","Evara","All of the technicians repaired the instrument, except Evara"},
+ {"The ranking of competitors was Neris, Galen, and Sova.","Was Galen listed in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, and Sova"},
+ {"The ranking of competitors was Neris, Galen, and Sova.","Was Varo not listed in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, and Sova"},
+ {"The order of rooms is the hall, the workshop, and the office.","Is the office listed in the order of rooms?","Yes","The order of rooms is the hall, the workshop, and the office"},
+ {"The order of rooms is the hall, the workshop, and the office.","Is the kitchen listed in the order of rooms?","No","The order of rooms is the hall, the workshop, and the office"},
+ {"The order of rooms is the hall, the workshop, and the office.","Is the office the last in the order of rooms?","Yes","The order of rooms is the hall, the workshop, and the office"},
+ {"The order of rooms is the hall, the workshop, and the office.","Is the hall second in the order of rooms?","No","The order of rooms is the hall, the workshop, and the office"},
  {"All of the technicians except Evara repaired the instrument.","Who did not repair the instrument?","Evara","All of the technicians except Evara repaired the instrument"},
  {"All of the technicians except Evara repaired the instrument.","Did Evara repair the instrument?","No","All of the technicians except Evara repaired the instrument"},
  {"All of the technicians except Evara repaired the instrument.","How many technicians did not repair the instrument?","1","All of the technicians except Evara repaired the instrument"},
