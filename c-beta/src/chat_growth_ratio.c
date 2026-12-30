@@ -7,6 +7,22 @@
 typedef enum {GR_MULTIPLE,GR_MORE,GR_FEWER,GR_COUNT_MORE,GR_COUNT_FEWER} GrOp;
 typedef struct{GrOp op;NrxSpan type,actor[2];char lemma[80];unsigned forms;} GrQuery;
 typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
+/* An explicit comparative auxiliary can precede the reference actor
+ * (than did X) or follow it (than X did), but not both. */
+static bool gr_reference(const NrxTokens*t,size_t start,size_t aux,NrxSpan*out){
+    size_t end=t->n;
+    if(start>=end)return false;
+    if(nrx_do(t->w[start].k)){
+        if(!nrx_eq(t,start,t->w[aux].k))return false;
+        start++;
+        if(start>=end||nrx_do(t->w[end-1].k))return false;
+    }else if(nrx_do(t->w[end-1].k)){
+        if(!nrx_eq(t,end-1,t->w[aux].k))return false;
+        end--;
+    }
+    if(start>=end)return false;
+    *out=(NrxSpan){start,end};return true;
+}
 static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     size_t a=0;const char*join=NULL;
     /* Comparative amount may follow the verb instead of preceding the
@@ -19,11 +35,9 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
         if(amount<6||amount+2>=t->n)return false;
         size_t j=amount+2;while(j<t->n&&!nrx_eq(t,j,"than"))j++;
         if(j+1>=t->n)return false;
-        size_t e=t->n;
-        if(nrx_do(t->w[e-1].k)){if(!nrx_eq(t,e-1,t->w[3].k))return false;e--;}
+        if(!gr_reference(t,j+1,3,&q->actor[1]))return false;
         q->op=nrx_eq(t,amount,"more")?GR_MORE:GR_FEWER;
         q->type=(NrxSpan){amount+1,j};q->actor[0]=(NrxSpan){4,amount-1};
-        q->actor[1]=(NrxSpan){j+1,e};
         q->forms=nrx_eq(t,3,"did")?LX_PAST:nrx_eq(t,3,"does")?LX_THIRD:LX_BASE;
         return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&
             gn_query_nominal(k,t,q->actor[1])&&!gn_words(t,q->actor[0],t,q->actor[1])&&
@@ -46,10 +60,8 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
           !(q->op!=GR_MULTIPLE&&nrx_eq(t,j,"compared")&&j+1<t->n&&NRX_IS(t->w[j+1].k,"with","to")))j++;
     if(j<aux+3||j+1>=t->n)return false;
     size_t reference=j+(nrx_eq(t,j,"compared")?2u:1u);
-    size_t e=t->n;
-    if(nrx_do(t->w[e-1].k)){if(!nrx_eq(t,e-1,t->w[aux].k))return false;e--;}
-    if(reference>=e)return false;
-    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};q->actor[1]=(NrxSpan){reference,e};
+    if(!gr_reference(t,reference,aux,&q->actor[1]))return false;
+    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};
     q->forms=nrx_eq(t,aux,"did")?LX_PAST:nrx_eq(t,aux,"does")?LX_THIRD:LX_BASE;
     return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
            !gn_words(t,q->actor[0],t,q->actor[1])&&nrx_lemma(k,t,j-1,LX_BASE,q->lemma);
@@ -78,6 +90,13 @@ static void gr_observe(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,con
             if(!gn_words(t,(NrxSpan){0,v},q,r->actor[which]))continue;
             size_t num_at=v+1;
             bool clear=nrx_match(k,t,v,r->forms,r->lemma);
+            /* Affirmative do-support carries tense in the auxiliary. The
+             * action and count still require their original exact binding. */
+            if(!clear&&v+3<t->n&&nrx_do(t->w[v].k)&&
+               (r->forms==LX_PAST?nrx_eq(t,v,"did"):(r->forms==LX_THIRD?nrx_eq(t,v,"does"):nrx_eq(t,v,"do")))&&
+               nrx_match(k,t,v+1,LX_BASE,r->lemma)&&gn_space(t->w[v].z,t->w[v+1].a)){
+                clear=true;num_at=v+2;
+            }
             /* Negative events are never operands; a directly denied role
              * independently contradicts a matching positive count. */
             if(!clear&&nrx_do(t->w[v].k)&&v+3<t->n&&nrx_eq(t,v+1,"not")&&nrx_match(k,t,v+2,LX_BASE,r->lemma)&&

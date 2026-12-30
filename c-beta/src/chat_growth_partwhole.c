@@ -18,14 +18,16 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
     if(nrx_eq(t,g,"all"))g++;
     size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were","is","was"))v++;
     if(v>=t->n-1){
-        /* A single unambiguous past predicate, optionally with an explicit
-         * nominal object. Preserve the complete event coordinate; do not
-         * infer an omitted object or choose between competing parses. */
+        /* A single unambiguous finite predicate (past or plural present),
+         * optionally with an explicit nominal object. Preserve the exact
+         * surface tense; reject ambiguous base/past forms and competing parses. */
         size_t found=t->n;
         for(size_t p=g+1;p<t->n;p++){
             char past[80]={0},base[80]={0};
-            if(nrx_aux(t->w[p].k)||ex_modal(t->w[p].k)||
-               !nrx_lemma(k,t,p,LX_PAST,past)||nrx_lemma(k,t,p,LX_BASE,base))continue;
+            if(nrx_aux(t->w[p].k)||ex_modal(t->w[p].k))continue;
+            bool is_past=nrx_lemma(k,t,p,LX_PAST,past);
+            bool is_base=nrx_lemma(k,t,p,LX_BASE,base);
+            if(is_past==is_base)continue;
             if(!gn_query_nominal(k,t,(NrxSpan){g,p}))continue;
             if(p+1<t->n&&!gn_query_nominal(k,t,(NrxSpan){p+1,t->n}))continue;
             if(found!=t->n)return false;
