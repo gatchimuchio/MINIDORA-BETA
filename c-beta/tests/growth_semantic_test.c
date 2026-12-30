@@ -21,6 +21,26 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ O("The sequence of operations was inspection, calibration, and assembly.","What was second from last in the sequence of operations?","calibration"),
+ O("The sequence of operations was inspection, calibration, and assembly.","What was the 3rd from the end in the sequence of operations?","inspection"),
+ O("The sequence of operations was inspection, calibration, and assembly.","What came first from last in the sequence of operations?","assembly"),
+ O("The sequence of operations was inspection, calibration, and assembly.","What was the penultimate in the sequence of operations?","calibration"),
+ O("The ranking of competitors was Neris, Galen, Sova, and Meva.","Who came second to last in the ranking of competitors?","Sova"),
+ O("The ranking of competitors was Neris, Galen, Sova, and Meva.","Who was third from the end in the ranking of competitors?","Galen"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly.","What was fourth from last in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly.","What is second from last in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was second from last in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was third from last in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was not inspection, calibration, and assembly.","What was second from last in the sequence of operations?"),
+ R("Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To what did Nolis not travel?","Lisbon"),
+ R("Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To where did Ivaren not travel?","Madrid"),
+ R("The panels and the frames were not made of pine and steel, respectively.","Of what were the frames not made?","steel"),
+ R("Liora and Vemi were not born in 1974 and 1982, respectively.","In which year was Vemi not born?","1982"),
+ N(0,"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","From where did Nolis not travel?"),
+ N(0,"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To where does Ivaren not travel?"),
+ N(0,"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively. Nolis traveled to Lisbon.","To what did Nolis not travel?"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis not travel?"),
+ N(0,"The panels and the frames were not made of pine and steel, respectively. The frames were made of steel.","Of what were the frames not made?"),
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not immediately before Meva in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Galen not come after Neris in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, Sova, and Meva."},
@@ -219,6 +239,10 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What was fourth from last in the sequence of operations?",true},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","What is second from last in the sequence of operations?",false},
+ {0,"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","From where did Nolis not travel?",false},
+ {0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis not travel?",true},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?",true},
  {2,"The ranking of competitors was Neris, Galen, Sova, and Meva.","Is Galen not before Sova in the ranking of competitors?",false},
  {0,"Rolen and Cira bought a map and a lamp, respectively.","Who did not buy a map?",true},
@@ -254,6 +278,20 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"The sequence of operations was inspection, calibration, and assembly.","What was second from last in the sequence of operations?","calibration","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was the 3rd from the end in the sequence of operations?","inspection","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was the penultimate in the sequence of operations?","calibration","The sequence of operations was inspection, calibration, and assembly"},
+ {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Who came second to last in the ranking of competitors?","Sova","The ranking of competitors was Neris, Galen, Sova, and Meva"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was fourth from last in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was second from last in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and calibration.","What was third from last in the sequence of operations?",NULL,NULL},
+ {"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To what did Nolis not travel?","Lisbon","Ivaren and Nolis did not travel to Madrid and Lisbon, respectively"},
+ {"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively.","To where did Ivaren not travel?","Madrid","Ivaren and Nolis did not travel to Madrid and Lisbon, respectively"},
+ {"The panels and the frames were not made of pine and steel, respectively.","Of what were the frames not made?","steel","The panels and the frames were not made of pine and steel, respectively"},
+ {"Liora and Vemi were not born in 1974 and 1982, respectively.","In which year was Vemi not born?","1982","Liora and Vemi were not born in 1974 and 1982, respectively"},
+ {"Ivaren and Nolis did not travel to Madrid and Lisbon, respectively. Nolis traveled to Lisbon.","To what did Nolis not travel?",NULL,NULL},
+ {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis not travel?",NULL,NULL},
+ {"The panels and the frames were not made of pine and steel, respectively. The frames were made of steel.","Of what were the frames not made?",NULL,NULL},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not before Sova in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Was Galen not immediately before Meva in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, Sova, and Meva"},
  {"The ranking of competitors was Neris, Galen, Sova, and Meva.","Did Galen not come after Neris in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, Sova, and Meva"},

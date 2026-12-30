@@ -54,7 +54,17 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
             rg_qfmt(q,"which person %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"what %s %s not%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
            (place&&rg_qfmt(q,"where %s %s not%s%s",cop,actor,ps,part))||
-           (time&&rg_qfmt(q,"when %s %s not%s%s",cop,actor,ps,part)))result=RES_NEGATIVE_VALUE;
+           (time&&rg_qfmt(q,"when %s %s not%s%s",cop,actor,ps,part))||
+           (*p->prep&&rg_qfmt(q,"%s what %s %s not%s%s",p->prep,cop,actor,ps,part))||
+           (place&&rg_qfmt(q,"%s where %s %s not%s%s",p->prep,cop,actor,ps,part))||
+           (target_person&&*p->prep&&
+            (rg_qfmt(q,"%s whom %s %s not%s%s",p->prep,cop,actor,ps,part)||
+             rg_qfmt(q,"who %s %s not%s%s%s%s",cop,actor,ps,part,sep,p->prep)))||
+           (time&&!strcmp(p->prep,"in")&&v.z-v.a==1&&ex_num(t->w[v.a].k)&&
+            (rg_qfmt(q,"in which year %s %s not%s%s",cop,actor,ps,part)||
+             rg_qfmt(q,"in what year %s %s not%s%s",cop,actor,ps,part)||
+             rg_qfmt(q,"which year %s %s not%s%s",cop,actor,ps,part)||
+             rg_qfmt(q,"what year %s %s not%s%s",cop,actor,ps,part))))result=RES_NEGATIVE_VALUE;
         if(rg_qfmt(q,"what %s not%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
            (person&&(rg_qfmt(q,"who %s not%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
             rg_qfmt(q,"which person %s not%s%s%s%s %s",cop,ps,part,sep,p->prep,value))))
@@ -81,7 +91,17 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
             rg_qfmt(q,"which person %s%s%s %s",verb,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"what %s %s not %s%s%s",aux,actor,p->lemma,sep,p->prep)||
            (place&&rg_qfmt(q,"where %s %s not %s",aux,actor,p->lemma))||
-           (time&&rg_qfmt(q,"when %s %s not %s",aux,actor,p->lemma)))result=RES_NEGATIVE_VALUE;
+           (time&&rg_qfmt(q,"when %s %s not %s",aux,actor,p->lemma))||
+           (*p->prep&&rg_qfmt(q,"%s what %s %s not %s",p->prep,aux,actor,p->lemma))||
+           (place&&rg_qfmt(q,"%s where %s %s not %s",p->prep,aux,actor,p->lemma))||
+           (target_person&&*p->prep&&
+            (rg_qfmt(q,"%s whom %s %s not %s",p->prep,aux,actor,p->lemma)||
+             rg_qfmt(q,"who %s %s not %s%s%s",aux,actor,p->lemma,sep,p->prep)))||
+           (time&&!strcmp(p->prep,"in")&&v.z-v.a==1&&ex_num(t->w[v.a].k)&&
+            (rg_qfmt(q,"in which year %s %s not %s",aux,actor,p->lemma)||
+             rg_qfmt(q,"in what year %s %s not %s",aux,actor,p->lemma)||
+             rg_qfmt(q,"which year %s %s not %s",aux,actor,p->lemma)||
+             rg_qfmt(q,"what year %s %s not %s",aux,actor,p->lemma))))result=RES_NEGATIVE_VALUE;
         if(rg_qfmt(q,"what %s not %s%s%s %s",aux,p->lemma,sep,p->prep,value)||
            (person&&(rg_qfmt(q,"who %s not %s%s%s %s",aux,p->lemma,sep,p->prep,value)||
             rg_qfmt(q,"which person %s not %s%s%s %s",aux,p->lemma,sep,p->prep,value))))

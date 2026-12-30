@@ -40,6 +40,25 @@ static bool go_ordinal_query(const NrxTokens*q,const char*title,const char*ordin
                 rg_qfmt(q,"who %s the %s in the %s",cop,ordinal,title)||
                 rg_qfmt(q,"who %s %s in the %s",come,ordinal,title)));
 }
+/* Reverse rank is an ordinal measured from the explicit terminal
+ * boundary, not a temporal offset. Keep out-of-range queries in scope. */
+static bool go_reverse_rank_query(const NrxTokens*q,const char*title,
+                                  size_t rank,unsigned tense,bool human){
+    if(rank==0||rank>RG_LIST_MAX)return false;
+    const char*cop=tense==1?"was":"is",*come=tense==1?"came":"comes";
+    const char*forms[]={go_ord[rank-1],go_num[rank-1]};
+    const char*subjects[]={"what","who"};
+    const char*directions[]={"from last","to last","from the end"};
+    for(size_t h=0;h<(human?2u:1u);h++) {
+        for(size_t f=0;f<2;f++)for(size_t d=0;d<3;d++)
+            if(rg_qfmt(q,"%s %s %s %s in the %s",subjects[h],cop,forms[f],directions[d],title)||
+               rg_qfmt(q,"%s %s the %s %s in the %s",subjects[h],cop,forms[f],directions[d],title)||
+               rg_qfmt(q,"%s %s %s %s in the %s",subjects[h],come,forms[f],directions[d],title))return true;
+        if(rank==2&&(rg_qfmt(q,"%s %s penultimate in the %s",subjects[h],cop,title)||
+                     rg_qfmt(q,"%s %s the penultimate in the %s",subjects[h],cop,title)))return true;
+    }
+    return false;
+}
 static bool go_neighbor_query(const NrxTokens*q,const char*anchor,const char*title,const char*direction,unsigned tense,bool human,bool unique){
     const char*cop=tense==1?"was":"is",*come=tense==1?"came":"comes";
     return rg_qfmt(q,"what %s immediately %s %s in the %s",cop,direction,anchor,title)||
@@ -174,6 +193,8 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
         /* A requested ordinal outside this finite list is still a
            recognized operation, without inventing a missing element. */
         for(size_t j=0;j<RG_LIST_MAX&&!hit;j++)hit=go_ordinal_query(&ask,title,go_ord[j],f.tense,true)||go_ordinal_query(&ask,title,go_num[j],f.tense,true);
+        for(size_t rank=1;rank<=RG_LIST_MAX&&!hit;rank++)
+            hit=go_reverse_rank_query(&ask,title,rank,f.tense,true);
         for(size_t j=0;j<f.entries.n&&!hit;j++){
             char*anchor=rg_copy(&t,f.entries.item[j]);if(!anchor){free(title);return false;}
             bool side_before=false;
@@ -212,6 +233,15 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);GoFrame f={0};if(!go_observe(k,&t,&f))continue;
         char*title=rg_copy(&t,f.title);if(!title){pick.failed=true;break;}
+        for(size_t rank=1;rank<=RG_LIST_MAX&&!pick.conflict&&!pick.failed;rank++){
+            bool valid=rank<=f.entries.n;
+            NrxSpan target=f.entries.item[valid?f.entries.n-rank:0];
+            bool human=valid&&rg_human_compatible(k,&t,target);
+            if(go_reverse_rank_query(&ask,title,rank,f.tense,valid?human:true)){
+                if(valid)go_offer(&t,&f,target,NULL,s,&pick,&denied);
+                else denied=true;
+            }
+        }
         if(go_count_query(&ask,title,f.tense)){
             char number[24];int n=snprintf(number,sizeof number,"%zu",f.entries.n);
             if(n<0||(size_t)n>=sizeof number)pick.failed=true;
