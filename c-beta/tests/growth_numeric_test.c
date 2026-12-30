@@ -85,6 +85,25 @@ static const Case cases[]={
  {1,"Among 20 visitors 5 departed.","What fraction of the visitors departed?",NULL},
  {1,"If 12 of 30 visitors arrived, the event would begin.","What percentage of the visitors arrived?",NULL},
  {1,"Out of 8 runners, 9 finished.","What proportion of all runners finished?",NULL},
+
+ {0,"Mira collected 36 shells. Dev collected 24 shells.","By what percentage did Mira collect more shells than Dev?","50%"},
+ {0,"Mira collected 36 shells. Dev collected 24 shells.","By what percent did Dev collect fewer shells than Mira did?","100/3%"},
+ {0,"Mira collected 36 shells. Dev collected 24 shells.","What percentage more shells did Mira collect compared with Dev?","50%"},
+ {0,"Mira collects 36 shells. Dev collects 24 shells.","What percentage fewer shells does Dev collect compared to Mira?","100/3%"},
+ {0,"Mira collected 36 shells. Dev collected 24 stones.","By what percent did Mira collect more shells than Dev?",NULL},
+ {0,"Mira collected 36 shells. Dev collected 24 shells.","By what percent did Dev collect more shells than Mira?",NULL},
+ {0,"Mira collected 36 shells. Dev collects 24 shells.","By what percentage did Mira collect more shells than Dev?",NULL},
+ {0,"Mira collected 36 shells. Dev collected 24 shells. Dev collected 30 shells.","What percentage more shells did Mira collect compared with Dev?",NULL},
+ {0,"Mira collected 36 shells. Dev collected 24 shells.","What percentage more shells did Mira collect compared Dev?",NULL},
+ {1,"12 out of a total of 48 visitors were adults.","What percentage of the visitors were adults?","25%"},
+ {1,"Of a total of 48 visitors, 12 were adults.","What portion of visitors were adults?","1/4"},
+ {1,"Of 20 staff, 5 were absent.","What percent of the staff was absent?","25%"},
+ {1,"Of 20 staff, 5 are absent.","What percent of the staff is absent?","25%"},
+ {1,"Among a total of 20 runners, 5 finished.","What portion of the runners finished?","1/4"},
+ {1,"Of a total, of 48 visitors, 12 were adults.","What percentage of the visitors were adults?",NULL},
+ {1,"12 out of a total of 48 visitors were adults. 15 out of 48 visitors were adults.","What percentage of the visitors were adults?",NULL},
+ {1,"Of 20 staff, 5 were absent.","What percent of the staff is absent?",NULL},
+ {1,"Of a total of 48 visitors, 50 were adults.","What portion of visitors were adults?",NULL},
 };
 typedef struct {const char*input,*expected,*proof_a,*proof_b;} RuntimeCase;
 static const RuntimeCase ordinary[]={
@@ -105,6 +124,14 @@ static const RuntimeCase ordinary[]={
  {"Passage: Among 20 packages, 5 were damaged.\nQuestion: What fraction of packages were damaged?","1/4","Among 20 packages, 5 were damaged",NULL},
  {"Passage: 12 of the 30 visitors arrived.\nQuestion: What percentage of the visitors arrived?","40%","12 of the 30 visitors arrived",NULL},
  {"Passage: Among 20 visitors, 5 departed. 6 of 20 visitors departed.\nQuestion: What percentage of visitors departed?",NULL,NULL,NULL}
+,
+ {"Passage: Mira collected 36 shells. Dev collected 24 shells.\nQuestion: By what percentage did Mira collect more shells than Dev?","50%","Mira collected 36 shells","Dev collected 24 shells"},
+ {"Passage: Mira collected 36 shells. Dev collected 24 shells.\nQuestion: What percentage more shells did Mira collect compared with Dev?","50%","Mira collected 36 shells","Dev collected 24 shells"},
+ {"Passage: Mira collected 36 shells. Dev collected 24 stones.\nQuestion: By what percent did Mira collect more shells than Dev?",NULL,NULL,NULL},
+ {"Passage: 12 out of a total of 48 visitors were adults.\nQuestion: What percentage of the visitors were adults?","25%","12 out of a total of 48 visitors were adults",NULL},
+ {"Passage: Of a total of 48 visitors, 12 were adults.\nQuestion: What portion of visitors were adults?","1/4","Of a total of 48 visitors, 12 were adults",NULL},
+ {"Passage: Of 20 staff, 5 were absent.\nQuestion: What percent of the staff was absent?","25%","Of 20 staff, 5 were absent",NULL},
+ {"Passage: 12 out of a total of 48 visitors were adults. 15 out of 48 visitors were adults.\nQuestion: What percentage of the visitors were adults?",NULL,NULL,NULL},
 };
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

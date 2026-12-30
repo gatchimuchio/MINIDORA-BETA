@@ -11,12 +11,12 @@ typedef struct{uint64_t part,whole;bool found,conflict;ExText proof;} GpCounts;
 static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
     if(t->overflow||t->n<5||!nrx_eq(t,0,"what")||!nrx_eq(t,2,"of")||!gn_contiguous(t,0,t->n))return false;
     if(NRX_IS(t->w[1].k,"percentage","percent"))r->op=GP_PERCENT;
-    else if(nrx_eq(t,1,"fraction"))r->op=GP_FRACTION;
+    else if(NRX_IS(t->w[1].k,"fraction","portion"))r->op=GP_FRACTION;
     else if(nrx_eq(t,1,"proportion"))r->op=GP_PROPORTION;
     else return false;
     size_t g=3;
     if(nrx_eq(t,g,"all"))g++;
-    size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were"))v++;
+    size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were","is","was"))v++;
     if(v>=t->n-1){
         /* A single unambiguous past predicate can describe a counted
          * event instead of a copular property. Do not infer a missing object. */
@@ -37,6 +37,16 @@ static bool gp_of(const NrxTokens*t,size_t a,size_t*z){
     else return false;
     return true;
 }
+/* An explicitly written denominator total is a single cardinal
+ * coordinate. Require contiguous qualifiers; no approximate totals. */
+static bool gp_total(const NrxTokens*t,size_t a,size_t z,uint64_t*n,size_t*end){
+    if(a>=z)return false;
+    if(z-a>=4&&nrx_eq(t,a,"a")&&nrx_eq(t,a+1,"total")&&nrx_eq(t,a+2,"of")){
+        if(!gn_contiguous(t,a,a+4))return false;
+        a+=3;
+    }
+    return gn_number(t,a,z,n,end);
+}
 static void gp_record(GpCounts*c,uint64_t part,uint64_t whole,ExText proof){
     if(!whole||part>whole||(c->found&&(c->part!=part||c->whole!=whole))){c->conflict=true;return;}
     c->part=part;c->whole=whole;c->found=true;c->proof=proof;
@@ -48,7 +58,7 @@ static bool gp_nominal(const NrxTokens*t,size_t a,size_t z,const NrxTokens*q,Nrx
  * just tokens near two numbers. Fronted form requires the written comma. */
 static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExText proof,GpCounts*c){
     if(t->overflow||t->n<5||!gn_endpoint(proof.a,proof.z,t))return;
-    size_t v=1;bool past=nrx_eq(q,r->cop,"were");
+    size_t v=1;bool past=NRX_IS(q->w[r->cop].k,"were","was");
     if(r->active){
         v=t->n-1;
         if(!nrx_eq(t,v,q->w[r->cop].k))return;
@@ -60,7 +70,7 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
     if(NRX_IS(t->w[0].k,"of","among")||(nrx_eq(t,0,"out")&&nrx_eq(t,1,"of"))){
         j=nrx_eq(t,0,"out")?2:1;
         if(nrx_eq(t,j,"the"))j++;
-        if(!gn_number(t,j,v,&d,&h)||h>=v) return;
+        if(!gp_total(t,j,v,&d,&h)||h>=v) return;
         size_t comma=h+1;while(comma<v&&!nrx_gap(t,comma,","))comma++;
         if(comma>=v||!gp_nominal(t,h,comma,q,r->group)||!gn_number(t,comma,v,&n,&z)||z!=v)return;
         const char*p=t->w[comma-1].z;while(p<t->w[comma].a&&isspace((unsigned char)*p))p++;
@@ -71,7 +81,7 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
         if(!gn_number(t,0,v,&n,&j)||j>=v||!gp_of(t,j,&h))return;
         if(!gn_space(t->w[j-1].z,t->w[j].a)||h>=v)return;
         if(nrx_eq(t,h,"the"))h++;
-        if(h>=v||!gn_number(t,h,v,&d,&z)||z>=v||!gp_nominal(t,z,v,q,r->group))return;
+        if(h>=v||!gp_total(t,h,v,&d,&z)||z>=v||!gp_nominal(t,z,v,q,r->group))return;
         if(!gn_space(t->w[h-1].z,t->w[h].a)||!gn_space(t->w[z-1].z,t->w[z].a)||!gn_space(t->w[v-1].z,t->w[v].a))return;
     }
     if(nrx_risky(t)){c->conflict=true;return;}

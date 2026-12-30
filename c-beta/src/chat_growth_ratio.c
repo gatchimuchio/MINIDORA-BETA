@@ -9,6 +9,26 @@ typedef struct{GrOp op;NrxSpan type,actor[2];char lemma[80];unsigned forms;} GrQ
 typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
 static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     size_t a=0;const char*join=NULL;
+    /* Comparative amount may follow the verb instead of preceding the
+     * auxiliary. Preserve the same action and the same reference actor. */
+    if(t->n>=10&&nrx_eq(t,0,"by")&&nrx_eq(t,1,"what")&&
+       NRX_IS(t->w[2].k,"percent","percentage")&&nrx_do(t->w[3].k)){
+        if(t->overflow||!gn_contiguous(t,0,t->n))return false;
+        size_t amount=5;
+        while(amount<t->n&&!NRX_IS(t->w[amount].k,"more","fewer","less"))amount++;
+        if(amount<6||amount+2>=t->n)return false;
+        size_t j=amount+2;while(j<t->n&&!nrx_eq(t,j,"than"))j++;
+        if(j+1>=t->n)return false;
+        size_t e=t->n;
+        if(nrx_do(t->w[e-1].k)){if(!nrx_eq(t,e-1,t->w[3].k))return false;e--;}
+        q->op=nrx_eq(t,amount,"more")?GR_MORE:GR_FEWER;
+        q->type=(NrxSpan){amount+1,j};q->actor[0]=(NrxSpan){4,amount-1};
+        q->actor[1]=(NrxSpan){j+1,e};
+        q->forms=nrx_eq(t,3,"did")?LX_PAST:nrx_eq(t,3,"does")?LX_THIRD:LX_BASE;
+        return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&
+            gn_query_nominal(k,t,q->actor[1])&&!gn_words(t,q->actor[0],t,q->actor[1])&&
+            nrx_lemma(k,t,amount-1,LX_BASE,q->lemma);
+    }
     if(t->n>=10&&nrx_eq(t,0,"how")&&nrx_eq(t,1,"many")&&nrx_eq(t,2,"times")&&nrx_eq(t,3,"as")&&nrx_eq(t,4,"many")){
         q->op=GR_MULTIPLE;a=5;join="as";
     }else if(t->n>=8&&nrx_eq(t,0,"what")&&NRX_IS(t->w[1].k,"percent","percentage")&&NRX_IS(t->w[2].k,"more","fewer","less")){
@@ -17,11 +37,15 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     if(t->overflow||!gn_contiguous(t,0,t->n))return false;
     size_t aux=a+1;while(aux<t->n&&!nrx_do(t->w[aux].k))aux++;
     if(aux>=t->n)return false;
-    size_t j=aux+1;while(j<t->n&&!nrx_eq(t,j,join))j++;
+    size_t j=aux+1;
+    while(j<t->n&&!nrx_eq(t,j,join)&&
+          !(q->op!=GR_MULTIPLE&&nrx_eq(t,j,"compared")&&j+1<t->n&&NRX_IS(t->w[j+1].k,"with","to")))j++;
     if(j<aux+3||j+1>=t->n)return false;
+    size_t reference=j+(nrx_eq(t,j,"compared")?2u:1u);
     size_t e=t->n;
     if(nrx_do(t->w[e-1].k)){if(!nrx_eq(t,e-1,t->w[aux].k))return false;e--;}
-    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};q->actor[1]=(NrxSpan){j+1,e};
+    if(reference>=e)return false;
+    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};q->actor[1]=(NrxSpan){reference,e};
     q->forms=nrx_eq(t,aux,"did")?LX_PAST:nrx_eq(t,aux,"does")?LX_THIRD:LX_BASE;
     return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
            !gn_words(t,q->actor[0],t,q->actor[1])&&nrx_lemma(k,t,j-1,LX_BASE,q->lemma);
