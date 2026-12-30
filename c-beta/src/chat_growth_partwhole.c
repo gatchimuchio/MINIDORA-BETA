@@ -18,15 +18,24 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
     if(nrx_eq(t,g,"all"))g++;
     size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were","is","was"))v++;
     if(v>=t->n-1){
-        /* A single unambiguous past predicate can describe a counted
-         * event instead of a copular property. Do not infer a missing object. */
-        v=t->n-1;
-        char past[80]={0},base[80]={0};
-        if(v<=g||nrx_aux(t->w[v].k)||ex_modal(t->w[v].k)||
-           !nrx_lemma(k,t,v,LX_PAST,past)||nrx_lemma(k,t,v,LX_BASE,base))return false;
+        /* A single unambiguous past predicate, optionally with an explicit
+         * nominal object. Preserve the complete event coordinate; do not
+         * infer an omitted object or choose between competing parses. */
+        size_t found=t->n;
+        for(size_t p=g+1;p<t->n;p++){
+            char past[80]={0},base[80]={0};
+            if(nrx_aux(t->w[p].k)||ex_modal(t->w[p].k)||
+               !nrx_lemma(k,t,p,LX_PAST,past)||nrx_lemma(k,t,p,LX_BASE,base))continue;
+            if(!gn_query_nominal(k,t,(NrxSpan){g,p}))continue;
+            if(p+1<t->n&&!gn_query_nominal(k,t,(NrxSpan){p+1,t->n}))continue;
+            if(found!=t->n)return false;
+            found=p;
+        }
+        if(found==t->n)return false;
         r->active=true;
-        r->group=(NrxSpan){g,v};r->cop=v;
-        return gn_query_nominal(k,t,r->group);
+        r->group=(NrxSpan){g,found};r->cop=found;
+        r->property=(NrxSpan){found+1,t->n};
+        return true;
     }
     r->group=(NrxSpan){g,v};r->property=(NrxSpan){v+1,t->n};r->cop=v;
     return gn_query_nominal(k,t,r->group)&&gn_query_nominal(k,t,r->property);
@@ -60,8 +69,12 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
     if(t->overflow||t->n<5||!gn_endpoint(proof.a,proof.z,t))return;
     size_t v=1;bool past=NRX_IS(q->w[r->cop].k,"were","was");
     if(r->active){
-        v=t->n-1;
+        size_t objects=r->property.z-r->property.a;
+        if(objects>=t->n-1)return;
+        v=t->n-objects-1;
         if(!nrx_eq(t,v,q->w[r->cop].k))return;
+        if(objects&&(!gp_nominal(t,v+1,t->n,q,r->property)||
+                     !gn_space(t->w[v].z,t->w[v+1].a)))return;
     }else{
         while(v<t->n&&!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is")))v++;
         if(v>=t->n-1||!gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;

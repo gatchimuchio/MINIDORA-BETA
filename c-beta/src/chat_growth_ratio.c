@@ -4,7 +4,7 @@
 /* The comparison has two identified actors, one shared action, one shared
  * counted entity type, and an explicit reference denominator. Neither a
  * different entity nor a superficially related event may supply a count. */
-typedef enum {GR_MULTIPLE,GR_MORE,GR_FEWER} GrOp;
+typedef enum {GR_MULTIPLE,GR_MORE,GR_FEWER,GR_COUNT_MORE,GR_COUNT_FEWER} GrOp;
 typedef struct{GrOp op;NrxSpan type,actor[2];char lemma[80];unsigned forms;} GrQuery;
 typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
 static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
@@ -31,6 +31,10 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     }
     if(t->n>=10&&nrx_eq(t,0,"how")&&nrx_eq(t,1,"many")&&nrx_eq(t,2,"times")&&nrx_eq(t,3,"as")&&nrx_eq(t,4,"many")){
         q->op=GR_MULTIPLE;a=5;join="as";
+    }else if(t->n>=8&&nrx_eq(t,0,"how")&&nrx_eq(t,1,"many")&&NRX_IS(t->w[2].k,"more","fewer")){
+        /* Absolute difference, not relative percentage: same action, type,
+         * tense and reference actor are required. */
+        q->op=nrx_eq(t,2,"more")?GR_COUNT_MORE:GR_COUNT_FEWER;a=3;join="than";
     }else if(t->n>=8&&nrx_eq(t,0,"what")&&NRX_IS(t->w[1].k,"percent","percentage")&&NRX_IS(t->w[2].k,"more","fewer","less")){
         q->op=nrx_eq(t,2,"more")?GR_MORE:GR_FEWER;a=3;join="than";
     }else return false;
@@ -112,15 +116,22 @@ bool reading_growth_ratio(const Knowledge*k,const char*b,const ReadIndex*i,const
         NrxTokens t=nrx_tokenize(a,z);
         gr_observe(k,&t,&ask,&request,(ExText){a,z},val);
     }
-    if(!val[0].found||!val[1].found||val[0].conflict||val[1].conflict||!val[1].count)return true;
+    if(!val[0].found||!val[1].found||val[0].conflict||val[1].conflict)return true;
+    if(!val[1].count&&request.op!=GR_COUNT_MORE&&request.op!=GR_COUNT_FEWER)return true;
     uint64_t n=val[0].count,d=val[1].count;
     if(request.op==GR_MORE){if(n<d)return true;n=(n-d)*100u;}
     else if(request.op==GR_FEWER){if(n>d)return true;n=(d-n)*100u;}
-    char result[96];if(!gn_fraction(n,d,request.op==GR_MULTIPLE?"":"%",result))return true;
+    char result[96];
+    if(request.op==GR_COUNT_MORE||request.op==GR_COUNT_FEWER){
+        if((request.op==GR_COUNT_MORE&&n<d)||(request.op==GR_COUNT_FEWER&&n>d))return true;
+        snprintf(result,sizeof result,"%llu",(unsigned long long)(n>=d?n-d:d-n));
+    }else if(!gn_fraction(n,d,request.op==GR_MULTIPLE?"":"%",result))return true;
     /* Both original source coordinates are preserved as one evidence bundle. */
     ChatBuf proof={0};
     bool ok=cb_addn(&proof,val[0].proof.a,(size_t)(val[0].proof.z-val[0].proof.a))&&cb_add(&proof,"\n")&&
             cb_addn(&proof,val[1].proof.a,(size_t)(val[1].proof.z-val[1].proof.a));
-    if(ok)ok=evidence_add(out,result,"基準量に対する比率（同一作用・対象型）",proof.s,"reading-growth-ratio-v1");
+    if(ok)ok=evidence_add(out,result,
+        request.op==GR_COUNT_MORE||request.op==GR_COUNT_FEWER?"基準量との差（同一作用・対象型）":"基準量に対する比率（同一作用・対象型）",
+        proof.s,"reading-growth-ratio-v1");
     free(proof.s);return ok;
 }
