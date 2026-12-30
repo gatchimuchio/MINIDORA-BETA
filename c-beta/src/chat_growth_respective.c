@@ -39,7 +39,12 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
         if(!p->neg&&(rg_qfmt(q,"what %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
            (target_person&&rg_qfmt(q,"who %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep))||
            (place&&rg_qfmt(q,"where %s %s%s%s",cop,actor,ps,part))||
-           (time&&rg_qfmt(q,"when %s %s%s%s",cop,actor,ps,part))))result=RES_VALUE;
+           (time&&rg_qfmt(q,"when %s %s%s%s",cop,actor,ps,part))||
+           (*p->prep&&rg_qfmt(q,"%s what %s %s%s%s",p->prep,cop,actor,ps,part))||
+           (place&&rg_qfmt(q,"%s where %s %s%s%s",p->prep,cop,actor,ps,part))||
+           (target_person&&*p->prep&&rg_qfmt(q,"%s whom %s %s%s%s",p->prep,cop,actor,ps,part))||
+           (time&&!strcmp(p->prep,"in")&&v.z-v.a==1&&ex_num(t->w[v.a].k)&&
+            rg_qfmt(q,"in which year %s %s%s%s",cop,actor,ps,part))))result=RES_VALUE;
         if(!p->neg&&(rg_qfmt(q,"what %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
            (person&&rg_qfmt(q,"who %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value))))result=RES_SUBJECT;
         if(rg_qfmt(q,"%s %s%s%s%s%s %s",cop,actor,ps,part,sep,p->prep,value))result=RES_POLAR;
@@ -48,7 +53,12 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
         if(!p->neg&&(rg_qfmt(q,"what %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)||
            (target_person&&rg_qfmt(q,"who %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep))||
            (place&&rg_qfmt(q,"where %s %s %s",aux,actor,p->lemma))||
-           (time&&rg_qfmt(q,"when %s %s %s",aux,actor,p->lemma))))result=RES_VALUE;
+           (time&&rg_qfmt(q,"when %s %s %s",aux,actor,p->lemma))||
+           (*p->prep&&rg_qfmt(q,"%s what %s %s %s",p->prep,aux,actor,p->lemma))||
+           (place&&rg_qfmt(q,"%s where %s %s %s",p->prep,aux,actor,p->lemma))||
+           (target_person&&*p->prep&&rg_qfmt(q,"%s whom %s %s %s",p->prep,aux,actor,p->lemma))||
+           (time&&!strcmp(p->prep,"in")&&v.z-v.a==1&&ex_num(t->w[v.a].k)&&
+            rg_qfmt(q,"in which year %s %s %s",aux,actor,p->lemma))))result=RES_VALUE;
         if(res_lexical_surface(k,p,plural,&verb)&&!p->neg&&
            (rg_qfmt(q,"what %s%s%s %s",verb,sep,p->prep,value)||
             (person&&rg_qfmt(q,"who %s%s%s %s",verb,sep,p->prep,value))))result=RES_SUBJECT;

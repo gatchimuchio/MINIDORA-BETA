@@ -21,6 +21,27 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+
+ R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis travel?","Lisbon"),
+ R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To where did Ivaren travel?","Madrid"),
+ R("The panels and the frames were made of pine and steel, respectively.","Of what were the frames made?","steel"),
+ R("Liora and Vemi were born in 1974 and 1982, respectively.","In which year was Vemi born?","1982"),
+ R("Nora and Serin were in the workshop and the garden, respectively.","In what was Nora?","the workshop"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","From what did Nolis travel?"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively. Nolis traveled to Oslo.","To what did Nolis travel?"),
+ N(0,"Ivaren and Nolis traveled to Madrid and Lisbon, respectively. Nolis did not travel to Lisbon.","To what did Nolis travel?"),
+ N(0,"Liora and Vemi were born in 1974 and 1982, respectively.","In which year is Vemi born?"),
+ O("The sequence of operations was inspection, calibration, and assembly.","What was the position of assembly in the sequence of operations?","third"),
+ O("The ranking of competitors was Neris, Galen, Sova, and Meva.","What was the rank of Galen in the ranking of competitors?","second"),
+ O("The sequence of operations was inspection, calibration, and assembly.","How many entries were in the sequence of operations?","3"),
+ O("The order of rooms is the hall, the workshop, and the office.","How many items are in the order of rooms?","3"),
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Did inspection come before assembly in the sequence of operations?","一致",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Did assembly come before inspection in the sequence of operations?","反証",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The order of rooms is the hall, the workshop, and the office.","Is the office after the hall in the order of rooms?","一致",true,"The order of rooms is the hall, the workshop, and the office."},
+ N(2,"The order of rooms is the hall, the workshop, and the office.","Is the office after the kitchen in the order of rooms?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was assembly, calibration, and inspection.","Did inspection come before assembly in the sequence of operations?"),
+ N(2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many entries were in the sequence of operations?"),
+ N(2,"The order of rooms is the hall, the workshop, and the office.","How many entries were in the order of rooms?"),
  R("Neria and Loran received a copper plate and a wooden box, respectively.","What did Neria receive?","a copper plate"),
  R("Neria and Loran received a copper plate and a wooden box, respectively.","What did Loran receive?","a wooden box"),
  R("Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","What did Meru visit?","Oslo"),
@@ -135,6 +156,15 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+
+ {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis travel?","Lisbon","Ivaren and Nolis traveled to Madrid and Lisbon, respectively"},
+ {"The panels and the frames were made of pine and steel, respectively.","Of what were the frames made?","steel","The panels and the frames were made of pine and steel, respectively"},
+ {"Liora and Vemi were born in 1974 and 1982, respectively.","In which year was Vemi born?","1982","Liora and Vemi were born in 1974 and 1982, respectively"},
+ {"The sequence of operations was inspection, calibration, and assembly.","What was the position of assembly in the sequence of operations?","third","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were in the sequence of operations?","3","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Did inspection come before assembly in the sequence of operations?","Yes","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Did assembly come before inspection in the sequence of operations?","No","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was assembly, calibration, and inspection.","Did inspection come before assembly in the sequence of operations?",NULL,NULL},
  {"Rolen and Cira bought a map and a lamp, respectively.","What did Rolen buy?","a map","Rolen and Cira bought a map and a lamp, respectively"},
  {"Neria and Loran received a copper plate and a wooden box, respectively.","What did Loran receive?","a wooden box","Neria and Loran received a copper plate and a wooden box, respectively"},
  {"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Who visited Riga?","Torin","Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively"},

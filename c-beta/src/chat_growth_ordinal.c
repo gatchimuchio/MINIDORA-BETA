@@ -49,6 +49,33 @@ static bool go_neighbor_query(const NrxTokens*q,const char*anchor,const char*tit
                 rg_qfmt(q,"who %s immediately %s %s in the %s",come,direction,anchor,title)||
                 (unique&&rg_qfmt(q,"who %s %s %s in the %s",come,direction,anchor,title))));
 }
+/* Explicit rank comparison is over the named order only; it does not
+ * assert chronological events, or any ordering of unlisted entities. */
+static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
+                             const char*title,unsigned tense,bool*before){
+    const char*cop=tense==1?"was":"is",*aux=tense==1?"did":"does";
+    if(rg_qfmt(q,"%s %s before %s in the %s",cop,left,right,title)||
+       rg_qfmt(q,"%s %s come before %s in the %s",aux,left,right,title)){
+        *before=true;return true;
+    }
+    if(rg_qfmt(q,"%s %s after %s in the %s",cop,left,right,title)||
+       rg_qfmt(q,"%s %s come after %s in the %s",aux,left,right,title)){
+        *before=false;return true;
+    }
+    return false;
+}
+static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
+    const char*cop=tense==1?"was":"is";
+    return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"which position %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"what %s the position of %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"what %s the rank of %s in the %s",cop,anchor,title);
+}
+static bool go_count_query(const NrxTokens*q,const char*title,unsigned tense){
+    const char*cop=tense==1?"were":"are";
+    return rg_qfmt(q,"how many entries %s in the %s",cop,title)||
+           rg_qfmt(q,"how many items %s in the %s",cop,title);
+}
 static void go_offer(const NrxTokens*t,const GoFrame*f,NrxSpan v,const char*value,ExText proof,NrxPick*r,bool*denied){
     if(f->neg){*denied=true;return;}
     if(value)nrx_accept_value(r,value,proof.a,proof.z);
@@ -64,16 +91,21 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);GoFrame f={0};if(!go_observe(k,&t,&f))continue;
         char*title=rg_copy(&t,f.title);if(!title)return false;
-        const char*cop=f.tense==1?"was":"is";bool hit=go_ordinal_query(&ask,title,"last",f.tense,true);
+        bool hit=go_ordinal_query(&ask,title,"last",f.tense,true)||go_count_query(&ask,title,f.tense);
         /* A requested ordinal outside this finite list is still a
            recognized operation, without inventing a missing element. */
         for(size_t j=0;j<RG_LIST_MAX&&!hit;j++)hit=go_ordinal_query(&ask,title,go_ord[j],f.tense,true)||go_ordinal_query(&ask,title,go_num[j],f.tense,true);
         for(size_t j=0;j<f.entries.n&&!hit;j++){
             char*anchor=rg_copy(&t,f.entries.item[j]);if(!anchor){free(title);return false;}
-            hit=rg_qfmt(&ask,"what position %s %s in the %s",cop,anchor,title)||
-                rg_qfmt(&ask,"which position %s %s in the %s",cop,anchor,title)||
+            hit=go_position_query(&ask,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
+            for(size_t k2=0;k2<f.entries.n&&!hit;k2++)if(j!=k2){
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false;
+                if(!other){free(anchor);free(title);return false;}
+                hit=go_compare_query(&ask,anchor,other,title,f.tense,&before);
+                free(other);
+            }
             free(anchor);
         }
         free(title);if(hit)return true;
@@ -83,13 +115,17 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
 bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar){
     (void)i;if(!k||!b||!q||!out||!polar||out->n||!rg_query_safe(q)||strlen(b)>65536)return true;
     *polar=false;NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<3)return true;
-    ExScan scan={b,b+strlen(b),false,false};ExText s;NrxPick pick={0};bool denied=false;size_t count=0;
+    ExScan scan={b,b+strlen(b),false,false};ExText s;NrxPick pick={0};bool denied=false,vote=false;size_t count=0;
     while(!pick.conflict&&!pick.failed&&ex_next(&scan,&s)){
         if(++count>1024){pick.conflict=true;break;}
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);GoFrame f={0};if(!go_observe(k,&t,&f))continue;
         char*title=rg_copy(&t,f.title);if(!title){pick.failed=true;break;}
-        const char*cop=f.tense==1?"was":"is";
+        if(go_count_query(&ask,title,f.tense)){
+            char number[24];int n=snprintf(number,sizeof number,"%zu",f.entries.n);
+            if(n<0||(size_t)n>=sizeof number)pick.failed=true;
+            else go_offer(&t,&f,f.entries.item[0],number,s,&pick,&denied);
+        }
         for(size_t j=0;j<f.entries.n&&!pick.conflict&&!pick.failed;j++){
             NrxSpan v=f.entries.item[j];bool human=rg_human_compatible(k,&t,v);
             if(go_ordinal_query(&ask,title,go_ord[j],f.tense,human)||
@@ -97,8 +133,7 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                (j+1==f.entries.n&&go_ordinal_query(&ask,title,"last",f.tense,human)))
                 go_offer(&t,&f,v,NULL,s,&pick,&denied);
             char*anchor=rg_copy(&t,v);if(!anchor){pick.failed=true;break;}
-            if(rg_qfmt(&ask,"what position %s %s in the %s",cop,anchor,title)||
-               rg_qfmt(&ask,"which position %s %s in the %s",cop,anchor,title))
+            if(go_position_query(&ask,anchor,title,f.tense))
                 go_offer(&t,&f,v,go_ord[j],s,&pick,&denied);
             if(j+1<f.entries.n&&go_neighbor_query(&ask,anchor,title,"after",f.tense,
                   rg_human_compatible(k,&t,f.entries.item[j+1]),j+2==f.entries.n))
@@ -106,10 +141,22 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
             if(j&&go_neighbor_query(&ask,anchor,title,"before",f.tense,
                   rg_human_compatible(k,&t,f.entries.item[j-1]),j==1))
                 go_offer(&t,&f,f.entries.item[j-1],NULL,s,&pick,&denied);
+            for(size_t k2=0;k2<f.entries.n&&!pick.conflict&&!pick.failed;k2++)if(j!=k2){
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false;
+                if(!other){pick.failed=true;break;}
+                if(go_compare_query(&ask,anchor,other,title,f.tense,&before)){
+                    bool truth=before?j<k2:j>k2;
+                    go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);
+                    vote=true;
+                }
+                free(other);
+            }
             free(anchor);
         }
         free(title);
     }
     if(denied)pick.conflict=true;
-    return nrx_finish(&pick,out,"reading-growth-ordinal-v1");
+    bool ok=nrx_finish(&pick,out,"reading-growth-ordinal-v1");
+    if(ok&&out->n)*polar=vote;
+    return ok;
 }
