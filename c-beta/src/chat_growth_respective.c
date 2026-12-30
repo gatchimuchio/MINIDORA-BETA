@@ -5,7 +5,7 @@
  * Cartesian product or ordering inferred from mere conjunction. A
  * proposition is obtained only after cardinality, role and predicate
  * boundaries have been observed. */
-typedef enum { RES_NONE, RES_VALUE, RES_SUBJECT, RES_POLAR, RES_NEGATIVE_QUERY } ResAnswer;
+typedef enum { RES_NONE, RES_VALUE, RES_SUBJECT, RES_POLAR, RES_NEGATIVE_QUERY, RES_NEGATIVE_VALUE } ResAnswer;
 typedef struct { RgList subject, value; RgPredicate predicate; } ResFrame;
 
 static bool res_observe(const Knowledge*k,const NrxTokens*t,ResFrame*r){
@@ -52,6 +52,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
         if(!p->neg&&(rg_qfmt(q,"what %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
            (person&&(rg_qfmt(q,"who %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
             rg_qfmt(q,"which person %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)))))result=RES_SUBJECT;
+        if(rg_qfmt(q,"what %s %s not%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
+           (place&&rg_qfmt(q,"where %s %s not%s%s",cop,actor,ps,part))||
+           (time&&rg_qfmt(q,"when %s %s not%s%s",cop,actor,ps,part)))result=RES_NEGATIVE_VALUE;
         if(rg_qfmt(q,"%s %s%s%s%s%s %s",cop,actor,ps,part,sep,p->prep,value))result=RES_POLAR;
         if(rg_qfmt(q,"%s %s not%s%s%s%s %s",cop,actor,ps,part,sep,p->prep,value))result=RES_NEGATIVE_QUERY;
     }else{
@@ -72,6 +75,9 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
            (rg_qfmt(q,"what %s%s%s %s",verb,sep,p->prep,value)||
             (person&&(rg_qfmt(q,"who %s%s%s %s",verb,sep,p->prep,value)||
             rg_qfmt(q,"which person %s%s%s %s",verb,sep,p->prep,value)))))result=RES_SUBJECT;
+        if(rg_qfmt(q,"what %s %s not %s%s%s",aux,actor,p->lemma,sep,p->prep)||
+           (place&&rg_qfmt(q,"where %s %s not %s",aux,actor,p->lemma))||
+           (time&&rg_qfmt(q,"when %s %s not %s",aux,actor,p->lemma)))result=RES_NEGATIVE_VALUE;
         if(rg_qfmt(q,"%s %s %s%s%s %s",aux,actor,p->lemma,sep,p->prep,value))result=RES_POLAR;
         if(rg_qfmt(q,"%s %s not %s%s%s %s",aux,actor,p->lemma,sep,p->prep,value))result=RES_NEGATIVE_QUERY;
     }
@@ -109,6 +115,7 @@ bool reading_growth_respective_scope(const Knowledge*k,const char*b,const char*q
 static void res_offer(const NrxTokens*t,NrxSpan a,NrxSpan v,const RgPredicate*p,ResAnswer r,ExText s,NrxPick*pick,bool*polar){
     if(r==RES_VALUE&&!p->neg)rg_role_value(t,v,s,pick);
     else if(r==RES_SUBJECT&&!p->neg)rg_role_value(t,a,s,pick);
+    else if(r==RES_NEGATIVE_VALUE&&p->neg)rg_role_value(t,v,s,pick);
     else if(r==RES_POLAR||r==RES_NEGATIVE_QUERY){
         bool truth=(r==RES_POLAR)!=p->neg;
         nrx_accept_value(pick,truth?"一致":"反証",s.a,s.z);*polar=true;
@@ -132,8 +139,9 @@ static void res_check_direct(const Knowledge*k,const char*b,const NrxTokens*q,Nr
             NrxSpan v={tail,t.n};
             RgPredicate positive=p;positive.neg=false;
             ResAnswer r=res_match(k,&t,a,v,&positive,q,&pick->failed);
-            if(p.neg&&(r==RES_VALUE||r==RES_SUBJECT)){
-                char*denied=rg_copy(&t,r==RES_VALUE?v:a);
+            if((p.neg&&(r==RES_VALUE||r==RES_SUBJECT))||
+               (!p.neg&&r==RES_NEGATIVE_VALUE)){
+                char*denied=rg_copy(&t,r==RES_SUBJECT?a:v);
                 if(!denied)pick->failed=true;
                 else if(chat_equal(denied,pick->value))pick->conflict=true;
                 free(denied);
@@ -141,21 +149,21 @@ static void res_check_direct(const Knowledge*k,const char*b,const NrxTokens*q,Nr
         }
     }
 }
-/* A denied coordinate may precede or follow an affirmative paired
- * statement. Reconcile against the actual chosen WH value, not against
- * an arbitrary value from the negative assertion. */
-static void res_check_denied_pairs(const Knowledge*k,const char*b,const NrxTokens*q,NrxPick*pick){
+/* Opposite polarity may precede or follow the selected paired assertion.
+ * Reconcile against the actual chosen WH value, not an unrelated role. */
+static void res_check_opposite_pairs(const Knowledge*k,const char*b,const NrxTokens*q,NrxPick*pick){
     ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;
     while(!pick->conflict&&!pick->failed&&ex_next(&scan,&s)){
         if(++count>1024){pick->conflict=true;break;}
         if(!rg_proof(&scan,s))continue;
         NrxTokens t=nrx_tokenize(s.a,s.z);ResFrame f={0};
-        if(!res_observe(k,&t,&f)||!f.predicate.neg)continue;
+        if(!res_observe(k,&t,&f))continue;
         RgPredicate positive=f.predicate;positive.neg=false;
         for(size_t j=0;j<f.subject.n&&!pick->conflict&&!pick->failed;j++){
             ResAnswer r=res_match(k,&t,f.subject.item[j],f.value.item[j],&positive,q,&pick->failed);
-            if(r!=RES_VALUE&&r!=RES_SUBJECT)continue;
-            char*denied=rg_copy(&t,r==RES_VALUE?f.value.item[j]:f.subject.item[j]);
+            if(!((f.predicate.neg&&(r==RES_VALUE||r==RES_SUBJECT))||
+                 (!f.predicate.neg&&r==RES_NEGATIVE_VALUE)))continue;
+            char*denied=rg_copy(&t,r==RES_SUBJECT?f.subject.item[j]:f.value.item[j]);
             if(!denied)pick->failed=true;
             else if(chat_equal(denied,pick->value))pick->conflict=true;
             free(denied);
@@ -180,7 +188,7 @@ bool reading_growth_respective(const Knowledge*k,const char*b,const ReadIndex*i,
         }
     }
     if((pick.value||cross)&&!pick.conflict&&!pick.failed)res_check_direct(k,b,&ask,&pick,&vote);
-    if(pick.value&&!vote&&!pick.conflict&&!pick.failed)res_check_denied_pairs(k,b,&ask,&pick);
+    if(pick.value&&!vote&&!pick.conflict&&!pick.failed)res_check_opposite_pairs(k,b,&ask,&pick);
     bool ok=nrx_finish(&pick,out,"reading-growth-respective-v1");
     if(ok&&out->n)*polar=vote;
     return ok;

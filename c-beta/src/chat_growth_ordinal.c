@@ -123,6 +123,17 @@ static bool go_offset_query(const NrxTokens*q,const char*anchor,const char*title
     }
     return false;
 }
+/* A rank proposition tests the named element against a stated rank.
+ * Explicit negation changes the proposition, not the ordering itself. */
+static unsigned go_rank_query(const NrxTokens*q,const char*anchor,const char*title,
+                              const char*rank,unsigned tense){
+    const char*cop=tense==1?"was":"is";
+    if(rg_qfmt(q,"%s %s %s in the %s",cop,anchor,rank,title)||
+       rg_qfmt(q,"%s %s the %s in the %s",cop,anchor,rank,title))return 1;
+    if(rg_qfmt(q,"%s %s not %s in the %s",cop,anchor,rank,title)||
+       rg_qfmt(q,"%s %s not the %s in the %s",cop,anchor,rank,title))return 2;
+    return 0;
+}
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
     return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
@@ -161,6 +172,10 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 go_position_query(&ask,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
+            if(!hit)hit=go_rank_query(&ask,anchor,title,"last",f.tense)!=0;
+            for(size_t rank=0;rank<RG_LIST_MAX&&!hit;rank++)
+                hit=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense)!=0||
+                    go_rank_query(&ask,anchor,title,go_num[rank],f.tense)!=0;
             if(!hit)for(size_t d=1;d<=RG_LIST_MAX&&!hit;d++)
                 hit=go_offset_query(&ask,anchor,title,f.tense,d,true,true)||
                     go_offset_query(&ask,anchor,title,f.tense,d,false,true);
@@ -209,6 +224,19 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
             }
             if(go_position_query(&ask,anchor,title,f.tense))
                 go_offer(&t,&f,v,go_ord[j],s,&pick,&denied);
+            for(size_t rank=0;rank<RG_LIST_MAX&&!pick.conflict&&!pick.failed;rank++){
+                unsigned form=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense);
+                if(!form)form=go_rank_query(&ask,anchor,title,go_num[rank],f.tense);
+                if(form){
+                    bool truth=(j==rank)==(form==1);
+                    go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);vote=true;
+                }
+            }
+            unsigned last=go_rank_query(&ask,anchor,title,"last",f.tense);
+            if(last){
+                bool truth=(j+1==f.entries.n)==(last==1);
+                go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);vote=true;
+            }
             if(j+1<f.entries.n&&go_neighbor_query(&ask,anchor,title,"after",f.tense,
                   rg_human_compatible(k,&t,f.entries.item[j+1]),j+2==f.entries.n))
                 go_offer(&t,&f,f.entries.item[j+1],NULL,s,&pick,&denied);
