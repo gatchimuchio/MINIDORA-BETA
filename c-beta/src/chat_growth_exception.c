@@ -51,6 +51,9 @@ static bool gx_excluded(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,Rg
 static size_t gx_marker(const NrxTokens*t,size_t j){
     if(nrx_eq(t,j,"except"))
         return j+1<t->n&&nrx_eq(t,j+1,"for")?j+2:j+1;
+    if(nrx_eq(t,j,"excluding"))return j+1;
+    if(j+1<t->n&&nrx_eq(t,j,"other")&&nrx_eq(t,j+1,"than")&&
+       !nrx_gap(t,j+1,","))return j+2;
     if(j+3<t->n&&nrx_eq(t,j,"with")&&nrx_eq(t,j+1,"the")&&
        nrx_eq(t,j+2,"exception")&&nrx_eq(t,j+3,"of")&&
        !nrx_gap(t,j+1,",")&&!nrx_gap(t,j+2,",")&&!nrx_gap(t,j+3,","))
@@ -272,7 +275,9 @@ static bool gx_opposed(const Knowledge*k,const char*b,const NrxTokens*rule,const
     return false;
 }
 bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q){
-    if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||(!chat_ascii_word_match(b,"except")&&!chat_ascii_word_match(b,"exception")))return false;
+    if(!k||!b||!q||!rg_query_safe(q)||strlen(b)>65536||(!chat_ascii_word_match(b,"except")&&!chat_ascii_word_match(b,"exception")&&
+        !chat_ascii_word_match(b,"excluding")&&
+        !(chat_ascii_word_match(b,"other")&&chat_ascii_word_match(b,"than"))))return false;
     NrxTokens ask=nrx_tokenize(q,q+strlen(q));if(ask.overflow||ask.n<2)return false;
     ExScan scan={b,b+strlen(b),false,false};ExText s;size_t count=0;bool failed=false;
     while(!failed&&ex_next(&scan,&s)){

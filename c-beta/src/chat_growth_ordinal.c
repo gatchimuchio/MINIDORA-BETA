@@ -74,6 +74,17 @@ static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
                              const char*title,unsigned tense,bool*before,bool*adjacent,bool*negated){
     const char*cop=tense==1?"was":"is",*aux=tense==1?"did":"does";
     *adjacent=false;*negated=false;
+    /* Transitive lexical relations use the same ordered coordinates as
+     * before/after; they do not mean immediate adjacency by default. */
+    const char*const verbs[]={"precede","follow"};
+    for(size_t v=0;v<2;v++)for(size_t a=0;a<2;a++)for(size_t n=0;n<2;n++){
+        if(rg_qfmt(q,"%s %s%s %s%s %s in the %s",aux,left,n?" not":"",
+                   verbs[v],a?" immediately":"",right,title)||
+           (a&&rg_qfmt(q,"%s %s%s immediately %s %s in the %s",aux,left,n?" not":"",
+                       verbs[v],right,title))){
+            *before=v==0;*adjacent=a!=0;*negated=n!=0;return true;
+        }
+    }
     /* Negation applies to the requested relation, not to the list. */
     const char*const sides[]={"before","after"};
     for(size_t j=0;j<2;j++)for(size_t a=0;a<2;a++){
@@ -325,6 +336,8 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 go_inclusive_query(&ask,anchor,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
+            bool self_before=false,self_adjacent=false,self_negated=false;
+            if(!hit)hit=go_compare_query(&ask,anchor,anchor,title,f.tense,&self_before,&self_adjacent,&self_negated);
             if(!hit)hit=go_rank_query(&ask,anchor,title,"last",f.tense)!=0;
             for(size_t rank=0;rank<RG_LIST_MAX&&!hit;rank++)
                 hit=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense)!=0||
@@ -415,6 +428,11 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 go_offer(&t,&f,v,"0",s,&pick,&denied);
             if(go_inclusive_query(&ask,anchor,anchor,title,f.tense))
                 go_offer(&t,&f,v,"1",s,&pick,&denied);
+            /* Strict order and strict adjacency are irreflexive. */
+            bool self_before=false,self_adjacent=false,self_negated=false;
+            if(go_compare_query(&ask,anchor,anchor,title,f.tense,&self_before,&self_adjacent,&self_negated)){
+                go_offer(&t,&f,v,self_negated?"一致":"反証",s,&pick,&denied);vote=true;
+            }
             for(size_t rank=0;rank<RG_LIST_MAX&&!pick.conflict&&!pick.failed;rank++){
                 unsigned form=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense);
                 if(!form)form=go_rank_query(&ask,anchor,title,go_num[rank],f.tense);
