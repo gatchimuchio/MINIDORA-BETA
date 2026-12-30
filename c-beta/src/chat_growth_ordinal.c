@@ -78,6 +78,17 @@ static bool go_between_query(const NrxTokens*q,const char*left,const char*right,
     return rg_qfmt(q,"how many entries %s between %s and %s in the %s",cop,left,right,title)||
            rg_qfmt(q,"how many items %s between %s and %s in the %s",cop,left,right,title);
 }
+/* Count only the entries strictly on the requested side of a known anchor. */
+static bool go_side_count_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense,bool*before){
+    const char*cop=tense==1?"were":"are";
+    const char*const units[]={"entries","items"};
+    const char*const sides[]={"before","after"};
+    for(size_t i=0;i<2;i++)for(size_t j=0;j<2;j++)
+        if(rg_qfmt(q,"how many %s %s %s %s in the %s",units[i],cop,sides[j],anchor,title)){
+            *before=j==0;return true;
+        }
+    return false;
+}
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
     return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
@@ -111,7 +122,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
         for(size_t j=0;j<RG_LIST_MAX&&!hit;j++)hit=go_ordinal_query(&ask,title,go_ord[j],f.tense,true)||go_ordinal_query(&ask,title,go_num[j],f.tense,true);
         for(size_t j=0;j<f.entries.n&&!hit;j++){
             char*anchor=rg_copy(&t,f.entries.item[j]);if(!anchor){free(title);return false;}
-            hit=go_position_query(&ask,anchor,title,f.tense)||
+            bool side_before=false;
+            hit=go_side_count_query(&ask,anchor,title,f.tense,&side_before)||
+                go_position_query(&ask,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
             for(size_t k2=0;k2<f.entries.n&&!hit;k2++)if(j!=k2){
@@ -148,6 +161,13 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                (j+1==f.entries.n&&go_ordinal_query(&ask,title,"last",f.tense,human)))
                 go_offer(&t,&f,v,NULL,s,&pick,&denied);
             char*anchor=rg_copy(&t,v);if(!anchor){pick.failed=true;break;}
+            bool side_before=false;
+            if(go_side_count_query(&ask,anchor,title,f.tense,&side_before)){
+                size_t side_count=side_before?j:f.entries.n-j-1;
+                char number[24];int n=snprintf(number,sizeof number,"%zu",side_count);
+                if(n<0||(size_t)n>=sizeof number)pick.failed=true;
+                else go_offer(&t,&f,v,number,s,&pick,&denied);
+            }
             if(go_position_query(&ask,anchor,title,f.tense))
                 go_offer(&t,&f,v,go_ord[j],s,&pick,&denied);
             if(j+1<f.entries.n&&go_neighbor_query(&ask,anchor,title,"after",f.tense,

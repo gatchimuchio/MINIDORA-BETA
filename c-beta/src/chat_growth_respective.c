@@ -37,7 +37,8 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
     if(!strcmp(p->lemma,"be")||p->passive){
         const char*part=p->part,*ps=p->passive?" ":"";
         if(!p->neg&&(rg_qfmt(q,"what %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
-           (target_person&&rg_qfmt(q,"who %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep))||
+           (target_person&&(rg_qfmt(q,"who %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)||
+            rg_qfmt(q,"which person %s %s%s%s%s%s",cop,actor,ps,part,sep,p->prep)))||
            (place&&rg_qfmt(q,"where %s %s%s%s",cop,actor,ps,part))||
            (time&&rg_qfmt(q,"when %s %s%s%s",cop,actor,ps,part))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s%s%s",p->prep,cop,actor,ps,part))||
@@ -49,12 +50,14 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
              rg_qfmt(q,"which year %s %s%s%s",cop,actor,ps,part)||
              rg_qfmt(q,"what year %s %s%s%s",cop,actor,ps,part)))))result=RES_VALUE;
         if(!p->neg&&(rg_qfmt(q,"what %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
-           (person&&rg_qfmt(q,"who %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value))))result=RES_SUBJECT;
+           (person&&(rg_qfmt(q,"who %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)||
+            rg_qfmt(q,"which person %s%s%s%s%s %s",cop,ps,part,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"%s %s%s%s%s%s %s",cop,actor,ps,part,sep,p->prep,value))result=RES_POLAR;
         if(rg_qfmt(q,"%s %s not%s%s%s%s %s",cop,actor,ps,part,sep,p->prep,value))result=RES_NEGATIVE_QUERY;
     }else{
         if(!p->neg&&(rg_qfmt(q,"what %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)||
-           (target_person&&rg_qfmt(q,"who %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep))||
+           (target_person&&(rg_qfmt(q,"who %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)||
+            rg_qfmt(q,"which person %s %s %s%s%s",aux,actor,p->lemma,sep,p->prep)))||
            (place&&rg_qfmt(q,"where %s %s %s",aux,actor,p->lemma))||
            (time&&rg_qfmt(q,"when %s %s %s",aux,actor,p->lemma))||
            (*p->prep&&rg_qfmt(q,"%s what %s %s %s",p->prep,aux,actor,p->lemma))||
@@ -67,7 +70,8 @@ static ResAnswer res_match(const Knowledge*k,const NrxTokens*t,NrxSpan a,NrxSpan
              rg_qfmt(q,"what year %s %s %s",aux,actor,p->lemma)))))result=RES_VALUE;
         if(res_lexical_surface(k,p,plural,&verb)&&!p->neg&&
            (rg_qfmt(q,"what %s%s%s %s",verb,sep,p->prep,value)||
-            (person&&rg_qfmt(q,"who %s%s%s %s",verb,sep,p->prep,value))))result=RES_SUBJECT;
+            (person&&(rg_qfmt(q,"who %s%s%s %s",verb,sep,p->prep,value)||
+            rg_qfmt(q,"which person %s%s%s %s",verb,sep,p->prep,value)))))result=RES_SUBJECT;
         if(rg_qfmt(q,"%s %s %s%s%s %s",aux,actor,p->lemma,sep,p->prep,value))result=RES_POLAR;
         if(rg_qfmt(q,"%s %s not %s%s%s %s",aux,actor,p->lemma,sep,p->prep,value))result=RES_NEGATIVE_QUERY;
     }

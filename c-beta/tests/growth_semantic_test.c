@@ -21,6 +21,18 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {0,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visited Riga?","Torin",false,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively."},
+ {0,"Nora and Serin were in the workshop and the garden, respectively.","Which person was in the garden?","Serin",false,"Nora and Serin were in the workshop and the garden, respectively."},
+ {0,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visits Riga?",NULL,false,NULL},
+ {0,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively. Meru visited Riga.","Which person visited Riga?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were before assembly in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many items were after inspection in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were before inspection in the sequence of operations?","0",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many items were after assembly in the sequence of operations?","0",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were after calibration in the sequence of operations?","1",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries are before assembly in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many items were after packaging in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many entries were before assembly in the sequence of operations?",NULL,false,NULL},
  {0,"Liora and Vemi were born in 1974 and 1982, respectively.","In what year was Liora born?","1974",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
  {0,"Liora and Vemi were born in 1974 and 1982, respectively.","Which year was Vemi born?","1982",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
  {0,"Liora and Vemi were born in 1974 and 1982, respectively.","What year was Liora born?","1974",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
@@ -170,6 +182,15 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visited Riga?","Torin","Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively"},
+ {"Nora and Serin were in the workshop and the garden, respectively.","Which person was in the garden?","Serin","Nora and Serin were in the workshop and the garden, respectively"},
+ {"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively. Meru visited Riga.","Which person visited Riga?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were before assembly in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many items were after inspection in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were before inspection in the sequence of operations?","0","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many items were after assembly in the sequence of operations?","0","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were after calibration in the sequence of operations?","1","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many entries were before assembly in the sequence of operations?",NULL,NULL},
  {"Liora and Vemi were born in 1974 and 1982, respectively.","In what year was Liora born?","1974","Liora and Vemi were born in 1974 and 1982, respectively"},
  {"Liora and Vemi were born in 1974 and 1982, respectively.","Which year was Vemi born?","1982","Liora and Vemi were born in 1974 and 1982, respectively"},
  {"Liora and Vemi were born in 1974 and 1982, respectively.","What year was Liora born?","1974","Liora and Vemi were born in 1974 and 1982, respectively"},
@@ -230,7 +251,16 @@ static bool check_ordinary(MdChat*c,const OrdinaryCase*t){
             (chat_equal(t->answer,"No")&&chat_equal(x->value,"反証"));
         if(same&&strstr(x->document,t->proof)&&strstr(t->body,t->proof))proof=true;
     }
-    bool good=ok&&reply.decision_actions&&!reply.web_searches&&c->turn_count==before+1&&
+    /* The retained history is a bounded ring-like window, not a lifetime
+       turn counter. Keep checking the exact appended input and answer
+       even after the oldest entry has been evicted. */
+    const size_t capacity=sizeof c->history/sizeof c->history[0];
+    const size_t expected=before<capacity?before+1:capacity;
+    bool appended=c->turn_count==expected&&expected>0&&
+        c->history[expected-1].input&&c->history[expected-1].answer&&
+        !strcmp(c->history[expected-1].input,input.s)&&
+        reply.text&&!strcmp(c->history[expected-1].answer,reply.text);
+    bool good=ok&&reply.decision_actions&&!reply.web_searches&&appended&&
         (t->answer?reply.resolved&&chat_equal(ordinary_surface(reply.text),ordinary_surface(t->answer))&&proof&&accepted->complete:!reply.resolved&&!accepted->n);
     if(!good)printf("FAIL ordinary | %s | %s -> %s (expected %s), proof=%d, resolved=%d, decision=%zu, document=%s\n",
                     t->body,t->question,reply.text?reply.text:"(none)",t->answer?t->answer:"(unresolved)",proof,reply.resolved,reply.decision_actions,
