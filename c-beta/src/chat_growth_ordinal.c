@@ -162,6 +162,25 @@ static unsigned go_rank_query(const NrxTokens*q,const char*anchor,const char*tit
        rg_qfmt(q,"%s %s not the %s in the %s",cop,anchor,rank,title))return 2;
     return 0;
 }
+/* A reverse-rank proposition binds the anchor, terminal boundary
+ * and polarity. It is not the same coordinate as a forward rank. */
+static unsigned go_reverse_rank_proposition(const NrxTokens*q,const char*anchor,
+                                            const char*title,size_t rank,unsigned tense){
+    if(!rank||rank>RG_LIST_MAX)return 0;
+    if(rank==2){
+        unsigned form=go_rank_query(q,anchor,title,"penultimate",tense);
+        if(form)return form;
+    }
+    const char*forms[]={go_ord[rank-1],go_num[rank-1]};
+    const char*directions[]={"from last","to last","from the end"};
+    for(size_t f=0;f<2;f++)for(size_t d=0;d<3;d++){
+        char phrase[80];int n=snprintf(phrase,sizeof phrase,"%s %s",forms[f],directions[d]);
+        if(n<0||(size_t)n>=sizeof phrase)continue;
+        unsigned form=go_rank_query(q,anchor,title,phrase,tense);
+        if(form)return form;
+    }
+    return 0;
+}
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
     return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
@@ -209,13 +228,15 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 go_position_query(&ask,anchor,title,f.tense)||
                 go_reverse_position_query(&ask,anchor,title,f.tense)||
                 go_distance_query(&ask,anchor,anchor,title,f.tense)||
+                go_between_query(&ask,anchor,anchor,title,f.tense)||
                 go_inclusive_query(&ask,anchor,anchor,title,f.tense)||
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
             if(!hit)hit=go_rank_query(&ask,anchor,title,"last",f.tense)!=0;
             for(size_t rank=0;rank<RG_LIST_MAX&&!hit;rank++)
                 hit=go_rank_query(&ask,anchor,title,go_ord[rank],f.tense)!=0||
-                    go_rank_query(&ask,anchor,title,go_num[rank],f.tense)!=0;
+                    go_rank_query(&ask,anchor,title,go_num[rank],f.tense)!=0||
+                    go_reverse_rank_proposition(&ask,anchor,title,rank+1,f.tense)!=0;
             if(!hit)for(size_t d=1;d<=RG_LIST_MAX&&!hit;d++)
                 hit=go_offset_query(&ask,anchor,title,f.tense,d,true,true)||
                     go_offset_query(&ask,anchor,title,f.tense,d,false,true);
@@ -281,7 +302,8 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 go_offer(&t,&f,v,go_ord[f.entries.n-j-1],s,&pick,&denied);
             /* The inclusive interval of one known element is one; its
              * displacement from itself is zero. */
-            if(go_distance_query(&ask,anchor,anchor,title,f.tense))
+            if(go_distance_query(&ask,anchor,anchor,title,f.tense)||
+               go_between_query(&ask,anchor,anchor,title,f.tense))
                 go_offer(&t,&f,v,"0",s,&pick,&denied);
             if(go_inclusive_query(&ask,anchor,anchor,title,f.tense))
                 go_offer(&t,&f,v,"1",s,&pick,&denied);
@@ -290,6 +312,11 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                 if(!form)form=go_rank_query(&ask,anchor,title,go_num[rank],f.tense);
                 if(form){
                     bool truth=(j==rank)==(form==1);
+                    go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);vote=true;
+                }
+                unsigned reverse=go_reverse_rank_proposition(&ask,anchor,title,rank+1,f.tense);
+                if(reverse){
+                    bool truth=(f.entries.n-j==rank+1)==(reverse==1);
                     go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);vote=true;
                 }
             }

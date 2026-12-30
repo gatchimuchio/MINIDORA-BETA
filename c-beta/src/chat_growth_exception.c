@@ -28,11 +28,41 @@ static bool gx_excluded(const Knowledge*k,const NrxTokens*t,size_t a,size_t z,Rg
     }
     return true;
 }
+/* A trailing, comma-delimited exception scopes over the complete
+ * preceding universal proposition. Never attach a bare "except" at
+ * the end of an object phrase to the subject by default. */
+static bool gx_postposed(const Knowledge*k,const NrxTokens*t,size_t split,GxFrame*r){
+    if(!split||split+1>=t->n||!nrx_gap(t,split,","))return false;
+    bool all=nrx_eq(t,0,"all"),single=NRX_IS(t->w[0].k,"every","each"),
+         every=NRX_IS(t->w[0].k,"everyone","everybody");
+    if(!all&&!single&&!every)return false;
+    size_t begin=split+1;
+    if(nrx_eq(t,begin,"for"))begin++;
+    RgList excluded={0};
+    if(!gx_excluded(k,t,begin,t->n,&excluded))return false;
+    size_t found=0;
+    for(size_t p=1;p<split;p++){
+        GxFrame x={.cls=every?(NrxSpan){0,0}:(NrxSpan){1,p},
+                   .excluded=excluded,.everyone=every};
+        size_t tail=0;
+        if((every&&p!=1)||(!every&&!gx_class(k,t,x.cls,all)))continue;
+        if(!rg_pred_read(k,t,p,split,all,&x.predicate,&tail)||
+           (tail<split&&!rg_np(k,t,(NrxSpan){tail,split}))||
+           (*x.predicate.prep&&tail==split)||
+           (!strcmp(x.predicate.lemma,"be")&&tail==split))continue;
+        x.tail=(NrxSpan){tail,split};
+        if(++found>1)return false;
+        *r=x;
+    }
+    return found==1;
+}
 static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
     if(t->n<4||!rg_text_safe(t,true))return false;
     size_t e=0,n=0,split=0;
     for(size_t j=0;j<t->n;j++)if(nrx_eq(t,j,"except")){split=j;n++;}
-    if(n!=1||split+2>=t->n)return false;
+    if(n!=1)return false;
+    if(gx_postposed(k,t,split,r))return true;
+    if(split+2>=t->n)return false;
     if(split==0){
         /* A comma-delimited leading exception has the same two operand
          * scopes as a medial exception. Its class and predicate remain
