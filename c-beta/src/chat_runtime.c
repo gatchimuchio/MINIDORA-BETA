@@ -1742,6 +1742,9 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     }
     if(ok&&en&&reading_growth_semantic_scope(&c->knowledge,doc->text,question)){
         if(!index->hard_limited)ok=reading_growth_semantic_project(&c->knowledge,doc->text,index,question,e,&polar);
+        /* This operation matched the original request, not the normalized
+           temporal alias. Retain that exact coordinate with its proof. */
+        q=question;
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;goto reading_adopt;
     }
     /* Common observation and role operation precede the compatibility

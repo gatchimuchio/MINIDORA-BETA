@@ -21,6 +21,20 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {0,"Liora and Vemi were born in 1974 and 1982, respectively.","In what year was Liora born?","1974",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
+ {0,"Liora and Vemi were born in 1974 and 1982, respectively.","Which year was Vemi born?","1982",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
+ {0,"Liora and Vemi were born in 1974 and 1982, respectively.","What year was Liora born?","1974",false,"Liora and Vemi were born in 1974 and 1982, respectively."},
+ {0,"Liora and Vemi were born in 1974 and 1982, respectively.","In what year is Liora born?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were between inspection and assembly in the sequence of operations?","1",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many items were between assembly and inspection in the sequence of operations?","1",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were between inspection and calibration in the sequence of operations?","0",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Did inspection come immediately before calibration in the sequence of operations?","一致",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Did inspection come immediately before assembly in the sequence of operations?","反証",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Was assembly immediately after calibration in the sequence of operations?","一致",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","Was inspection immediately after calibration in the sequence of operations?","反証",true,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were between inspection and packaging in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many entries were between inspection and assembly in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","Did inspection come immediately before assembly in the sequence of operations?",NULL,false,NULL},
 
  R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis travel?","Lisbon"),
  R("Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To where did Ivaren travel?","Madrid"),
@@ -156,6 +170,18 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"Liora and Vemi were born in 1974 and 1982, respectively.","In what year was Liora born?","1974","Liora and Vemi were born in 1974 and 1982, respectively"},
+ {"Liora and Vemi were born in 1974 and 1982, respectively.","Which year was Vemi born?","1982","Liora and Vemi were born in 1974 and 1982, respectively"},
+ {"Liora and Vemi were born in 1974 and 1982, respectively.","What year was Liora born?","1974","Liora and Vemi were born in 1974 and 1982, respectively"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were between inspection and assembly in the sequence of operations?","1","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many items were between assembly and inspection in the sequence of operations?","1","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were between inspection and calibration in the sequence of operations?","0","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Did inspection come immediately before calibration in the sequence of operations?","Yes","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Did inspection come immediately before assembly in the sequence of operations?","No","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Was assembly immediately after calibration in the sequence of operations?","Yes","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","Was inspection immediately after calibration in the sequence of operations?","No","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many entries were between inspection and assembly in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","Did inspection come immediately before assembly in the sequence of operations?",NULL,NULL},
 
  {"Ivaren and Nolis traveled to Madrid and Lisbon, respectively.","To what did Nolis travel?","Lisbon","Ivaren and Nolis traveled to Madrid and Lisbon, respectively"},
  {"The panels and the frames were made of pine and steel, respectively.","Of what were the frames made?","steel","The panels and the frames were made of pine and steel, respectively"},

@@ -52,8 +52,17 @@ static bool go_neighbor_query(const NrxTokens*q,const char*anchor,const char*tit
 /* Explicit rank comparison is over the named order only; it does not
  * assert chronological events, or any ordering of unlisted entities. */
 static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
-                             const char*title,unsigned tense,bool*before){
+                             const char*title,unsigned tense,bool*before,bool*adjacent){
     const char*cop=tense==1?"was":"is",*aux=tense==1?"did":"does";
+    *adjacent=false;
+    if(rg_qfmt(q,"%s %s immediately before %s in the %s",cop,left,right,title)||
+       rg_qfmt(q,"%s %s come immediately before %s in the %s",aux,left,right,title)){
+        *before=true;*adjacent=true;return true;
+    }
+    if(rg_qfmt(q,"%s %s immediately after %s in the %s",cop,left,right,title)||
+       rg_qfmt(q,"%s %s come immediately after %s in the %s",aux,left,right,title)){
+        *before=false;*adjacent=true;return true;
+    }
     if(rg_qfmt(q,"%s %s before %s in the %s",cop,left,right,title)||
        rg_qfmt(q,"%s %s come before %s in the %s",aux,left,right,title)){
         *before=true;return true;
@@ -63,6 +72,11 @@ static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
         *before=false;return true;
     }
     return false;
+}
+static bool go_between_query(const NrxTokens*q,const char*left,const char*right,const char*title,unsigned tense){
+    const char*cop=tense==1?"were":"are";
+    return rg_qfmt(q,"how many entries %s between %s and %s in the %s",cop,left,right,title)||
+           rg_qfmt(q,"how many items %s between %s and %s in the %s",cop,left,right,title);
 }
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
@@ -101,9 +115,10 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 go_neighbor_query(&ask,anchor,title,"before",f.tense,true,true)||
                 go_neighbor_query(&ask,anchor,title,"after",f.tense,true,true);
             for(size_t k2=0;k2<f.entries.n&&!hit;k2++)if(j!=k2){
-                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false;
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
                 if(!other){free(anchor);free(title);return false;}
-                hit=go_compare_query(&ask,anchor,other,title,f.tense,&before);
+                hit=go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)||
+                    go_between_query(&ask,anchor,other,title,f.tense);
                 free(other);
             }
             free(anchor);
@@ -142,10 +157,16 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                   rg_human_compatible(k,&t,f.entries.item[j-1]),j==1))
                 go_offer(&t,&f,f.entries.item[j-1],NULL,s,&pick,&denied);
             for(size_t k2=0;k2<f.entries.n&&!pick.conflict&&!pick.failed;k2++)if(j!=k2){
-                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false;
+                char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
                 if(!other){pick.failed=true;break;}
-                if(go_compare_query(&ask,anchor,other,title,f.tense,&before)){
-                    bool truth=before?j<k2:j>k2;
+                if(go_between_query(&ask,anchor,other,title,f.tense)){
+                    size_t between=(j<k2?k2-j:j-k2)-1;
+                    char number[24];int n=snprintf(number,sizeof number,"%zu",between);
+                    if(n<0||(size_t)n>=sizeof number)pick.failed=true;
+                    else go_offer(&t,&f,v,number,s,&pick,&denied);
+                }
+                if(go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)){
+                    bool truth=before?(adjacent?j+1==k2:j<k2):(adjacent?k2+1==j:j>k2);
                     go_offer(&t,&f,v,truth?"一致":"反証",s,&pick,&denied);
                     vote=true;
                 }
