@@ -21,6 +21,19 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ X("Nobody except Evara repaired the instrument.","Who repaired the instrument?","Evara"),
+ XP("Nobody except Evara repaired the instrument.","Did Evara repair the instrument?","一致"),
+ XP("Nobody except Evara repaired the instrument.","Did Evara not repair the instrument?","反証"),
+ X("Except Evara, nobody repaired the instrument.","Who repaired the instrument?","Evara"),
+ X("Nobody repaired the instrument, except Evara.","Who repaired the instrument?","Evara"),
+ N(1,"Nobody except Evara did not repair the instrument.","Did Evara repair the instrument?"),
+ N(1,"Nobody except Evara repaired the instrument. Evara did not repair the instrument.","Did Evara repair the instrument?"),
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Did Galen directly follow Neris in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, and Sova."},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Did Neris precede directly Sova in the ranking of competitors?","反証",true,"The ranking of competitors was Neris, Galen, and Sova."},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","Did Sova not directly follow Neris in the ranking of competitors?","一致",true,"The ranking of competitors was Neris, Galen, and Sova."},
+ O("The ranking of competitors was Neris, Galen, and Sova.","What rank was Galen in the ranking of competitors?","second"),
+ O("The ranking of competitors was Neris, Galen, and Sova.","Which rank was Sova in the ranking of competitors?","third"),
+ N(2,"The ranking of competitors was Neris, Galen, and Sova.","What rank is Galen in the ranking of competitors?"),
  {1,"No technicians except Evara repaired the instrument.","Who repaired the instrument?","Evara",false,"No technicians except Evara repaired the instrument."},
  {1,"No technicians except Evara repaired the instrument.","Did Evara repair the instrument?","一致",true,"No technicians except Evara repaired the instrument."},
  {1,"No technicians except Evara repaired the instrument.","Did Evara not repair the instrument?","反証",true,"No technicians except Evara repaired the instrument."},
@@ -407,6 +420,10 @@ static const Case cases[]={
 };
 typedef struct{unsigned kind;const char*body,*question;bool expected;} ScopeCase;
 static const ScopeCase scopes[]={
+ {1,"Nobody except Evara did not repair the instrument.","Did Evara repair the instrument?",true},
+ {1,"No technicians except Evara did not repair the instrument.","Who did not repair the instrument?",true},
+ {1,"Nobody except Evara did not repair the instrument.","Did Neris repair the instrument?",false},
+ {2,"The ranking of competitors was Neris, Galen, and Sova.","What rank is Galen in the ranking of competitors?",false},
  {1,"No technicians except Evara repaired the instrument. Evara did not repair the instrument.","Did Evara repair the instrument?",true},
  {1,"No technicians except Evara repaired the instrument.","Does Evara repair the instrument?",false},
  {1,"No technicians except Evara repaired the instrument.","Did Neris repair the instrument?",false},
@@ -501,6 +518,15 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"Nobody except Evara repaired the instrument.","Who repaired the instrument?","Evara","Nobody except Evara repaired the instrument"},
+ {"Nobody except Evara repaired the instrument.","Did Evara repair the instrument?","Yes","Nobody except Evara repaired the instrument"},
+ {"Nobody except Evara repaired the instrument.","Did Evara not repair the instrument?","No","Nobody except Evara repaired the instrument"},
+ {"Nobody except Evara did not repair the instrument.","Did Evara repair the instrument?",NULL,NULL},
+ {"No technicians except Evara did not repair the instrument.","Did Evara repair the instrument?",NULL,NULL},
+ {"The ranking of competitors was Neris, Galen, and Sova.","Did Galen directly follow Neris in the ranking of competitors?","Yes","The ranking of competitors was Neris, Galen, and Sova"},
+ {"The ranking of competitors was Neris, Galen, and Sova.","Did Neris precede directly Sova in the ranking of competitors?","No","The ranking of competitors was Neris, Galen, and Sova"},
+ {"The ranking of competitors was Neris, Galen, and Sova.","What rank was Galen in the ranking of competitors?","second","The ranking of competitors was Neris, Galen, and Sova"},
+ {"The ranking of competitors was Neris, Galen, and Sova.","Which rank was Sova in the ranking of competitors?","third","The ranking of competitors was Neris, Galen, and Sova"},
  {"No technicians except Evara repaired the instrument.","Who repaired the instrument?","Evara","No technicians except Evara repaired the instrument"},
  {"No technicians except Evara repaired the instrument.","Did Evara repair the instrument?","Yes","No technicians except Evara repaired the instrument"},
  {"No technicians except Evara repaired the instrument.","Did Evara not repair the instrument?","No","No technicians except Evara repaired the instrument"},

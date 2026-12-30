@@ -8,7 +8,7 @@ typedef struct {
     NrxSpan cls, tail;
     RgList excluded;
     RgPredicate predicate;
-    bool everyone;
+    bool everyone, unresolved_polarity;
 } GxFrame;
 
 static bool gx_class(const Knowledge*k,const NrxTokens*t,NrxSpan s,bool plural){
@@ -141,13 +141,13 @@ static bool gx_observe_universal(const Knowledge*k,const NrxTokens*t,GxFrame*r){
  * lexical identity. Use a same-length token view, retaining all original
  * byte coordinates. Restrict the transformation to the quantified clause
  * boundary; a negative predicate would introduce a second negation. */
-static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
+static bool gx_observe_mode(const Knowledge*k,const NrxTokens*t,GxFrame*r,bool scope_only){
     if(t->overflow||!t->n)return false;
     size_t at=SIZE_MAX;
-    if(nrx_eq(t,0,"no")||nrx_eq(t,0,"none"))at=0;
+    if(NRX_IS(t->w[0].k,"no","none","nobody"))at=0;
     else if(gx_marker(t,0)){
         for(size_t j=1;j<t->n;j++)
-            if(nrx_gap(t,j,",")&&NRX_IS(t->w[j].k,"no","none")){
+            if(nrx_gap(t,j,",")&&NRX_IS(t->w[j].k,"no","none","nobody")){
                 if(at!=SIZE_MAX)return false;
                 at=j;
             }
@@ -157,10 +157,20 @@ static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
        (at+2>=t->n||!nrx_eq(t,at+1,"of")||!nrx_eq(t,at+2,"the")))return false;
     if(nrx_eq(t,at,"no")&&at+1<t->n&&nrx_eq(t,at+1,"of"))return false;
     NrxTokens view=*t;
-    strcpy(view.w[at].k,"all");
-    if(!gx_observe_universal(k,&view,r)||r->predicate.neg)return false;
+    strcpy(view.w[at].k,nrx_eq(t,at,"nobody")?"everyone":"all");
+    if(!gx_observe_universal(k,&view,r))return false;
+    /* A recognizable but unsupported double-negative still owns its
+     * request coordinate. It must not leak to a generic reading route.
+     * Scope discovery is not evidence and cannot authorize an answer. */
+    if(r->predicate.neg){
+        r->unresolved_polarity=true;
+        return scope_only;
+    }
     r->predicate.neg=true;
     return true;
+}
+static bool gx_observe(const Knowledge*k,const NrxTokens*t,GxFrame*r){
+    return gx_observe_mode(k,t,r,false);
 }
 static bool gx_make_tail(const Knowledge*k,const NrxTokens*t,const GxFrame*f,ChatBuf*tail){
     (void)k;
@@ -308,10 +318,14 @@ bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q)
     while(!failed&&ex_next(&scan,&s)){
         if(++count>1024)return false;
         if(!rg_proof(&scan,s))continue;
-        NrxTokens t=nrx_tokenize(s.a,s.z);GxFrame f={0};if(!gx_observe(k,&t,&f))continue;
+        NrxTokens t=nrx_tokenize(s.a,s.z);GxFrame f={0};if(!gx_observe_mode(k,&t,&f,true))continue;
         ChatBuf tail={0};
         if(!gx_make_tail(k,&t,&f,&tail)){free(tail.s);continue;}
         const char*rest=tail.s?tail.s:"";bool hit=gx_who(k,&t,&f,&ask,rest,&failed)||gx_count(k,&t,&f,&ask,rest,&failed);
+        if(!hit&&!failed&&f.unresolved_polarity){
+            f.predicate.neg=!f.predicate.neg;
+            hit=gx_who(k,&t,&f,&ask,rest,&failed)||gx_count(k,&t,&f,&ask,rest,&failed);
+        }
         for(size_t j=0;j<f.excluded.n&&!hit&&!failed;j++){
             bool neg=false;hit=gx_polar(&t,f.excluded.item[j],&f,&ask,rest,&neg,&failed);
         }

@@ -97,6 +97,14 @@ static bool go_compare_query(const NrxTokens*q,const char*left,const char*right,
             *before=v==0;*adjacent=a!=0;*negated=n!=0;return true;
         }
     }
+    /* Directly preceding/following is an adjacent rank relation.
+     * The same modifier can follow the verb without changing scope. */
+    for(size_t v=0;v<2;v++)for(size_t n=0;n<2;n++){
+        if(rg_qfmt(q,"%s %s%s directly %s %s in the %s",aux,left,n?" not":"",verbs[v],right,title)||
+           rg_qfmt(q,"%s %s%s %s directly %s in the %s",aux,left,n?" not":"",verbs[v],right,title)){
+            *before=v==0;*adjacent=true;*negated=n!=0;return true;
+        }
+    }
     /* Explicit adjacency and comparative rank paraphrases are scoped
      * by the same named ordering, never by unstated temporal intervals. */
     const char*const modifiers[]={"directly","right"};
@@ -224,6 +232,8 @@ static unsigned go_reverse_rank_proposition(const NrxTokens*q,const char*anchor,
 static bool go_position_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense){
     const char*cop=tense==1?"was":"is";
     return rg_qfmt(q,"what position %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"what rank %s %s in the %s",cop,anchor,title)||
+           rg_qfmt(q,"which rank %s %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"which position %s %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"what %s the position of %s in the %s",cop,anchor,title)||
            rg_qfmt(q,"what %s the rank of %s in the %s",cop,anchor,title);
