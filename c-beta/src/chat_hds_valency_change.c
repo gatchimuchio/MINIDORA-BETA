@@ -79,5 +79,17 @@ static const HmValencyRule rules[]={
     HV3("乳化・結果","emulsify","emulsified","emulsifies","emulsified","into","what","what"),
     HV3("平坦化・結果","flatten","flattened","flattens","flattened","into","what","what"),
     HV3("焼成・結果","bake","baked","bakes","baked","into","what","what"),
+    HV3("改装・結果","remodel","remodeled","remodels","remodeled","into","what","what"),
+    HV3("再製作・結果","remake","remade","remakes","remade","into","what","what"),
+    HV3("再鋳造・結果","recast","recast","recasts","recast","into","what","what"),
+    HV3("再加工・結果","rework","reworked","reworks","reworked","into","what","what"),
+    HV3("再包装・結果","repackage","repackaged","repackages","repackaged","into","what","what"),
+    HV3("拡張・結果","expand","expanded","expands","expanded","into","what","what"),
+    HV3("伸展・結果","stretch","stretched","stretches","stretched","into","what","what"),
+    HV3("再溶融・結果","remelt","remelted","remelts","remelted","into","what","what"),
+    HV3("再折畳・結果","refold","refolded","refolds","refolded","into","what","what"),
+    HV3("再配列・結果","rearrange","rearranged","rearranges","rearranged","into","what","what"),
+    HV3("再構成・結果","reconstitute","reconstituted","reconstitutes","reconstituted","into","what","what"),
+    HV3("紡績・結果","spin","spun","spins","spun","into","what","what"),
 };
 HV_TABLE(change)

@@ -77,5 +77,17 @@ static const HmValencyRule rules[]={
     HV3("再組立・根拠","reassemble","reassembled","reassembles","reassembled","from","what","what"),
     HV3("復元・出所","restore","restored","restores","restored","from","what","what"),
     HV3("抽出要約・根拠","distill","distilled","distills","distilled","from","what","what"),
+    HV3("読取・出所","read","read","reads","read","from","what","what"),
+    HV3("執筆・根拠","write","wrote","writes","written","from","what","what"),
+    HV3("描画・出所","draw","drew","draws","drawn","from","what","what"),
+    HV3("生成・根拠","generate","generated","generates","generated","from","what","what"),
+    HV3("収集・出所","gather","gathered","gathers","gathered","from","what","what"),
+    HV3("取得・出所","download","downloaded","downloads","downloaded","from","what","what"),
+    HV3("選択・母集団","choose","chose","chooses","chosen","from","what","what"),
+    HV3("選定・母集団","select","selected","selects","selected","from","what","what"),
+    HV3("印刷・出所","print","printed","prints","printed","from","what","what"),
+    HV3("記録・出所","record","recorded","records","recorded","from","what","what"),
+    HV3("模型化・根拠","model","modeled","models","modeled","from","what","what"),
+    HV3("改稿・出所","rewrite","rewrote","rewrites","rewritten","from","what","what"),
 };
 HV_TABLE(knowledge)
