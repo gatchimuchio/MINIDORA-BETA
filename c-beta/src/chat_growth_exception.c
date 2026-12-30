@@ -128,6 +128,33 @@ static bool gx_who(const Knowledge*k,const NrxTokens*t,const GxFrame*f,const Nrx
     }
     free(cls);return hit;
 }
+/* Count only the explicitly enumerated exceptions, not the unknown
+ * size of the universal class. Match its exact predicate and polarity. */
+static bool gx_count(const Knowledge*k,const NrxTokens*t,const GxFrame*f,const NrxTokens*q,const char*tail,bool*failed){
+    const RgPredicate*p=&f->predicate;
+    const char*notword=p->neg?"":" not";
+    char*cls=f->everyone?NULL:rg_copy(t,f->cls);
+    if(!f->everyone&&!cls){*failed=true;return false;}
+    const char*name=cls;
+    if(name&&!strncmp(name,"the ",4))name+=4;
+    const char*labels[2]={gx_persons(k,t,f)?"people":NULL,
+        name&&rg_plural(t,f->cls)?name:NULL};
+    bool hit=false;
+    char*word=NULL;
+    if(strcmp(p->lemma,"be")&&!p->passive&&p->neg&&
+       !lexical_realize(k,p->lemma,p->tense==1?LX_PAST:LX_BASE,&word)){
+        free(word);free(cls);return false;
+    }
+    for(size_t j=0;j<2&&!hit;j++)if(labels[j]){
+        if(!strcmp(p->lemma,"be")||p->passive)
+            hit=rg_qfmt(q,"how many %s %s%s%s",labels[j],p->tense==1?"were":"are",notword,tail);
+        else if(!p->neg)
+            hit=rg_qfmt(q,"how many %s %s not %s%s",labels[j],p->tense==1?"did":"do",p->lemma,tail);
+        else if(word)
+            hit=rg_qfmt(q,"how many %s %s%s",labels[j],word,tail);
+    }
+    free(word);free(cls);return hit;
+}
 static bool gx_polar(const NrxTokens*t,NrxSpan a,const GxFrame*f,const NrxTokens*q,const char*tail,bool*negative,bool*failed){
     char*who=rg_copy(t,a);if(!who){*failed=true;return false;}
     const RgPredicate*p=&f->predicate;bool plural=rg_plural(t,a),hit=false;
@@ -180,7 +207,7 @@ bool reading_growth_exception_scope(const Knowledge*k,const char*b,const char*q)
         NrxTokens t=nrx_tokenize(s.a,s.z);GxFrame f={0};if(!gx_observe(k,&t,&f))continue;
         ChatBuf tail={0};
         if(!gx_make_tail(k,&t,&f,&tail)){free(tail.s);continue;}
-        const char*rest=tail.s?tail.s:"";bool hit=gx_who(k,&t,&f,&ask,rest,&failed);
+        const char*rest=tail.s?tail.s:"";bool hit=gx_who(k,&t,&f,&ask,rest,&failed)||gx_count(k,&t,&f,&ask,rest,&failed);
         for(size_t j=0;j<f.excluded.n&&!hit&&!failed;j++){
             bool neg=false;hit=gx_polar(&t,f.excluded.item[j],&f,&ask,rest,&neg,&failed);
         }
@@ -200,14 +227,20 @@ bool reading_growth_exception(const Knowledge*k,const char*b,const ReadIndex*i,c
         if(!gx_make_tail(k,&t,&f,&tail)){free(tail.s);continue;}
         const char*rest=tail.s?tail.s:"";
         bool who=gx_who(k,&t,&f,&ask,rest,&pick.failed);
+        bool cardinal=gx_count(k,&t,&f,&ask,rest,&pick.failed);
         for(size_t j=0;j<f.excluded.n&&!pick.conflict&&!pick.failed;j++){
             bool neg=false,limited=false,pq=gx_polar(&t,f.excluded.item[j],&f,&ask,rest,&neg,&pick.failed);
-            if(!who&&!pq)continue;
+            if(!who&&!pq&&!cardinal)continue;
             if(gx_opposed(k,b,&t,&f,f.excluded.item[j],&limited)||limited){pick.conflict=true;break;}
             if(pq){
                 bool truth=f.predicate.neg!=neg;
                 nrx_accept_value(&pick,truth?"一致":"反証",s.a,s.z);vote=true;
             }
+        }
+        if(cardinal&&!pick.conflict&&!pick.failed){
+            char number[24];int n=snprintf(number,sizeof number,"%zu",f.excluded.n);
+            if(n<0||(size_t)n>=sizeof number)pick.failed=true;
+            else nrx_accept_value(&pick,number,s.a,s.z);
         }
         if(who&&!pick.conflict&&!pick.failed){
             NrxSpan all={f.excluded.item[0].a,f.excluded.item[f.excluded.n-1].z};

@@ -78,6 +78,18 @@ static bool go_between_query(const NrxTokens*q,const char*left,const char*right,
     return rg_qfmt(q,"how many entries %s between %s and %s in the %s",cop,left,right,title)||
            rg_qfmt(q,"how many items %s between %s and %s in the %s",cop,left,right,title);
 }
+/* Distinguish distance in ranks from cardinality of an inclusive
+ * forward interval. Neither implies distance in time or space. */
+static bool go_distance_query(const NrxTokens*q,const char*left,const char*right,const char*title,unsigned tense){
+    const char*cop=tense==1?"were":"are";
+    return rg_qfmt(q,"how many positions apart %s %s and %s in the %s",cop,left,right,title)||
+           rg_qfmt(q,"how many places apart %s %s and %s in the %s",cop,left,right,title);
+}
+static bool go_inclusive_query(const NrxTokens*q,const char*left,const char*right,const char*title,unsigned tense){
+    const char*cop=tense==1?"were":"are";
+    return rg_qfmt(q,"how many entries %s there from %s through %s in the %s",cop,left,right,title)||
+           rg_qfmt(q,"how many items %s there from %s through %s in the %s",cop,left,right,title);
+}
 /* Count only the entries strictly on the requested side of a known anchor. */
 static bool go_side_count_query(const NrxTokens*q,const char*anchor,const char*title,unsigned tense,bool*before){
     const char*cop=tense==1?"were":"are";
@@ -131,7 +143,9 @@ bool reading_growth_ordinal_scope(const Knowledge*k,const char*b,const char*q){
                 char*other=rg_copy(&t,f.entries.item[k2]);bool before=false,adjacent=false;
                 if(!other){free(anchor);free(title);return false;}
                 hit=go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)||
-                    go_between_query(&ask,anchor,other,title,f.tense);
+                    go_between_query(&ask,anchor,other,title,f.tense)||
+                    go_distance_query(&ask,anchor,other,title,f.tense)||
+                    go_inclusive_query(&ask,anchor,other,title,f.tense);
                 free(other);
             }
             free(anchor);
@@ -184,6 +198,17 @@ bool reading_growth_ordinal(const Knowledge*k,const char*b,const ReadIndex*i,con
                     char number[24];int n=snprintf(number,sizeof number,"%zu",between);
                     if(n<0||(size_t)n>=sizeof number)pick.failed=true;
                     else go_offer(&t,&f,v,number,s,&pick,&denied);
+                }
+                bool distance=go_distance_query(&ask,anchor,other,title,f.tense);
+                bool inclusive=go_inclusive_query(&ask,anchor,other,title,f.tense);
+                if(distance||inclusive){
+                    if(inclusive&&j>k2)denied=true;
+                    else{
+                        size_t amount=(j<k2?k2-j:j-k2)+(inclusive?1u:0u);
+                        char number[24];int n=snprintf(number,sizeof number,"%zu",amount);
+                        if(n<0||(size_t)n>=sizeof number)pick.failed=true;
+                        else go_offer(&t,&f,v,number,s,&pick,&denied);
+                    }
                 }
                 if(go_compare_query(&ask,anchor,other,title,f.tense,&before,&adjacent)){
                     bool truth=before?(adjacent?j+1==k2:j<k2):(adjacent?k2+1==j:j>k2);

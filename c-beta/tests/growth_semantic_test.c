@@ -21,6 +21,18 @@ typedef struct {unsigned kind;const char*body,*question,*answer;bool polar;const
  * benchmark instances. Negative controls retain grammar while varying
  * subject, relation, explicit scope, polarity or evidence cardinality. */
 static const Case cases[]={
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many positions apart were inspection and assembly in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many places apart were assembly and inspection in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from inspection through assembly in the sequence of operations?","3",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many items were there from calibration through assembly in the sequence of operations?","2",false,"The sequence of operations was inspection, calibration, and assembly."},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from assembly through inspection in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many positions apart were inspection and assembly in the sequence of operations?",NULL,false,NULL},
+ {2,"The sequence of operations was inspection, calibration, and assembly.","How many positions apart are inspection and assembly in the sequence of operations?",NULL,false,NULL},
+ {1,"All the technicians except Varo and Evara repaired the instrument.","How many technicians did not repair the instrument?","2",false,"All the technicians except Varo and Evara repaired the instrument."},
+ {1,"Everybody except Goria was present.","How many people were not present?","1",false,"Everybody except Goria was present."},
+ {1,"All the technicians except Varo and Evara repaired the instrument.","How many technicians repaired the instrument?",NULL,false,NULL},
+ {1,"All the technicians except Varo and Evara repaired the instrument. Evara repaired the instrument.","How many technicians did not repair the instrument?",NULL,false,NULL},
+ {1,"Everybody except Goria was present.","How many people are not present?",NULL,false,NULL},
  {0,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visited Riga?","Torin",false,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively."},
  {0,"Nora and Serin were in the workshop and the garden, respectively.","Which person was in the garden?","Serin",false,"Nora and Serin were in the workshop and the garden, respectively."},
  {0,"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visits Riga?",NULL,false,NULL},
@@ -182,6 +194,15 @@ static const ScopeCase scopes[]={
 };
 typedef struct{const char*body,*question,*answer,*proof;} OrdinaryCase;
 static const OrdinaryCase ordinary[]={
+ {"The sequence of operations was inspection, calibration, and assembly.","How many positions apart were inspection and assembly in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many places apart were assembly and inspection in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from inspection through assembly in the sequence of operations?","3","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many items were there from calibration through assembly in the sequence of operations?","2","The sequence of operations was inspection, calibration, and assembly"},
+ {"The sequence of operations was inspection, calibration, and assembly.","How many entries were there from assembly through inspection in the sequence of operations?",NULL,NULL},
+ {"The sequence of operations was inspection, calibration, and assembly. The sequence of operations was inspection and assembly.","How many positions apart were inspection and assembly in the sequence of operations?",NULL,NULL},
+ {"All the technicians except Varo and Evara repaired the instrument.","How many technicians did not repair the instrument?","2","All the technicians except Varo and Evara repaired the instrument"},
+ {"Everybody except Goria was present.","How many people were not present?","1","Everybody except Goria was present"},
+ {"All the technicians except Varo and Evara repaired the instrument. Evara repaired the instrument.","How many technicians did not repair the instrument?",NULL,NULL},
  {"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively.","Which person visited Riga?","Torin","Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively"},
  {"Nora and Serin were in the workshop and the garden, respectively.","Which person was in the garden?","Serin","Nora and Serin were in the workshop and the garden, respectively"},
  {"Halene, Torin, and Meru visited Milan, Riga, and Oslo, respectively. Meru visited Riga.","Which person visited Riga?",NULL,NULL},
