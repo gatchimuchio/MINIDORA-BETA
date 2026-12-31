@@ -215,12 +215,12 @@ static char *sa_quote(const char *in){
  * original spelling; never derive a subject from a control or quotation. */
 static char *sa_preposed_subject(const char*input,const char*outer,const char*hit,SaLocale loc){
     static const char*const prefixes[SA_LANGS]={
-        [SA_EN]="for |about |regarding ",
-        [SA_FR]="pour |au sujet de ",
-        [SA_ES]="para |sobre ",
-        [SA_PT]="para |sobre ",
-        [SA_IT]="per |riguardo a ",
-        [SA_RU]="для |о "
+        [SA_EN]="for |about |regarding |concerning |on the topic of ",
+        [SA_FR]="pour |au sujet de |à propos de ",
+        [SA_ES]="para |sobre |acerca de ",
+        [SA_PT]="para |sobre |a respeito de ",
+        [SA_IT]="per |riguardo a |a proposito di ",
+        [SA_RU]="для |о |на тему "
     };
     if(loc>=SA_LANGS||!prefixes[loc])return NULL;
     const char*begin=outer;while(isspace((unsigned char)*begin))begin++;
@@ -228,8 +228,12 @@ static char *sa_preposed_subject(const char*input,const char*outer,const char*hi
     for(const char*a=terms;*a;){
         const char*z=strchr(a,'|');size_t n=z?(size_t)(z-a):strlen(a);
         if(sa_at(begin,a,n)){
-            const char*start=begin+n,*end=strchr(start,',');
-            if(!end)end=strchr(start,':');
+            const char*start=begin+n,*end=NULL;
+            /* Use the first outer delimiter, never a later comma in an
+               instruction. Quoted operands have already been masked. */
+            for(const char*x=start;x<hit;x++){
+                if(*x==','||*x==':'||*x==';'||*x=='\n'){end=x;break;}
+            }
             if(end&&end<hit&&end>start&&(size_t)(end-start)<=240){
                 const char*verb=sa_match(end+1,languages[loc].actions,NULL,loc==SA_RU);
                 if(verb&&verb<hit){
@@ -243,14 +247,32 @@ static char *sa_preposed_subject(const char*input,const char*outer,const char*hi
     }
     return NULL;
 }
+/* Compare a control phrase at its outer command coordinate. Whitespace
+ * is a separator, not a fixed byte; a terminal lexical boundary still
+ * prevents e.g. "titleholder" from becoming a title directive. */
+static const char *sa_control_at(const char*p,const char*a,size_t n){
+    size_t j=0;
+    while(j<n){
+        if(a[j]==' '){
+            if(!isspace((unsigned char)*p))return NULL;
+            while(isspace((unsigned char)*p))p++;
+            while(j<n&&a[j]==' ')j++;
+        }else{
+            unsigned x=0,y=0;size_t ax=sa_decode(p,&x),by=sa_decode(a+j,&y);
+            if(!ax||ax!=by||j+by>n||sa_fold(x)!=sa_fold(y))return NULL;
+            p+=ax;j+=by;
+        }
+    }
+    return p;
+}
 static bool sa_topic_control(const char*p,SaLocale loc){
     static const char*const controls[SA_LANGS]={
-        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table ",
-        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau ",
-        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla ",
-        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela ",
-        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella ",
-        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования ",
+        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table | in markdown | in json | with bullet points | with numbered steps | with a numbered list | in a numbered list ",
+        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau | avec des puces | en markdown | en json ",
+        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla | con viñetas | en markdown | en json ",
+        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela | com marcadores | em markdown | em json ",
+        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella | con punti elenco | in markdown | in json ",
+        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования | в виде таблицы | в формате json ",
         [SA_HI]=" शीर्षक के साथ | शब्दों का उपयोग न करें ",
         [SA_ZH]="并使用|并包含|且不要|用表格|使用标题",
         [SA_JA]="を含めて|箇条書きで|表形式で|見出しを付けて"
@@ -262,11 +284,12 @@ static bool sa_topic_control(const char*p,SaLocale loc){
            input. Do not consume a suffix of an ordinary topic word. */
         bool bounded=n&&a[n-1]==' ';
         size_t width=bounded?n-1:n;
-        if(width&&sa_at(p,a,width)){
-            unsigned char next=(unsigned char)p[width];
+        const char*end=width?sa_control_at(p,a,width):NULL;
+        if(end){
+            unsigned char next=(unsigned char)*end;
             if(!bounded||!next||isspace(next)||strchr(".,;:!?)]}",next)||
-               !strncmp(p+width,"。",3)||!strncmp(p+width,"，",3)||
-               !strncmp(p+width,"；",3)||!strncmp(p+width,"।",3))return true;
+               !strncmp(end,"。",3)||!strncmp(end,"，",3)||
+               !strncmp(end,"；",3)||!strncmp(end,"।",3))return true;
         }
         if(!z)break;
         a=z+1;
@@ -277,11 +300,10 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
     const char *p=hit+n;
     /* A format-only complement does not supply a subject. An explicit
        preposed subject remains available even with a trailing control. */
-    while((*p==' '||*p=='\t')&&(p[1]==' '||p[1]=='\t'))p++;
     if(sa_topic_control(p,loc))return sa_preposed_subject(input,outer,hit,loc);
     while(*p==' '||*p=='\t')p++;
     static const char*const prep[]={
-        " for "," about "," to "," of "," on "," in "," pour "," sur "," de "," à "," para "," sobre "," a "," em "," per "," su "," di "," для "," о "," в "," по "," के लिए "," के बारे में "," की ","关于","为","给","について","向け","のため"};
+        " on the topic of "," regarding "," concerning "," au sujet de "," à propos de "," acerca de "," a respeito de "," a proposito di "," на тему "," for "," about "," to "," of "," on "," in "," pour "," sur "," de "," à "," para "," sobre "," a "," em "," per "," su "," di "," для "," о "," в "," по "," के लिए "," के बारे में "," की ","关于","为","给","について","向け","のため"};
     const char *raw=input+(p-outer);size_t m=0;
     /* Explicit complement only; never treat a following control as a topic. */
     for(size_t i=0;i<sizeof prep/sizeof *prep;i++){
