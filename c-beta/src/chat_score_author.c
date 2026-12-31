@@ -164,8 +164,8 @@ static const char *sa_match(const char *s,const char *terms,size_t *len,bool den
 /* Ignore operands in quotation marks while discovering the outer command. */
 static char *sa_outer(const char *in){char *s=chat_dup(in);if(!s)return NULL;
     const char *close=NULL;
-    static const char *const opens[]={"“","«","「","『","\""};
-    static const char *const closes[]={"”","»","」","』","\""};
+    static const char *const opens[]={"“","«","「","『","‘","\""};
+    static const char *const closes[]={"”","»","」","』","’","\""};
     for(size_t i=0;s[i];){
         if(close&&sa_at(s+i,close,strlen(close))){size_t n=strlen(close);memset(s+i,' ',n);i+=n;close=NULL;continue;}
         if(close){s[i++]=' ';continue;}
@@ -209,6 +209,57 @@ static char *sa_quote(const char *in){
     for(size_t i=0;i<sizeof a/sizeof *a;i++){const char*p=strstr(in,a[i]);if(!p)continue;const char*x=p+strlen(a[i]),*z=strstr(x,b[i]);if(z&&z>x&&(!start||x<start)){start=x;stop=z;}}
     if(!start||!stop||stop-start>4096)return NULL;
     return chat_slice(start,(size_t)(stop-start));
+}
+/* Preposed purpose/topic is licensed by an explicit relation at the
+ * command boundary and a delimiter before the artifact. Preserve the
+ * original spelling; never derive a subject from a control or quotation. */
+static char *sa_preposed_subject(const char*input,const char*outer,const char*hit,SaLocale loc){
+    static const char*const prefixes[SA_LANGS]={
+        [SA_EN]="for |about |regarding ",
+        [SA_FR]="pour |au sujet de ",
+        [SA_ES]="para |sobre ",
+        [SA_PT]="para |sobre ",
+        [SA_IT]="per |riguardo a ",
+        [SA_RU]="для |о "
+    };
+    if(loc>=SA_LANGS||!prefixes[loc])return NULL;
+    const char*begin=outer;while(isspace((unsigned char)*begin))begin++;
+    const char*terms=prefixes[loc];
+    for(const char*a=terms;*a;){
+        const char*z=strchr(a,'|');size_t n=z?(size_t)(z-a):strlen(a);
+        if(sa_at(begin,a,n)){
+            const char*start=begin+n,*end=strchr(start,',');
+            if(!end)end=strchr(start,':');
+            if(end&&end<hit&&end>start&&(size_t)(end-start)<=240){
+                const char*verb=sa_match(end+1,languages[loc].actions,NULL,loc==SA_RU);
+                if(verb&&verb<hit){
+                    char*v=chat_slice(input+(start-outer),(size_t)(end-start));
+                    char*t=v?chat_trim(v):NULL;free(v);return t;
+                }
+            }
+        }
+        if(!z)break;
+        a=z+1;
+    }
+    return NULL;
+}
+static bool sa_topic_control(const char*p,SaLocale loc){
+    static const char*const controls[SA_LANGS]={
+        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not ",
+        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez ",
+        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza ",
+        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize ",
+        [SA_IT]=" in esattamente | con esattamente | e includi | e usa ",
+        [SA_RU]=" ровно | и включите | и используйте "
+    };
+    if(loc>=SA_LANGS||!controls[loc])return false;
+    for(const char*a=controls[loc];*a;){
+        const char*z=strchr(a,'|');size_t n=z?(size_t)(z-a):strlen(a);
+        if(sa_at(p,a,n))return true;
+        if(!z)break;
+        a=z+1;
+    }
+    return false;
 }
 static char *sa_subject(const char *input,const char *outer,const char *hit,size_t n,SaLocale loc){
     const char *p=hit+n;
@@ -273,10 +324,10 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
             char*trim=v?chat_trim(v):NULL;free(v);return trim;
         }
     }
-    if(!m)return NULL;
+    if(!m)return sa_preposed_subject(input,outer,hit,loc);
     const char*z=raw;
     while(*z&&*z!='\n'&&*z!='.'&&*z!='!'&&*z!='?'&&*z!=','&&*z!=';'&&*z!=':'&&(size_t)(z-raw)<240){
-        if(!strncmp(z,"。",3)||!strncmp(z,"，",3)||!strncmp(z,"；",3)||!strncmp(z,"।",3))break;
+        if(sa_topic_control(z,loc)||!strncmp(z,"。",3)||!strncmp(z,"，",3)||!strncmp(z,"；",3)||!strncmp(z,"।",3))break;
         z++;
     }
     if(z==raw)return NULL;
