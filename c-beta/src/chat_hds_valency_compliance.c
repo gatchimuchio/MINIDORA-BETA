@@ -79,5 +79,9 @@ static const HmValencyRule rules[] = {
     HV3_FUTURE("申請提出・窓口","lodge","lodged","with","who","what"),
     HV3_FUTURE("処罰・理由","penalise","penalised","for","what","who"),
     HV3_FUTURE("排除・所属","disenroll","disenrolled","from","what","who"),
+    HV3_FUTURE("再配置・所属","reassign","reassigned","to","what","who"),
+    HV3_FUTURE("再免許・用途","relicense","relicensed","for","what","what"),
+    HV3_FUTURE("再任","reappoint","reappointed","as","what","who"),
+    HV3_FUTURE("再登録・所属","reenroll","reenrolled","in","what","who"),
 };
 HV_TABLE(compliance)

@@ -129,5 +129,9 @@ static const HmValencyRule rules[] = {
     HV3_FUTURE("接着・接続面","glue","glued","onto","what","what"),
     HV3_FUTURE("巻戻・起点","unwind","unwound","from","what","what"),
     HV3_FUTURE("再取付","reattach","reattached","to","what","what"),
+    HV3_FUTURE("再結合","reconnect","reconnected","to","what","what"),
+    HV3_FUTURE("縫付・支持体","sew","sewn","to","what","what"),
+    HV3_FUTURE("再係留","remoor","remoored","to","what","what"),
+    HV3_FUTURE("留具解除","unbuckle","unbuckled","from","what","what"),
 };
 HV_TABLE(attachment)

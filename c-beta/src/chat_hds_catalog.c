@@ -391,7 +391,7 @@ bool hm_valency_project(const Knowledge *k,const HmGraph *g,const char *question
     if(strlen(question)>CHAT_TEXT_MAX||strlen(g->body)>CHAT_DOCUMENT_MAX)return true;
     EpTokens q=ep_tokens((EpSpan){question,question+strlen(question)});
     if(q.bad||q.n<3||q.n>HC_PATTERN_MAX)return true;
-    if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","against","of","through","over","as","into","during","did","does","do","is","are","was","were","has","have","had"))return true;
+    if(!EP_IS(q.w[0].k,"who","whom","what","which","where","when","why","how","whose","by","to","from","with","for","in","on","at","about","against","of","through","over","as","into","during","did","does","do","is","are","was","were","has","have","had","will"))return true;
     if(hv_protection_conflict(k,g->body,&q)||hv_growth_conflict(k,g->body,&q))return true;
     HcAnswer a={0};
     for(size_t d=0;d<sizeof hv_domains/sizeof *hv_domains&&!a.failed&&!a.conflict;d++){
@@ -525,6 +525,16 @@ bool hm_valency_growth_correction(const Knowledge*k,const char*body,const char*q
                             corrected=hv_two_roles_in_old(&source,&sm,r,ask,old,&failed);
                         if(same&&!corrected&&!failed&&!marker_present)
                             corrected=hv_truncated_role(&source,&sm,ask,&prior,old,&failed);
+                        /* A prospective marked-role question can be mistaken
+                         * for an agent question by a compatibility reader.
+                         * Repair only the explicitly bound source agent. */
+                        if(same&&!corrected&&!failed&&strstr(r->id,"・未来")&&
+                           (qm.bound&1u)&&(sm.bound&1u)){
+                            char *agent=hc_value(&source,&sm,0);
+                            if(!agent){failed=true;break;}
+                            corrected=hm_same(agent,old);
+                            free(agent);
+                        }
                     }
                 }
             }

@@ -98,9 +98,9 @@ WD " does $A " V " $B " P " $C " Q "|" WD " does $A " V " $B " P " $C|" Q " " WD
 {ID "・未来", \
 "$A will " V " $B " P " $C|$B will be " PP " " P " $C by $A|$B will be " PP " by $A " P " $C", \
 "$A will not " V " $B " P " $C|$B will not be " PP " " P " $C by $A|$B will not be " PP " by $A " P " $C", \
-{"who will " V " $B " P " $C|what will " V " $B " P " $C|who will " V " $B|who will $B be " PP " " P " $C by|by whom will $B be " PP " " P " $C", \
+{"who will " V " $B " P " $C|what will " V " $B " P " $C|who will " V " $B|who will $B be " PP " " P " $C by|by whom will $B be " PP " " P " $C|who will $B be " PP " by", \
 WB " will $A " V " " P " $C|" WB " will $A " V "|" WB " will be " PP " " P " $C by $A", \
-WC " will $A " V " $B " P "|" P " " WC " will $A " V " $B|whom will $A " V " $B " P "|" WC " will $B be " PP " " P " by $A",NULL}, \
+WC " will $A " V " $B " P "|" P " " WC " will $A " V " $B|whom will $A " V " $B " P "|" WC " will $B be " PP " " P " by $A|" WC " will $B be " PP " by $A " P "|" P " " WC " will $B be " PP " by $A,NULL}, \
 "will $A " V " $B " P " $C|will $B be " PP " " P " $C by $A|will $B be " PP " by $A " P " $C",7u,{NULL,NULL,WC,NULL},{NULL,NULL,P,NULL}}
 #define HVI_FUTURE(ID,V,P,Q,WB,WC) \
 {ID "・未来", "$A will " V " " P " $B " Q " $C|$A will " V " " Q " $C " P " $B", \

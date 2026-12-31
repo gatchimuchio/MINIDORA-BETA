@@ -121,5 +121,9 @@ static const HmValencyRule rules[] = {
     HV3_FUTURE("検査・対象","inspect","inspected","for","what","what"),
     HV3_FUTURE("審査・基準","review","reviewed","against","what","what"),
     HV3_FUTURE("順位付け・基準","rank","ranked","by","what","what"),
+    HV3_FUTURE("再照合","recheck","rechecked","against","what","what"),
+    HV3_FUTURE("再検証","revalidate","revalidated","against","what","what"),
+    HV3_FUTURE("評点基準","grade","graded","by","what","what"),
+    HV3_FUTURE("層別・基準","stratify","stratified","by","what","what"),
 };
 HV_TABLE(evaluation)
