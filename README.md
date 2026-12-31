@@ -4,7 +4,11 @@
 
 [English entry and quick start](README.en.md)
 
-### Active C BETA construction — source-bound composition and role growth (2026-12-29 JST)
+### Active C BETA construction — capability expansion driven by fixed-oracle deficits (2026-12-31 JST)
+
+The user's target is increasing general-purpose measured ability, not merely accumulating specialized grammar and fixture counts. The new work substantially extends multilingual instruction ownership and conjunction (including successive turns), independent output-layout and lexical composition, practical draft generation, and broad source-grounded reading profiles for syntactic/semantic coordinates. The [construction evidence](c-beta/evidence/score-driven-20261231/local.json) separates same-input official-checker outcomes from internal closure and independently authored fixtures; neither the datasets, official checker, nor the HDS decision core is changed. Unrestricted natural-language competence is still not established. BETA_COMPLETE=false.
+
+### Previous C BETA construction — source-bound composition and role growth (2026-12-29 JST)
 
 Eight independent reading providers add explicit relative amounts, part/whole calculation, ordered correspondence, exception scope, ordinal position, reciprocal roles, original-source pair references, and conversational pair references. Four more valency providers add 123 lexical frames (246 tense-specific definitions) in attachment, evaluation, compliance, and journey relations. Source-bound requests own their exact coordinate before compatible single-slot extraction; ambiguity and contradictory source material are not treated as confirmed answers. The generator and motor English classification facts now agree with the existing Japanese-canonical electrical-equipment classification. The existing HDS decision core and the frozen implementations are unchanged.
 

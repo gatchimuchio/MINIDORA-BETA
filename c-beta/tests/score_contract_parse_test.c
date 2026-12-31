@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Synthetic instructions test operation semantics, locale equivalence,
+ * raw literal retention, and the prior-response ownership boundary.
+ * No official evaluation prompts or expected answers are fixtures. */
+#include "../src/chat_internal.h"
+
+static unsigned passed,failed;
+static void report(bool ok,const char *q){
+    if(ok)passed++;
+    else{failed++;fprintf(stderr,"PARSE FAIL: %s\n",q);}
+}
+static bool prior(const char *q,OutContract *c){
+    return contract_parse(q,c)&&c->handled&&c->owner==1&&!c->unparsed_constraint&&!c->request;
+}
+static bool range_is(const OutContract *c,int unit,size_t lo,size_t hi){
+    return c->range[unit].active&&c->range[unit].min==lo&&c->range[unit].max==hi;
+}
+static bool has_rule(const OutContract *c,OutMeasure measure,int unit,const char *literal,size_t lo,size_t hi){
+    for(size_t i=0;i<c->rule_count;i++){
+        const OutRule *r=&c->rules[i];
+        if(r->scope==OS_ALL&&r->measure==measure&&r->unit==unit&&r->literal&&
+           !strcmp(r->literal,literal)&&r->range.active&&r->range.min==lo&&r->range.max==hi)return true;
+    }
+    return false;
+}
+static void lexical_lists(void){
+    static const struct {const char *query,*first,*second,*third;OutMeasure measure;bool neg;} cases[]={
+        {"Your response should include the following keywords: maple, cedar, alder.","maple","cedar","alder",OM_WORD,false},
+        {"Your answer should not contain the words: maple, cedar, alder.","maple","cedar","alder",OM_WORD,true},
+        {"Tu respuesta debe incluir las siguientes palabras clave: luna, estrella, niebla.","luna","estrella","niebla",OM_WORD,false},
+        {"В вашем ответе должны присутствовать следующие ключевые слова: луна, облако.","луна","облако",NULL,OM_WORD,false},
+        {"Votre réponse doit inclure les mots-clés suivants : rivière, forêt.","rivière","forêt",NULL,OM_WORD,false},
+        {"Votre réponse ne doit pas contenir les mots-clés suivants : rivière, forêt.","rivière","forêt",NULL,OM_WORD,true},
+        {"你的回答必须包含以下关键词：森林、雾、河。","森林","雾","河",OM_TEXT,false},
+        {"आपके उत्तर में निम्नलिखित कीवर्ड शामिल होने चाहिए: झील, जंगल।","झील","जंगल",NULL,OM_WORD,false},
+        {"A sua resposta deve incluir as seguintes palavras-chave: luar, noite.","luar","noite",NULL,OM_WORD,false},
+        {"\"La tua risposta deve includere le seguenti parole chiave: lago, bosco.\"","lago","bosco",NULL,OM_WORD,false}
+    };
+    for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        OutContract c={0};size_t lo=cases[i].neg?0:1,hi=cases[i].neg?0:SIZE_MAX;
+        bool ok=prior(cases[i].query,&c)&&c.rule_count==(cases[i].third?3u:2u)&&
+            has_rule(&c,cases[i].measure,0,cases[i].first,lo,hi)&&
+            has_rule(&c,cases[i].measure,0,cases[i].second,lo,hi)&&
+            (!cases[i].third||has_rule(&c,cases[i].measure,0,cases[i].third,lo,hi));
+        report(ok,cases[i].query);contract_free(&c);
+    }
+}
+static void structure(void){
+    static const struct{const char *q;int unit;size_t lo,hi;} cases[]={
+        {"Your result must contain at least 9 bullet points in markdown format.",OUT_BULLETS,9,SIZE_MAX},
+        {"Your response should consist of exactly 3 paragraphs.",OUT_PARAGRAPHS,3,3},
+        {"Your answer should include a title wrapped in double angular brackets, i.e. <<title>>.",OUT_TITLES,1,SIZE_MAX},
+        {"Your response should be at least 80 words long.",OUT_WORDS,80,SIZE_MAX},
+        {"Your response should contain 4 highlighted sections in markdown format.",OUT_HIGHLIGHTS,4,4},
+        {"In your response, words in all capital letters should appear exactly 4 times.",OUT_UPPER_WORDS,4,4}
+    };
+    for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        OutContract c={0};
+        bool ok=prior(cases[i].q,&c)&&range_is(&c,cases[i].unit,cases[i].lo,cases[i].hi);
+        if(cases[i].unit==OUT_BULLETS)ok=ok&&c.bullets;
+        report(ok,cases[i].q);contract_free(&c);
+    }
+    static const struct {const char *q;const char *literal;OutMeasure measure;int unit;size_t lo,hi;} rules[]={
+        {"Your response should contain the word \"Lantern\" exactly 5 times.","Lantern",OM_WORD,0,5,5},
+        {"Your response should include 4 sections, and each section should be separated by the word \"STAGE\".","STAGE",OM_SECTION,0,4,4},
+        {"Your response should contain 3 paragraphs. The second paragraph must start with the word \"Daybreak\".","Daybreak",OM_PARA_START,2,1,1},
+        {"Your response should contain 3 paragraphs, and the second paragraph must start with the word \"Daybreak\".","Daybreak",OM_PARA_START,2,1,1}
+    };
+    for(size_t i=0;i<sizeof rules/sizeof *rules;i++){
+        OutContract c={0};bool ok=prior(rules[i].q,&c)&&has_rule(&c,rules[i].measure,rules[i].unit,rules[i].literal,rules[i].lo,rules[i].hi);
+        if(rules[i].measure==OM_PARA_START)ok=ok&&!c.prefix&&range_is(&c,OUT_PARAGRAPHS,3,3);
+        report(ok,rules[i].q);contract_free(&c);
+    }
+}
+static void boundaries(void){
+    static const struct {const char*q;const char *literal;bool first;} cases[]={
+        {"Your response should end with the exact phrase \"We met at sunrise.\"","We met at sunrise.",false},
+        {"Your response should start with the exact phrase \"Summer rainfall.\"","Summer rainfall.",true}
+    };
+    for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+        OutContract c={0};bool ok=prior(cases[i].q,&c);
+        const char *v=cases[i].first?c.prefix:c.suffix;
+        report(ok&&v&&!strcmp(v,cases[i].literal),cases[i].q);contract_free(&c);
+    }
+    OutContract c={0};
+    const char *q="Your response should be exactly 80 words long and end with the phrase \"Firelight\".";
+    report(prior(q,&c)&&range_is(&c,OUT_WORDS,80,80)&&c.suffix&&!strcmp(c.suffix,"Firelight"),q);contract_free(&c);
+    q="Your response should include the following keywords: amber, fern. Your response should have exactly 4 paragraphs.";
+    report(prior(q,&c)&&range_is(&c,OUT_PARAGRAPHS,4,4)&&has_rule(&c,OM_WORD,0,"amber",1,SIZE_MAX)&&has_rule(&c,OM_WORD,0,"fern",1,SIZE_MAX),q);contract_free(&c);
+    q="Your entire answer should be in lowercase.";
+    report(prior(q,&c)&&c.lowercase&&!c.uppercase,q);contract_free(&c);
+    q="Your response should be in uppercase.";
+    report(prior(q,&c)&&c.uppercase&&!c.lowercase,q);contract_free(&c);
+}
+static void ownership(void){
+    static const char *const ordinary[]={
+        "Please explain the phrase \"Your response must contain exactly 3 paragraphs\".",
+        "Tell me about maple, cedar, and alder.",
+        "\"Forest rainfall is a natural process.\"",
+        "What is a markdown title?",
+        "Write a story about an uppercase letter."
+    };
+    for(size_t i=0;i<sizeof ordinary/sizeof *ordinary;i++){
+        OutContract c={0};report(contract_parse(ordinary[i],&c)&&c.owner!=1,ordinary[i]);contract_free(&c);
+    }
+    OutContract c={0},delta={0};
+    const char *q="Format the draft as a numbered list.";
+    report(contract_parse(q,&c)&&c.handled&&c.owner==2&&c.numbered,q);contract_free(&c);
+    q="Your response should consist of exactly 3 paragraphs.";
+    report(prior(q,&c),q);
+    q="Keep the previous requirements and add your response should contain exactly 4 paragraphs.";
+    bool ok=prior(q,&delta)&&delta.additive&&contract_update(&c,&delta)&&c.contradictory;
+    report(ok,q);contract_free(&delta);contract_free(&c);
+    q="Your response should contain the word \"Cedar\" exactly 2 times.";
+    report(prior(q,&c),q);
+    q="Your response should consist of exactly 4 paragraphs.";
+    ok=prior(q,&delta)&&contract_update(&c,&delta)&&range_is(&c,OUT_PARAGRAPHS,4,4)&&has_rule(&c,OM_WORD,0,"Cedar",2,2);
+    report(ok,q);contract_free(&delta);contract_free(&c);
+}
+int main(void){
+    lexical_lists();structure();boundaries();ownership();
+    printf("score_contract_parse_test: %u passed, %u failed\n",passed,failed);
+    return failed?1:0;
+}

@@ -34,6 +34,15 @@ The previous two commits were fast-forwarded to main after successful [C17 verif
 
 Extend attachment and evaluation with 12 additional lexical frames (24 tense-specific definitions) and 37 independent test cases, including ordinary entry and exact role correction. The prior candidate `ecddedb` failed its ordinary-entry notification case on Windows, Linux and sanitizer CI: the returned span contained both recipient and notified content. Institution frames now participate in the existing source-bound correction and conflict checks. The original failing assertion is retained. No decision-core or scorer changes. This is a verification-branch candidate; native and live CI results are pending, not claimed passed. Local checkout was unavailable due to DNS resolution failure.
 
+## Current expansion — 2026-12-31 JST
+
+The fixed benchmarks expose large unimplemented capability clusters in multilingual
+instruction ownership and conjunction, successive-turn format changes, mixed layout
+and lexical realization, and general source-role projection. The new construction
+addresses these clusters directly with general modules rather than benchmark-specific
+answer rules. See [same-input local evaluation](evidence/score-driven-20261231/local.json)
+for verified metric changes, scope, and remaining gaps. The decision core is unchanged.
+
 ## Requirement
 
 Build a general-purpose, natural-language-only conversational AI in C,

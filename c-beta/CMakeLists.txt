@@ -26,6 +26,7 @@ target_sources(minidora-chat-lib PRIVATE src/chat_hds_valency_protection.c
   src/chat_growth_reciprocal.c
   src/chat_growth_pair_source.c
   src/chat_growth_pair_context.c)
+target_sources(minidora-chat-lib PRIVATE src/chat_score_author.c src/chat_score_reading.c)
 target_link_libraries(minidora-chat-lib PUBLIC minidora-decision)
 if(NOT MSVC)
   target_link_libraries(minidora-chat-lib PUBLIC m)
@@ -83,7 +84,7 @@ foreach(t IN ITEMS c24_catalog_test c23_source_coordinate_test c23_document_mean
   set_tests_properties(${t} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endforeach()
 
-foreach(t IN ITEMS growth_numeric_test valency_growth_test growth_semantic_test growth_context_test)
+foreach(t IN ITEMS growth_numeric_test valency_growth_test growth_semantic_test growth_context_test score_author_test score_reading_test score_contract_realize_test score_contract_parse_test)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE minidora-chat-lib)
   add_test(NAME ${t} COMMAND ${t})

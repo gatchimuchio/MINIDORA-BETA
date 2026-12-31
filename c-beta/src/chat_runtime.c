@@ -1687,6 +1687,7 @@ bool reading_next_role_correction(const Knowledge*,const char*,const ReadIndex*,
 bool reading_exp_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool,bool);
 bool reading_exp4_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
 bool reading_growth_route(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool);
+bool reading_score_profile(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_growth_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const char*,Evidence*);
 bool reading_growth_numeric_scope(const Knowledge*,const char*);
 bool reading_growth_semantic_scope(const Knowledge*,const char*,const char*);
@@ -2115,6 +2116,16 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    /* Broad source profiles remain subordinate to established grounded
+       results and cannot bypass a conflicting shared observation. */
+    if(ok&&en&&!e->n&&!rd.conflict&&!shared_conflict&&!identity_stop&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_score_profile(&c->knowledge,doc->text,index,question,e,&projected_polar);
+        if(ok&&e->n){
+            typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;
+            rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2464,8 +2475,12 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
             else ok=contract_realize(&adopted,source,&candidate,&fulfilled,&observation);
         }else ok=contract_realize(&adopted,source,&candidate,&fulfilled,&observation);
     }
+    /* A locally constructed practical draft can have a complete meaning
+       while its presentation is still unsatisfied. Retain that draft
+       under the retry owner, not as a source fact or accepted document. */
+    const bool pending_draft=retry&&c->retry_document&&!c->retry_result.n;
     bool projected=false;
-    if(ok&&status&&source&&!fulfilled){
+    if(ok&&(status||pending_draft)&&source&&!fulfilled){
         free(candidate);free(observation);candidate=observation=NULL;
         ok=status_projection(&adopted,source,&candidate,&observation,&projected);
     }
@@ -2474,8 +2489,11 @@ static bool format_prior_turn(MdChat *c,const char *input,const OutContract *con
     ok=ok&&e&&document_evidence(e,input,source,(fulfilled||projected)?candidate:NULL,ticket)&&decide(c,&w,&d);
     if(ok){
         reply->decision_actions=d.actions;bool format_selected=document_selected(&d,ticket);
-        reply->resolved=format_selected&&!status;
-        if(format_selected&&status){
+        reply->resolved=format_selected&&!status&&(!pending_draft||fulfilled);
+        if(format_selected&&pending_draft&&!fulfilled){
+            ok=form_snapshot_set(&c->retry_form,source,&adopted);
+            reply->text=candidate;candidate=NULL;
+        }else if(format_selected&&status){
             /* A presentation-only edit never establishes the missing
                content. Keep its raw diagnostic and selected predicates
                separate from the accepted content and provenance. */
@@ -2887,6 +2905,25 @@ static bool source_interrogative(const char *input){
     }
     return false;
 }
+bool score_author_construct(const char*,char**,char**);
+static bool score_author_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    *handled=false;char *candidate=NULL,*proof=NULL;
+    bool ok=score_author_construct(input,&candidate,&proof);
+    if(ok&&candidate){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence*e=coordinate(&w,"利用者要求","目的と対象を保持した実用文書構成");
+        ok=e&&document_evidence(e,input,proof,candidate,ticket)&&decide(c,&w,&d);
+        if(ok&&document_selected(&d,ticket)){
+            *handled=true;reply->resolved=true;reply->decision_actions=d.actions;
+            reply->text=candidate;candidate=NULL;
+            c->document_candidate=true;c->pending_form_document=true;
+            c->reading_active=c->legacy_reading_active=false;
+            history_add(c,input,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    free(candidate);free(proof);return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     if(format->owner){
@@ -2931,6 +2968,11 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
         meaning_answer_free(&plan);return ok;
     }
     meaning_answer_free(&plan);
+    /* Grounded planning owns requests with an established causal goal.
+       The general practical author is a fallback, not an alternative source. */
+    bool score_authored=false;
+    if(!score_author_turn(c,input,reply,&score_authored))return false;
+    if(score_authored)return true;
     bool artifact=false;if(!artifact_turn(c,input,original,format,reply,&artifact))return false;
     if(artifact){c->reading_active=c->legacy_reading_active=false;*validated=format->handled;return true;}
     /* Explicit dictionary requests start a new task; ordinary
@@ -2997,7 +3039,8 @@ static bool validate_unit_format(MdChat *c,const char *input,const OutContract *
         if(c->document_candidate&&contract_adds_content(contract)&&strcmp(candidate,reply->text)){
             content_material_free(c->pending_material);c->pending_material=NULL;
         }
-        if(ok&&!reply->resolved&&c->pending_form.base&&c->pending_result.complete&&c->pending_result.n)
+        if(ok&&!reply->resolved&&c->pending_form.base&&((c->pending_result.complete&&c->pending_result.n)||
+            (c->pending_form_document&&c->document_candidate)))
             ok=retry_form_set(c,c->pending_form.base,contract,c->document_candidate);
         free(reply->text);reply->text=candidate;candidate=NULL;
         if(!reply->resolved){

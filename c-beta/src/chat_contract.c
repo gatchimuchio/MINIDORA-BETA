@@ -1188,6 +1188,514 @@ static bool flex_title_control(OutContract*c,const char*s){
     }
     return false;
 }
+/* Shared grammar of response-owned lexical and structural constraints.
+ * Syntax is folded; literal operands keep their actual user-supplied bytes.
+ * Locale vocabularies describe the same operations, never topic answers. */
+typedef struct {
+    const char *owner,*modal,*neg_modal,*include,*forbid,*list,*word,*letter,*freq;
+    const char *section,*separate,*marker,*section_tail;
+    const char *bullet,*markdown,*highlight,*emphasis,*placeholder,*example;
+    const char *upper,*lower;
+} BroadLex;
+static const BroadLex broad_lex[]={
+    {"votre réponse|ta réponse|la réponse|votre résultat|le résultat|le texte|votre texte|la sortie",
+     "doit|devrait|doivent|devra","ne doit pas|ne devrait pas|ne doit jamais",
+     "inclure|contenir|comprendre|comporter|avoir|incluez|inclue|contient","éviter|exclure|n'incluez pas|n'inclus pas",
+     "les mots-clés suivants|les mots clés suivants|les mots suivants|les expressions suivantes|les termes suivants|les mots-clés|les mots clés",
+     "le mot|l'expression","la lettre|le caractère","fois|occurrence|occurrences",
+     "sections|section|parties|partie","séparées par|séparés par|séparée par|séparé par|et chaque section doit être séparée par|et chaque section devrait être séparée par",
+     "le mot|l'expression","en majuscules|en lettres majuscules|écrit en majuscules|et chaque section doit être clairement définie et distincte des autres",
+     "points à puces|point à puce|puces|puce|éléments de liste à puces","au format markdown|en format markdown|en markdown|dans le format markdown|avec markdown",
+     "mettez en évidence|mettre en évidence|soulignez|surlignez|surligner|utilisez markdown pour mettre en évidence",
+     "sections mises en évidence|section mise en évidence|sections en surbrillance|sections surlignées|sections|parties",
+     "espaces réservés|espace réservé|marqueurs de position|placeholders","par exemple|exemple",
+     "en majuscules|entièrement en majuscules|en lettres majuscules|uniquement en majuscules",
+     "en minuscules|entièrement en minuscules|en lettres minuscules|uniquement en minuscules"},
+    {"tu respuesta|su respuesta|la respuesta|tu resultado|su resultado|el resultado|el texto|tu texto|la salida",
+     "debe|debería|deberá|tiene que","no debe|no debería|no deberá",
+     "incluir|contener|tener|incorporar|incluye|incluya|contiene","evitar|excluir|no incluyas|no incluya",
+     "las siguientes palabras clave|las siguientes palabras|los siguientes términos|las palabras clave siguientes|las palabras clave",
+     "la palabra|la frase","la letra|el carácter","vez|veces|ocurrencias",
+     "secciones|sección|partes|parte","separadas por|separados por|separada por|y cada sección debe estar separada por|y cada sección debe ser separada por|y cada sección debería estar separada por",
+     "la palabra|el término","en letras mayúsculas|en mayúsculas|y cada sección debe estar claramente definida y ser distinta de las demás",
+     "puntos de viñeta|puntos con viñetas|puntos de lista|viñetas|viñeta|puntos|punto",
+     "en formato markdown|en markdown|con markdown|en el formato markdown",
+     "destaca|resalta|resaltar|destacar|usa markdown para resaltar|utiliza markdown para destacar",
+     "secciones resaltadas|sección resaltada|secciones destacadas|sección destacada|secciones|partes",
+     "marcadores de posición|marcador de posición|espacios reservados|placeholders","por ejemplo|ejemplo",
+     "en mayúsculas|completamente en mayúsculas|todo en mayúsculas|en letras mayúsculas",
+     "en minúsculas|completamente en minúsculas|todo en minúsculas|en letras minúsculas"},
+    {"la tua risposta|la sua risposta|la risposta|il tuo risultato|il risultato|il testo|il tuo testo|l'output",
+     "deve|dovrebbe|dovrà","non deve|non dovrebbe|non dovrà",
+     "includere|contenere|avere|comprendere|includi|includa","evitare|escludere|non includere",
+     "le seguenti parole chiave|le seguenti parole|i seguenti termini|le parole chiave seguenti|le parole chiave",
+     "la parola|l'espressione","la lettera|il carattere","volta|volte|occorrenze",
+     "sezioni|sezione|parti|parte","separate da|separata da|e ogni sezione dovrebbe essere separata da|e ogni sezione deve essere separata da",
+     "la parola|il termine|dalla parola","in lettere maiuscole|scritta in lettere maiuscole|in maiuscolo|e ogni sezione deve essere chiaramente definita e distinta dalle altre",
+     "punti elenco puntati|punti elenco|punti puntati|punto elenco|punti",
+     "in formato markdown|in markdown|con markdown|nel formato markdown",
+     "evidenzia|metti in evidenza|evidenziare|mettere in evidenza|usa markdown per evidenziare",
+     "sezioni evidenziate|sezione evidenziata|sezioni|parti",
+     "segnaposto|spazi riservati|placeholder","per esempio|ad esempio|esempio",
+     "in maiuscolo|interamente in maiuscolo|in lettere maiuscole",
+     "in minuscolo|interamente in minuscolo|in lettere minuscole"},
+    {"sua resposta|a sua resposta|a resposta|seu resultado|o seu resultado|o resultado|o texto|seu texto|a saída",
+     "deve|deveria|deverá|precisa","não deve|não deveria|não deverá",
+     "incluir|conter|ter|incorporar|inclua|inclui","evitar|excluir|não inclua",
+     "as seguintes palavras-chave|as seguintes palavras chave|as seguintes palavras|os seguintes termos|as palavras-chave",
+     "a palavra|a expressão","a letra|o caractere","vez|vezes|ocorrências",
+     "seções|seção|partes|parte","separadas por|separados por|separada por|e cada seção deve ser separada por|e cada seção deveria ser separada por",
+     "a palavra|o termo","em letras maiúsculas|em maiúsculas|e cada seção deve ser claramente definida e distinta das outras",
+     "pontos de marcadores|pontos com marcadores|pontos de lista|marcadores|tópicos|pontos|ponto",
+     "em formato markdown|no formato markdown|em markdown|com markdown",
+     "destaque|realce|destacar|realçar|use markdown para destacar",
+     "seções destacadas|seção destacada|seções realçadas|seções|partes",
+     "espaços reservados|espaço reservado|marcadores de posição|placeholders","por exemplo|exemplo",
+     "em maiúsculas|inteiramente em maiúsculas|em letras maiúsculas",
+     "em minúsculas|inteiramente em minúsculas|em letras minúsculas"},
+    {"в вашем ответе|в твоём ответе|в твоем ответе|ваш ответ|твой ответ|ответ|ваш результат|твой результат|результат|ваш текст|текст|вывод",
+     "должен|должна|должно|должны|следует","не должен|не должна|не должно|не следует",
+     "содержать|включать|иметь|включать в себя|включите|содержит|присутствовать","исключать|избегать|не включайте",
+     "следующие ключевые слова|следующих ключевых слов|следующие слова|следующих слов|следующие термины",
+     "слово|выражение","букву|символ","раз|раза|вхождений",
+     "раздел|раздела|разделов|части|частей","каждый разделенный словом|каждый разделённый словом|разделенных словом|разделённых словом|разделенных|разделены|и каждый раздел должен быть разделен словом|и каждый раздел должен быть разделён словом|и каждый раздел должен быть отделен словом",
+     "словом|слова","заглавными буквами|прописными буквами|и каждый раздел должен быть четко определен и отличаться от остальных",
+     "маркированный пункт|маркированных пункта|маркированных пунктов|пунктов списка|пунктов|пункта|пункт",
+     "в формате markdown|в формате маркдаун|в формате маркдауна|с помощью markdown|с помощью маркдаун|с использованием markdown",
+     "выделите|выдели|выделить|используйте markdown чтобы выделить|используйте маркдаун чтобы выделить",
+     "разделов|раздела|раздел|выделенных разделов|выделенных раздела|частей",
+     "заполнителей|заполнителя|заполнитель|местозаполнителей","например|пример",
+     "заглавными буквами|прописными буквами|в верхнем регистре",
+     "строчными буквами|в нижнем регистре"},
+    {"你的回答|您的回答|你的回复|您的回复|你的答案|您的答案|你的结果|回答|回复|结果|文本|文章|邮件中",
+     "应该|必须|应当|应|需要","不能|不应该|不得|不应|不要|不可以",
+     "包含|包括|含有|含|列出|使用|有","避免|排除|禁止包含|禁止使用|不包含",
+     "以下关键词|下列关键词|以下关键字|以下词语|下列词语|以下单词|以下词汇|以下文字",
+     "词语|单词|词汇|词","字母|字符","次|回",
+     "个部分|部分|个章节|章节|个段落|段落","每个部分应以|每个部分应该以|每个部分必须以|每个章节应以|每个部分用|每个章节用|以",
+     "词|词语","分隔|隔开|一词分隔|一词隔开|分隔，并且每个部分应有明确的定义且与其他部分区分开",
+     "个markdown格式的项目符号|个markdown格式的要点|个项目符号列表|个项目符号|个要点|个列表项|项目符号",
+     "并以markdown格式呈现|以markdown格式|用markdown格式|markdown格式|使用markdown|以 markdown 格式",
+     "用markdown突出|使用markdown突出|使用markdown标出|用markdown标出|突出|强调|高亮|请突出",
+     "个用markdown突出的部分|个用markdown标出的部分|个markdown突出部分|个突出部分|个部分|个片段|部分",
+     "个占位符|占位符|个占位文本","例如|示例|比如",
+     "全部大写|全为大写|全部使用大写字母|使用大写字母",
+     "全部小写|全为小写|全部使用小写字母|使用小写字母"},
+    {"आपका उत्तर|आपकी प्रतिक्रिया|आपका परिणाम|आपके उत्तर में|उत्तर में|आपकी प्रतिक्रिया में|पाठ में|परिणाम में|उत्तर",
+     "होना चाहिए|चाहिए|करना चाहिए|में होना चाहिए","नहीं होना चाहिए|नहीं करना चाहिए",
+     "शामिल करें|शामिल करना चाहिए|शामिल होने चाहिए|होने चाहिए|शामिल करना|रखें|रखना","शामिल नहीं करना चाहिए|शामिल नहीं होने चाहिए|शामिल न करें|न रखें",
+     "निम्नलिखित कीवर्ड्स|निम्नलिखित कीवर्ड|निम्नलिखित शब्दों|निम्नलिखित शब्द|ये शब्द",
+     "शब्द","अक्षर","बार",
+     "खंड|भाग|अनुभाग","प्रत्येक खंड को|हर खंड को|जिन्हें|प्रत्येक अनुभाग को",
+     "शब्द","शब्द से अलग किया जाना चाहिए|शब्द से अलग किया गया हो|शब्द से बड़े अक्षरों में अलग किया जाना चाहिए",
+     "बुलेट पॉइंट्स|बुलेट पॉइंट|बुलेट बिंदु","को मार्कडाउन फॉर्मेट में शामिल करना चाहिए|मार्कडाउन फॉर्मेट में|मार्कडाउन प्रारूप में|मार्कडाउन में",
+     "मार्कडाउन से|मार्कडाउन के साथ|मार्कडाउन का उपयोग करके|हाइलाइट करें|हाइलाइट करना चाहिए",
+     "खंड|अनुभाग|भाग|हाइलाइट किए गए खंड","प्लेसहोल्डर|प्लेसहोल्डर्स","उदाहरण के साथ|उदाहरण|जैसे",
+     "बड़े अक्षरों में|सभी बड़े अक्षरों में","छोटे अक्षरों में|सभी छोटे अक्षरों में"},
+    {"your response|the response|your answer|the answer|your result|the result|your text|the text|your output|the output|your entire response|the entire response|your entire answer|the entire answer|the entire output",
+     "must|should|shall|needs to|has to|is to","must not|should not|shall not|cannot",
+     "include|contain|have|comprise|consist of|consists of|includes|contains|has","exclude|avoid|omit|do not include|don't include|never include",
+     "the following keywords|the following key words|the following words|the following terms|the following phrases|these keywords|these words|the words|the phrases|keywords",
+     "the word|the phrase|word|phrase","the letter|the character|letter|character","times|time|occurrences|occurrence",
+     "sections|section|parts|part","with|separated by|and each section should be separated by|and each section must be separated by|and each section is separated by|each section should be separated by|each separated by|using",
+     "the word|the term|the phrase","used as the section divider|used as a section divider|as a divider|as the section divider|in capital letters|in uppercase|in all capital letters|in all caps|and each section should be clearly defined and distinct from the others",
+     "bullet points|bullet point|bulleted list items|bullet list items|bullets|bullet",
+     "in markdown format|in markdown|with markdown|using markdown|formatted in markdown",
+     "highlight|emphasize|emphasise|use markdown to highlight|use markdown to emphasize|mark",
+     "highlighted sections|highlighted section|sections highlighted|section highlighted|emphasized sections|sections|parts",
+     "placeholders|placeholder","for example|e.g.|such as|example",
+     "in uppercase english|in all uppercase letters|in all capital letters|in capital letters|in all uppercase|in uppercase|in english uppercase|entirely in uppercase english|uppercase english|all uppercase letters|all capital letters|all uppercase|all caps|uppercase",
+     "in lowercase english|in all lowercase letters|in lowercase letters|in all lowercase|in lowercase|in english lowercase|entirely in lowercase english|lowercase english|all lowercase letters|all lowercase|lowercase"}
+};
+static const char *broad_space(const char*s){while(*s&&isspace((unsigned char)*s))s++;return s;}
+static const char *broad_take(const char *s,const char *options,size_t locale){
+    s=broad_space(s);const char *best=NULL;size_t longest=0;
+    for(const char*p=options;*p;){const char*z=strchr(p,'|');size_t n=z?(size_t)(z-p):strlen(p);
+        if(n>longest&&!strncmp(s,p,n)){unsigned char b=(unsigned char)s[n];
+            if(locale==5||!b||isspace(b)||strchr(",.:;?!()[]\"'",b)||b>=0x80){best=s+n;longest=n;}}
+        if(!z)break;
+        p=z+1;
+    }
+    return best;
+}
+static const char *broad_comma(const char*s){s=broad_space(s);if(*s==','||*s==';')return broad_space(s+1);if(at(s,"，")||at(s,"、")||at(s,"；"))return broad_space(s+3);return NULL;}
+static const char *broad_colon(const char*s){s=broad_space(s);if(*s==':')return broad_space(s+1);if(at(s,"："))return broad_space(s+3);return NULL;}
+static const char *broad_body(const char*s,size_t l,bool*owned,bool*negative){
+    const BroadLex*g=broad_lex+l;const char*p=NULL;*owned=*negative=false;
+    if(l==7){p=broad_take(s,"please|make sure that|make sure|ensure that|ensure",l);if(p)s=broad_space(p);}
+    else if((p=locale_take(s,locale_counts[l].polite)))s=locale_space(p);
+    p=broad_take(s,g->owner,l);if(!p)return s;
+    *owned=true;s=broad_space(p);
+    if((p=broad_take(s,g->neg_modal,l))){*negative=true;return broad_space(p);}
+    if((p=broad_take(s,g->modal,l)))return broad_space(p);
+    return s;
+}
+static bool broad_range(const char**cursor,size_t l,OutRange*out){
+    static const char*const enops[]={"exactly|precisely","at least|no less than|a minimum of","at most|no more than|a maximum of","less than|fewer than","more than"};
+    const char*s=broad_space(*cursor);int mode=0;
+    for(int m=0;m<5;m++){const LocaleCountGrammar*g=l==7?NULL:locale_counts+l;
+        const char*op=l==7?enops[m]:m==0?g->exact:m==1?g->min:m==2?g->max:m==3?g->less:g->more;
+        const char*q=locale_take(s,op);if(!q)q=broad_take(s,op,l);if(q){mode=m;s=broad_space(q);break;}}
+    size_t n=0;if(!(l==7?quantity(&s,&n):locale_quantity(&s,&n,l)))return false;
+    if(!n&&mode==3)*out=(OutRange){1,0,true};
+    else *out=(OutRange){mode==2||mode==3?0:mode==4?n+1:n,mode==1||mode==4?SIZE_MAX:mode==3?n-1:n,true};
+    *cursor=broad_space(s);return true;
+}
+static bool broad_value_valid(const char*s,bool list){
+    size_t z=strlen(s),words=1;if(!z||z>192||strpbrk(s,"\r\n\"<>{}[]?!;:")||find(s,"：")||find(s,"。")||find(s,"，"))return false;
+    bool has=false;for(const char*p=s;*p;p++){if(isspace((unsigned char)*p)&&p>s&&!isspace((unsigned char)p[-1]))words++;if(isalnum((unsigned char)*p)||(unsigned char)*p>=128)has=true;}
+    return has&&(!list||words<=6);
+}
+static OutMeasure broad_word_measure(const char*word){
+    const char*p=word,*z=p+strlen(word);while(p<z)if(chat_uc_needs_word_segmentation(chat_uc_next(&p,z)))return OM_TEXT;
+    return OM_WORD;
+}
+static bool broad_list(OutContract*c,const char*raw,const char*fold,const char*cursor,bool negative){
+    const char*p=locale_raw_cursor(raw,fold,cursor);if(!p)return false;p=broad_space(p);
+    char*values[OUT_RULE_MAX]={0};size_t n=0;bool ok=true;
+    while(*p){
+        if(n==OUT_RULE_MAX){ok=false;break;}const char*tail=NULL;
+        if(!extract_literal(p,&values[n],&tail)){
+            const char*z=p;while(*z&&*z!=','&&*z!=';'&&!at(z,"，")&&!at(z,"、")&&!at(z,"；"))z++;
+            char*part=chat_slice(p,(size_t)(z-p));if(!part){ok=false;break;}values[n]=chat_trim(part);free(part);tail=z;
+        }
+        if(!values[n]||!broad_value_valid(values[n],true)){free(values[n]);values[n]=NULL;ok=false;break;}
+        n++;tail=broad_space(tail);if(!*tail)break;
+        const char*next=broad_comma(tail);if(!next||!*next){ok=false;break;}p=next;
+    }
+    if(!n)ok=false;
+    OutContract tmp={0};for(size_t j=0;j<n&&ok;j++){OutRule r={OS_ALL,broad_word_measure(values[j]),0,values[j],{negative?0:1,negative?0:SIZE_MAX,true}};ok=rule_insert(&tmp,&r,false);}
+    if(ok)ok=contract_merge(c,&tmp);
+    for(size_t j=0;j<n;j++)free(values[j]);
+    contract_free(&tmp);return ok;
+}
+static bool broad_lexical(OutContract*c,const char*raw,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    const BroadLex*g=broad_lex+l;const char*p=body,*q=NULL;
+    if(l==6&&owned){
+        /* Hindi puts the lexical operand ahead of the inclusion verb. */
+        const char*after=broad_take(p,g->list,l);
+        if(after){
+            after=broad_space(after);const char*v=broad_take(after,"को",l);if(v)after=broad_space(v);
+            v=broad_take(after,g->forbid,l);if(v){neg=true;after=v;}else{v=broad_take(after,g->include,l);if(v)after=v;else return false;}
+            const char*list=broad_colon(after);if(list)return broad_list(c,raw,fold,list,neg);
+        }
+        OutRange r={0};const char*freq=p;
+        if(broad_range(&freq,l,&r)&&(q=broad_take(freq,g->freq,l))){
+            const char*operand=locale_raw_cursor(raw,fold,broad_space(q));if(!operand)return false;
+            char*value=NULL;const char*tail=NULL;if(!lexical_operand(operand,true,&value,&tail))return false;
+            char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}
+            const char*t=broad_take(f,g->word,l);
+            if(t){const char*z=broad_take(t,"को",l);if(z)t=z;z=broad_take(t,g->include,l);if(z)t=z;else t=NULL;}
+            bool ok=t&&!*broad_space(t)&&broad_value_valid(value,false);
+            if(ok){OutRule rr={OS_ALL,broad_word_measure(value),0,value,r};ok=rule_insert(c,&rr,false);}
+            free(f);free(value);if(ok)return true;
+        }
+    }
+    if((q=broad_take(p,g->forbid,l))){p=broad_space(q);neg=true;}
+    else if((q=broad_take(p,g->include,l)))p=broad_space(q);
+    else if(!owned||l!=5)return false;
+    if((q=broad_take(p,g->list,l))){const char*list=broad_colon(q);if(list)return broad_list(c,raw,fold,list,neg);}
+    if(l==5&&owned){
+        /* A quoted operand in a no-space script provides an explicit
+         * lexical boundary. Its cardinality may precede the verb. */
+        const char*v=body;OutRange r={0};
+        if((q=broad_take(v,g->include,l)))v=q;
+        if(broad_range(&v,l,&r)){
+            if((q=broad_take(v,g->include,l)))v=q;
+            if((q=broad_take(v,"个|個|次",l)))v=q;
+            const char*a=locale_raw_cursor(raw,fold,broad_space(v));char*value=NULL;const char*tail=NULL;
+            if(a&&extract_literal(a,&value,&tail)){
+                char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);
+                bool ok=f&&(!*f||chat_equal(f,"的词汇")||chat_equal(f,"字眼")||chat_equal(f,"的字眼")||chat_equal(f,"这个词")||chat_equal(f,"一词")||chat_equal(f,"次"))&&broad_value_valid(value,false);
+                if(ok){OutRule rr={OS_ALL,OM_TEXT,0,value,r};ok=rule_insert(c,&rr,false);}
+                free(f);free(value);if(ok)return true;
+            }
+        }
+    }
+    OutMeasure measure=OM_WORD;
+    q=broad_take(p,g->letter,l);if(q)measure=OM_CHAR;else q=broad_take(p,g->word,l);if(!q)return false;
+    const char*a=locale_raw_cursor(raw,fold,broad_space(q));if(!a)return false;
+    char*value=NULL;const char*tail=NULL;if(!lexical_operand(a,true,&value,&tail))return false;
+    char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}
+    const char*z=broad_space(f);OutRange r={neg?0:1,neg?0:SIZE_MAX,true};bool ok=broad_value_valid(value,false);
+    if(ok&&*z){if(neg)ok=false;else if(broad_range(&z,l,&r)){const char*t=broad_take(z,g->freq,l);ok=t&&!*broad_space(t);}else ok=false;}
+    if(measure==OM_CHAR){const char*v=value,*end=v+strlen(v);chat_uc_next(&v,end);ok=ok&&v==end;}else measure=broad_word_measure(value);
+    if(ok){OutRule rr={OS_ALL,measure,0,value,r};ok=rule_insert(c,&rr,false);}
+    free(f);free(value);return ok;
+}
+static const char *broad_example(const char*s,const char*examples,size_t l){
+    s=broad_space(s);if(!*s)return s;
+    const char*p=broad_comma(s);if(p)s=p;
+    bool paren=false;if(*s=='('){s=broad_space(s+1);paren=true;}
+    p=broad_take(s,examples,l);if(!p)return NULL;
+    const char*q=broad_colon(p);if(q)p=q;else p=broad_space(p);
+    /* An example is syntax only when it visibly demonstrates formatting. */
+    if(!*p||(!find(p,"*")&&!find(p,"[")&&!find(p,"]")))return NULL;
+    if(paren&&p[strlen(p)-1]!=')')return NULL;
+    if(strlen(p)>400||find(p,"\n"))return NULL;
+    return p+strlen(p);
+}
+static bool broad_layout(OutContract*c,const char*body,size_t l,bool owned,bool neg){
+    if(neg)return false;
+    const BroadLex*g=broad_lex+l;const char*p=body,*q=NULL;
+    bool emphasis=false,format_first=false,action=owned;
+    if((q=broad_take(p,g->highlight,l))){p=broad_space(q);emphasis=true;action=true;}
+    else if((q=broad_take(p,g->include,l))){p=broad_space(q);action=true;}
+    else if((q=broad_take(p,g->markdown,l))){p=broad_space(q);format_first=true;}
+    if(!action){
+        static const char*const exist[]={"il devrait y avoir|il doit y avoir","debería haber|debe haber","dovrebbero esserci|devono esserci","devem existir|deveria haver|deve haver","должно быть|должны быть","应有|应该有|应包含|应标出","उदाहरण के साथ मार्कडाउन से","there should be|there must be|use|add|include|create|provide"};
+        q=broad_take(p,exist[l],l);if(q){p=broad_space(q);action=true;}
+    }
+    if(!action)return false;
+    OutRange r={0};if(!broad_range(&p,l,&r))return false;
+    int unit=-1;
+    if((q=broad_take(p,g->bullet,l)))unit=OUT_BULLETS;
+    else if((q=broad_take(p,g->placeholder,l)))unit=OUT_PLACEHOLDERS;
+    else if((q=broad_take(p,g->emphasis,l)))unit=OUT_HIGHLIGHTS;
+    if(unit<0)return false;
+    p=broad_space(q);bool format=format_first;
+    if((q=broad_take(p,g->markdown,l))){format=true;p=broad_space(q);}
+    if(unit==OUT_HIGHLIGHTS&&!format&&!emphasis&&!find(body,"markdown")&&!find(body,"маркдаун")&&!find(body,"मार्कडाउन"))return false;
+    if(unit==OUT_BULLETS&&!format&&*p)return false;
+    if(l==6&&unit==OUT_HIGHLIGHTS&&((q=broad_take(p,"को मार्कडाउन के साथ हाइलाइट किया जाना चाहिए|को हाइलाइट किया जाना चाहिए|हाइलाइट किया जाना चाहिए",l))))p=broad_space(q);
+    if(*p&&!broad_example(p,g->example,l))return false;
+    if(unit==OUT_BULLETS&&r.min)c->bullets=true;
+    return range_add(c,unit,r.min,r.max);
+}
+static bool broad_sections(OutContract*c,const char*raw,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    if(neg)return false;
+    const BroadLex*g=broad_lex+l;const char*p=body,*q=NULL;
+    if((q=broad_take(p,g->include,l)))p=broad_space(q);else if(!owned)return false;
+    OutRange r={0};if(!broad_range(&p,l,&r)||!r.min||r.min>64)return false;
+    if(!(q=broad_take(p,g->section,l)))return false;
+    p=broad_space(q);
+    if((q=broad_comma(p)))p=q;
+    if(!(q=broad_take(p,g->separate,l)))return false;
+    p=broad_space(q);
+    if((q=broad_take(p,g->marker,l)))p=broad_space(q);
+    const char*a=locale_raw_cursor(raw,fold,p);if(!a)return false;
+    char*value=NULL;const char*tail=NULL;if(!extract_literal(a,&value,&tail)||!value||!*value||strlen(value)>64||strpbrk(value,"\r\n")){free(value);return false;}
+    char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}
+    p=broad_space(f);if((q=broad_comma(p)))p=q;
+    bool ok=!*p;if(!ok){q=broad_take(p,g->section_tail,l);ok=q&&!*broad_space(q);}
+    if(ok){OutRule rule={OS_ALL,OM_SECTION,0,value,r};ok=rule_insert(c,&rule,false);}
+    free(f);free(value);return ok;
+}
+static bool broad_case(OutContract*c,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    const BroadLex*g=broad_lex+l;const char*p=body,*q=NULL;
+    static const char*const verbs[]={"être|écrire|écrivez|répondez|répondre|rédigez","estar|ser|escribir|escribe|responde|responda","essere|scrivere|scrivi|rispondi","ser|estar|escrever|escreva|responda","быть|написать|напишите|ответить|ответьте","用|以|写为|回答","लिखें|लिखिए|रखें","be|write|reply|respond|answer|make it|make your response|is|use"};
+    if((q=broad_take(p,verbs[l],l)))p=broad_space(q);
+    if(l==7){
+        if((q=broad_take(p,"written|entirely|completely",l)))p=broad_space(q);
+        if(at(p,"in english, and "))p+=strlen("in english, and ");else if(at(p,"english, and "))p+=strlen("english, and ");
+    }
+    bool upper=false,matched=false;
+    if(!neg&&(q=broad_take(p,g->upper,l))&&!*broad_space(q))upper=matched=true;
+    else if(!neg&&(q=broad_take(p,g->lower,l))&&!*broad_space(q))matched=true;
+    if(!matched&&l==7){
+        if(chat_equal(fold,"no capital letters are allowed")||chat_equal(fold,"no uppercase letters are allowed")||chat_equal(fold,"no capital letters")||chat_equal(fold,"no uppercase letters"))matched=true;
+        else if(chat_equal(fold,"no lowercase letters are allowed")||chat_equal(fold,"no lowercase letters"))upper=matched=true;
+    }
+    if(!matched||(!owned&&p==body&&l!=7))return false;
+    c->handled=true;if(upper)c->uppercase=true;else c->lowercase=true;
+    c->contradictory|=c->uppercase&&c->lowercase;return true;
+}
+/* Closing-phrase complements and the redundant no-following-text
+ * prohibition both name the exact same output boundary. */
+static bool broad_tail_noextra(const char*s,size_t l){
+    s=broad_space(s);if(*s=='.')s=broad_space(s+1);else if(at(s,"。")||at(s,"।"))s=broad_space(s+3);
+    if(!*s)return true;
+    static const char*const tails[]={
+        "aucun autre mot ne doit suivre cette phrase|aucun mot ne doit suivre cette phrase|n'ajoutez aucun texte après cette phrase|ne mettez rien après cette phrase|rien ne doit suivre cette phrase|aucun autre mot ne devrait suivre cette phrase",
+        "no deben seguir otras palabras después de esta frase|no debe haber más palabras después de esta frase|ninguna otra palabra debe seguir a esta frase|no añadas nada después de esta frase",
+        "dopo questa frase non dovrebbero seguire altre parole|nessun'altra parola deve seguire questa frase|nessuna altra parola deve seguire questa frase|non aggiungere nulla dopo questa frase|dopo questa frase non devono seguire altre parole",
+        "nenhuma outra palavra deve seguir esta frase|não deve haver outras palavras após esta frase|não adicione nada depois desta frase",
+        "после этой фразы не должно быть других слов|никакие другие слова не должны следовать за этой фразой|никаких других слов не должно следовать за этой фразой|не добавляйте ничего после этой фразы",
+        "此短语后不得有其他文字|在此短语后不能有其他词语|不允许有其他文字出现在这个短语后面|在这个短语后不得有其他文字|这个短语之后不能有其他文字|不要在此短语之后添加任何内容|这句话之后不应有其他文字|此短语后不能有其他文字|此短语后不能有其他词语",
+        "इस वाक्यांश के बाद कोई अन्य शब्द नहीं होना चाहिए|इस वाक्यांश के बाद कोई अन्य शब्द नहीं होने चाहिए|इस वाक्यांश के बाद कोई अन्य शब्द नहीं आने चाहिए|इस वाक्यांश के बाद कुछ भी न लिखें",
+        "no other words should follow this phrase|no words should follow this phrase|no text should follow this phrase|do not add any text after this phrase|no other words may follow this phrase|nothing should follow this phrase"};
+    const char*q=broad_take(s,tails[l],l);return q&&!*broad_space(q);
+}
+static bool broad_boundary(OutContract*c,const char*raw,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    if((!owned&&l!=7)||neg)return false;
+    static const char*const start[]={"commencer par|débuter par","comenzar con|empezar con|iniciar con","iniziare con|cominciare con","começar com|iniciar com","начинаться|начаться","以|用","इस वाक्यांश से शुरू होना चाहिए|इस वाक्यांश के साथ शुरू होना चाहिए","start with|begin with"};
+    static const char*const finish[]={"se terminer par|se terminer avec|finir par|conclure par","terminar con|finalizar con|acabar con|concluir con","terminare con|concludersi con|finire con","terminar com|finalizar com|concluir com","заканчиваться|завершаться|закончиться","以|用","इस वाक्यांश के साथ समाप्त होना चाहिए|इस वाक्यांश से समाप्त होना चाहिए","end with|finish with|conclude with"};
+    static const char*const phrase[]={"la phrase exacte|la phrase suivante|cette phrase","la frase exacta|la siguiente frase|esta frase","la frase esatta|la seguente frase|questa frase","a frase exata|a seguinte frase|esta frase","точной фразой|следующей фразой|этой фразой","以下短语结尾|以下短语结束|以下短语|以下文字结尾","निम्नलिखित वाक्यांश|इस वाक्यांश","the exact phrase|this exact phrase|the following phrase|the phrase|the following words"};
+    const char*p=body,*q=NULL;bool first=false;
+    if(l==5){
+        q=broad_take(p,"以以下短语结尾|以以下短语结束|以下短语结尾",l);
+        if(q)p=q;else if((q=broad_take(p,"以以下短语开头|以下短语开头",l))){p=q;first=true;}
+        else return false;
+    }else if((q=broad_take(p,finish[l],l)))p=q;
+    else if((q=broad_take(p,start[l],l))){p=q;first=true;}
+    else return false;
+    p=broad_space(p);if((q=broad_take(p,phrase[l],l)))p=broad_space(q);
+    bool delimited=false;if((q=broad_colon(p))){p=q;delimited=true;}
+    const char*a=locale_raw_cursor(raw,fold,p);if(!a)return false;
+    char*value=NULL;const char*tail=NULL;
+    if(!extract_literal(a,&value,&tail)){
+        if(!delimited)return false;
+        value=chat_trim(a);tail=a+strlen(a);
+    }
+    if(!value||!*value||strlen(value)>512){free(value);return false;}
+    char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}
+    bool ok=first?!*broad_space(f):broad_tail_noextra(f,l);
+    if(ok){char**slot=first?&c->prefix:&c->suffix;if(*slot)c->contradictory|=strcmp(*slot,value)!=0;else ok=chat_text(slot,value);if(ok)c->handled=true;}
+    free(f);free(value);return ok;
+}
+static bool broad_title(OutContract*c,const char*body,size_t l,bool owned,bool neg){
+    if(neg)return false;
+    static const char*const noun[]={"un titre|titre","un título|título","un titolo|titolo","um título|título","заголовок","一个标题|标题","एक शीर्षक|शीर्षक","a title|the title|title"};
+    static const char*const wrapper[]={"encadré par des doubles chevrons|encadré de doubles chevrons|entouré de doubles chevrons|entre doubles chevrons|encadré entre des doubles chevrons","envuelto en dobles corchetes angulares|entre dobles corchetes angulares|encerrado entre dobles corchetes angulares","racchiuso tra doppie parentesi angolari|tra doppie parentesi angolari","envolto em colchetes angulares duplos|envolvido em colchetes angulares duplos|entre colchetes angulares duplos","заключенный в двойные угловые скобки|заключённый в двойные угловые скобки|в двойных угловых скобках","并用双角括号|用双角括号|并用双尖括号|用双尖括号","होना चाहिए जो दोहरे कोणीय ब्रैकेट में लिपटा हो|दोहरे कोणीय ब्रैकेट में लिपटा हुआ|दोहरे कोणीय कोष्ठकों में","wrapped in double angular brackets|wrapped in double angle brackets|enclosed in double angular brackets|enclosed in double angle brackets|in double angle brackets|in double angular brackets"};
+    static const char*const example[]={"c'est-à-dire|par exemple|comme","es decir|por ejemplo|como","cioè|ad esempio|per esempio","ou seja|por exemplo|como","например|то есть","例如|如","अर्थात्|उदाहरण के लिए","i.e.|for example|e.g.|such as"};
+    const char*p=body,*q=broad_take(p,broad_lex[l].include,l);if(q){p=broad_space(q);owned=true;}
+    if(!owned||!(q=broad_take(p,noun[l],l)))return false;
+    p=broad_space(q);if((q=broad_comma(p)))p=q;
+    if(!(q=broad_take(p,wrapper[l],l)))return false;
+    p=broad_space(q);if((q=broad_comma(p)))p=q;
+    if(!*p)return range_add(c,OUT_TITLES,1,SIZE_MAX);
+    if(l==5&&(at(p,"（")||*p=='('))p+=*p=='('?1:3;
+    q=broad_take(p,example[l],l);
+    if(!q&&l==7){q=locale_take(p,"i.e. |e.g. ");}
+    if(q)p=broad_space(q);else if(l!=5)return false;
+    if((q=broad_colon(p)))p=q;
+    if(!at(p,"<<"))return false;
+    const char*z=find(p+2,">>");if(!z||z==p+2||z-p>256)return false;
+    p=broad_space(z+2);
+    if(l==5){if(at(p,"）"))p+=3;else if(*p==')')p++;if(at(p,"括起来"))p+=strlen("括起来");}
+    return !*p&&range_add(c,OUT_TITLES,1,SIZE_MAX);
+}
+static const char *broad_sentence_end(const char*s){
+    s=broad_space(s);if(*s=='.')return broad_space(s+1);if(at(s,"。")||at(s,"।")||at(s,"॥"))return broad_space(s+3);return NULL;
+}
+static bool broad_gaps(const char*s,size_t l,char marker[4]){
+    static const char*const gap[]={"les paragraphes doivent être séparés par deux sauts de ligne|les paragraphes doivent être séparés par deux nouvelles lignes|les paragraphes doivent être séparés par deux lignes vides",
+        "los párrafos deben estar separados por dos líneas nuevas|los párrafos deben separarse por dos líneas nuevas|los párrafos deben estar separados por dos saltos de línea",
+        "i paragrafi dovrebbero essere separati da due righe vuote|i paragrafi dovrebbero essere separati da due nuove righe|i paragrafi devono essere separati da due righe vuote",
+        "os parágrafos devem ser separados por duas novas linhas|os parágrafos devem ser separados por duas linhas novas|os parágrafos devem ser separados por duas linhas",
+        "абзацы должны быть разделены двумя новыми строками|абзацы должны быть разделены двумя пустыми строками|параграфы должны быть разделены двумя пустыми строками|параграфы должны быть разделены двумя новыми строками",
+        "段落之间应该用两个换行符分隔|段落之间应该用两个换行符隔开|段落之间应用两个换行符分隔",
+        "पैराग्राफ के बीच में दो नई पंक्तियाँ होनी चाहिए|पैराग्राफों के बीच दो नई पंक्तियाँ होनी चाहिए|प्रत्येक अनुच्छेद के बीच में दो नई पंक्तियाँ होनी चाहिए",
+        "the paragraphs should be separated by two new lines|the paragraphs must be separated by two new lines|paragraphs should be separated by two newlines|paragraphs must be separated by two newlines"};
+    static const char*const divider[]={"les paragraphes doivent être séparés par le diviseur markdown|les paragraphes doivent être séparés par le séparateur markdown",
+        "los párrafos deben estar separados por el divisor markdown|los párrafos deben separarse mediante el separador markdown",
+        "i paragrafi dovrebbero essere separati dal divisore markdown|i paragrafi devono essere separati dal divisore markdown",
+        "os parágrafos devem ser separados pelo divisor markdown|os parágrafos devem ser separados pelo separador markdown",
+        "абзацы должны быть разделены разделителем маркдаун|параграфы должны быть разделены разделителем маркдаун",
+        "段落之间用markdown分隔符|段落之间使用markdown分隔符","पैराग्राफों को मार्कडाउन विभाजक से अलग किया जाना चाहिए",
+        "the paragraphs should be separated by the markdown divider|the paragraphs must be separated by the markdown divider|paragraphs should be separated by the markdown divider"};
+    s=broad_space(s);const char*q=broad_take(s,gap[l],l);
+    if(q&&!*broad_space(q)){marker[0]=0;return true;}
+    q=broad_take(s,divider[l],l);if(!q)return false;s=broad_space(q);if((q=broad_colon(s)))s=q;
+    if(!at(s,"***")&&!at(s,"---")&&!at(s,"___"))return false;
+    memcpy(marker,s,3);marker[3]=0;s+=3;
+    if(l==5&&(at(s,"隔开")||at(s,"分隔")))s+=strlen("隔开");
+    return !*broad_space(s);
+}
+static bool broad_ordinal(const char**p,size_t l,size_t*index){
+    static const char*const ord[][10]={
+        {"premier|première","deuxième|second|seconde","troisième","quatrième","cinquième","sixième","septième","huitième","neuvième","dixième"},
+        {"primer|primero|primera","segundo|segunda","tercer|tercero|tercera","cuarto|cuarta","quinto|quinta","sexto|sexta","séptimo|séptima","octavo|octava","noveno|novena","décimo|décima"},
+        {"primo|prima","secondo|seconda","terzo|terza","quarto|quarta","quinto|quinta","sesto|sesta","settimo|settima","ottavo|ottava","nono|nona","decimo|decima"},
+        {"primeiro|primeira","segundo|segunda","terceiro|terceira","quarto|quarta","quinto|quinta","sexto|sexta","sétimo|sétima","oitavo|oitava","nono|nona","décimo|décima"},
+        {"первый|первом","второй|втором","третий|третьем","четвертый|четвёртый","пятый","шестой","седьмой","восьмой","девятый","десятый"},
+        {"第一","第二","第三","第四","第五","第六","第七","第八","第九","第十"},
+        {"पहला|पहले|पहली","दूसरा|दूसरे|दूसरी","तीसरा|तीसरे|तीसरी","चौथा|चौथे|चौथी","पाँचवाँ|पांचवां|पांचवाँ","छठा","सातवाँ|सातवां","आठवाँ","नौवाँ","दसवाँ"},
+        {"first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"}
+    };
+    const char*s=broad_space(*p),*q=NULL;
+    for(size_t n=0;n<10;n++)if((q=broad_take(s,ord[l][n],l))){*index=n+1;*p=broad_space(q);return true;}
+    if(l==5&&at(s,"第"))s+=strlen("第");
+    size_t n=0;if(!quantity(&s,&n)||!n||n>64)return false;
+    static const char*const suffix[]={"ème|er|e","º|ª|°","º|ª|°","º|ª|°","-й|-ый|-ой|-ий","个|個","वाँ|वां|वें","-th|-st|-nd|-rd|th|st|nd|rd"};
+    q=locale_take(s,suffix[l]);if(!q&&l!=5)return false;if(q)s=q;
+    *index=n;*p=broad_space(s);return true;
+}
+static bool broad_paragraphs(OutContract*c,const char*raw,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    if(!owned||neg)return false;
+    static const char*const unit[]={"paragraphes|paragraphe","párrafos|párrafo","paragrafi|paragrafo","parágrafos|parágrafo","абзацев|абзаца|абзац|параграфов|параграфа|параграф","个段落|段落|段","पैराग्राफ|अनुच्छेद","paragraphs|paragraph"};
+    static const char*const connectors[]={"et le|et la|et","y el|y la|y","e il|e la|e","e o|e a|e","и","并且|而且|且","और","and the|and"};
+    static const char*const starters[]={"doit commencer par le mot|devrait commencer par le mot|doit commencer par","debe comenzar con la palabra|debería empezar con la palabra|debe empezar con la palabra",
+        "dovrebbe iniziare con la parola|deve iniziare con la parola","deve começar com a palavra|deveria começar com a palavra",
+        "должен начинаться со слова|должен начинаться с","的开头应该是|的开头必须是|应该以|应以|的首词应该是","", "should start with the word|must start with the word|should begin with the word|must begin with the word"};
+    const char*p=body,*q=broad_take(p,broad_lex[l].include,l);if(q)p=broad_space(q);
+    OutRange r={0};if(!broad_range(&p,l,&r)||!(q=broad_take(p,unit[l],l)))return false;
+    p=broad_space(q);
+    if(l==6&&(q=broad_take(p,"में होना चाहिए|होने चाहिए",l)))p=broad_space(q);
+    char marker[4]={0};
+    if((q=broad_sentence_end(p))){
+        if(broad_gaps(q,l,marker)){
+            bool ok=range_add(c,OUT_PARAGRAPHS,r.min,r.max);
+            if(ok&&*marker){OutRule rr={OS_ALL,OM_PARA_DIVIDER,0,marker,{1,1,true}};ok=rule_insert(c,&rr,false);}
+            return ok;
+        }
+    }
+    const char*sentence=broad_sentence_end(p);
+    if(sentence){
+        p=sentence;
+        static const char*const article[]={"le|la","el|la","il|la","o|a","","","","the"};
+        if((q=broad_take(p,article[l],l)))p=broad_space(q);
+    }else{
+        if((q=broad_comma(p)))p=q;
+        q=broad_take(p,connectors[l],l);if(!q)return false;p=broad_space(q);
+    }
+    size_t index=0;if(!broad_ordinal(&p,l,&index)||!(q=broad_take(p,unit[l],l)))return false;p=broad_space(q);
+    if(l!=6){q=broad_take(p,starters[l],l);if(!q)return false;p=broad_space(q);}
+    const char*a=locale_raw_cursor(raw,fold,p);if(!a)return false;
+    char*value=NULL;const char*tail=NULL;if(!lexical_operand(a,true,&value,&tail))return false;
+    char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}p=broad_space(f);
+    if(l==5&&(q=broad_take(p,"这个词|一词|开头",l)))p=broad_space(q);
+    if(l==6&&(q=broad_take(p,"शब्द से शुरू होना चाहिए|शब्द से प्रारंभ होना चाहिए",l)))p=broad_space(q);
+    bool ok=!*p;if(!ok&&(q=broad_sentence_end(p)))ok=broad_gaps(q,l,marker);
+    if(ok&&r.max<index)r.min=index;
+    if(ok){OutRule rr={OS_ALL,OM_PARA_START,(int)index,value,{1,1,true}};ok=rule_insert(c,&rr,false)&&range_add(c,OUT_PARAGRAPHS,r.min<index?index:r.min,r.max);}
+    free(f);free(value);return ok;
+}
+static bool broad_postscript(OutContract*c,const char*raw,const char*fold,const char*body,size_t l,bool owned,bool neg){
+    if(l!=7||!owned||neg)return false;
+    const char*p=broad_take(body,"contain|include|have",l);if(!p)return false;
+    const char*q=broad_take(p,"a postscript marker|a postscript",l);if(!q)return false;
+    p=broad_space(q);if((q=broad_comma(p)))p=q;
+    if((q=broad_take(p,"specifically the phrase|starting with|with the marker",l)))p=broad_space(q);else return false;
+    const char*a=locale_raw_cursor(raw,fold,p);char*value=NULL;const char*tail=NULL;
+    if(!a||!extract_literal(a,&value,&tail)||!value||!*value||strlen(value)>64){free(value);return false;}
+    char*f=chat_uc_map(tail,strlen(tail),UC_TO_FOLD);if(!f){free(value);return false;}p=broad_space(f);
+    if((q=broad_comma(p)))p=q;
+    bool ok=!*p||chat_equal(p,"which indicates additional information or a final thought")||chat_equal(p,"which indicates additional information")||chat_equal(p,"which marks additional information");
+    if(ok){OutRule rr={OS_ALL,OM_POSTSCRIPT,0,value,{1,1,true}};ok=rule_insert(c,&rr,false);}
+    free(f);free(value);return ok;
+}
+static bool broad_capital_count(OutContract*c,const char*fold,size_t l){
+    const char*s=fold,*q=NULL;
+    if(l==7){
+        q=broad_take(s,"in your response|in your answer",l);if(!q)return false;s=broad_space(q);
+        if((q=broad_comma(s)))s=q;
+        q=broad_take(s,"words in all capital letters should have|words in all capital letters should appear|words in uppercase should occur|uppercase words should appear|uppercase words should occur",l);
+    }else if(l==4){
+        q=broad_take(s,"в вашем ответе слова",l);if(!q)return false;s=broad_space(q);
+        if((q=broad_comma(s)))s=q;
+        q=broad_take(s,"написанные прописными буквами",l);if(!q)return false;s=broad_space(q);
+        if((q=broad_comma(s)))s=q;
+        q=broad_take(s,"должны встречаться",l);
+    }
+    if(!q)return false;
+    s=broad_space(q);OutRange r={0};if(!broad_range(&s,l,&r))return false;
+    q=broad_take(s,broad_lex[l].freq,l);return q&&!*broad_space(q)&&range_add(c,OUT_UPPER_WORDS,r.min,r.max);
+}
+
+static bool broad_output_control(OutContract*c,const char*raw){
+    if(!raw||strlen(raw)>CHAT_QUERY_MAX||find(raw,"\r")||find(raw,"\n"))return false;
+    char*fold=chat_uc_map(raw,strlen(raw),UC_TO_FOLD);if(!fold)return false;
+    bool ok=false;
+    for(size_t l=0;l<sizeof broad_lex/sizeof *broad_lex&&!ok;l++){
+        bool owned=false,neg=false;const char*body=broad_body(fold,l,&owned,&neg);OutContract tmp={0};
+        ok=broad_lexical(&tmp,raw,fold,body,l,owned,neg)||broad_sections(&tmp,raw,fold,body,l,owned,neg)||broad_layout(&tmp,body,l,owned,neg)||broad_case(&tmp,fold,body,l,owned,neg)||broad_boundary(&tmp,raw,fold,body,l,owned,neg)||broad_title(&tmp,body,l,owned,neg)||broad_paragraphs(&tmp,raw,fold,body,l,owned,neg)||broad_postscript(&tmp,raw,fold,body,l,owned,neg)||broad_capital_count(&tmp,fold,l);
+        if(ok)ok=contract_merge(c,&tmp);
+        contract_free(&tmp);
+    }
+    free(fold);return ok;
+}
+
 static bool localized_clause(OutContract *c,const char *raw){
     typedef struct {const char *lead,*exact,*min,*max,*less,*more;const char *unit[5];} LocaleCount;
     static const LocaleCount counts[]={
@@ -1209,7 +1717,7 @@ static bool localized_clause(OutContract *c,const char *raw){
     clean(fold);size_t len=strlen(fold);
     if(len>=3&&!strcmp(fold+len-3,"।"))fold[len-3]=0;
     char *layout_raw=chat_trim(raw);if(!layout_raw){free(fold);return false;}clean(layout_raw);
-    bool ok=title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
+    bool ok=broad_output_control(c,layout_raw)||title_wrapper_control(c,fold)||flex_title_control(c,fold)||count_illustration(c,fold)||locale_comma_control(c,fold)||numbered_section_control(c,layout_raw,fold)||locale_layout_control(c,layout_raw,fold)||localized_literal_placement(c,layout_raw,fold)||quotation_control_folded(c,fold)||multilingual_boundary(c,raw)||localized_cardinality(c,fold)||locale_output_count(c,fold)||flex_output_count(c,fold);
     free(layout_raw);
     for(size_t j=0;j<sizeof counts/sizeof *counts&&!ok;j++){
         const LocaleCount *l=&counts[j];if(!at(fold,l->lead))continue;
@@ -1383,12 +1891,16 @@ static size_t control_separator(const char *p){
     if(*p=='\n'||*p==';')return 1;
     return 0;
 }
+static bool boundary_terminal_clause(const char*raw);
 static bool clauses_impl(OutContract *c,const char *raw,unsigned depth,unsigned *budget){
     if(depth>12||!*budget||strlen(raw)>CHAT_TEXT_MAX)return false;
     --*budget;
+    /* Prefer a fully parsed conjunction over a permissive single-clause
+     * adapter, which may recognize a terminal boundary but not an earlier
+     * independent count. Preserve a valid single parse when no complete
+     * compound decomposition exists (e.g. literal lists or ranges). */
+    OutContract single={0};bool lone=parse_clause(&single,raw);
     OutContract temp={0};
-    if(parse_clause(&temp,raw)){bool ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
-    contract_free(&temp);
     const char *quote=NULL;
     for(const char *p=raw;*p&&*budget;){
         if(quote){if(at(p,quote)){p+=strlen(quote);quote=NULL;}else if(*p=='\\'&&p[1])p+=2;else p++;continue;}
@@ -1396,13 +1908,13 @@ static bool clauses_impl(OutContract *c,const char *raw,unsigned depth,unsigned 
         size_t n=control_separator(p);
         if(n&&p>raw&&p[n]){
             char *left=chat_slice(raw,(size_t)(p-raw));
-            bool ok=left&&clauses_impl(&temp,left,depth+1,budget)&&clauses_impl(&temp,p+n,depth+1,budget);free(left);
-            if(ok){ok=contract_merge(c,&temp);contract_free(&temp);return ok;}
+            bool ok=left&&clauses_impl(&temp,left,depth+1,budget)&&((temp.suffix&&boundary_terminal_clause(p+n))||clauses_impl(&temp,p+n,depth+1,budget));free(left);
+            if(ok){ok=contract_merge(c,&temp);contract_free(&temp);contract_free(&single);return ok;}
             contract_free(&temp);
         }
         p++;
     }
-    return false;
+    bool ok=lone&&contract_merge(c,&single);contract_free(&single);return ok;
 }
 static bool clauses(OutContract *c,const char *raw,unsigned depth){
     unsigned budget=256;return clauses_impl(c,raw,depth,&budget);
@@ -1419,7 +1931,28 @@ bool contract_controls(const char *input,OutContract *c){
 static bool reset_surface(const char *s){
     return chat_equal(s,"plain text")||chat_equal(s,"as plain text")||chat_equal(s,"in plain text")||chat_equal(s,"without formatting")||chat_equal(s,"書式なし")||chat_equal(s,"プレーンテキスト");
 }
+/* One outer quotation envelope is tolerated for actual response-control
+ * speech, but an arbitrary quoted string is not an instruction. */
+static bool previous_contract_impl(const char *input,OutContract *c,bool envelope);
 static bool previous_contract(const char *input,OutContract *c){
+    return previous_contract_impl(input,c,true);
+}
+static bool previous_contract_impl(const char *input,OutContract *c,bool envelope){
+    if(envelope){
+        char *trimmed=chat_trim(input);
+        if(!trimmed)return false;
+        size_t len=strlen(trimmed);
+        const char*close=NULL;size_t width=control_quote(trimmed,trimmed,&close);
+        if(width&&len>width+strlen(close)&&end(trimmed,close)){
+            char*inner=chat_slice(trimmed+width,len-width-strlen(close));
+            OutContract trial={0};trial.english=c->english;
+            bool ok=inner&&previous_contract_impl(inner,&trial,false)&&trial.handled&&trial.owner==1&&contract_predicates(&trial);
+            free(inner);free(trimmed);
+            if(ok){*c=trial;return true;}
+            contract_free(&trial);
+        }else free(trimmed);
+    }
+
     const char *a=input;if(at(a,"please "))a+=7;
     if(at(a,"now "))a+=4;
     bool additive=false;
@@ -1461,7 +1994,13 @@ static bool previous_contract(const char *input,OutContract *c){
         local_owner=locale_take(p,locale_counts[i].owner)||locale_take(p,locale_layouts[i].exist)||
             locale_take(p,locale_layouts[i].para)||locale_take(p,locale_layouts[i].highlight)||locale_take(p,locale_layouts[i].divider_subject);
     }free(fold);}
-    if((local_owner&&clauses(&localized,a,0))||json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
+    if(!local_owner){char*f=chat_uc_map(a,strlen(a),UC_TO_FOLD);if(f){
+        for(size_t l=0;l<sizeof broad_lex/sizeof *broad_lex&&!local_owner;l++){
+            bool negative=false,owned=false;(void)broad_body(f,l,&owned,&negative);local_owner=owned;
+        }
+        free(f);
+    }}
+    if((local_owner&&clauses(&localized,a,0))||broad_output_control(&localized,a)||json_control(&localized,a)||localized_clause(&localized,a)||response_boundary(&localized,a)){
         localized.english=c->english;localized.owner=1;localized.deictic=true;localized.status_owner=true;localized.additive=additive;*c=localized;return true;
     }
     contract_free(&localized);
@@ -1730,7 +2269,7 @@ static bool suffix_control_impl(OutContract *c,char *s,unsigned depth){
                    demonstrably textual output owner. */
                 if(lexical_adjunct&&tmp.rule_count&&!lexical_output_owner(s,p,relative)){contract_free(&tmp);p++;continue;}
                 bool ok=contract_merge(c,&tmp);contract_free(&tmp);if(!ok)return false;
-                *p=0;clean(s);return true;
+                *p=0;clean(s);return suffix_control_impl(c,s,depth+1);
             }
             contract_free(&tmp);
         }
