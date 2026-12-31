@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_ja_transform.h"
 /* Render only adopted values or explicitly competing values. Formatting is
  * independent of the knowledge provider and cannot establish a recognition. */
 static const char *tr(bool en,const char *ja,const char *eng){return en?eng:ja;}
@@ -51,7 +52,7 @@ bool sem_render(ChatBuf *b,const Knowledge *k,const SemPlan *p,const MdDecisionR
             else if(it->kind==MD_DECISION_CONFIRMED)cb_fmt(b,"%sの%sは、",s,r);
             else cb_fmt(b,"%sの%s: ",s,r);
             cb_add(b,v);
-            if(!p->english&&it->kind==MD_DECISION_CONFIRMED&&f->op==SEM_LOOKUP&&p->style==SEM_PROSE&&p->count==1&&!chat_equal(f->relation,"定義")&&!chat_contains(v,"。")&&!chat_contains(v,"\n"))cb_add(b,"です。");
+            if(!p->english&&it->kind==MD_DECISION_CONFIRMED&&f->op==SEM_LOOKUP&&p->style==SEM_PROSE&&p->count==1&&!chat_equal(f->relation,"定義"))cb_add(b,ja_surface_end(f->relation,v));
             if(*o)cb_fmt(b,tr(p->english,"\n根拠: %s","\nEvidence: %s"),o);
         }free(v);free(o);
     }

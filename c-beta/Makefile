@@ -12,6 +12,9 @@ CHAT += build/chat_hds_valency_attachment.o build/chat_hds_valency_evaluation.o 
 CHAT += build/chat_score_author.o build/chat_score_reading.o
 CHAT += build/chat_ja_quant_parse.o build/chat_ja_quant_measure.o build/chat_ja_quant_set.o build/chat_ja_quant_time.o build/chat_ja_read_scope.o build/chat_ja_read_lexical.o build/chat_ja_read_event.o build/chat_ja_read_nominal.o build/chat_ja_read_existential.o build/chat_ja_read_project.o build/chat_ja_read_route.o
 CHAT += build/chat_ja_instruction.o build/chat_ja_instruction_count.o build/chat_ja_instruction_literal.o build/chat_ja_artifact_schema.o build/chat_ja_artifact_parse.o build/chat_ja_artifact_render.o
+CHAT += build/chat_ja_knowledge.o build/chat_ja_knowledge_parse.o build/chat_ja_knowledge_matrix.o build/chat_ja_knowledge_render.o build/chat_ja_knowledge_hierarchy.o build/chat_ja_knowledge_select.o
+CHAT += build/chat_ja_transform.o build/chat_ja_transform_parse.o build/chat_ja_transform_classify.o build/chat_ja_transform_records.o build/chat_ja_surface.o
+CHAT += build/chat_ja_graph_logic.o build/chat_ja_graph_parse.o build/chat_ja_graph_relations.o build/chat_ja_graph_route.o build/chat_ja_graph_space.o build/chat_ja_discourse_compound.o build/chat_ja_discourse_condition.o build/chat_ja_discourse_core.o build/chat_ja_discourse_graph.o build/chat_ja_discourse_projection.o build/chat_ja_discourse_quote.o build/chat_ja_discourse_reference.o build/chat_ja_formula.o build/chat_ja_formula_engineering.o build/chat_ja_formula_parse.o build/chat_ja_formula_physics.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
@@ -36,6 +39,11 @@ build/chat_growth_reciprocal.o build/chat_growth_pair_source.o build/chat_growth
 
 build/chat_contract.o build/chat_ja_instruction.o build/chat_ja_instruction_count.o build/chat_ja_instruction_literal.o: src/chat_ja_instruction.h
 build/chat_ja_artifact_schema.o build/chat_ja_artifact_parse.o build/chat_ja_artifact_render.o: src/chat_ja_artifact.h
+build/chat_ja_knowledge.o build/chat_ja_knowledge_parse.o build/chat_ja_knowledge_matrix.o build/chat_ja_knowledge_render.o build/chat_ja_knowledge_hierarchy.o build/chat_ja_knowledge_select.o build/chat_runtime.o: src/chat_ja_knowledge.h
+build/chat_ja_transform.o build/chat_ja_transform_parse.o build/chat_ja_transform_classify.o build/chat_ja_transform_records.o build/chat_ja_surface.o build/chat_runtime.o build/chat_surface.o: src/chat_ja_transform.h
+build/chat_ja_graph_logic.o build/chat_ja_graph_parse.o build/chat_ja_graph_relations.o build/chat_ja_graph_route.o build/chat_ja_graph_space.o build/chat_runtime.o: src/chat_ja_graph.h
+build/chat_ja_discourse_compound.o build/chat_ja_discourse_condition.o build/chat_ja_discourse_core.o build/chat_ja_discourse_graph.o build/chat_ja_discourse_projection.o build/chat_ja_discourse_quote.o build/chat_ja_discourse_reference.o build/chat_runtime.o: src/chat_ja_discourse_private.h
+build/chat_ja_formula.o build/chat_ja_formula_engineering.o build/chat_ja_formula_parse.o build/chat_ja_formula_physics.o build/chat_runtime.o: src/chat_ja_formula.h
 
 build/chat_ja_quant_parse.o build/chat_ja_quant_measure.o build/chat_ja_quant_set.o build/chat_ja_quant_time.o build/chat_ja_read_route.o: src/chat_ja_quant.h
 build/chat_ja_read_scope.o build/chat_ja_read_lexical.o build/chat_ja_read_event.o build/chat_ja_read_nominal.o build/chat_ja_read_existential.o build/chat_ja_read_project.o build/chat_ja_read_route.o: src/chat_ja_read_private.h
@@ -470,13 +478,19 @@ clean:
 	rm -rf build
 
 # 日本語基底能力の独立試験。
-build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test: build/%: tests/%.c build/libminidora-chat.a build/libminidora-decision.a
+build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test: build/%: tests/%.c build/libminidora-chat.a build/libminidora-decision.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
 test: test-ja-capabilities
 .PHONY: test-ja-capabilities
-test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test
+test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test
 	./build/ja_instruction_test
 	./build/ja_artifact_test
 	./build/ja_quant_test
 	./build/ja_read_coordinates_test
 	./build/ja_knowledge_expansion_test
+	./build/ja_knowledge_composition_test
+	./build/ja_transform_test
+	./build/ja_graph_test
+	./build/ja_discourse_test
+	./build/ja_formula_test
+	./build/ja_knowledge_mass_test

@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include "chat_ja_artifact.h"
+#include "chat_ja_knowledge.h"
+#include "chat_ja_transform.h"
+#include "chat_ja_formula.h"
+#include "chat_ja_graph.h"
+#include "chat_ja_discourse_private.h"
 #include "chat_exp_repair.h"
 #include "chat_hds_meaning.h"
 #include "chat_hds_valency.h"
@@ -1723,7 +1728,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(!*b){q+=temporal[i].skip;break;}
         }
     }
-    Evidence shared={0};bool shared_polar=false,shared_conflict=false;
+    Evidence shared={0};bool shared_polar=false,shared_conflict=false;bool ja_rebind=false;
     bool ok=true;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
@@ -1760,10 +1765,39 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(!index->hard_limited)ok=reading_ja_numeric_project(&c->knowledge,doc->text,index,question,e,&polar);
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
     }
-    if(ok&&!en&&!index->hard_limited&&reading_ja_coordinates_scope(&c->knowledge,question)){
-        bool recognized=false,contrary=false;
-        ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,e,&polar,&recognized,&contrary);
-        if(ok&&(e->n||contrary)){typed_read=e->n>0;unbound_projection=true;rd.conflict=contrary;q=question;goto reading_adopt;}
+    if(ok&&!en){
+        /* Only an explicit operation owns an unanswered coordinate.
+         * For overlapping owners both must establish a consistent value.
+         * Independent projection may supplement but never invent proof. */
+        bool gs=reading_ja_graph_scope(question),ds=reading_ja_discourse_scope(&c->knowledge,question);
+        if(gs||ds){
+            Evidence graph={0},discourse={0};bool gp=false,dp=false,recognized=false,contrary=false;
+            if(!index->hard_limited){
+                if(gs)ok=reading_ja_graph_coordinates(&c->knowledge,doc->text,index,question,&graph,&gp);
+                if(ok&&ds)ok=reading_ja_discourse_status(&c->knowledge,doc->text,index,question,&discourse,&dp,&recognized,&contrary);
+            }
+            bool agree=!gs||!ds||(graph.n==1&&discourse.n==1&&gp==dp&&chat_equal(graph.e[0].value,discourse.e[0].value));
+            if(ok&&!contrary&&agree){
+                if(ds&&discourse.n==1){*e=discourse;discourse=(Evidence){0};polar=dp;ja_rebind=true;}
+                else if(gs&&graph.n==1){*e=graph;graph=(Evidence){0};polar=gp;}
+            }
+            rd.conflict=contrary||(graph.n&&discourse.n&&!agree);
+            evidence_free(&graph);evidence_free(&discourse);
+            typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
+        }
+        if(!index->hard_limited){
+            Evidence base={0},discourse={0};bool bp=false,dp=false,br=false,dr=false,bc=false,dc=false;
+            if(reading_ja_coordinates_scope(&c->knowledge,question))ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,&base,&bp,&br,&bc);
+            if(ok)ok=reading_ja_discourse_status(&c->knowledge,doc->text,index,question,&discourse,&dp,&dr,&dc);
+            bool agree=!base.n||!discourse.n||(base.n==1&&discourse.n==1&&bp==dp&&chat_equal(base.e[0].value,discourse.e[0].value));
+            bool conflict=bc||dc||!agree;
+            if(ok&&!conflict){
+                if(base.n==1){*e=base;base=(Evidence){0};polar=bp;ja_rebind=true;}
+                else if(discourse.n==1){*e=discourse;discourse=(Evidence){0};polar=dp;ja_rebind=true;}
+            }
+            evidence_free(&base);evidence_free(&discourse);
+            if(ok&&(e->n||conflict)){typed_read=e->n>0;unbound_projection=true;rd.conflict=conflict;q=question;goto reading_adopt;}
+        }
     }
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
@@ -2143,6 +2177,12 @@ reading_decide:
             rd.blocked=false;free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
         }
     }
+    if(ok&&!en&&!e->n&&!rd.conflict&&!identity_stop&&!index->hard_limited){
+        bool projected_polar=false;
+        ok=reading_ja_graph_coordinates(&c->knowledge,doc->text,index,question,e,&projected_polar);
+        if(ok&&e->n){typed_read=true;polar=projected_polar;use_event=false;unbound_projection=true;rd.blocked=false;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};}
+    }
     if(ok&&!en&&!e->n&&!rd.conflict&&!rd.blocked){
         ok=reading_document_overview(&c->knowledge,doc->text,question,e);
         if(ok&&e->n){
@@ -2239,7 +2279,7 @@ reading_done:
        値でも元の事象との対応が未観測なら、独立の原文照合を要求。 */
     if(ok&&record)ok=hm_reading_commit(index,reply->text,reply->resolved);
     if(ok&&record)ok=reading_recent(&c->knowledge,index,doc->text,q,
-        reply->resolved&&!unbound_projection?reply->text:NULL);
+        reply->resolved&&(!unbound_projection||ja_rebind)?reply->text:NULL);
     if(!ok||!reply->resolved||unbound_projection){DocCursor blocked={0};blocked.ambiguous=true;doc_graph_cursor_commit(index->graph,&blocked);}
     else if(!committed_cursor)doc_graph_cursor_commit(index->graph,NULL);
     if(ok&&reply->resolved&&!recorded)ok=reading_record_results(index,&c->pending_result);
@@ -2257,7 +2297,7 @@ bool reading_scope_continuation(const Knowledge*,const char*,const ReadIndex*,co
 static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *body=NULL,*question=NULL;bool fresh=false;
     if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
+    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
     if(!*handled){c->legacy_reading_active=false;if(!reading_scope_acknowledgment(input))c->reading_active=false;return true;}
     if(!fresh){question=chat_trim(input);if(!question)return false;}
     ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
@@ -2275,7 +2315,13 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,&candidate,&p,&recognized,&ja_legacy_conflict);
         evidence_free(&candidate);
     }
-    if(ok&&use_legacy&&!ja_legacy_conflict&&!reading_ja_numeric_scope(question)&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
+    if(ok&&use_legacy&&!chat_is_english(question)&&!index->hard_limited){
+        Evidence candidate={0};bool p=false,recognized=false,contrary=false;
+        ok=reading_ja_discourse_status(&c->knowledge,doc->text,index,question,&candidate,&p,&recognized,&contrary);
+        if(contrary)ja_legacy_conflict=true;
+        evidence_free(&candidate);
+    }
+    if(ok&&use_legacy&&!ja_legacy_conflict&&!reading_ja_graph_scope(question)&&!reading_ja_discourse_scope(&c->knowledge,question)&&!reading_ja_numeric_scope(question)&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
         /* Even compatibility-preserved results pass the shared meaning
            observation and proof operation. Never change a known accepted
            result merely because a new parser has a different hypothesis.
@@ -2961,8 +3007,72 @@ static bool score_author_turn(MdChat*c,const char*input,MdChatReply*reply,bool*h
     }
     free(candidate);free(proof);return ok;
 }
+static bool ja_knowledge_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    JaKAnswer a={0};*handled=false;
+    if(!ja_knowledge_construct(&c->knowledge,input,&a))return false;
+    if(!a.recognized){ja_knowledge_answer_free(&a);return true;}
+    *handled=true;Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=coordinate(&w,"利用者要求","日本語の登録知識構成");
+    bool ok=e!=NULL;
+    if(ok&&a.complete)ok=document_evidence(e,input,a.proof,a.text,ticket);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=a.complete&&document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=a.text;a.text=NULL;}
+        else reply->text=chat_dup("指定された対象・関係・登録値のいずれかが不足、競合、または範囲外です。確定できる根拠が揃わないため、結論を保留します。");
+        ok=reply->text!=NULL;
+        if(ok&&reply->resolved){
+            c->pending_result.complete=true;
+            ok=result_add(&c->pending_result,RESULT_ANALYSIS,"登録知識","日本語構成",reply->text,"明示登録事実の座標照合",false);
+        }
+        if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,input,reply->text);}
+    }
+    ja_knowledge_answer_free(&a);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
+static bool ja_formula_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    JfAnswer a={0};*handled=false;if(!ja_formula_construct(input,&a))return false;
+    if(!a.recognized){ja_formula_free(&a);return true;}
+    *handled=true;Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=coordinate(&w,"利用者要求","日本語物理量・公式の計算");
+    bool ok=e!=NULL;
+    if(ok&&a.complete)ok=document_evidence(e,input,a.proof,a.text,ticket);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=a.complete&&document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=a.text;a.text=NULL;c->pending_result.complete=true;
+            ok=result_add(&c->pending_result,RESULT_CALC,"公式計算","計算値",a.value,a.proof,true);}
+        else reply->text=chat_dup("公式の対象・単位・入力条件が不足または不適合です。値を確定できません。");
+        ok=ok&&reply->text!=NULL;
+        if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,input,reply->text);}
+    }
+    ja_formula_free(&a);work_free(&w);md_decision_result_free(&d);if(!ok)md_chat_reply_free(reply);return ok;
+}
+static bool ja_transform_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    JtAnswer a={0};*handled=false;
+    if(!ja_transform_construct(input,&a))return false;
+    if(!a.recognized){ja_transform_free(&a);return true;}
+    *handled=true;Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence *e=coordinate(&w,"利用者要求","日本語原文の構造変換");
+    bool ok=e!=NULL;
+    if(ok&&a.complete)ok=document_evidence(e,input,a.proof,a.text,ticket);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=a.complete&&document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=a.text;a.text=NULL;c->document_candidate=true;c->pending_form_document=true;}
+        else reply->text=chat_dup("原文または区切りの範囲を一意に確定できません。原文を補ってから再実行してください。");
+        ok=reply->text!=NULL;
+        if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,input,reply->text);}
+    }
+    ja_transform_free(&a);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
+    bool ja_transformed=false;if(!ja_transform_turn(c,original,reply,&ja_transformed))return false;if(ja_transformed)return true;
+    bool ja_calculated=false;if(!ja_formula_turn(c,input,reply,&ja_calculated))return false;if(ja_calculated)return true;
     if(format->owner){
         c->reading_active=c->legacy_reading_active=false;
         if(format->owner==1){c->conversation_used=true;c->events.used=true;}
@@ -2984,9 +3094,25 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     /* An active passage owns a subsequent explicit question until a
        new task/reference takes ownership. Do not let a generic writer
        or knowledge lookup intercept a source-bound question. */
-    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
+    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
         bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     }
+    bool ja_known=false;if(!ja_knowledge_turn(c,input,reply,&ja_known))return false;if(ja_known)return true;
+    /* A complete registered Japanese fact question is an atomic semantic
+       coordinate even when its entity contains a number, hyphen or words
+       such as "comparison". Session facts still retain normal priority. */
+    SemPlan exact={0};
+    if(!ja_exact_fact_plan(&c->knowledge,input,&exact))return false;
+    if(exact.handled&&!current_request(input)){
+        PassageTask session={0};SemPlan session_plan={0};
+        bool ok=sessionfact_plan(&c->knowledge,&c->meaning,&c->focus,input,&session,&session_plan);
+        if(ok)ok=semantic_turn(c,session.handled?&session_plan:&exact,input,reply,session.handled?&session:NULL,true);
+        sem_plan_free(&session_plan);passage_free(&session);sem_plan_free(&exact);
+        if(ok)c->reading_active=c->legacy_reading_active=false;
+        return ok;
+    }
+    sem_plan_free(&exact);
+
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=c->legacy_reading_active=false;return true;}
     bool composed=false;if(!content_turn(c,input,format,reply,&composed))return false;if(composed){c->reading_active=c->legacy_reading_active=false;*validated=format->handled;return true;}
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections){c->reading_active=c->legacy_reading_active=false;return true;}

@@ -29,6 +29,9 @@ target_sources(minidora-chat-lib PRIVATE src/chat_hds_valency_protection.c
 target_sources(minidora-chat-lib PRIVATE src/chat_score_author.c src/chat_score_reading.c)
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_quant_parse.c src/chat_ja_quant_measure.c src/chat_ja_quant_set.c src/chat_ja_quant_time.c src/chat_ja_read_scope.c src/chat_ja_read_lexical.c src/chat_ja_read_event.c src/chat_ja_read_nominal.c src/chat_ja_read_existential.c src/chat_ja_read_project.c src/chat_ja_read_route.c)
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_instruction.c src/chat_ja_instruction_count.c src/chat_ja_instruction_literal.c src/chat_ja_artifact_schema.c src/chat_ja_artifact_parse.c src/chat_ja_artifact_render.c)
+target_sources(minidora-chat-lib PRIVATE src/chat_ja_knowledge.c src/chat_ja_knowledge_parse.c src/chat_ja_knowledge_matrix.c src/chat_ja_knowledge_render.c src/chat_ja_knowledge_hierarchy.c src/chat_ja_knowledge_select.c)
+target_sources(minidora-chat-lib PRIVATE src/chat_ja_transform.c src/chat_ja_transform_parse.c src/chat_ja_transform_classify.c src/chat_ja_transform_records.c src/chat_ja_surface.c)
+target_sources(minidora-chat-lib PRIVATE src/chat_ja_graph_logic.c src/chat_ja_graph_parse.c src/chat_ja_graph_relations.c src/chat_ja_graph_route.c src/chat_ja_graph_space.c src/chat_ja_discourse_compound.c src/chat_ja_discourse_condition.c src/chat_ja_discourse_core.c src/chat_ja_discourse_graph.c src/chat_ja_discourse_projection.c src/chat_ja_discourse_quote.c src/chat_ja_discourse_reference.c src/chat_ja_formula.c src/chat_ja_formula_engineering.c src/chat_ja_formula_parse.c src/chat_ja_formula_physics.c)
 target_link_libraries(minidora-chat-lib PUBLIC minidora-decision)
 if(NOT MSVC)
   target_link_libraries(minidora-chat-lib PUBLIC m)
@@ -86,7 +89,7 @@ foreach(t IN ITEMS c24_catalog_test c23_source_coordinate_test c23_document_mean
   set_tests_properties(${t} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endforeach()
 
-foreach(t IN ITEMS growth_numeric_test valency_growth_test growth_semantic_test growth_context_test score_author_test score_reading_test score_contract_realize_test score_contract_parse_test ja_instruction_test ja_artifact_test ja_quant_test ja_read_coordinates_test ja_knowledge_expansion_test)
+foreach(t IN ITEMS growth_numeric_test valency_growth_test growth_semantic_test growth_context_test score_author_test score_reading_test score_contract_realize_test score_contract_parse_test ja_instruction_test ja_artifact_test ja_quant_test ja_read_coordinates_test ja_knowledge_expansion_test ja_knowledge_composition_test ja_transform_test ja_graph_test ja_discourse_test ja_formula_test ja_knowledge_mass_test)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE minidora-chat-lib)
   add_test(NAME ${t} COMMAND ${t})

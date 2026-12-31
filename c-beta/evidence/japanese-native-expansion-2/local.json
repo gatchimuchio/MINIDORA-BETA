@@ -1,0 +1,88 @@
+{
+  "base_revision": "eb26dad9ff48f1ffa6ed981d0c55ea60590a61c7",
+  "client_date_jst": "2027-01-01",
+  "construction": {
+    "new_c_modules": 27,
+    "new_c_source_lines": 3320,
+    "new_programs": 6,
+    "typed_formulas": 37,
+    "knowledge_facts_added": 3070,
+    "knowledge_aliases_added": 651,
+    "knowledge_facts_total": 6700,
+    "knowledge_aliases_total": 3668,
+    "new_subject_concepts": 620,
+    "existing_fact_rows_retained": 3630,
+    "existing_alias_rows_retained": 3017,
+    "existing_axis_overlap": 0,
+    "duplicate_new_axis_count": 0
+  },
+  "verification": {
+    "build": "C17 -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror; WEB=0",
+    "method": "Rebuilt all ordinary Makefile test targets and executed the exact 176 test programs independently with bounded parallel workers from c-beta working directory. The first pass had a regression on Japanese relative-clause nonpast before an observed past event; corrected the relative anchor matching, retained all old tests, added an independent case, and reran all 176 programs on final implementation.",
+    "programs_passed": 176,
+    "programs_total": 176,
+    "dialogue_turns_passed": 2279,
+    "dialogue_turns_total": 2279,
+    "new_assertions_passed": 4556,
+    "new_assertions_total": 4556,
+    "assertions_by_suite": {
+      "knowledge_mass": {
+        "passed": 3694,
+        "total": 3694
+      },
+      "knowledge_composition": {
+        "passed": 105,
+        "total": 105
+      },
+      "source_transform": {
+        "passed": 92,
+        "total": 92
+      },
+      "formula": {
+        "passed": 104,
+        "total": 104
+      },
+      "graph": {
+        "passed": 217,
+        "total": 217
+      },
+      "graph_ordinary": {
+        "passed": 13,
+        "total": 13
+      },
+      "discourse": {
+        "passed": 319,
+        "total": 319
+      },
+      "discourse_ordinary": {
+        "passed": 12,
+        "total": 12
+      }
+    },
+    "graph_sanitizer": "independent ASan+UBSan 217/217; leak detector unavailable in environment",
+    "first_pass_regression": "森田が木板を削る前に何が起きた？ (relative nonpast anchor); repaired generally in discourse projection; original 2279 dialogue tests retained unchanged",
+    "native_cmake": "not separately executed locally; registered tests in CMake and Makefile",
+    "official_benchmark": "not measured for this revision; no wait for score"
+  },
+  "boundaries": {
+    "decision_core_changed": false,
+    "frozen_versions_changed": false,
+    "official_datasets_or_scorers_changed": false,
+    "existing_regression_tests_changed": false,
+    "whole_free_natural_language_established": false,
+    "live_web_run_tested_locally": false,
+    "limitations": [
+      "Finite explicit Japanese operation grammars, not unrestricted natural-language understanding.",
+      "Graph scope and discourse scope use bounded evidence and stop on ambiguity.",
+      "Comparison and selection describe registered records, not verified world truth. Knowledge tests establish storage, exact ownership and ordinary retrieval, not independent empirical verification of every fact.",
+      "The formula catalogue assumes its stated conditions; nonnegative, dimension-bound single-unknown cases, finite decimal input and approximate floating-point numerical evaluation, not an equipment-safety verdict.",
+      "Japanese surface endings improved for explicit common cases, not full morphological generation."
+    ]
+  },
+  "log_sha256": {
+    "minidora-ja-all-tests.log": "459a02c77e15173dd587b37ed3c2ff0ed7c26491bdc254b0e1117b40ecb18a3d",
+    "minidora-ja-final-compile.log": "a9fa2171227cd8ac5af288fefe5d671c591bb7474352da806489624ad2990cbb",
+    "minidora-ja-final-tests.log": "78b58d8357d86d6d25a05dca2cb5cc5d7a4cf9811b911844c7964b7dfc1359bb",
+    "ja-chat-final.log": "4a6854e6de158cdf5b95f5a74453e066f6769aaae694c951a1fed90e6a491834"
+  }
+}

@@ -5,6 +5,13 @@ requirements audit, not a score-driven roadmap. It supersedes an ad hoc
 practice of selecting isolated additions from benchmark failures, without
 changing the owner's original requirements or the freeze boundary.
 
+## 日本語基底能力の第2段増設（2027-01-01 JST）
+
+27個の新規C能力モジュールを通常入口へ結線し、複文・条件・引用・照応、有限の関係/論理グラフ、日本語登録知識構成、原文構造変換、37種類の寸法付き公式を拡張。
+日本語正準知識3,070事実および651語彙を追加。前版の事実・判断コア・凍結版・公式ベンチマークデータと採点器は保持。
+全域自然文能力や公式得点を完了とみなさない。測定待ちにせず次の能力の施工が可能。BETA_COMPLETE=false。
+[証拠](evidence/japanese-native-expansion-2/local.json)。
+
 ## 日本語基底能力の拡充
 
 日本語原文の格・属性・存在読解、数量・集合・時間演算、日本語出力制約、実用文書の意味座標束縛、日本語正準一般知識を独立に増設。
