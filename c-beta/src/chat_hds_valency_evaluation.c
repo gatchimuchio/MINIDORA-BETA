@@ -106,5 +106,12 @@ static const HmValencyRule rules[] = {
     HV3("統一・基準","standardise","standardised","standardises","standardised","against","what","what"),
     HV3("分類・区分","allocate","allocated","allocates","allocated","into","what","what"),
     HV3("分割・区分","split","split","splits","split","into","what","what"),
+    HV3("選別・基準","filter","filtered","filters","filtered","by","what","what"),
+    HV3("抽出・基準","select","selected","selects","selected","by","what","what"),
+    HV3("分類・区分","categorize","categorized","categorizes","categorized","into","what","what"),
+    HV3("識別・基準","identify","identified","identifies","identified","by","what","what"),
+    HV3("特徴付・基準","characterize","characterized","characterizes","characterized","by","what","what"),
+    HV3("検査・対象","inspect","inspected","inspects","inspected","for","what","what"),
+    HV3("審査・基準","review","reviewed","reviews","reviewed","against","what","what"),
 };
 HV_TABLE(evaluation)

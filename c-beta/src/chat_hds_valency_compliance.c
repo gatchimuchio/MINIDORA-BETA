@@ -63,5 +63,13 @@ static const HmValencyRule rules[] = {
     HV3("再適格認定","requalify","requalified","requalifies","requalified","for","what","who"),
     HV3("代表任命","deputize","deputized","deputizes","deputized","as","what","who"),
     HV3("退職処分","retire","retired","retires","retired","from","what","who"),
+    HV3("認定・範囲","approve","approved","approves","approved","as","what","what"),
+    HV3("登録・集合","register","registered","registers","registered","in","what","what"),
+    HV3("所属・除外","suspend","suspended","suspends","suspended","from","what","who"),
+    HV3("参加・制限","restrict","restricted","restricts","restricted","to","what","who"),
+    HV3("許可・用途","permit","permitted","permits","permitted","for","what","what"),
+    HV3("申請提出・窓口","lodge","lodged","lodges","lodged","with","who","what"),
+    HV3("処罰・理由","penalise","penalised","penalises","penalised","for","what","who"),
+    HV3("排除・所属","disenroll","disenrolled","disenrolls","disenrolled","from","what","who"),
 };
 HV_TABLE(compliance)
