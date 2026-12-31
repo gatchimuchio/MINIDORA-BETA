@@ -1,0 +1,58 @@
+{
+  "base_revision": "a87e5d469a34b6620db706cd13ad9df2440e64bb",
+  "build": {
+    "language": "C17",
+    "flags": "-O2 -std=c17 -Wall -Wextra -Wpedantic -Werror",
+    "web": false,
+    "exit": 0,
+    "cmake": "not available locally"
+  },
+  "new_capabilities": {
+    "c_modules": 17,
+    "new_c_source_lines": 2357,
+    "test_programs": 5,
+    "knowledge_facts_added": 1221,
+    "knowledge_aliases_added": 304,
+    "knowledge_total": 3630,
+    "aliases_total": 3017,
+    "practical_document_kinds": 26
+  },
+  "new_assertions": {
+    "instruction": 187,
+    "practical_documents": 325,
+    "quantities_sets_time": 575,
+    "source_coordinates": 242,
+    "source_ordinary_entry": 10,
+    "knowledge": 193,
+    "passed": 1532,
+    "total": 1532
+  },
+  "regression": {
+    "programs_completed": 170,
+    "programs_passed": 170,
+    "dialogue_turns_passed": 2279,
+    "dialogue_turns_total": 2279,
+    "procedure": "make WEB=0 -j4 test reached 55 successful programs before chat-test exposed a stale data-dependent fixture. After updating only its absent-property input from principle to cost (the new knowledge now supplies principle), both chat-test and the expanded knowledge test passed; all 114 remaining original Makefile recipes were executed independently, each with exit 0, on unchanged product files. The original missing-evidence assertion and retained-draft checks were preserved.",
+    "initial_completed": 55,
+    "retry_chat_completed": 1,
+    "remaining_completed": 114,
+    "initial_failure": "The pre-expansion motor/principle fixture expected missing evidence. Motor principle is now registered. The test retains the missing-evidence oracle using cost, which remains unregistered."
+  },
+  "product_boundary": {
+    "decision_core_changed": false,
+    "frozen_versions_changed": false,
+    "official_benchmark_datasets_or_checkers_changed": false,
+    "current_revision_official_benchmarks": "not measured",
+    "whole_unrestricted_japanese_ability_verified": false,
+    "known_limitations": [
+      "Supported Japanese syntax is finite; no general grammar-complete claim.",
+      "Existing factual surface rendering can append です to verb-ending values.",
+      "Live WebRun not exercised in this local build."
+    ]
+  },
+  "log_sha256": {
+    "minidora-full-final.log": "1dfcb6f814d690bdb77cc76b29017e96374c7be5d569c7c4ec0c1e62ef8d3aac",
+    "minidora-delta-regression.log": "763a3d0315c384db880fdb6f821b83170eba340ac4139c51f4aeb3c43c6b44d4",
+    "minidora-tail-regression.log": "b8f8387dbff2742fc7df474cf9ae8d42fe242a276f34279eb925dca01ad88672"
+  }
+}

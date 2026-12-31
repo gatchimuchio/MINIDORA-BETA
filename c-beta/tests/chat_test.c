@@ -1054,7 +1054,10 @@ static void retained_writer_acceptance(void){
     check_sequence(c,"Compare generator and motor covering input and output.",both,10);
     check_sequence(c,"Write an article comparing generator and motor covering input and output in exactly 2 sentences.",both,10);
     check_sequence(c,"Make it exactly 4 sentences.",both,10);
-    check(c,"Also cover principle.","Insufficient evidence",false);
+    /* Principle is now registered for both machines in the Japanese-native
+       knowledge expansion. Keep the missing-evidence/retained-draft
+       regression on a facet still absent for these subjects. */
+    check(c,"Also cover cost.","Insufficient evidence",false);
     check_sequence(c,"Show the draft.",both,10);
     assert(md_chat_turn(c,"Compare generator and generator covering input and output.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;
     assert(md_chat_turn(c,"Compare generator and unknown object covering input and output.",&r)&&!r.resolved);md_chat_reply_free(&r);cases++;

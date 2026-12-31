@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_ja_artifact.h"
 #include "chat_exp_repair.h"
 #include "chat_hds_meaning.h"
 #include "chat_hds_valency.h"
@@ -1690,6 +1691,11 @@ bool reading_growth_route(const Knowledge*,const char*,const ReadIndex*,const ch
 bool reading_score_profile(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_growth_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const char*,Evidence*);
 bool reading_growth_numeric_scope(const Knowledge*,const char*);
+bool reading_ja_numeric_scope(const char*);
+bool reading_ja_numeric_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_coordinates_scope(const Knowledge*,const char*);
+bool reading_ja_coordinates_status(const Knowledge*,const char*,const char*,Evidence*,bool*,bool*,bool*);
+
 bool reading_growth_semantic_scope(const Knowledge*,const char*,const char*);
 bool reading_growth_semantic_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_growth_numeric_project(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
@@ -1747,6 +1753,17 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
            temporal alias. Retain that exact coordinate with its proof. */
         q=question;
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;goto reading_adopt;
+    }
+    /* 日本語で明示された数量・集合・時系列の演算は、個別語彙の
+       抽出へ落とさない。日本語の格・属性読解は直接証拠も確認する。 */
+    if(ok&&!en&&reading_ja_numeric_scope(question)){
+        if(!index->hard_limited)ok=reading_ja_numeric_project(&c->knowledge,doc->text,index,question,e,&polar);
+        typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
+    }
+    if(ok&&!en&&!index->hard_limited&&reading_ja_coordinates_scope(&c->knowledge,question)){
+        bool recognized=false,contrary=false;
+        ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,e,&polar,&recognized,&contrary);
+        if(ok&&(e->n||contrary)){typed_read=e->n>0;unbound_projection=true;rd.conflict=contrary;q=question;goto reading_adopt;}
     }
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
@@ -2240,7 +2257,7 @@ bool reading_scope_continuation(const Knowledge*,const char*,const ReadIndex*,co
 static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *body=NULL,*question=NULL;bool fresh=false;
     if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
+    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
     if(!*handled){c->legacy_reading_active=false;if(!reading_scope_acknowledgment(input))c->reading_active=false;return true;}
     if(!fresh){question=chat_trim(input);if(!question)return false;}
     ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
@@ -2252,7 +2269,13 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     if(ok&&legacy_owned)ok=reading_legacy_preview(c,input,body,question,fresh,&legacy_reply,&legacy_result);
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
-    if(ok&&use_legacy&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
+    bool ja_legacy_conflict=false;
+    if(ok&&use_legacy&&!chat_is_english(question)&&!index->hard_limited&&reading_ja_coordinates_scope(&c->knowledge,question)){
+        Evidence candidate={0};bool p=false,recognized=false;
+        ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,&candidate,&p,&recognized,&ja_legacy_conflict);
+        evidence_free(&candidate);
+    }
+    if(ok&&use_legacy&&!ja_legacy_conflict&&!reading_ja_numeric_scope(question)&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
         /* Even compatibility-preserved results pass the shared meaning
            observation and proof operation. Never change a known accepted
            result merely because a new parser has a different hypothesis.
@@ -2908,7 +2931,21 @@ static bool source_interrogative(const char *input){
 bool score_author_construct(const char*,char**,char**);
 static bool score_author_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
     *handled=false;char *candidate=NULL,*proof=NULL;
-    bool ok=score_author_construct(input,&candidate,&proof);
+    JaDocPlan ja={0};bool ok=ja_doc_parse(input,&ja);
+    if(ok&&ja.recognized&&ja.conflict){
+        Work w={0};MdDecisionResult d={0};
+        Evidence *e=coordinate(&w,"利用者要求","日本語文書の項目束縛");
+        ok=e&&decide(c,&w,&d);
+        if(ok){
+            *handled=true;reply->resolved=false;reply->decision_actions=d.actions;
+            reply->text=chat_dup("文書の入力項目が競合しているか、明示された項目の意味を確定できません。未確定の内容を採用せず、文書生成を保留します。");
+            ok=reply->text!=NULL;if(ok)history_add(c,input,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);ja_doc_free(&ja);return ok;
+    }
+    if(ok&&ja.recognized)ok=ja_doc_render(&ja,&candidate,&proof);
+    bool ja_recognized=ja.recognized;ja_doc_free(&ja);
+    if(ok&&!candidate&&!ja_recognized)ok=score_author_construct(input,&candidate,&proof);
     if(ok&&candidate){
         Work w={0};MdDecisionResult d={0};char ticket[65]={0};
         Evidence*e=coordinate(&w,"利用者要求","目的と対象を保持した実用文書構成");
@@ -2947,7 +2984,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     /* An active passage owns a subsequent explicit question until a
        new task/reference takes ownership. Do not let a generic writer
        or knowledge lookup intercept a source-bound question. */
-    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
+    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
         bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     }
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=c->legacy_reading_active=false;return true;}

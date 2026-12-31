@@ -5,6 +5,12 @@ requirements audit, not a score-driven roadmap. It supersedes an ad hoc
 practice of selecting isolated additions from benchmark failures, without
 changing the owner's original requirements or the freeze boundary.
 
+## 日本語基底能力の拡充
+
+日本語原文の格・属性・存在読解、数量・集合・時間演算、日本語出力制約、実用文書の意味座標束縛、日本語正準一般知識を独立に増設。
+具体的境界と検証は [日本語基底監査](JAPANESE_BASIS.md) の追補を参照。
+現行判断コア、凍結版、公式ベンチマークの評価条件は保持。未測定の得点を成果としない。BETA_COMPLETE=false。
+
 ## Modular capability expansion (owner direction, 2026-12-24 JST)
 
 Add reusable capability providers rapidly, rather than requiring a complete

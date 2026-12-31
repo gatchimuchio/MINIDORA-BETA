@@ -1,5 +1,17 @@
 # MINIDORA — new C BETA
 
+
+## 日本語基底能力の拡充
+
+- 読解: 日本語の格・作用・相・時制・所有格・属性・存在の原文座標を直接解析し、根拠の原文範囲を採否に提出する。
+- 演算: 日本語の数量・単位、比較、合計、割合、集合、暦日、時刻、間隔、順序を扱う。完全な演算質問の不足・競合を語彙一致で埋めない。
+- 指示: 日本語の漢数字・全角数字、全体と各段落/各文/各行/各項目の独立した個数制約、文字列制約、冒頭末尾制約を既存の出力制約系に投影する。
+- 文書: 26種の実用文書スキーマ、原文項目の束縛、重複/競合検出、欠損の未記入欄、原文座標の保持を追加した。
+- 知識: 日本語正準の独立一般知識・語彙を、既存知識・語彙の関係と競合させずに追加した。
+
+範囲外の自由な構文や暗黙の文脈、根拠不足の答えは確定しない。判断コア・凍結版・公式採点器・データセットは不変。
+実装範囲および検証は [JAPANESE_BASIS.md](JAPANESE_BASIS.md) の追補を参照。BETA_COMPLETE=false。
+
 **Status: executable integrated natural-language C chat under development; BETA_COMPLETE=false. GPT-4-level quality is not established.**
 
 The owner froze the previous C17 construction on 2026-12-21 JST.

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
+#include "chat_ja_instruction.h"
 static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*q++))return false;}return true;}
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool end(const char *s,const char *q){size_t a=strlen(s),b=strlen(q);return a>=b&&at(s+a-b,q);}
@@ -1838,9 +1839,9 @@ static bool parse_clause(OutContract *c,const char *raw){
     else if(at(a,"start with "))ok=literal(c,&c->prefix,a+11);
     else if(at(a,"end with "))ok=literal(c,&c->suffix,a+9);
     else if(parse_lexical(c,lex,OS_ALL)||(predicate!=lex&&parse_lexical(c,predicate,OS_ALL))){}
-    else if(at(a,"冒頭を"))ok=literal(c,&c->prefix,a+strlen("冒頭を"));
-    else if(at(a,"末尾を"))ok=literal(c,&c->suffix,a+strlen("末尾を"));
-    else ok=false;
+    else if(at(a,"冒頭を"))ok=literal(c,&c->prefix,a+strlen("冒頭を"))||ja_instruction_clause(a,c);
+    else if(at(a,"末尾を"))ok=literal(c,&c->suffix,a+strlen("末尾を"))||ja_instruction_clause(a,c);
+    else ok=ja_instruction_clause(a,c);
     free(s);return ok;
 }
 /* Merge only fully recognized constraint clauses. Quoted literals are
@@ -2111,7 +2112,7 @@ static bool eligible(const char *input){
                    even when the content request uses an unfamiliar
                    verb or subject. The complete control grammar still
                    has to accept it; never scan colon-owned payload. */
-                const char*const owners[]={"your response ","the response ","your answer ","the answer ","respond ","answer in ","format your ","wrap your ","finish your ","end your ","start your ","回答は","回答を","返答は","返答を"};
+                const char*const owners[]={"your response ","the response ","your answer ","the answer ","respond ","answer in ","format your ","wrap your ","finish your ","end your ","start your ","回答は","回答を","返答は","返答を","回答全体","出力全体","応答全体","回答には","各段落","各文","各行","各項目","段落ごとに","文ごとに","行ごとに","項目ごとに"};
                 bool owned=assurance_body(parts[j])!=parts[j];
                 for(size_t k=0;k<sizeof owners/sizeof *owners;k++)if(at(parts[j],owners[k]))owned=true;
                 if(json_control(&f,parts[j])||localized_clause(&f,parts[j])||(owned&&clauses(&f,parts[j],0)))found=true;

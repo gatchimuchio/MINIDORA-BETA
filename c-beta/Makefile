@@ -10,6 +10,8 @@ CHAT = build/chat_hds_valency_change.o build/chat_hds_valency_communication.o bu
 CHAT += build/chat_hds_valency_protection.o
 CHAT += build/chat_hds_valency_attachment.o build/chat_hds_valency_evaluation.o build/chat_hds_valency_compliance.o build/chat_hds_valency_journey.o build/chat_growth_route.o build/chat_growth_ratio.o build/chat_growth_partwhole.o build/chat_growth_respective.o build/chat_growth_exception.o build/chat_growth_ordinal.o build/chat_growth_reciprocal.o build/chat_growth_pair_source.o build/chat_growth_pair_context.o
 CHAT += build/chat_score_author.o build/chat_score_reading.o
+CHAT += build/chat_ja_quant_parse.o build/chat_ja_quant_measure.o build/chat_ja_quant_set.o build/chat_ja_quant_time.o build/chat_ja_read_scope.o build/chat_ja_read_lexical.o build/chat_ja_read_event.o build/chat_ja_read_nominal.o build/chat_ja_read_existential.o build/chat_ja_read_project.o build/chat_ja_read_route.o
+CHAT += build/chat_ja_instruction.o build/chat_ja_instruction_count.o build/chat_ja_instruction_literal.o build/chat_ja_artifact_schema.o build/chat_ja_artifact_parse.o build/chat_ja_artifact_render.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
@@ -31,6 +33,12 @@ build/chat_exp5_polar_continuity.o build/chat_exp5_polar_inverse.o build/chat_ex
 build/chat_growth_ratio.o build/chat_growth_partwhole.o: src/chat_growth_number.h
 build/chat_growth_respective.o build/chat_growth_exception.o build/chat_growth_ordinal.o: src/chat_growth_semantic_private.h
 build/chat_growth_reciprocal.o build/chat_growth_pair_source.o build/chat_growth_pair_context.o: src/chat_growth_pairs.h
+
+build/chat_contract.o build/chat_ja_instruction.o build/chat_ja_instruction_count.o build/chat_ja_instruction_literal.o: src/chat_ja_instruction.h
+build/chat_ja_artifact_schema.o build/chat_ja_artifact_parse.o build/chat_ja_artifact_render.o: src/chat_ja_artifact.h
+
+build/chat_ja_quant_parse.o build/chat_ja_quant_measure.o build/chat_ja_quant_set.o build/chat_ja_quant_time.o build/chat_ja_read_route.o: src/chat_ja_quant.h
+build/chat_ja_read_scope.o build/chat_ja_read_lexical.o build/chat_ja_read_event.o build/chat_ja_read_nominal.o build/chat_ja_read_existential.o build/chat_ja_read_project.o build/chat_ja_read_route.o: src/chat_ja_read_private.h
 
 build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_lexicon.h src/chat_semantic.h src/chat_event.h src/chat_openverb.h src/chat_discourse.h src/chat_task.h src/chat_content.h src/chat_author.h src/chat_reading.h src/chat_hds_meaning.h src/chat_hds_catalog.h src/chat_hds_valency.h src/chat_hds_valency_forms.h src/chat_next_infer_private.h src/chat_next_discourse.h src/chat_exp_context_private.h src/chat_exp_extract_private.h src/chat_exp_polar_private.h src/chat_exp_repair.h src/chat_exp2_context_private.h src/chat_exp2_extract_private.h src/chat_exp4_ctx_private.h src/chat_exp4_polar_private.h src/chat_exp4_source_private.h src/chat_exp4_wh_private.h src/chat_exp3_legacy_scope.inc src/chat_exp3_legacy_lane.inc src/chat_next_relation_private.h src/chat_request.h src/chat_revision.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_scene.h src/chat_retrieve.h src/chat_contract.h src/chat_unicode.h src/chat_unicode_data.h src/chat_lexical.h src/chat_lexical_data.h src/chat_docgraph.h src/chat_converse.h src/chat_meaning.h src/chat_sessionfact.h src/chat_concept.h src/chat_textplan.h src/chat_discussion.h src/chat_deliberate.h src/chat_goalplan.h src/chat_infer.h src/chat_categorical.h src/chat_ground.h src/chat_synthesis.h src/chat_writeplan.h include/対話.h include/判断.h build/.web-$(WEB) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
@@ -460,3 +468,15 @@ test: all build/c24_catalog_test build/c23_source_coordinate_test build/c23_docu
 	./build/next_relation_test
 clean:
 	rm -rf build
+
+# 日本語基底能力の独立試験。
+build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test: build/%: tests/%.c build/libminidora-chat.a build/libminidora-decision.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
+test: test-ja-capabilities
+.PHONY: test-ja-capabilities
+test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test
+	./build/ja_instruction_test
+	./build/ja_artifact_test
+	./build/ja_quant_test
+	./build/ja_read_coordinates_test
+	./build/ja_knowledge_expansion_test

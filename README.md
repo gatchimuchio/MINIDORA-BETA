@@ -4,6 +4,16 @@
 
 [English entry and quick start](README.en.md)
 
+### 現行C BETA — 日本語基底の能力モジュール拡充
+
+日本語を単なる表示言語としてではなく、意味作用・根拠・条件・制約の処理基底として使う独立能力群を追加した。
+日本語の原文から主体、作用、対象、格、相、時制、所有、属性、存在、数量を抽出し、比較・集約・集合・日時・順序の演算と独立した出力条件解析に接続する。
+日本語正準の分類・定義・用途・原理・式・構成・入出力などの知識を追加し、文書の要求座標を保持する構成を拡張した。
+英語への内部翻訳、別判断器、外部LLMは新たに導入していない。
+
+詳細は [日本語基底監査](c-beta/JAPANESE_BASIS.md) と [C-beta構築台帳](c-beta/SYSTEM_COMPLETION.md) を参照。
+自由な日本語/多言語の全域能力と全体JSONL契約の適合は未実証。新リビジョンの公式ベンチマーク得点は未測定。BETA_COMPLETE=false。
+
 ### Active C BETA construction — capability expansion driven by fixed-oracle deficits (2026-12-31 JST)
 
 The user's target is increasing general-purpose measured ability, not merely accumulating specialized grammar and fixture counts. The new work substantially extends multilingual instruction ownership and conjunction (including successive turns), independent output-layout and lexical composition, practical draft generation, and broad source-grounded reading profiles for syntactic/semantic coordinates. The [construction evidence](c-beta/evidence/score-driven-20261231/local.json) separates same-input official-checker outcomes from internal closure and independently authored fixtures; neither the datasets, official checker, nor the HDS decision core is changed. Unrestricted natural-language competence is still not established. BETA_COMPLETE=false.

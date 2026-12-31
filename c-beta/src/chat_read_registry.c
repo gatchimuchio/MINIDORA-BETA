@@ -120,6 +120,12 @@ bool reading_next_causal_link(const Knowledge*,const char*,const ReadIndex*,cons
 bool reading_next_discourse_clause(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_next_manner(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 
+bool reading_ja_quant_measure(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_quant_set(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_quant_time(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_event_coordinates(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_nominal_coordinates(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+bool reading_ja_existential_coordinates(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 static const ReadProvider next[]={
     {"next-role-enumeration",reading_next_relation_lists,RP_EXPLICIT|RP_RAW},
     {"next-state-transition",reading_next_infer_state,RP_EXPLICIT|RP_RAW},
@@ -142,6 +148,12 @@ static const ReadProvider next[]={
     {"next-causal-link",reading_next_causal_link,RP_EXPLICIT|RP_RAW},
     {"next-discourse-clause",reading_next_discourse_clause,RP_EXPLICIT|RP_CONTEXT},
     {"next-manner",reading_next_manner,RP_EXPLICIT|RP_RAW},
+    {"ja-quant-measure",reading_ja_quant_measure,RP_EXPLICIT|RP_RAW},
+    {"ja-quant-set",reading_ja_quant_set,RP_EXPLICIT|RP_RAW},
+    {"ja-quant-time",reading_ja_quant_time,RP_EXPLICIT|RP_RAW},
+    {"ja-event-coordinates",reading_ja_event_coordinates,RP_EXPLICIT|RP_RAW},
+    {"ja-nominal-coordinates",reading_ja_nominal_coordinates,RP_EXPLICIT|RP_RAW},
+    {"ja-existential-coordinates",reading_ja_existential_coordinates,RP_EXPLICIT|RP_RAW},
 };
 static bool rp_run(const ReadProvider*providers,size_t n,unsigned scope,const Knowledge*k,
                    const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*p){

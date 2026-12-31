@@ -52,3 +52,25 @@ proof of completion.
 ## Verification
 
 Final implementation: [`2afb69a89807588027442f099b2ba4121694a986`](https://github.com/gatchimuchio/MINIDORA-BETA/commit/2afb69a89807588027442f099b2ba4121694a986). [Fixed official aggregate evidence](evidence/japanese-canonical-20261224/aggregate.json), [native CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435883), and [live WebRun CI](https://github.com/gatchimuchio/MINIDORA-BETA/actions/runs/51424435826). All three benchmark scores and groups were retained. The initial live-HTTPS external response failure and successful single-job retry remain recorded.
+
+
+## 日本語基底能力の直接拡充 — 後続施工
+
+以前の正準化は座標ラベルの移行であり、日本語の一般的な文書意味処理を完成させたものではなかった。
+この施工では、英語文への変換を経由せず、日本語の入力に対して以下の独立能力を実装する。
+
+| 能力 | 原文から処理する座標 |
+|---|---|
+| 事象・属性・存在 | 主体、作用、対象、起点、到着点、場所、手段、時刻、様態、同行者、結果、原因、話題、到達点、所有、属性、相・時制・極性 |
+| 数量・比較 | 日本語数量表現、全角数字・漢数字、相互換算可能な単位、集約、差、割合、比較、矛盾 |
+| 集合・時間 | 明示された有限集合の演算、所属、包含、暦日、時刻、時間差、前後、順序 |
+| 出力条件 | 日本語で所有を明示された全体または各文・段落・行・項目の個数範囲、引用文字列、文字列数、境界 |
+| 実用文書 | 26文書種別の要求座標、対象、目的、主体、条件、根拠、受入、停止、変更、その他の明示項目 |
+| 知識 | 日本語正準概念の分類、定義、用途、原理、式、単位、入出力、構成、制約等 |
+
+明示した演算は既存の日本語/英語単一属性抽出に落とさない。直接の原文読解が確定できない場合は既存の適用可能な能力を保全し、競合は停止する。
+文書内引用や未指定項目から事実・承認・外部作用を生成しない。
+判断コアの構造と採否は変更していない。C17の意味構造の全体を日本語JSONL契約に統一したという完成宣言ではない。
+現行CoQA・Multi-IF・COLLIEの得点は旧版の観測であり、この日本語拡充のスコアとはみなさない。
+
+独立能力試験1,532件合格、既存回帰を含む170試験プログラム合格（会話2,279ターン）。[ローカル施工証拠](evidence/japanese-native-expansion/local.json) に、知識増設によって前提が変わった欠損根拠試験の扱いと未測定範囲を記録した。
