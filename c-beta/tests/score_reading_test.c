@@ -127,6 +127,17 @@ static const Case fixture[]={
  {"\"The population of the city is 7000,\" said Mira.","What is the population of the city?",NULL},
  {"Mira claimed there were nine gardens.","How many gardens were there?",NULL},
  {"Mira said the city had a population of 7000. The city has a population of 9000.","What is the population of the city?","9000"}
+    ,{"«The city has a population of 7000.»","What is the population of the city?",NULL}
+    ,{"「Talia was 27 years old.」","How old was Talia?",NULL}
+    ,{"『The gate is open.』","Is the gate open?",NULL}
+    ,{"Lena was 24 years old.","How old is Lena?",NULL}
+    ,{"Lena is 24 years old.","How old was Lena?",NULL}
+    ,{"Lena is 24 years old.","How old is Lena?","24"}
+    ,{"The population of the city was 7000.","What is the population of the city?",NULL}
+    ,{"The city had a population of 7000.","What is the population of the city?",NULL}
+    ,{"The city has a population of 9000.","What was the population of the city?",NULL}
+    ,{"The city had a population of 7000.","What was the population of the city?","7000"}
+    ,{"The city had a population of 7000. The city has a population of 9000.","What is the population of the city?","9000"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
