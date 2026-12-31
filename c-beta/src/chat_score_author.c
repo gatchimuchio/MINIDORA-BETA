@@ -222,7 +222,34 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
         size_t l=strlen(a);
         if(sa_at(raw,a,l)){raw+=l;m=l;break;}
     }
-    if(!m&&loc==SA_ZH){const char *b=outer;const char *j=strstr(b,"为");if(j&&j<hit&&hit-j<180){raw=input+(j-b)+strlen("为");const char*z=input+(hit-b);char*v=chat_slice(raw,(size_t)(z-raw));char*t=v?chat_trim(v):NULL;free(v);return t;}}
+    if(!m&&loc==SA_ZH){
+        /* Subject precedes the artifact: 关于 X 的 [genre], or
+           为 X [creation verb] [genre]. The operation is not part
+           of the subject. Match on the outer command, copy raw text. */
+        const char*start=NULL,*end=NULL;
+        const char*j=strstr(outer,"关于");
+        if(j&&j<hit&&hit-j<240){
+            const char*x=j+strlen("关于");
+            size_t particle=strlen("的");
+            if((size_t)(hit-x)>particle&&!strncmp(hit-particle,"的",particle)){
+                start=x;end=hit-particle;
+            }
+        }
+        if(!start){
+            j=strstr(outer,"为");
+            if(j&&j<hit&&hit-j<240){
+                start=j+strlen("为");end=hit;
+                const char*verb=sa_match(start,languages[SA_ZH].actions,NULL,true);
+                if(verb&&verb<hit)end=verb;
+                size_t particle=strlen("的");
+                if((size_t)(end-start)>particle&&!strncmp(end-particle,"的",particle))end-=particle;
+            }
+        }
+        if(start&&end>start&&(size_t)(end-start)<=240){
+            char*v=chat_slice(input+(start-outer),(size_t)(end-start));
+            char*t=v?chat_trim(v):NULL;free(v);return t;
+        }
+    }
     /* Japanese and Hindi commonly place the subject before the genre.
        Only an explicit adjacent relation marker licenses the left span.
        Locate it in the masked command, then copy the original bytes. */
