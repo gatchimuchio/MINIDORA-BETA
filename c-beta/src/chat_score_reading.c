@@ -327,7 +327,14 @@ static bool sp_inside_quote(const char*body,const char*at){
     bool dq=false,sq=false;
     for(const char*p=body;p<at;p++){
         if(*p=='"'){dq=!dq;continue;}
-        if(*p=='\''&&(p==body||!isalnum((unsigned char)p[-1])||!isalnum((unsigned char)p[1]))){sq=!sq;continue;}
+        if(*p=='\''&&!dq){
+            bool prev=p>body&&isalnum((unsigned char)p[-1]);
+            bool next=isalnum((unsigned char)p[1]);
+            /* A plural possessive is not the opening of reported speech. */
+            if(sq){if(!(prev&&next))sq=false;}
+            else if(!prev&&next)sq=true;
+            continue;
+        }
         if(at-p>=3){
             if(!strncmp(p,"“",3)){dq=true;p+=2;continue;}
             if(!strncmp(p,"”",3)){dq=false;p+=2;continue;}
@@ -337,6 +344,19 @@ static bool sp_inside_quote(const char*body,const char*at){
         }
     }
     return dq||sq;
+}
+/* Non-event projectors must retain attribution/conditional scope too.
+ * A local nominal or numeric span is not direct evidence merely because
+ * it is contiguous. Keep the original offsets and reject an unasserted
+ * coordinate before ranking; the reporting event itself is unaffected. */
+static bool sp_direct_coordinate(const char*body,const SpClause*c,size_t at){
+    const NrxTokens*t=&c->t;
+    if(at>=t->n||sp_inside_quote(body,t->w[at].a))return false;
+    for(size_t j=0;j<at;j++){
+        const char*w=t->w[j].k;
+        if(sp_report(w)||sp_uncertain(w)||sp_neg(w)||SP_IS(w,"or","either","whether"))return false;
+    }
+    return true;
 }
 static size_t sp_clause_left(const NrxTokens*t,size_t p){
     size_t j=p;
@@ -648,7 +668,7 @@ static bool sp_age_number(const char*s){
     while(isdigit((unsigned char)*p))p++;
     return p>s&&sp_eq(p,"-year-old");
 }
-static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,SpPick*p){
+static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,const char*body,SpPick*p){
     const NrxTokens*t=&c->t;if(sp_empty(q->subject))return;
     for(size_t a=0;a<t->n;a++){
         if(!sp_number(t->w[a].k))continue;
@@ -657,6 +677,7 @@ static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,Sp
         bool unit=a+2<t->n&&SP_IS(t->w[a+1].k,"year","years")&&sp_eq(t->w[a+2].k,"old");
         bool aged=a&&SP_IS(t->w[a-1].k,"age","aged");
         if(!dash&&!apposition&&!unit&&!aged)continue;
+        if(!sp_direct_coordinate(body,c,a))continue;
         size_t left=a>9?a-9:0,right=a+9<t->n?a+9:t->n;
         bool before=false,after=false;
         if(a>left)for(size_t b=left;b<a;b++)if(sp_subject_equal(k,&q->t,q->subject,t,(SpSpan){b,a})){before=true;break;}
@@ -779,12 +800,12 @@ static bool sp_key_at(const Knowledge*k,const NrxTokens*t,size_t a,const NrxToke
     for(size_t j=0;j<sp_len(span);j++)if(!sp_word_same(k,t->w[a+j].k,q->w[span.a+j].k))return false;
     *out=a+sp_len(span);return true;
 }
-static void sp_nominal(const Knowledge*k,const SpQuery*q,const SpClause*c,SpPick*p){
+static void sp_nominal(const Knowledge*k,const SpQuery*q,const SpClause*c,const char*body,SpPick*p){
     const NrxTokens*t=&c->t;
     if(q->want!=SP_DESCRIPTION&&q->want!=SP_NAME&&q->want!=SP_OBJECT)return;
     if(sp_empty(q->subject)||q->neg)return;
     for(size_t a=0;a<t->n;a++){
-        size_t z=0;if(!sp_key_at(k,t,a,&q->t,q->subject,&z))continue;
+        size_t z=0;if(!sp_key_at(k,t,a,&q->t,q->subject,&z)||!sp_direct_coordinate(body,c,a))continue;
         if(z<t->n&&nrx_gap(t,z,",(")){
             size_t end=z;
             while(end<t->n&&!sp_boundary_gap(t,end)&&!(end>z&&nrx_gap(t,end,",)"))&&!nrx_cop(t->w[end].k)&&!sp_query_verb(k,t,end,LX_PAST|LX_THIRD))end++;
@@ -859,13 +880,14 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
         if(uncertain)continue;
         if(count){
             for(size_t j=0;j<t->n;j++){
-                if(!sp_number(t->w[j].k)||(j&&sp_number(t->w[j-1].k)))continue;
+                if(!sp_number(t->w[j].k)||(j&&sp_number(t->w[j-1].k))||!sp_direct_coordinate(body,&c,j))continue;
                 size_t b=j+1;while(b<t->n&&sp_number(t->w[b].k))b++;
                 size_t end=0;if(sp_key_at(k,t,b,&q,attribute,&end))sp_offer_span(p,&c,(SpSpan){j,b},NULL,17);
             }continue;
         }
         for(size_t j=0;j<t->n;j++){
             size_t own=0,prop=0;
+            if(!sp_direct_coordinate(body,&c,j))continue;
             /* Owner's property is Value. */
             if(sp_len(owner)==1){
                 char possessed[82];int n=snprintf(possessed,sizeof possessed,"%s's",q.w[owner.a].k);
@@ -901,11 +923,11 @@ static void sp_run_query(const Knowledge*k,const char*body,const ReadIndex*index
     const char*probe=body;bool single=sp_sentence(&probe,&clause)&&!sp_sentence(&probe,&clause);
     while(count++<SP_MAX&&sp_sentence(&cursor,&clause)&&!pick->failed){
         const NrxTokens*t=&clause.t;if(!t->n||t->overflow||*clause.z=='?')continue;
-        if(q->want==SP_AGE){sp_project_age(k,q,&clause,pick);continue;}
+        if(q->want==SP_AGE){sp_project_age(k,q,&clause,body,pick);continue;}
         if(q->want==SP_QUANTITY&&!sp_empty(q->head)&&q->cop&&sp_len(q->subject)==1&&sp_eq(q->t.w[q->subject.a].k,"there")){
             sp_project_quantity(k,q,&clause,pick,(SpSpan){0,t->n},8);
         }
-        if(q->cop)sp_nominal(k,q,&clause,pick);
+        if(q->cop)sp_nominal(k,q,&clause,body,pick);
         for(size_t j=0;j<t->n;j++)if(sp_predicate_at(k,q,t,j)&&!sp_inside_quote(body,t->w[j].a)){
             SpEvent e=sp_event(k,t,j);
             sp_project_event(k,index,q,&clause,e,pick,single);
