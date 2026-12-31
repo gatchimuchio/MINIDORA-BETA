@@ -61,6 +61,13 @@ static const Case c[]={
  {"Para operarios, escribe un plan de acción.","Tema: operarios\n"},
  {"Write a study plan for apprentices using exactly five sentences.","Subject: apprentices\n"},
  {"Tell me what ‘write a resume’ means.",NULL},
+ {"Write a study plan for apprentices with a title.","Subject: apprentices\n"},
+ {"Create a questionnaire about \"pumps, valves\" in a table.","Subject: \"pumps, valves\"\n"},
+ {"Write a study plan for \"safety: use exactly five steps\".","Subject: \"safety: use exactly five steps\"\n"},
+ {"Rédigez un plan d'étude pour les techniciens avec un titre.","Sujet: les techniciens\n"},
+ {"Escribe un plan de acción para operarios con un título.","Tema: operarios\n"},
+ {"Escreva um plano de projeto para uma equipa com um título.","Tema: uma equipa\n"},
+ {"Scrivi un piano di studio per principianti con un titolo.","Argomento: principianti\n"},
 };
 int main(void){size_t pass=0;
  for(size_t i=0;i<sizeof c/sizeof *c;i++){
@@ -79,6 +86,7 @@ int main(void){size_t pass=0;
    {"Create a questionnaire about a workshop.","What obstacles"},
    {"For apprentice mechanics, write a study plan.","Subject: apprentice mechanics"},
    {"Generate a question from the sentence \"The animal slept.\"","What is happening"},
+   {"Write a study plan for apprentices with a title.","Subject: apprentices"},
  };
  for(size_t i=0;i<sizeof ordinary/sizeof *ordinary;i++){
    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

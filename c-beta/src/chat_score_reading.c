@@ -652,12 +652,25 @@ static bool sp_type_head(const Knowledge*k,const SpQuery*q,const NrxTokens*t,SpS
        explicitly observed. */
     return sp_anchor(k,&q->t,q->head,t,r);
 }
+/* Explicit existential quantity belongs to the time of its governing
+ * copula, not to another occurrence of the same counted noun.
+ * An unstated tense remains unspecified (e.g. a part/whole mention). */
+static SpTense sp_existential_quantity_tense(const NrxTokens*t,size_t at){
+    for(size_t j=0;j+1<at;j++){
+        if(!sp_eq(t->w[j].k,"there"))continue;
+        size_t b=j+1;
+        if(SP_IS(t->w[b].k,"will","shall")&&b+1<at&&sp_eq(t->w[b+1].k,"be"))return SP_TENSE_FUTURE;
+        if(nrx_cop(t->w[b].k))return sp_tense(t->w[b].k);
+    }
+    return SP_TENSE_ANY;
+}
 static void sp_project_quantity(const Knowledge*k,const SpQuery*q,const SpClause*c,SpPick*p,
                                 SpSpan region,int rank,const char*body){
     const NrxTokens*t=&c->t;
     if(sp_empty(q->head)||sp_empty(region))return;
     for(size_t a=region.a;a<region.z;a++){
         if(!sp_number(t->w[a].k)||(body&&!sp_direct_coordinate(body,c,a)))continue;
+        if(body&&!sp_same_tense(q->tense,sp_existential_quantity_tense(t,a)))continue;
         if(a>region.a&&sp_number(t->w[a-1].k))continue;
         size_t z=a+1;
         while(z<region.z&&(sp_number(t->w[z].k)||(sp_eq(t->w[z].k,"and")&&z+1<region.z&&sp_number(t->w[z+1].k))))z++;
@@ -692,6 +705,9 @@ static SpTense sp_local_age_tense(const NrxTokens*t,size_t a){
         if(nrx_gap(t,j+1,",.;!?\n\r"))break;
         const char*w=t->w[j].k;
         if(nrx_cop(w)||SP_IS(w,"will","shall"))return sp_tense(w);
+        if(sp_eq(w,"turned"))return SP_TENSE_PAST;
+        if(sp_eq(w,"turns"))return SP_TENSE_PRESENT;
+        if(sp_eq(w,"turn")&&j&&SP_IS(t->w[j-1].k,"will","shall"))return SP_TENSE_FUTURE;
         if(!SP_IS(w,"now","then","aged","age","of","at","exactly","about","approximately","already","only","just","nearly"))break;
     }
     return SP_TENSE_ANY;
@@ -704,7 +720,12 @@ static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,co
         bool apposition=a>0&&a+1<t->n&&nrx_gap(t,a,",")&&nrx_gap(t,a+1,",");
         bool unit=a+2<t->n&&SP_IS(t->w[a+1].k,"year","years")&&sp_eq(t->w[a+2].k,"old");
         bool aged=a&&SP_IS(t->w[a-1].k,"age","aged");
-        if(!dash&&!apposition&&!unit&&!aged)continue;
+        /* A bare number after an age-transition verb is licensed only
+           at a clause end or immediately before an explicit age unit.
+           "turned 24 valves" is not an age assertion. */
+        bool transition=a&&SP_IS(t->w[a-1].k,"turned","turns","turn")&&
+            (a+1==t->n||nrx_gap(t,a+1,",;")||unit);
+        if(!dash&&!apposition&&!unit&&!aged&&!transition)continue;
         if(!sp_direct_coordinate(body,c,a))continue;
         if(!sp_same_tense(q->tense,sp_local_age_tense(t,a)))continue;
         size_t left=a>9?a-9:0,right=a+9<t->n?a+9:t->n;
@@ -712,7 +733,7 @@ static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,co
         if(a>left)for(size_t b=left;b<a;b++)if(sp_subject_equal(k,&q->t,q->subject,t,(SpSpan){b,a})){before=true;break;}
         /* A copula or appositional age marker can follow the subject. */
         if(!before&&a>left)for(size_t z=a;z>left;z--){
-            if(z<a&&!SP_IS(t->w[z].k,"is","was","aged","age","of","at","turned","turns", "now","then")&&!sp_personal(t->w[z].k))break;
+            if(z<a&&!SP_IS(t->w[z].k,"is","was","aged","age","of","at","turned","turns","turn","will","shall","now","then")&&!sp_personal(t->w[z].k))break;
             for(size_t b=left;b<z;b++)if(sp_subject_equal(k,&q->t,q->subject,t,(SpSpan){b,z})){before=true;break;}
             if(before)break;
         }
@@ -890,7 +911,7 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
     if(count){
         size_t cop=SP_ABSENT;
         for(size_t j=a;j<z;j++)if(nrx_cop(q.w[j].k)){cop=j;break;}
-        if(cop!=SP_ABSENT&&cop>a&&(cop+2==z&&sp_eq(q.w[cop+1].k,"there"))){attribute=(SpSpan){a,cop};}
+        if(cop!=SP_ABSENT&&cop>a&&(cop+2==z&&sp_eq(q.w[cop+1].k,"there"))){attribute=(SpSpan){a,cop};nominal_tense=sp_tense(q.w[cop].k);}
         else return true;
     }else if(nrx_cop(q.w[i+1].k)){
         while(a<z&&sp_det(q.w[a].k))a++;
@@ -911,6 +932,7 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
         if(count){
             for(size_t j=0;j<t->n;j++){
                 if(!sp_number(t->w[j].k)||(j&&sp_number(t->w[j-1].k))||!sp_direct_coordinate(body,&c,j))continue;
+                if(!sp_same_tense(nominal_tense,sp_existential_quantity_tense(t,j)))continue;
                 size_t b=j+1;while(b<t->n&&sp_number(t->w[b].k))b++;
                 size_t end=0;if(sp_key_at(k,t,b,&q,attribute,&end))sp_offer_span(p,&c,(SpSpan){j,b},NULL,17);
             }continue;

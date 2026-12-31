@@ -138,6 +138,16 @@ static const Case fixture[]={
     ,{"The city has a population of 9000.","What was the population of the city?",NULL}
     ,{"The city had a population of 7000.","What was the population of the city?","7000"}
     ,{"The city had a population of 7000. The city has a population of 9000.","What is the population of the city?","9000"}
+    ,{"There were four chairs. There are six chairs.","How many chairs are there?","six"}
+    ,{"There were four chairs. There are six chairs.","How many chairs were there?","four"}
+    ,{"There were four chairs.","How many chairs are there?",NULL}
+    ,{"There are six chairs.","How many chairs were there?",NULL}
+    ,{"There are four chairs. There are six chairs.","How many chairs are there?",NULL}
+    ,{"Neri turned 28.","How old was Neri?","28"}
+    ,{"Neri turned 28.","How old is Neri?",NULL}
+    ,{"Neri turned 28 valves.","How old was Neri?",NULL}
+    ,{"Neri turns 28.","How old is Neri?","28"}
+    ,{"Neri claimed there were four chairs. There are six chairs.","How many chairs are there?","six"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;

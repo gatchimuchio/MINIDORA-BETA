@@ -245,12 +245,15 @@ static char *sa_preposed_subject(const char*input,const char*outer,const char*hi
 }
 static bool sa_topic_control(const char*p,SaLocale loc){
     static const char*const controls[SA_LANGS]={
-        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not ",
-        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez ",
-        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza ",
-        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize ",
-        [SA_IT]=" in esattamente | con esattamente | e includi | e usa ",
-        [SA_RU]=" ровно | и включите | и используйте "
+        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table ",
+        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau ",
+        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla ",
+        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela ",
+        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella ",
+        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования ",
+        [SA_HI]=" शीर्षक के साथ | शब्दों का उपयोग न करें ",
+        [SA_ZH]="并使用|并包含|且不要|用表格|使用标题",
+        [SA_JA]="を含めて|箇条書きで|表形式で|見出しを付けて"
     };
     if(loc>=SA_LANGS||!controls[loc])return false;
     for(const char*a=controls[loc];*a;){
@@ -325,10 +328,14 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
         }
     }
     if(!m)return sa_preposed_subject(input,outer,hit,loc);
+    /* Delimit on the masked command, not the original operand. A comma,
+       colon or apparent formatting directive within a quoted topic is
+       part of that topic; preserve its original UTF-8 bytes. */
     const char*z=raw;
-    while(*z&&*z!='\n'&&*z!='.'&&*z!='!'&&*z!='?'&&*z!=','&&*z!=';'&&*z!=':'&&(size_t)(z-raw)<240){
-        if(sa_topic_control(z,loc)||!strncmp(z,"。",3)||!strncmp(z,"，",3)||!strncmp(z,"；",3)||!strncmp(z,"।",3))break;
-        z++;
+    const char*scope=outer+(raw-input);
+    while(*scope&&*scope!='\n'&&*scope!='.'&&*scope!='!'&&*scope!='?'&&*scope!=','&&*scope!=';'&&*scope!=':'&&(size_t)(z-raw)<240){
+        if(sa_topic_control(scope,loc)||!strncmp(scope,"。",3)||!strncmp(scope,"，",3)||!strncmp(scope,"；",3)||!strncmp(scope,"।",3))break;
+        z++;scope++;
     }
     if(z==raw)return NULL;
     char*v=chat_slice(raw,(size_t)(z-raw));char*t=v?chat_trim(v):NULL;free(v);return t;
