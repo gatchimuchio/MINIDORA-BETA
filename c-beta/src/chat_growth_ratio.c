@@ -9,15 +9,27 @@ typedef struct{GrOp op;NrxSpan type,actor[2];char lemma[80];unsigned forms;} GrQ
 typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
 /* An explicit comparative auxiliary can precede the reference actor
  * (than did X) or follow it (than X did), but not both. */
-static bool gr_reference(const NrxTokens*t,size_t start,size_t aux,NrxSpan*out){
+static bool gr_reference(const Knowledge*k,const NrxTokens*t,size_t start,size_t aux,const GrQuery*q,NrxSpan*out){
     size_t end=t->n;
     if(start>=end)return false;
     if(nrx_do(t->w[start].k)){
         if(!nrx_eq(t,start,t->w[aux].k))return false;
         start++;
         if(start>=end||nrx_do(t->w[end-1].k))return false;
+    }else if(end-start>=3&&nrx_do(t->w[end-2].k)){
+        /* Repeated action after the reference auxiliary must denote the
+         * exact original action, not a second comparative coordinate. */
+        if(!nrx_eq(t,end-2,t->w[aux].k)||!nrx_match(k,t,end-1,LX_BASE,q->lemma))return false;
+        end-=2;
     }else if(nrx_do(t->w[end-1].k)){
         if(!nrx_eq(t,end-1,t->w[aux].k))return false;
+        end--;
+    }else if(end-start>=2&&!t->w[end-1].name&&
+             nrx_match(k,t,end-1,q->forms,q->lemma)&&
+             !gn_query_nominal(k,t,(NrxSpan){start,end})&&
+             gn_query_nominal(k,t,(NrxSpan){start,end-1})){
+        /* A bare repeated finite action is elided only when the full
+         * reference cannot itself denote a nominal actor. */
         end--;
     }
     if(start>=end)return false;
@@ -38,14 +50,14 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
         while(j<t->n&&!nrx_eq(t,j,"than")&&
               !(nrx_eq(t,j,"compared")&&j+1<t->n&&NRX_IS(t->w[j+1].k,"with","to")))j++;
         if(j+1>=t->n)return false;
-        if(!gr_reference(t,j+(nrx_eq(t,j,"compared")?2u:1u),3,&q->actor[1]))return false;
         q->op=absolute?(nrx_eq(t,amount,"more")?GR_COUNT_MORE:GR_COUNT_FEWER):
                        (nrx_eq(t,amount,"more")?GR_MORE:GR_FEWER);
         q->type=(NrxSpan){amount+1,j};q->actor[0]=(NrxSpan){4,amount-1};
         q->forms=nrx_eq(t,3,"did")?LX_PAST:nrx_eq(t,3,"does")?LX_THIRD:LX_BASE;
-        return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&
-            gn_query_nominal(k,t,q->actor[1])&&!gn_words(t,q->actor[0],t,q->actor[1])&&
-            nrx_lemma(k,t,amount-1,LX_BASE,q->lemma);
+        return nrx_lemma(k,t,amount-1,LX_BASE,q->lemma)&&
+            gr_reference(k,t,j+(nrx_eq(t,j,"compared")?2u:1u),3,q,&q->actor[1])&&
+            gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&
+            gn_query_nominal(k,t,q->actor[1])&&!gn_words(t,q->actor[0],t,q->actor[1]);
     }
     if(t->n>=10&&nrx_eq(t,0,"how")&&nrx_eq(t,1,"many")&&nrx_eq(t,2,"times")&&nrx_eq(t,3,"as")&&nrx_eq(t,4,"many")){
         q->op=GR_MULTIPLE;a=5;join="as";
@@ -55,20 +67,32 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
         q->op=nrx_eq(t,2,"more")?GR_COUNT_MORE:GR_COUNT_FEWER;a=3;join="than";
     }else if(t->n>=8&&nrx_eq(t,0,"what")&&NRX_IS(t->w[1].k,"percent","percentage")&&NRX_IS(t->w[2].k,"more","fewer","less")){
         q->op=nrx_eq(t,2,"more")?GR_MORE:GR_FEWER;a=3;join="than";
+    }else if(t->n>=8&&((nrx_eq(t,0,"how")&&nrx_eq(t,1,"many"))||
+            (nrx_eq(t,0,"what")&&NRX_IS(t->w[1].k,"percent","percentage")))){
+        /* A counted type can precede the comparative marker. */
+        a=2;join="than";
+        q->op=nrx_eq(t,0,"how")?GR_COUNT_MORE:GR_MORE;
     }else return false;
     if(t->overflow||!gn_contiguous(t,0,t->n))return false;
     size_t aux=a+1;while(aux<t->n&&!nrx_do(t->w[aux].k))aux++;
     if(aux>=t->n)return false;
+    size_t type_end=aux;
+    if(a==2){
+        if(aux<=a+1||!NRX_IS(t->w[aux-1].k,"more","fewer","less"))return false;
+        if(q->op==GR_COUNT_MORE&&nrx_eq(t,aux-1,"less"))return false;
+        if(!nrx_eq(t,aux-1,"more"))q->op=q->op==GR_COUNT_MORE?GR_COUNT_FEWER:GR_FEWER;
+        type_end--;
+    }
     size_t j=aux+1;
     while(j<t->n&&!nrx_eq(t,j,join)&&
           !(q->op!=GR_MULTIPLE&&nrx_eq(t,j,"compared")&&j+1<t->n&&NRX_IS(t->w[j+1].k,"with","to")))j++;
     if(j<aux+3||j+1>=t->n)return false;
     size_t reference=j+(nrx_eq(t,j,"compared")?2u:1u);
-    if(!gr_reference(t,reference,aux,&q->actor[1]))return false;
-    q->type=(NrxSpan){a,aux};q->actor[0]=(NrxSpan){aux+1,j-1};
+    q->type=(NrxSpan){a,type_end};q->actor[0]=(NrxSpan){aux+1,j-1};
     q->forms=nrx_eq(t,aux,"did")?LX_PAST:nrx_eq(t,aux,"does")?LX_THIRD:LX_BASE;
-    return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
-           !gn_words(t,q->actor[0],t,q->actor[1])&&nrx_lemma(k,t,j-1,LX_BASE,q->lemma);
+    return nrx_lemma(k,t,j-1,LX_BASE,q->lemma)&&gr_reference(k,t,reference,aux,q,&q->actor[1])&&
+           gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&gn_query_nominal(k,t,q->actor[1])&&
+           !gn_words(t,q->actor[0],t,q->actor[1]);
 }
 /* Exact total qualifiers belong to the count, not to the entity type.
  * A dozen is a cardinal unit; vague plural dozens remain unsupported. */

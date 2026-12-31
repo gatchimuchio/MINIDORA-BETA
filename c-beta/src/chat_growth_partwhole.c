@@ -66,6 +66,38 @@ static void gp_record(GpCounts*c,uint64_t part,uint64_t whole,ExText proof){
 static bool gp_nominal(const NrxTokens*t,size_t a,size_t z,const NrxTokens*q,NrxSpan query){
     return gn_words(t,(NrxSpan){a,z},q,query);
 }
+/* A relative clause can explicitly identify a subset of a preceding
+ * cardinal cohort: "There were 24 visitors, of whom 6 arrived".
+ * Require the original comma, exact group and fully consumed clause. */
+static bool gp_comma(const NrxTokens*t,size_t i){
+    if(!i||i>=t->n)return false;
+    const char*p=t->w[i-1].z,*z=t->w[i].a;
+    while(p<z&&isspace((unsigned char)*p))p++;
+    if(p==z||*p++!=',')return false;
+    while(p<z&&isspace((unsigned char)*p))p++;
+    return p==z;
+}
+static bool gp_relative(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,size_t v,uint64_t*n,uint64_t*d){
+    size_t a=0,g=0,comma=0,stop=0;
+    if(nrx_eq(t,0,"there")&&NRX_IS(t->w[1].k,"are","were","is","was"))a=2;
+    if(a>=v||!gp_total(t,a,v,d,&g)||g>=v)return false;
+    if(!gn_contiguous(t,0,a+1)||!gn_space(t->w[g-1].z,t->w[g].a))return false;
+    for(comma=g+1;comma<v&&!gp_comma(t,comma);comma++){}
+    if(comma>=v)return false;
+    size_t group_end=comma;
+    if(group_end>=g+3&&nrx_eq(t,group_end-2,"in")&&nrx_eq(t,group_end-1,"total")){
+        if(!gn_contiguous(t,g,group_end))return false;
+        group_end-=2;
+    }
+    if(!gp_nominal(t,g,group_end,q,r->group))return false;
+    if(nrx_eq(t,comma,"of")&&comma+2<v&&NRX_IS(t->w[comma+1].k,"whom","which")){
+        if(!gn_contiguous(t,comma,v)||!gn_number(t,comma+2,v,n,&stop)||stop!=v)return false;
+    }else{
+        if(v<comma+3||!nrx_eq(t,v-2,"of")||!NRX_IS(t->w[v-1].k,"whom","which")||
+           !gn_contiguous(t,comma,v)||!gn_number(t,comma,v-2,n,&stop)||stop!=v-2)return false;
+    }
+    return gn_space(t->w[v-1].z,t->w[v].a);
+}
 /* Postposed and fronted forms each fully consume a source coordinate, not
  * just tokens near two numbers. Fronted form requires the written comma. */
 static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExText proof,GpCounts*c){
@@ -79,11 +111,16 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
         if(objects&&(!gp_nominal(t,v+1,t->n,q,r->property)||
                      !gn_space(t->w[v].z,t->w[v+1].a)))return;
     }else{
-        while(v<t->n&&!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is")))v++;
-        if(v>=t->n-1||!gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;
+        size_t properties=r->property.z-r->property.a;
+        if(!properties||properties>=t->n-1)return;
+        v=t->n-properties-1;
+        if(!(past?NRX_IS(t->w[v].k,"were","was"):NRX_IS(t->w[v].k,"are","is"))||
+           !gp_nominal(t,v+1,t->n,q,r->property)||!gn_space(t->w[v].z,t->w[v+1].a))return;
     }
     uint64_t n=0,d=0;size_t j=0,h=0,z=0;
-    if(NRX_IS(t->w[0].k,"of","among")||(nrx_eq(t,0,"out")&&nrx_eq(t,1,"of"))){
+    if(gp_relative(t,q,r,v,&n,&d)){
+        /* Already bound by the explicit relative-clause coordinate. */
+    }else if(NRX_IS(t->w[0].k,"of","among")||(nrx_eq(t,0,"out")&&nrx_eq(t,1,"of"))){
         j=nrx_eq(t,0,"out")?2:1;
         if(nrx_eq(t,j,"the"))j++;
         if(!gp_total(t,j,v,&d,&h)||h>=v) return;
