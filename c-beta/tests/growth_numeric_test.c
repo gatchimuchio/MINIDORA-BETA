@@ -209,6 +209,34 @@ static const Case cases[]={
  {1,"9 visitors collected shells.","What fraction of the 36 visitors collected shells?",NULL},
  {1,"9 of 36 visitors were adults.","What percentage of the 0 visitors were adults?",NULL},
  {1,"0 of 36 visitors were adults.","What percentage of the 36 visitors were adults?","0%"},
+
+ {0,"Lina collected 28 shells and Omar collected 14 shells.","How many more shells did Lina collect than Omar?","14"},
+ {0,"Omar collected 14 shells, and Lina collected 28 shells.","How many more shells did Lina collect than Omar?","14"},
+ {0,"Lina collected 28 shells, while Omar collected 14 shells.","What percentage more shells did Lina collect than Omar?","100%"},
+ {0,"Lina collects 28 shells whereas Omar collects 14 shells.","How many more shells does Lina collect than Omar?","14"},
+ {0,"Lina collected one hundred and twenty shells, and Omar collected sixty shells.","How many more shells did Lina collect than Omar?","60"},
+ {0,"Lina collected 28 blue shells and Omar collected 14 blue shells.","How many more blue shells did Lina collect than Omar?","14"},
+ {0,"Lina collected 28 shells and Omar collected 0 shells.","How many more shells did Lina collect than Omar?","28"},
+ {0,"Lina collected 28 shells and Omar collected 0 shells.","What percentage more shells did Lina collect than Omar?",NULL},
+ {0,"Lina collected 28 shells or Omar collected 14 shells.","How many more shells did Lina collect than Omar?",NULL},
+ {0,"Lina collected 28 shells and Omar collected 14 stones.","How many more shells did Lina collect than Omar?",NULL},
+ {0,"Lina collected 28 shells and Omar collects 14 shells.","How many more shells did Lina collect than Omar?",NULL},
+ {0,"Lina collected 28 shells and Omar collected 14 shells. Omar collected 12 shells.","How many more shells did Lina collect than Omar?",NULL},
+ {0,"Lina collected 28 shells and Omar did not collect 14 shells.","How many more shells did Lina collect than Omar?",NULL},
+ {0,"If Lina collected 28 shells and Omar collected 14 shells.","How many more shells did Lina collect than Omar?",NULL},
+ {1,"There were 36 visitors, and 9 of them collected shells.","What percentage of visitors collected shells?","25%"},
+ {1,"There were 36 visitors and 9 of them collected shells.","What fraction of visitors collected shells?","1/4"},
+ {1,"There are 36 visitors, and 9 of them collect shells.","What proportion of visitors collect shells?","0.25"},
+ {1,"There were 36 packages in total, and 9 of them were damaged.","What percentage of packages were damaged?","25%"},
+ {1,"There were 36 visitors, and 0 of them collected shells.","What percentage of visitors collected shells?","0%"},
+ {1,"There were 36 visitors, and 9 of them collected shells.","What percentage of the 30 visitors collected shells?",NULL},
+ {1,"There were 36 visitors, and 9 of them collected shells.","What percentage of students collected shells?",NULL},
+ {1,"There were 36 visitors, and 9 of them collected shells.","What percentage of visitors collected stones?",NULL},
+ {1,"There were 36 visitors, and 39 of them collected shells.","What percentage of visitors collected shells?",NULL},
+ {1,"There were 36 visitors, and 9 of them collected shells. 8 of 36 visitors collected shells.","What percentage of visitors collected shells?",NULL},
+ {1,"There were 36 visitors, and 9 of them collected shells.","What percentage of visitors collect shells?",NULL},
+ {1,"There were 36 visitors, or 9 of them collected shells.","What percentage of visitors collected shells?",NULL},
+ {1,"There were 36 visitors, and 9 of us collected shells.","What percentage of visitors collected shells?",NULL},
 };
 typedef struct {const char*input,*expected,*proof_a,*proof_b;} RuntimeCase;
 static const RuntimeCase ordinary[]={
@@ -281,6 +309,17 @@ static const RuntimeCase ordinary[]={
  {"Passage: There were 36 visitors, of whom 9 collected shells.\nQuestion: What percentage of the 36 visitors collected shells?","25%","There were 36 visitors, of whom 9 collected shells",NULL},
  {"Passage: 9 of 36 visitors were adults.\nQuestion: What percentage of the 30 visitors were adults?",NULL,NULL,NULL},
  {"Passage: 9 of 36 visitors were adults. 9 of 30 visitors were adults.\nQuestion: What percentage of the 36 visitors were adults?",NULL,NULL,NULL},
+
+ {"Passage: Lina collected 28 shells and Omar collected 14 shells.\nQuestion: How many more shells did Lina collect than Omar?","14","Lina collected 28 shells","Omar collected 14 shells"},
+ {"Passage: Omar collected 14 shells, and Lina collected 28 shells.\nQuestion: How many more shells did Lina collect than Omar?","14","Lina collected 28 shells","Omar collected 14 shells"},
+ {"Passage: Lina collected 28 shells, while Omar collected 14 shells.\nQuestion: What percentage more shells did Lina collect than Omar?","100%","Lina collected 28 shells","Omar collected 14 shells"},
+ {"Passage: Lina collected 28 shells and Omar collected 14 shells. Omar collected 12 shells.\nQuestion: How many more shells did Lina collect than Omar?",NULL,NULL,NULL},
+ {"Passage: There were 36 visitors, and 9 of them collected shells.\nQuestion: What percentage of visitors collected shells?","25%","There were 36 visitors, and 9 of them collected shells",NULL},
+ {"Passage: There were 36 visitors and 9 of them collected shells.\nQuestion: What fraction of visitors collected shells?","1/4","There were 36 visitors and 9 of them collected shells",NULL},
+ {"Passage: There are 36 visitors, and 9 of them collect shells.\nQuestion: What proportion of visitors collect shells?","0.25","There are 36 visitors, and 9 of them collect shells",NULL},
+ {"Passage: There were 36 packages in total, and 9 of them were damaged.\nQuestion: What percentage of packages were damaged?","25%","There were 36 packages in total, and 9 of them were damaged",NULL},
+ {"Passage: There were 36 visitors, and 9 of them collected shells.\nQuestion: What percentage of the 30 visitors collected shells?",NULL,NULL,NULL},
+ {"Passage: There were 36 visitors, and 9 of them collected shells. 8 of 36 visitors collected shells.\nQuestion: What percentage of visitors collected shells?",NULL,NULL,NULL},
 };
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

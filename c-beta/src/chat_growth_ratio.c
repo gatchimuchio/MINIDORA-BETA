@@ -177,6 +177,45 @@ static void gr_observe(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,con
         }
     }
 }
+/* Coordinate two complete source clauses without borrowing a subject,
+ * action, or quantity across the conjunction. Number-internal "and"
+ * cannot pass the independent complete-clause checks. */
+static bool gr_pair_gap(const NrxTokens*t,size_t j){
+    const char*p=t->w[j-1].z,*z=t->w[j].a;
+    if(p>=z)return false;
+    while(p<z&&isspace((unsigned char)*p))p++;
+    if(p<z&&*p==','){
+        p++;
+        if(p>=z||!gn_space(p,z))return false;
+    }else if(p!=z)return false;
+    return gn_space(t->w[j].z,t->w[j+1].a);
+}
+static bool gr_observe_pair(const Knowledge*k,const NrxTokens*t,const NrxTokens*q,const GrQuery*r,ExText proof,GrValue*values){
+    if(t->overflow||t->n<9||!gn_endpoint(proof.a,proof.z,t))return false;
+    GrValue bound[2]={0};bool found=false;
+    for(size_t j=4;j+4<t->n;j++){
+        if(!NRX_IS(t->w[j].k,"and","while","whereas")||!gr_pair_gap(t,j))continue;
+        ExText a={proof.a,t->w[j-1].z},b={t->w[j+1].a,proof.z};
+        NrxTokens left=nrx_tokenize(a.a,a.z),right=nrx_tokenize(b.a,b.z);
+        GrValue l[2]={0},v[2]={0};
+        gr_observe(k,&left,q,r,a,l);
+        gr_observe(k,&right,q,r,b,v);
+        bool forward=(l[0].found||l[0].conflict)&&(v[1].found||v[1].conflict);
+        bool reverse=(l[1].found||l[1].conflict)&&(v[0].found||v[0].conflict);
+        if(!forward&&!reverse)continue;
+        if(found|| (forward&&reverse)){
+            values[0].conflict=true;values[1].conflict=true;return true;
+        }
+        bound[0]=forward?l[0]:v[0];bound[1]=forward?v[1]:l[1];found=true;
+    }
+    if(!found)return false;
+    for(size_t i=0;i<2;i++){
+        if(bound[i].conflict||(values[i].found&&bound[i].found&&values[i].count!=bound[i].count))
+            values[i].conflict=true;
+        else if(bound[i].found)values[i]=bound[i];
+    }
+    return true;
+}
 bool reading_growth_ratio_scope(const Knowledge*k,const char*q){
     if(!k||!q||strlen(q)>CHAT_TEXT_MAX)return false;
     NrxTokens t=nrx_tokenize(q,q+strlen(q));GrQuery request={0};
@@ -190,7 +229,8 @@ bool reading_growth_ratio(const Knowledge*k,const char*b,const ReadIndex*i,const
     while(!val[0].conflict&&!val[1].conflict&&nrx_sentence(&cursor,&a,&z)){
         while(z>a&&isspace((unsigned char)z[-1]))z--;
         NrxTokens t=nrx_tokenize(a,z);
-        gr_observe(k,&t,&ask,&request,(ExText){a,z},val);
+        ExText proof={a,z};
+        if(!gr_observe_pair(k,&t,&ask,&request,proof,val))gr_observe(k,&t,&ask,&request,proof,val);
     }
     if(!val[0].found||!val[1].found||val[0].conflict||val[1].conflict)return true;
     if(!val[1].count&&request.op!=GR_COUNT_MORE&&request.op!=GR_COUNT_FEWER)return true;

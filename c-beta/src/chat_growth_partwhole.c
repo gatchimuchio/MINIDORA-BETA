@@ -91,7 +91,13 @@ static bool gp_relative(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,si
     if(nrx_eq(t,0,"there")&&NRX_IS(t->w[1].k,"are","were","is","was"))a=2;
     if(a>=v||!gp_total(t,a,v,d,&g)||g>=v)return false;
     if(!gn_contiguous(t,0,a+1)||!gn_space(t->w[g-1].z,t->w[g].a))return false;
-    for(comma=g+1;comma<v&&!gp_comma(t,comma);comma++){}
+    /* An existential cohort can also be resumed by an explicit local
+     * anaphor: "There were 24 visitors, and 6 of them arrived".
+     * Without the existential antecedent this projection is unavailable. */
+    for(comma=g+1;comma<v;comma++){
+        if(gp_comma(t,comma))break;
+        if(a==2&&nrx_eq(t,comma,"and")&&gn_space(t->w[comma-1].z,t->w[comma].a))break;
+    }
     if(comma>=v)return false;
     size_t group_end=comma;
     if(group_end>=g+3&&nrx_eq(t,group_end-2,"in")&&nrx_eq(t,group_end-1,"total")){
@@ -99,7 +105,10 @@ static bool gp_relative(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,si
         group_end-=2;
     }
     if(!gp_nominal(t,g,group_end,q,r->group))return false;
-    if(nrx_eq(t,comma,"of")&&comma+2<v&&NRX_IS(t->w[comma+1].k,"whom","which")){
+    if(nrx_eq(t,comma,"and")){
+        if(a!=2||comma+3>=v||!nrx_eq(t,v-2,"of")||!nrx_eq(t,v-1,"them")||
+           !gn_contiguous(t,comma,v)||!gn_number(t,comma+1,v-2,n,&stop)||stop!=v-2)return false;
+    }else if(nrx_eq(t,comma,"of")&&comma+2<v&&NRX_IS(t->w[comma+1].k,"whom","which")){
         if(!gn_contiguous(t,comma,v)||!gn_number(t,comma+2,v,n,&stop)||stop!=v)return false;
     }else{
         if(v<comma+3||!nrx_eq(t,v-2,"of")||!NRX_IS(t->w[v-1].k,"whom","which")||
