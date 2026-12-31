@@ -148,6 +148,12 @@ static const Case fixture[]={
     ,{"Neri turned 28 valves.","How old was Neri?",NULL}
     ,{"Neri turns 28.","How old is Neri?","28"}
     ,{"Neri claimed there were four chairs. There are six chairs.","How many chairs are there?","six"}
+    ,{"There once were four chairs. There are six chairs.","How many chairs were there?","four"}
+    ,{"There formerly were four chairs.","How many chairs are there?",NULL}
+    ,{"There used to be four chairs.","How many chairs were there?","four"}
+    ,{"There were four chairs. There will be six chairs.","How many chairs will there be?","six"}
+    ,{"There will be six chairs.","How many chairs are there?",NULL}
+    ,{"There were four chairs, and there are six chairs.","How many chairs are there?","six"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;

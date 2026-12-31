@@ -68,6 +68,14 @@ static const Case c[]={
  {"Escribe un plan de acción para operarios con un título.","Tema: operarios\n"},
  {"Escreva um plano de projeto para uma equipa com um título.","Tema: uma equipa\n"},
  {"Scrivi un piano di studio per principianti con un titolo.","Argomento: principianti\n"},
+ {"Write a study plan for apprentices with a title","Subject: apprentices\n"},
+ {"Write a study plan for apprentices with a title!","Subject: apprentices\n"},
+ {"Write a study plan for apprentices with a title; keep it concise.","Subject: apprentices\n"},
+ {"Write a study plan for apprentices with a titleholder.","Subject: apprentices with a titleholder\n"},
+ {"Create a questionnaire about \"pumps in a table\" with a heading.","Subject: \"pumps in a table\"\n"},
+ {"For apprentices, write a study plan in a table.","Subject: apprentices\n"},
+ {"Rédigez un plan d'étude pour les techniciens avec un titre!","Sujet: les techniciens\n"},
+ {"Escribe un plan de acción para operarios con un título","Tema: operarios\n"},
 };
 int main(void){size_t pass=0;
  for(size_t i=0;i<sizeof c/sizeof *c;i++){

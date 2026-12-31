@@ -656,10 +656,22 @@ static bool sp_type_head(const Knowledge*k,const SpQuery*q,const NrxTokens*t,SpS
  * copula, not to another occurrence of the same counted noun.
  * An unstated tense remains unspecified (e.g. a part/whole mention). */
 static SpTense sp_existential_quantity_tense(const NrxTokens*t,size_t at){
-    for(size_t j=0;j+1<at;j++){
+    /* Scan from the quantity toward its nearest existential predicate.
+       A later explicit existential must not inherit the first one's time. */
+    if(at>t->n)return SP_TENSE_ANY;
+    for(size_t j=at;j>0;){
+        j--;
+        if(sp_boundary_gap(t,j+1))break;
         if(!sp_eq(t->w[j].k,"there"))continue;
         size_t b=j+1;
-        if(SP_IS(t->w[b].k,"will","shall")&&b+1<at&&sp_eq(t->w[b+1].k,"be"))return SP_TENSE_FUTURE;
+        while(b<at&&SP_IS(t->w[b].k,"once","formerly","previously","now","currently","still","already","then","soon","always"))b++;
+        if(b>=at)continue;
+        if(SP_IS(t->w[b].k,"will","shall")){
+            size_t c=b+1;
+            while(c<at&&SP_IS(t->w[c].k,"soon","still","then","eventually","also"))c++;
+            if(c<at&&sp_eq(t->w[c].k,"be"))return SP_TENSE_FUTURE;
+        }
+        if(b+2<at&&sp_eq(t->w[b].k,"used")&&sp_eq(t->w[b+1].k,"to")&&sp_eq(t->w[b+2].k,"be"))return SP_TENSE_PAST;
         if(nrx_cop(t->w[b].k))return sp_tense(t->w[b].k);
     }
     return SP_TENSE_ANY;
@@ -910,9 +922,16 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
     SpSpan attribute={0,0},owner={0,0};
     if(count){
         size_t cop=SP_ABSENT;
-        for(size_t j=a;j<z;j++)if(nrx_cop(q.w[j].k)){cop=j;break;}
-        if(cop!=SP_ABSENT&&cop>a&&(cop+2==z&&sp_eq(q.w[cop+1].k,"there"))){attribute=(SpSpan){a,cop};nominal_tense=sp_tense(q.w[cop].k);}
-        else return true;
+        for(size_t j=a;j<z;j++){
+            if(nrx_cop(q.w[j].k)||SP_IS(q.w[j].k,"will","shall")){cop=j;break;}
+        }
+        if(cop==SP_ABSENT||cop<=a)return true;
+        if(cop+2==z&&nrx_cop(q.w[cop].k)&&sp_eq(q.w[cop+1].k,"there")){
+            attribute=(SpSpan){a,cop};nominal_tense=sp_tense(q.w[cop].k);
+        }else if(cop+3==z&&SP_IS(q.w[cop].k,"will","shall")&&
+                 sp_eq(q.w[cop+1].k,"there")&&sp_eq(q.w[cop+2].k,"be")){
+            attribute=(SpSpan){a,cop};nominal_tense=SP_TENSE_FUTURE;
+        }else return true;
     }else if(nrx_cop(q.w[i+1].k)){
         while(a<z&&sp_det(q.w[a].k))a++;
         if(a+1>=z)return true;

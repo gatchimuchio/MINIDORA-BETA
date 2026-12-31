@@ -258,7 +258,16 @@ static bool sa_topic_control(const char*p,SaLocale loc){
     if(loc>=SA_LANGS||!controls[loc])return false;
     for(const char*a=controls[loc];*a;){
         const char*z=strchr(a,'|');size_t n=z?(size_t)(z-a):strlen(a);
-        if(sa_at(p,a,n))return true;
+        /* A lexical control can end at punctuation, whitespace or end of
+           input. Do not consume a suffix of an ordinary topic word. */
+        bool bounded=n&&a[n-1]==' ';
+        size_t width=bounded?n-1:n;
+        if(width&&sa_at(p,a,width)){
+            unsigned char next=(unsigned char)p[width];
+            if(!bounded||!next||isspace(next)||strchr(".,;:!?)]}",next)||
+               !strncmp(p+width,"。",3)||!strncmp(p+width,"，",3)||
+               !strncmp(p+width,"；",3)||!strncmp(p+width,"।",3))return true;
+        }
         if(!z)break;
         a=z+1;
     }
@@ -266,6 +275,10 @@ static bool sa_topic_control(const char*p,SaLocale loc){
 }
 static char *sa_subject(const char *input,const char *outer,const char *hit,size_t n,SaLocale loc){
     const char *p=hit+n;
+    /* A format-only complement does not supply a subject. An explicit
+       preposed subject remains available even with a trailing control. */
+    while((*p==' '||*p=='\t')&&(p[1]==' '||p[1]=='\t'))p++;
+    if(sa_topic_control(p,loc))return sa_preposed_subject(input,outer,hit,loc);
     while(*p==' '||*p=='\t')p++;
     static const char*const prep[]={
         " for "," about "," to "," of "," on "," in "," pour "," sur "," de "," à "," para "," sobre "," a "," em "," per "," su "," di "," для "," о "," в "," по "," के लिए "," के बारे में "," की ","关于","为","给","について","向け","のため"};
@@ -274,7 +287,7 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
     for(size_t i=0;i<sizeof prep/sizeof *prep;i++){
         const char *a=prep[i];while(*a==' ')a++;
         size_t l=strlen(a);
-        if(sa_at(raw,a,l)){raw+=l;m=l;break;}
+        if(sa_at(outer+(raw-input),a,l)){raw+=l;m=l;break;}
     }
     if(!m&&loc==SA_ZH){
         /* Subject precedes the artifact: 关于 X 的 [genre], or
