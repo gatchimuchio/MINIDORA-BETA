@@ -83,5 +83,10 @@ static const HmValencyRule rules[] = {
     HV3_FUTURE("再免許・用途","relicense","relicensed","for","what","what"),
     HV3_FUTURE("再任","reappoint","reappointed","as","what","who"),
     HV3_FUTURE("再登録・所属","reenroll","reenrolled","in","what","who"),
+    HV3_FUTURE("再認定・用途","reaccredit","reaccredited","for","what","what"),
+    HV3_FUTURE("再資格認定","recertify","recertified","for","what","what"),
+    HV3_FUTURE("再適格認定","requalify","requalified","for","what","who"),
+    HV3_FUTURE("代表任命","deputize","deputized","as","what","who"),
+    HV3_FUTURE("退職処分","retire","retired","from","what","who"),
 };
 HV_TABLE(compliance)

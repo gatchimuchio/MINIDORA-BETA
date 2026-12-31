@@ -133,5 +133,13 @@ static const HmValencyRule rules[] = {
     HV3_FUTURE("縫付・支持体","sew","sewn","to","what","what"),
     HV3_FUTURE("再係留","remoor","remoored","to","what","what"),
     HV3_FUTURE("留具解除","unbuckle","unbuckled","from","what","what"),
+    HV3_FUTURE("固定・接続面","clip","clipped","onto","what","what"),
+    HV3_FUTURE("釘固定・接続面","nail","nailed","onto","what","what"),
+    HV3_FUTURE("再固定","refasten","refastened","to","what","what"),
+    HV3_FUTURE("留具固定","buckle","buckled","to","what","what"),
+    HV3_FUTURE("再結束","retie","retied","to","what","what"),
+    HV3_FUTURE("再縫合","restitch","restitched","to","what","what"),
+    HV3_FUTURE("固定解除","unweld","unwelded","from","what","what"),
+    HV3_FUTURE("係留解除","unmoor","unmoored","from","what","what"),
 };
 HV_TABLE(attachment)
