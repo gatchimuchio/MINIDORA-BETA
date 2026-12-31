@@ -55,6 +55,12 @@ static const Case c[]={
  {"Translate this travel plan.",NULL},
  {"Write a critique without a reference.",NULL},
  {"Tell me what \"write a resume\" means.",NULL},
+ {"For apprentice mechanics, write a study plan.","Subject: apprentice mechanics\n"},
+ {"About pump maintenance, create a questionnaire.","Subject: pump maintenance\n"},
+ {"Pour les techniciens, rédigez un plan d'étude.","Sujet: les techniciens\n"},
+ {"Para operarios, escribe un plan de acción.","Tema: operarios\n"},
+ {"Write a study plan for apprentices using exactly five sentences.","Subject: apprentices\n"},
+ {"Tell me what ‘write a resume’ means.",NULL},
 };
 int main(void){size_t pass=0;
  for(size_t i=0;i<sizeof c/sizeof *c;i++){
@@ -71,6 +77,7 @@ int main(void){size_t pass=0;
    {"Write a study plan for a new skill.","Verification"},
    {"新人技術者向けの学習計画を作成してください。","対象: 新人技術者"},
    {"Create a questionnaire about a workshop.","What obstacles"},
+   {"For apprentice mechanics, write a study plan.","Subject: apprentice mechanics"},
    {"Generate a question from the sentence \"The animal slept.\"","What is happening"},
  };
  for(size_t i=0;i<sizeof ordinary/sizeof *ordinary;i++){
