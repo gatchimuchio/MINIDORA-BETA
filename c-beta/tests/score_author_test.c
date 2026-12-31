@@ -40,6 +40,9 @@ static const Case c[]={
  {"प्रश्नावली बनाएं।","कठिनाइयाँ"},
  {"创建一个调查问卷。","障碍"},
  {"アンケートを作成してください。","困難"},
+ {"新人技術者向けの学習計画を作成してください。","対象: 新人技術者"},
+ {"設備点検に関するアンケートを作成してください。","対象: 設備点検"},
+ {"京都旅行のための旅行日程を作成してください。","対象: 京都旅行"},
  {"Write a critique of the sentence \"All delays are unnecessary\".","All delays are unnecessary"},
  {"Escribe una crítica de la frase \"Todo es seguro\".","Todo es seguro"},
  {"Generate a question from the sentence \"The cat rested.\"","What is happening"},
@@ -63,6 +66,7 @@ int main(void){size_t pass=0;
    {"Create an itinerary for a mountain trip.","Before departure"},
    {"Rédigez un CV pour un technicien.","[Nom complet]"},
    {"Write a study plan for a new skill.","Verification"},
+   {"新人技術者向けの学習計画を作成してください。","対象: 新人技術者"},
    {"Create a questionnaire about a workshop.","What obstacles"},
    {"Generate a question from the sentence \"The animal slept.\"","What is happening"},
  };
