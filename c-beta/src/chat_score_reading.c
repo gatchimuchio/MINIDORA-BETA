@@ -960,6 +960,9 @@ static bool sp_property_value(const NrxTokens*t,size_t a,SpTense wanted,size_t*v
     if(SP_IS(t->w[a].k,"will","shall")){
         if(b>=t->n||!sp_eq(t->w[b].k,"be"))return false;
         b=sp_skip_existential_adverbs(t,b+1,t->n);
+    }else if(sp_eq(t->w[a].k,"had")){
+        if(b>=t->n||!sp_eq(t->w[b].k,"been"))return false;
+        b=sp_skip_existential_adverbs(t,b+1,t->n);
     }else if(!nrx_cop(t->w[a].k))return false;
     if(!sp_same_tense(wanted,actual)||b>=t->n||sp_boundary_gap(t,b))return false;
     *value=b;return true;
@@ -982,6 +985,13 @@ static bool sp_property_possession(const NrxTokens*t,size_t a,SpTense wanted,siz
     if(b>=t->n||sp_boundary_gap(t,b))return false;
     *after=b;return true;
 }
+/* A nominal owner after a relation marker may carry an article even
+ * when its request equivalent is bare. Retain the full owner's lexical
+ * span, and never cross a clause boundary to find it. */
+static bool sp_nominal_owner_at(const Knowledge*k,const NrxTokens*t,size_t a,const NrxTokens*q,SpSpan owner,size_t*out){
+    while(a<t->n&&sp_det(t->w[a].k)&&!sp_boundary_gap(t,a))a++;
+    return a<t->n&&!sp_boundary_gap(t,a)&&sp_key_at(k,t,a,q,owner,out);
+}
 static bool sp_source_nominal_question(const Knowledge*k,const char*body,const char*question,SpPick*p){
     NrxTokens q=sp_tokens(question,question+strlen(question));if(q.overflow||q.n<3||q.n>24)return true;
     size_t i=0;while(i<q.n&&SP_IS(q.w[i].k,"and","please"))i++;
@@ -1001,10 +1011,11 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
         attribute=(SpSpan){a,cop};
         while(attribute.z>attribute.a&&sp_existential_adverb(q.w[attribute.z-1].k))attribute.z--;
         if(sp_empty(attribute))return true;
-    }else if(nrx_cop(q.w[i+1].k)||SP_IS(q.w[i+1].k,"will","shall")){
-        if(nominal_tense==SP_TENSE_FUTURE){
+    }else if(nrx_cop(q.w[i+1].k)||SP_IS(q.w[i+1].k,"will","shall","had")){
+        if(nominal_tense==SP_TENSE_FUTURE||sp_eq(q.w[i+1].k,"had")){
+            const char*tail=nominal_tense==SP_TENSE_FUTURE?"be":"been";
             while(z>a&&sp_existential_adverb(q.w[z-1].k))z--;
-            if(z<=a||!sp_eq(q.w[z-1].k,"be"))return true;
+            if(z<=a||!sp_eq(q.w[z-1].k,tail))return true;
             z--;
             while(z>a&&sp_existential_adverb(q.w[z-1].k))z--;
         }
@@ -1041,7 +1052,7 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
                     sp_offer_span(p,&c,sp_forward_np(k,t,value,t->n,true),NULL,22);
             }
             /* Property of Owner is Value. */
-            if(sp_key_at(k,t,j,&q,attribute,&prop)&&prop<t->n&&sp_eq(t->w[prop].k,"of")&&sp_key_at(k,t,prop+1,&q,owner,&own)&&sp_property_value(t,own,nominal_tense,&value))
+            if(sp_key_at(k,t,j,&q,attribute,&prop)&&prop<t->n&&sp_eq(t->w[prop].k,"of")&&sp_nominal_owner_at(k,t,prop+1,&q,owner,&own)&&sp_property_value(t,own,nominal_tense,&value))
                 sp_offer_span(p,&c,sp_forward_np(k,t,value,t->n,true),NULL,22);
             /* Owner has a property of Value. */
             if(sp_key_at(k,t,j,&q,owner,&own)&&sp_property_possession(t,own,nominal_tense,&value)){
@@ -1071,7 +1082,12 @@ static void sp_run_query(const Knowledge*k,const char*body,const ReadIndex*index
         const NrxTokens*t=&clause.t;if(!t->n||t->overflow||*clause.z=='?')continue;
         if(q->want==SP_AGE){sp_project_age(k,q,&clause,body,pick);continue;}
         if(q->want==SP_QUANTITY&&!sp_empty(q->head)&&q->cop&&sp_len(q->subject)==1&&sp_eq(q->t.w[q->subject.a].k,"there")){
+            /* This existential coordinate already has a source-aware
+               projector. Generic copular event projection does not bind
+               "going to be" to its prospective tense and must not
+               reintroduce a quantity excluded by that projector. */
             sp_project_quantity(k,q,&clause,pick,(SpSpan){0,t->n},8,body);
+            continue;
         }
         if(q->cop)sp_nominal(k,q,&clause,body,pick);
         for(size_t j=0;j<t->n;j++)if(sp_predicate_at(k,q,t,j)&&!sp_inside_quote(body,t->w[j].a)){

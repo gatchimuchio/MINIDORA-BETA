@@ -213,6 +213,7 @@ static char *sa_quote(const char *in){
 /* Preposed purpose/topic is licensed by an explicit relation at the
  * command boundary and a delimiter before the artifact. Preserve the
  * original spelling; never derive a subject from a control or quotation. */
+static const char *sa_control_at(const char*,const char*,const char*,size_t);
 static char *sa_preposed_subject(const char*input,const char*outer,const char*hit,SaLocale loc){
     static const char*const prefixes[SA_LANGS]={
         [SA_EN]="for |about |regarding |concerning |on the topic of ",
@@ -223,12 +224,14 @@ static char *sa_preposed_subject(const char*input,const char*outer,const char*hi
         [SA_RU]="для |о |на тему "
     };
     if(loc>=SA_LANGS||!prefixes[loc])return NULL;
-    const char*begin=outer;while(isspace((unsigned char)*begin))begin++;
+    const char*begin=outer;
+    while(isspace((unsigned char)*begin)&&isspace((unsigned char)input[begin-outer]))begin++;
     const char*terms=prefixes[loc];
     for(const char*a=terms;*a;){
         const char*z=strchr(a,'|');size_t n=z?(size_t)(z-a):strlen(a);
-        if(sa_at(begin,a,n)){
-            const char*start=begin+n,*end=NULL;
+        const char*start=sa_control_at(begin,input+(begin-outer),a,n);
+        if(start&&start<hit){
+            const char*end=NULL;
             /* Use the first outer delimiter, never a later comma in an
                instruction. Quoted operands have already been masked. */
             for(const char*x=start;x<hit;x++){
@@ -269,12 +272,12 @@ static const char *sa_control_at(const char*p,const char*raw,const char*a,size_t
 }
 static bool sa_topic_control(const char*p,const char*raw,SaLocale loc){
     static const char*const controls[SA_LANGS]={
-        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table | in markdown | in json | with bullet points | with numbered steps | with a numbered list | in a numbered list | as a table | as a numbered list | as bullet points | in plain text | with headings | without a title ",
-        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau | avec des puces | en markdown | en json | sous forme de liste | en texte brut ",
-        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla | con viñetas | en markdown | en json | como lista | en texto plano ",
-        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela | com marcadores | em markdown | em json | como lista | em texto simples ",
-        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella | con punti elenco | in markdown | in json | come elenco | in testo semplice ",
-        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования | в виде таблицы | в формате json | в виде списка | без заголовка ",
+        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table | in markdown | in json | with bullet points | with numbered steps | with a numbered list | in a numbered list | as a table | as a numbered list | as bullet points | in plain text | with headings | without a title | in a bulleted list | as a bulleted list | without headings | in a single paragraph | with subheadings ",
+        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau | avec des puces | en markdown | en json | sous forme de liste | en texte brut | sans titre | en un seul paragraphe | avec des sous-titres ",
+        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla | con viñetas | en markdown | en json | como lista | en texto plano | sin título | en un solo párrafo | con subtítulos ",
+        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela | com marcadores | em markdown | em json | como lista | em texto simples | sem título | num único parágrafo | com subtítulos ",
+        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella | con punti elenco | in markdown | in json | come elenco | in testo semplice | senza titolo | in un solo paragrafo | con sottotitoli ",
+        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования | в виде таблицы | в формате json | в виде списка | без заголовка | в одном абзаце | с подзаголовками ",
         [SA_HI]=" शीर्षक के साथ | शब्दों का उपयोग न करें ",
         [SA_ZH]="并使用|并包含|且不要|用表格|使用标题",
         [SA_JA]="を含めて|箇条書きで|表形式で|見出しを付けて"

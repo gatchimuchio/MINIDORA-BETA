@@ -174,6 +174,14 @@ static const Case fixture[]={
     ,{"The tank's capacity will be 80 liters.","What will the tank's capacity be eventually?","80 liters"}
     ,{"The tank will eventually have a capacity of 80 liters.","What will the tank's capacity be?","80 liters"}
     ,{"The tank might have a capacity of 80 liters.","What will the tank's capacity be?",NULL}
+    ,{"There are going to be eight desks. There are three desks.","How many desks are there?","three"}
+    ,{"There are going to be eight desks. There are three desks.","How many desks are there going to be?","eight"}
+    ,{"The capacity of the main tank will be 90 liters.","What will the capacity of the main tank be?","90 liters"}
+    ,{"The capacity of the main tank will be 90 liters.","What will the capacity of the spare tank be?",NULL}
+    ,{"The capacity of the tank had been 60 liters.","What had the capacity of the tank been?","60 liters"}
+    ,{"The tank's capacity had been 60 liters.","What had the tank's capacity been?","60 liters"}
+    ,{"The tank's capacity is 60 liters.","What had the tank's capacity been?",NULL}
+    ,{"The width of a doorway will be 80 centimeters.","What will the width of the doorway be?","80 centimeters"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;

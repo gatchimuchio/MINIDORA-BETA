@@ -96,6 +96,15 @@ static const Case c[]={
  {"Scrivi un piano di studio per pompe come elenco.","Argomento: pompe\n"},
  {"Create a questionnaire about \"valves\" in JSON.","Subject: \"valves\"\n"},
  {"Write a study plan for apprentices without a titleholder.","Subject: apprentices without a titleholder\n"},
+ {"About   pumps, create a questionnaire in plain text.","Subject: pumps\n"},
+ {"On  the  topic of welding, write a study plan in a table.","Subject: welding\n"},
+ {"For   apprentices, write a study plan with a title.","Subject: apprentices\n"},
+ {"Write a study plan for apprentices in a single paragraph.","Subject: apprentices\n"},
+ {"Create a questionnaire about pumps as a bulleted list.","Subject: pumps\n"},
+ {"Rédigez un plan d'étude pour les techniciens sans titre.","Sujet: les techniciens\n"},
+ {"Escribe un plan de acción para operarios sin título.","Tema: operarios\n"},
+ {"Scrivi un piano di studio per pompe senza titolo.","Argomento: pompe\n"},
+ {"Write a study plan for apprentices without headingsmiths.","Subject: apprentices without headingsmiths\n"},
 };
 int main(void){size_t pass=0;
  for(size_t i=0;i<sizeof c/sizeof *c;i++){
@@ -117,6 +126,7 @@ int main(void){size_t pass=0;
    {"Write a study plan for apprentices with a title.","Subject: apprentices"},
    {"Write a study plan regarding welding with a numbered list.","Subject: welding"},
    {"Create a questionnaire about \"valves, pumps\" in a table.","Subject: \"valves, pumps\""},
+   {"For   apprentices, write a study plan with a title.","Subject: apprentices"},
  };
  for(size_t i=0;i<sizeof ordinary/sizeof *ordinary;i++){
    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
