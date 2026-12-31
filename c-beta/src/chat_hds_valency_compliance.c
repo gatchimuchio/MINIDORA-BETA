@@ -71,5 +71,13 @@ static const HmValencyRule rules[] = {
     HV3("申請提出・窓口","lodge","lodged","lodges","lodged","with","who","what"),
     HV3("処罰・理由","penalise","penalised","penalises","penalised","for","what","who"),
     HV3("排除・所属","disenroll","disenrolled","disenrolls","disenrolled","from","what","who"),
+    HV3_FUTURE("認定・範囲","approve","approved","as","what","what"),
+    HV3_FUTURE("登録・集合","register","registered","in","what","what"),
+    HV3_FUTURE("所属・除外","suspend","suspended","from","what","who"),
+    HV3_FUTURE("参加・制限","restrict","restricted","to","what","who"),
+    HV3_FUTURE("許可・用途","permit","permitted","for","what","what"),
+    HV3_FUTURE("申請提出・窓口","lodge","lodged","with","who","what"),
+    HV3_FUTURE("処罰・理由","penalise","penalised","for","what","who"),
+    HV3_FUTURE("排除・所属","disenroll","disenrolled","from","what","who"),
 };
 HV_TABLE(compliance)

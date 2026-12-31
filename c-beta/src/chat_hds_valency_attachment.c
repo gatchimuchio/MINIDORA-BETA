@@ -121,5 +121,13 @@ static const HmValencyRule rules[] = {
     HV3("釘固定・接続面","nail","nailed","nails","nailed","onto","what","what"),
     HV3("接着・接続面","glue","glued","glues","glued","onto","what","what"),
     HV3("巻戻・起点","unwind","unwound","unwinds","unwound","from","what","what"),
+    HV3_FUTURE("押込・接続面","press","pressed","onto","what","what"),
+    HV3_FUTURE("巻付・接続先","wind","wound","around","what","what"),
+    HV3_FUTURE("巻付・接続先","coil","coiled","around","what","what"),
+    HV3_FUTURE("固定・接続面","pin","pinned","onto","what","what"),
+    HV3_FUTURE("締結・接続面","bolt","bolted","onto","what","what"),
+    HV3_FUTURE("接着・接続面","glue","glued","onto","what","what"),
+    HV3_FUTURE("巻戻・起点","unwind","unwound","from","what","what"),
+    HV3_FUTURE("再取付","reattach","reattached","to","what","what"),
 };
 HV_TABLE(attachment)

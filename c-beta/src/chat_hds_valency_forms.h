@@ -90,4 +90,23 @@ WD " does $A " V " $B " P " $C " Q "|" WD " does $A " V " $B " P " $C|" Q " " WD
 {ID "・目的・現在", "$A " TH " $B to $C~|$A " V " $B to $C~|$A " TH " $B in order to $C~", "", \
 {"who " TH " $B to $C~","what does $A " V " to $C~","why does $A " V " $B|why do $A " V " $B|for what purpose does $A " V " $B",NULL}, "",7u,{NULL,NULL,"why",NULL},{NULL,NULL,"to",NULL}}
 #define HVP(ID,V,PA,TH) HVP_PAST(ID,V,PA),HVP_PRESENT(ID,V,TH)
+
+/* Prospective assertions preserve their modal time coordinate. These
+ * opt-in constructors never match a past or present interrogative. A
+ * future statement is evidence of the stated prospect, not its completion. */
+#define HV3_FUTURE(ID,V,PP,P,WC,WB) \
+{ID "・未来", \
+"$A will " V " $B " P " $C|$B will be " PP " " P " $C by $A|$B will be " PP " by $A " P " $C", \
+"$A will not " V " $B " P " $C|$B will not be " PP " " P " $C by $A|$B will not be " PP " by $A " P " $C", \
+{"who will " V " $B " P " $C|what will " V " $B " P " $C|who will " V " $B|who will $B be " PP " " P " $C by|by whom will $B be " PP " " P " $C", \
+WB " will $A " V " " P " $C|" WB " will $A " V "|" WB " will be " PP " " P " $C by $A", \
+WC " will $A " V " $B " P "|" P " " WC " will $A " V " $B|whom will $A " V " $B " P "|" WC " will $B be " PP " " P " by $A",NULL}, \
+"will $A " V " $B " P " $C|will $B be " PP " " P " $C by $A|will $B be " PP " by $A " P " $C",7u,{NULL,NULL,WC,NULL},{NULL,NULL,P,NULL}}
+#define HVI_FUTURE(ID,V,P,Q,WB,WC) \
+{ID "・未来", "$A will " V " " P " $B " Q " $C|$A will " V " " Q " $C " P " $B", \
+"$A will not " V " " P " $B " Q " $C|$A will not " V " " Q " $C " P " $B", \
+{"who will " V " " P " $B " Q " $C|what will " V " " P " $B " Q " $C|who will " V " " Q " $C|who will " V " " P " $B", \
+WB " will $A " V " " P " " Q " $C|" WB " will $A " V " " Q " $C " P "|" P " " WB " will $A " V " " Q " $C|" WB " will $A " V " " P, \
+WC " will $A " V " " P " $B " Q "|" Q " " WC " will $A " V " " P " $B|" WC " will $A " V " " Q,NULL}, \
+"will $A " V " " P " $B " Q " $C|will $A " V " " Q " $C " P " $B",7u,{NULL,WB,WC,NULL},{NULL,P,Q,NULL}}
 #endif
