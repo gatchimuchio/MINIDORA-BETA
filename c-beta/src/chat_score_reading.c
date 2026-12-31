@@ -639,11 +639,11 @@ static bool sp_type_head(const Knowledge*k,const SpQuery*q,const NrxTokens*t,SpS
     return sp_anchor(k,&q->t,q->head,t,r);
 }
 static void sp_project_quantity(const Knowledge*k,const SpQuery*q,const SpClause*c,SpPick*p,
-                                SpSpan region,int rank){
+                                SpSpan region,int rank,const char*body){
     const NrxTokens*t=&c->t;
     if(sp_empty(q->head)||sp_empty(region))return;
     for(size_t a=region.a;a<region.z;a++){
-        if(!sp_number(t->w[a].k))continue;
+        if(!sp_number(t->w[a].k)||(body&&!sp_direct_coordinate(body,c,a)))continue;
         if(a>region.a&&sp_number(t->w[a-1].k))continue;
         size_t z=a+1;
         while(z<region.z&&(sp_number(t->w[z].k)||(sp_eq(t->w[z].k,"and")&&z+1<region.z&&sp_number(t->w[z+1].k))))z++;
@@ -753,7 +753,7 @@ static void sp_project_event(const Knowledge*k,const ReadIndex*index,const SpQue
         sp_offer_span(p,c,e.subject,NULL,rank+4);return;
     }
     if(q->want==SP_QUANTITY){
-        sp_project_quantity(k,q,c,p,(SpSpan){e.after,e.right},rank);return;
+        sp_project_quantity(k,q,c,p,(SpSpan){e.after,e.right},rank,NULL);return;
     }
     if(q->want==SP_PLACE||q->want==SP_TIME||q->want==SP_DURATION||q->want==SP_CAUSE||q->want==SP_MANNER){
         sp_project_adjunct(k,q,c,e,p,rank);return;
@@ -925,7 +925,7 @@ static void sp_run_query(const Knowledge*k,const char*body,const ReadIndex*index
         const NrxTokens*t=&clause.t;if(!t->n||t->overflow||*clause.z=='?')continue;
         if(q->want==SP_AGE){sp_project_age(k,q,&clause,body,pick);continue;}
         if(q->want==SP_QUANTITY&&!sp_empty(q->head)&&q->cop&&sp_len(q->subject)==1&&sp_eq(q->t.w[q->subject.a].k,"there")){
-            sp_project_quantity(k,q,&clause,pick,(SpSpan){0,t->n},8);
+            sp_project_quantity(k,q,&clause,pick,(SpSpan){0,t->n},8,body);
         }
         if(q->cop)sp_nominal(k,q,&clause,body,pick);
         for(size_t j=0;j<t->n;j++)if(sp_predicate_at(k,q,t,j)&&!sp_inside_quote(body,t->w[j].a)){
