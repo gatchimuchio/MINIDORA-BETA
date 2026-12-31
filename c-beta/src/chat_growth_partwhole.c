@@ -8,7 +8,8 @@ typedef enum {GP_PERCENT,GP_FRACTION,GP_PROPORTION} GpOp;
 typedef struct{GpOp op;NrxSpan group,property;size_t cop;bool active;} GpRequest;
 typedef struct{uint64_t part,whole;bool found,conflict;ExText proof;} GpCounts;
 
-static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
+static bool gp_parse(const Knowledge*k,const NrxTokens*t,size_t start,GpRequest*r){
+    *r=(GpRequest){0};
     if(t->overflow||t->n<5||!nrx_eq(t,0,"what")||!nrx_eq(t,2,"of")||!gn_contiguous(t,0,t->n))return false;
     if(NRX_IS(t->w[1].k,"percentage","percent"))r->op=GP_PERCENT;
     else if(NRX_IS(t->w[1].k,"fraction","portion"))r->op=GP_FRACTION;
@@ -18,11 +19,11 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
     if(nrx_eq(t,g,"all"))g++;
     size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were","is","was"))v++;
     if(v>=t->n-1){
-        /* A single unambiguous finite predicate (past or plural present),
-         * optionally with an explicit nominal object. Preserve the exact
-         * surface tense; reject ambiguous base/past forms and competing parses. */
+        /* Return each syntactically eligible predicate separately. A word
+         * inside an object can also have a verb sense. Only the source-bound
+         * projection below can resolve such competing role coordinates. */
         size_t found=t->n;
-        for(size_t p=g+1;p<t->n;p++){
+        for(size_t p=start>g+1?start:g+1;p<t->n;p++){
             char past[80]={0},base[80]={0};
             if(nrx_aux(t->w[p].k)||ex_modal(t->w[p].k))continue;
             bool is_past=nrx_lemma(k,t,p,LX_PAST,past);
@@ -30,8 +31,7 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
             if(is_past==is_base)continue;
             if(!gn_query_nominal(k,t,(NrxSpan){g,p}))continue;
             if(p+1<t->n&&!gn_query_nominal(k,t,(NrxSpan){p+1,t->n}))continue;
-            if(found!=t->n)return false;
-            found=p;
+            found=p;break;
         }
         if(found==t->n)return false;
         r->active=true;
@@ -39,6 +39,7 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,GpRequest*r){
         r->property=(NrxSpan){found+1,t->n};
         return true;
     }
+    if(start>v)return false;
     r->group=(NrxSpan){g,v};r->property=(NrxSpan){v+1,t->n};r->cop=v;
     return gn_query_nominal(k,t,r->group)&&gn_query_nominal(k,t,r->property);
 }
@@ -106,24 +107,31 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
 bool reading_growth_partwhole_scope(const Knowledge*k,const char*q){
     if(!k||!q||strlen(q)>CHAT_TEXT_MAX)return false;
     NrxTokens t=nrx_tokenize(q,q+strlen(q));GpRequest request={0};
-    return gp_parse(k,&t,&request);
+    return gp_parse(k,&t,0,&request);
 }
 bool reading_growth_partwhole_project(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*out,bool*polar,bool*conflict){
     if(conflict)*conflict=false;
     (void)i;if(!k||!b||!q||!out||!polar||out->n)return true;
     *polar=false;NrxTokens ask=nrx_tokenize(q,q+strlen(q));GpRequest req={0};
-    if(!gp_parse(k,&ask,&req))return true;
-    GpCounts counts={0};const char*cursor=b,*a,*z;
-    while(!counts.conflict&&nrx_sentence(&cursor,&a,&z)){
-        while(z>a&&isspace((unsigned char)z[-1]))z--;
-        NrxTokens t=nrx_tokenize(a,z);
-        gp_observe(&t,&ask,&req,(ExText){a,z},&counts);
+    GpCounts counts={0};GpOp op=GP_PERCENT;
+    /* Each candidate must bind the complete group, predicate, object and
+     * source quantity. Distinct evidenced interpretations are a conflict,
+     * even if they happen to yield the same numeric value. */
+    for(size_t start=0;gp_parse(k,&ask,start,&req);start=req.cop+1){
+        GpCounts candidate={0};const char*cursor=b,*a,*z;
+        while(!candidate.conflict&&nrx_sentence(&cursor,&a,&z)){
+            while(z>a&&isspace((unsigned char)z[-1]))z--;
+            NrxTokens t=nrx_tokenize(a,z);
+            gp_observe(&t,&ask,&req,(ExText){a,z},&candidate);
+        }
+        if(candidate.conflict||(candidate.found&&counts.found)){counts.conflict=true;break;}
+        if(candidate.found){counts=candidate;op=req.op;}
     }
     if(conflict)*conflict=counts.conflict;
     if(!counts.found||counts.conflict)return true;
     char value[96];uint64_t n=counts.part,d=counts.whole;
-    if(req.op==GP_FRACTION){uint64_t g=gn_gcd(n,d);snprintf(value,sizeof value,"%llu/%llu",(unsigned long long)(n/g),(unsigned long long)(d/g));}
-    else if(!gn_fraction(req.op==GP_PERCENT?n*100u:n,d,req.op==GP_PERCENT?"%":"",value))return true;
+    if(op==GP_FRACTION){uint64_t g=gn_gcd(n,d);snprintf(value,sizeof value,"%llu/%llu",(unsigned long long)(n/g),(unsigned long long)(d/g));}
+    else if(!gn_fraction(op==GP_PERCENT?n*100u:n,d,op==GP_PERCENT?"%":"",value))return true;
     NrxPick pick={0};
     nrx_accept_value(&pick,value,counts.proof.a,counts.proof.z);
     return nrx_finish(&pick,out,"reading-growth-partwhole-v1");

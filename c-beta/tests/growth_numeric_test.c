@@ -144,6 +144,26 @@ static const Case cases[]={
  {1,"If 6 of 24 visitors collect shells, the event begins.","What percentage of visitors collect shells?",NULL},
  {1,"6 of 24 visitors collect shells and stones.","What percentage of visitors collect shells?",NULL},
  {1,"6 of 24 visitors collect shells.","What percentage of visitors collect blue shells?",NULL},
+
+ {0,"Ari collected 17 stones. Bo collected 8 stones.","By how many did Ari collect more stones than Bo?","9"},
+ {0,"Ari collected 17 stones. Bo collected 8 stones.","By how many did Bo collect fewer stones than did Ari?","9"},
+ {0,"Ari collects 17 stones. Bo collects 8 stones.","By how many does Ari collect more stones compared with Bo?","9"},
+ {0,"Ari collected 17 stones. Bo collected 0 stones.","By how many did Ari collect more stones than Bo?","17"},
+ {0,"Ari collected 17 stones. Bo collected 8 stones.","By what percent did Ari collect more stones compared to Bo?","112.5%"},
+ {0,"Ari collected 17 stones. Bo collected 8 shells.","By how many did Ari collect more stones than Bo?",NULL},
+ {0,"Ari collected 17 stones. Bo collected 8 stones.","By how many did Bo collect more stones than Ari?",NULL},
+ {0,"Ari collected 17 stones. Bo collected 8 stones.","By how many did Ari collect more stones than does Bo?",NULL},
+ {0,"Ari collected 17 stones. Bo collected 8 stones. Bo collected 9 stones.","By how many did Ari collect more stones than Bo?",NULL},
+ {1,"6 of 24 workers collected red stones.","What fraction of workers collected red stones?","1/4"},
+ {1,"Of 40 students, 10 collect green shells.","What percentage of students collect green shells?","25%"},
+ {1,"Out of 40 students, 10 collect green shells.","What proportion of all students collect green shells?","0.25"},
+ {1,"Of 40 students, 10 collected green shells.","What percentage of students collected green shells?","25%"},
+ {1,"10 of 40 students collect green shells. 12 of 40 students collect green shells.","What percentage of students collect green shells?",NULL},
+ {1,"10 of 40 students collect green shells.","What percentage of students collect red shells?",NULL},
+ {1,"10 of 40 students collected green shells.","What percentage of students collect green shells?",NULL},
+ {1,"10 of 40 students collect shells.","What percentage of students collect green shells?",NULL},
+ {1,"10 of 40 students collect green shells and stones.","What percentage of students collect green shells?",NULL},
+ {1,"Of 40 students, 0 collect green shells.","What percentage of students collect green shells?","0%"},
 };
 typedef struct {const char*input,*expected,*proof_a,*proof_b;} RuntimeCase;
 static const RuntimeCase ordinary[]={
@@ -189,6 +209,15 @@ static const RuntimeCase ordinary[]={
  {"Passage: 12 of 30 visitors arrive.\nQuestion: What percentage of the visitors arrive?","40%","12 of 30 visitors arrive",NULL},
  {"Passage: 6 of 24 visitors collect shells.\nQuestion: What percentage of visitors collect stones?",NULL,NULL,NULL},
  {"Passage: 6 of 24 visitors collect shells. 8 of 24 visitors collect shells.\nQuestion: What percentage of visitors collect shells?",NULL,NULL,NULL},
+
+ {"Passage: Ari collected 17 stones. Bo collected 8 stones.\nQuestion: By how many did Ari collect more stones than Bo?","9","Ari collected 17 stones","Bo collected 8 stones"},
+ {"Passage: Ari collected 17 stones. Bo collected 8 stones.\nQuestion: By how many did Bo collect fewer stones than did Ari?","9","Bo collected 8 stones","Ari collected 17 stones"},
+ {"Passage: Ari collects 17 stones. Bo collects 8 stones.\nQuestion: By how many does Ari collect more stones compared with Bo?","9","Ari collects 17 stones","Bo collects 8 stones"},
+ {"Passage: Ari collected 17 stones. Bo collected 8 shells.\nQuestion: By how many did Ari collect more stones than Bo?",NULL,NULL,NULL},
+ {"Passage: Out of 20 visitors, 5 collected blue shells.\nQuestion: What proportion of all visitors collected blue shells?","0.25","Out of 20 visitors, 5 collected blue shells",NULL},
+ {"Passage: Out of 20 visitors, 5 collect blue shells.\nQuestion: What proportion of all visitors collect blue shells?","0.25","Out of 20 visitors, 5 collect blue shells",NULL},
+ {"Passage: Of 40 students, 10 collect green shells.\nQuestion: What percentage of students collect green shells?","25%","Of 40 students, 10 collect green shells",NULL},
+ {"Passage: 10 of 40 students collect green shells. 12 of 40 students collect green shells.\nQuestion: What percentage of students collect green shells?",NULL,NULL,NULL},
 };
 int main(void){
     MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

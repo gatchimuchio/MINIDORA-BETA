@@ -27,16 +27,20 @@ static bool gr_parse(const Knowledge*k,const NrxTokens*t,GrQuery*q){
     size_t a=0;const char*join=NULL;
     /* Comparative amount may follow the verb instead of preceding the
      * auxiliary. Preserve the same action and the same reference actor. */
-    if(t->n>=10&&nrx_eq(t,0,"by")&&nrx_eq(t,1,"what")&&
-       NRX_IS(t->w[2].k,"percent","percentage")&&nrx_do(t->w[3].k)){
+    const bool absolute=nrx_eq(t,1,"how")&&nrx_eq(t,2,"many");
+    const bool relative=nrx_eq(t,1,"what")&&t->n>2&&NRX_IS(t->w[2].k,"percent","percentage");
+    if(t->n>=10&&nrx_eq(t,0,"by")&&(absolute||relative)&&nrx_do(t->w[3].k)){
         if(t->overflow||!gn_contiguous(t,0,t->n))return false;
         size_t amount=5;
         while(amount<t->n&&!NRX_IS(t->w[amount].k,"more","fewer","less"))amount++;
-        if(amount<6||amount+2>=t->n)return false;
-        size_t j=amount+2;while(j<t->n&&!nrx_eq(t,j,"than"))j++;
+        if(amount<6||amount+2>=t->n||(absolute&&nrx_eq(t,amount,"less")))return false;
+        size_t j=amount+2;
+        while(j<t->n&&!nrx_eq(t,j,"than")&&
+              !(nrx_eq(t,j,"compared")&&j+1<t->n&&NRX_IS(t->w[j+1].k,"with","to")))j++;
         if(j+1>=t->n)return false;
-        if(!gr_reference(t,j+1,3,&q->actor[1]))return false;
-        q->op=nrx_eq(t,amount,"more")?GR_MORE:GR_FEWER;
+        if(!gr_reference(t,j+(nrx_eq(t,j,"compared")?2u:1u),3,&q->actor[1]))return false;
+        q->op=absolute?(nrx_eq(t,amount,"more")?GR_COUNT_MORE:GR_COUNT_FEWER):
+                       (nrx_eq(t,amount,"more")?GR_MORE:GR_FEWER);
         q->type=(NrxSpan){amount+1,j};q->actor[0]=(NrxSpan){4,amount-1};
         q->forms=nrx_eq(t,3,"did")?LX_PAST:nrx_eq(t,3,"does")?LX_THIRD:LX_BASE;
         return gn_query_nominal(k,t,q->type)&&gn_query_nominal(k,t,q->actor[0])&&
