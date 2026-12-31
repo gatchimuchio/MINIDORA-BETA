@@ -4,6 +4,12 @@
 #include "chat_ja_knowledge.h"
 #include "chat_ja_transform.h"
 #include "chat_ja_formula.h"
+#include "chat_ja_work.h"
+#include "chat_ja_story.h"
+#include "chat_ja_table.h"
+#include "chat_ja_grammar.h"
+bool reading_ja_morphx_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
+bool reading_ja_morphx_scope(const Knowledge*,const char*);
 #include "chat_ja_graph.h"
 #include "chat_ja_discourse_private.h"
 #include "chat_exp_repair.h"
@@ -1761,6 +1767,10 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
     }
     /* 日本語で明示された数量・集合・時系列の演算は、個別語彙の
        抽出へ落とさない。日本語の格・属性読解は直接証拠も確認する。 */
+    if(ok&&!en&&(reading_ja_table_scope(question)||reading_ja_table_source_scope(doc->text,question))){
+        if(!index->hard_limited)ok=reading_ja_table_coordinates(&c->knowledge,doc->text,index,question,e,&polar);
+        typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
+    }
     if(ok&&!en&&reading_ja_numeric_scope(question)){
         if(!index->hard_limited)ok=reading_ja_numeric_project(&c->knowledge,doc->text,index,question,e,&polar);
         typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
@@ -1785,6 +1795,12 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             evidence_free(&graph);evidence_free(&discourse);
             typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;q=question;goto reading_adopt;
         }
+        if(reading_ja_morphx_scope(&c->knowledge,question)){
+            bool recognized=false,contrary=false;
+            if(!index->hard_limited)ok=reading_ja_morphx_status(&c->knowledge,doc->text,index,question,e,&polar,&recognized,&contrary);
+            if(contrary)evidence_free(e);
+            typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;rd.conflict=contrary;ja_rebind=e->n==1;q=question;goto reading_adopt;
+        }
         if(!index->hard_limited){
             Evidence base={0},discourse={0};bool bp=false,dp=false,br=false,dr=false,bc=false,dc=false;
             if(reading_ja_coordinates_scope(&c->knowledge,question))ok=reading_ja_coordinates_status(&c->knowledge,doc->text,question,&base,&bp,&br,&bc);
@@ -1796,6 +1812,11 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
                 else if(discourse.n==1){*e=discourse;discourse=(Evidence){0};polar=dp;ja_rebind=true;}
             }
             evidence_free(&base);evidence_free(&discourse);
+            if(ok&&!e->n&&!conflict){
+                bool recognized=false,contrary=false;
+                ok=reading_ja_morphx_status(&c->knowledge,doc->text,index,question,e,&polar,&recognized,&contrary);
+                if(contrary){conflict=true;evidence_free(e);}else if(e->n==1)ja_rebind=true;
+            }
             if(ok&&(e->n||conflict)){typed_read=e->n>0;unbound_projection=true;rd.conflict=conflict;q=question;goto reading_adopt;}
         }
     }
@@ -2297,7 +2318,7 @@ bool reading_scope_continuation(const Knowledge*,const char*,const ReadIndex*,co
 static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *handled){
     char *body=NULL,*question=NULL;bool fresh=false;
     if(!passage_request(input,&body,&question,&fresh))return false;
-    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
+    *handled=fresh||(c->reading_active&&(passage_question(input)||reading_request_form(input)||reading_ja_table_scope(input)||reading_ja_table_source_scope(c->reading.text,input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_ja_morphx_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input)));
     if(!*handled){c->legacy_reading_active=false;if(!reading_scope_acknowledgment(input))c->reading_active=false;return true;}
     if(!fresh){question=chat_trim(input);if(!question)return false;}
     ReferenceDoc next={0};EventGraph *events=fresh?calloc(1,sizeof(*events)):&c->reading_events;
@@ -2321,7 +2342,7 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         if(contrary)ja_legacy_conflict=true;
         evidence_free(&candidate);
     }
-    if(ok&&use_legacy&&!ja_legacy_conflict&&!reading_ja_graph_scope(question)&&!reading_ja_discourse_scope(&c->knowledge,question)&&!reading_ja_numeric_scope(question)&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
+    if(ok&&use_legacy&&!ja_legacy_conflict&&!reading_ja_table_scope(question)&&!reading_ja_table_source_scope(doc->text,question)&&!reading_ja_morphx_scope(&c->knowledge,question)&&!reading_ja_graph_scope(question)&&!reading_ja_discourse_scope(&c->knowledge,question)&&!reading_ja_numeric_scope(question)&&!reading_growth_numeric_scope(&c->knowledge,question)&&!reading_growth_semantic_scope(&c->knowledge,doc->text,question)&&!hm_valency_protection_conflict(&c->knowledge,doc->text,question)&&!hm_valency_growth_conflict(&c->knowledge,doc->text,question)){
         /* Even compatibility-preserved results pass the shared meaning
            observation and proof operation. Never change a known accepted
            result merely because a new parser has a different hypothesis.
@@ -3069,8 +3090,57 @@ static bool ja_transform_turn(MdChat*c,const char*input,MdChatReply*reply,bool*h
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
+/* The generated documents are candidates, not new world facts.  HDS
+ * retains the same content-addressed admission operation. */
+static bool ja_generated_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    JwAnswer work={0};JsAnswer story={0};*handled=false;
+    bool ok=ja_work_construct(input,&work);
+    if(ok&&!work.recognized)ok=ja_story_construct(input,&story);
+    if(!ok){ja_work_free(&work);ja_story_free(&story);return false;}
+    if(!work.recognized&&!story.recognized){ja_work_free(&work);ja_story_free(&story);return true;}
+    *handled=true;Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    bool is_story=story.recognized,complete=is_story?story.complete:work.complete;
+    char **candidate=is_story?&story.text:&work.text;
+    const char*proof=is_story?story.proof:work.proof;
+    Evidence*e=coordinate(&w,"利用者要求",is_story?"日本語創作構成":"日本語の明示記録演算");
+    ok=e!=NULL;
+    if(ok&&complete)ok=document_evidence(e,input,proof,*candidate,ticket);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=complete&&document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=*candidate;*candidate=NULL;c->document_candidate=true;c->pending_form_document=true;}
+        else reply->text=chat_dup(is_story?"指定設定の不足・重複・非対応条件があるため、創作内容を確定できません。":"記録の型・参照先・値・計算上限のいずれかが不足または不適合です。処理を保留します。");
+        ok=reply->text!=NULL;
+        if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,input,reply->text);}
+    }
+    ja_work_free(&work);ja_story_free(&story);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
+static bool ja_grammar_turn(MdChat*c,const char*input,MdChatReply*reply,bool*handled){
+    JgrAnswer a={0};*handled=false;
+    if(!ja_grammar_construct(input,&a))return false;
+    if(!a.recognized){ja_grammar_free(&a);return true;}
+    *handled=true;Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+    Evidence*e=coordinate(&w,"利用者要求","日本語の明示文法変換");
+    bool ok=e!=NULL;
+    if(ok&&a.complete)ok=document_evidence(e,input,a.proof,a.text,ticket);
+    if(ok)ok=decide(c,&w,&d);
+    if(ok){
+        reply->resolved=a.complete&&document_selected(&d,ticket);reply->decision_actions=d.actions;
+        if(reply->resolved){reply->text=a.text;a.text=NULL;}
+        else reply->text=chat_dup("指定された語・形・文法条件から、一意の語形を確定できません。");
+        ok=reply->text!=NULL;
+        if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,input,reply->text);}
+    }
+    ja_grammar_free(&a);work_free(&w);md_decision_result_free(&d);
+    if(!ok)md_chat_reply_free(reply);
+    return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
+    bool ja_generated=false;if(!ja_generated_turn(c,original,reply,&ja_generated))return false;if(ja_generated)return true;
+    bool ja_grammar=false;if(!ja_grammar_turn(c,original,reply,&ja_grammar))return false;if(ja_grammar)return true;
     bool ja_transformed=false;if(!ja_transform_turn(c,original,reply,&ja_transformed))return false;if(ja_transformed)return true;
     bool ja_calculated=false;if(!ja_formula_turn(c,input,reply,&ja_calculated))return false;if(ja_calculated)return true;
     if(format->owner){
@@ -3094,7 +3164,7 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     /* An active passage owns a subsequent explicit question until a
        new task/reference takes ownership. Do not let a generic writer
        or knowledge lookup intercept a source-bound question. */
-    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
+    if(c->reading_active&&(source_interrogative(input)||reading_request_form(input)||reading_ja_table_scope(input)||reading_ja_table_source_scope(c->reading.text,input)||reading_ja_numeric_scope(input)||reading_ja_graph_scope(input)||reading_ja_discourse_scope(&c->knowledge,input)||reading_ja_coordinates_scope(&c->knowledge,input)||reading_ja_morphx_scope(&c->knowledge,input)||reading_scope_continuation(&c->knowledge,c->reading.text,&c->reading_index,input)||reading_exp4_ctx_scope(&c->knowledge,c->reading.text,&c->reading_index,input))){
         bool reading=false;if(!reading_turn(c,input,reply,&reading))return false;if(reading)return true;
     }
     bool ja_known=false;if(!ja_knowledge_turn(c,input,reply,&ja_known))return false;if(ja_known)return true;

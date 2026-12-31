@@ -15,6 +15,10 @@ CHAT += build/chat_ja_instruction.o build/chat_ja_instruction_count.o build/chat
 CHAT += build/chat_ja_knowledge.o build/chat_ja_knowledge_parse.o build/chat_ja_knowledge_matrix.o build/chat_ja_knowledge_render.o build/chat_ja_knowledge_hierarchy.o build/chat_ja_knowledge_select.o
 CHAT += build/chat_ja_transform.o build/chat_ja_transform_parse.o build/chat_ja_transform_classify.o build/chat_ja_transform_records.o build/chat_ja_surface.o
 CHAT += build/chat_ja_graph_logic.o build/chat_ja_graph_parse.o build/chat_ja_graph_relations.o build/chat_ja_graph_route.o build/chat_ja_graph_space.o build/chat_ja_discourse_compound.o build/chat_ja_discourse_condition.o build/chat_ja_discourse_core.o build/chat_ja_discourse_graph.o build/chat_ja_discourse_projection.o build/chat_ja_discourse_quote.o build/chat_ja_discourse_reference.o build/chat_ja_formula.o build/chat_ja_formula_engineering.o build/chat_ja_formula_parse.o build/chat_ja_formula_physics.o
+CHAT += build/chat_ja_work.o build/chat_ja_work_argument.o build/chat_ja_work_compare.o build/chat_ja_work_cover.o build/chat_ja_work_network.o build/chat_ja_work_parse.o build/chat_ja_work_resource.o build/chat_ja_work_responsibility.o build/chat_ja_work_schedule.o build/chat_ja_work_state.o build/chat_ja_work_trace.o build/chat_ja_story.o build/chat_ja_story_catalog.o build/chat_ja_story_parse.o build/chat_ja_story_scene.o build/chat_ja_story_voice.o build/chat_ja_table_filter.o build/chat_ja_table_join.o build/chat_ja_table_operate.o build/chat_ja_table_parse.o build/chat_ja_table_query.o build/chat_ja_table_route.o
+CHAT += build/chat_ja_morphx_conjugate.o build/chat_ja_morphx_frame.o build/chat_ja_morphx_lexicon.o build/chat_ja_morphx_project.o build/chat_ja_morphx_relative.o
+CHAT += build/chat_ja_work_path.o build/chat_ja_work_match.o build/chat_ja_work_knapsack.o build/chat_ja_work_linear.o build/chat_ja_work_probability.o build/chat_ja_work_regression.o
+CHAT += build/chat_ja_grammar_parse.o build/chat_ja_grammar_verb.o build/chat_ja_grammar_adjective.o build/chat_ja_grammar_honor.o build/chat_ja_grammar_route.o build/chat_ja_formula_extended_mechanics.o build/chat_ja_formula_extended_field.o build/chat_ja_formula_extended_thermal.o
 .PHONY: all test clean
 all: build/libminidora-port.a build/libminidora-decision.a build/libminidora-chat.a build/minidora-chat
 build:
@@ -47,6 +51,19 @@ build/chat_ja_formula.o build/chat_ja_formula_engineering.o build/chat_ja_formul
 
 build/chat_ja_quant_parse.o build/chat_ja_quant_measure.o build/chat_ja_quant_set.o build/chat_ja_quant_time.o build/chat_ja_read_route.o: src/chat_ja_quant.h
 build/chat_ja_read_scope.o build/chat_ja_read_lexical.o build/chat_ja_read_event.o build/chat_ja_read_nominal.o build/chat_ja_read_existential.o build/chat_ja_read_project.o build/chat_ja_read_route.o: src/chat_ja_read_private.h
+
+build/chat_ja_work.o build/chat_ja_work_argument.o build/chat_ja_work_compare.o build/chat_ja_work_cover.o build/chat_ja_work_network.o build/chat_ja_work_parse.o build/chat_ja_work_resource.o build/chat_ja_work_responsibility.o build/chat_ja_work_schedule.o build/chat_ja_work_state.o build/chat_ja_work_trace.o build/chat_runtime.o: src/chat_ja_work.h src/chat_ja_transform.h
+
+build/chat_ja_story.o build/chat_ja_story_catalog.o build/chat_ja_story_parse.o build/chat_ja_story_scene.o build/chat_ja_story_voice.o build/chat_runtime.o: src/chat_ja_story.h src/chat_ja_transform.h
+
+build/chat_ja_table_filter.o build/chat_ja_table_join.o build/chat_ja_table_operate.o build/chat_ja_table_parse.o build/chat_ja_table_query.o build/chat_ja_table_route.o build/chat_runtime.o: src/chat_ja_table.h src/chat_ja_quant.h
+
+build/chat_ja_morphx_conjugate.o build/chat_ja_morphx_frame.o build/chat_ja_morphx_lexicon.o build/chat_ja_morphx_project.o build/chat_ja_morphx_relative.o build/chat_runtime.o: src/chat_ja_morphx_private.h src/chat_ja_read_private.h
+
+build/chat_ja_work_path.o build/chat_ja_work_match.o build/chat_ja_work_knapsack.o build/chat_ja_work_linear.o build/chat_ja_work_probability.o build/chat_ja_work_regression.o: src/chat_ja_work.h src/chat_ja_transform.h
+
+build/chat_ja_grammar_parse.o build/chat_ja_grammar_verb.o build/chat_ja_grammar_adjective.o build/chat_ja_grammar_honor.o build/chat_ja_grammar_route.o build/chat_runtime.o: src/chat_ja_grammar.h src/chat_ja_morphx_private.h
+build/chat_ja_formula_extended_mechanics.o build/chat_ja_formula_extended_field.o build/chat_ja_formula_extended_thermal.o: src/chat_ja_formula.h
 
 build/chat_%.o: src/chat_%.c src/chat_internal.h src/chat_lexicon.h src/chat_semantic.h src/chat_event.h src/chat_openverb.h src/chat_discourse.h src/chat_task.h src/chat_content.h src/chat_author.h src/chat_reading.h src/chat_hds_meaning.h src/chat_hds_catalog.h src/chat_hds_valency.h src/chat_hds_valency_forms.h src/chat_next_infer_private.h src/chat_next_discourse.h src/chat_exp_context_private.h src/chat_exp_extract_private.h src/chat_exp_polar_private.h src/chat_exp_repair.h src/chat_exp2_context_private.h src/chat_exp2_extract_private.h src/chat_exp4_ctx_private.h src/chat_exp4_polar_private.h src/chat_exp4_source_private.h src/chat_exp4_wh_private.h src/chat_exp3_legacy_scope.inc src/chat_exp3_legacy_lane.inc src/chat_next_relation_private.h src/chat_request.h src/chat_revision.h src/chat_relation.h src/chat_plan.h src/chat_narrative.h src/chat_scene.h src/chat_retrieve.h src/chat_contract.h src/chat_unicode.h src/chat_unicode_data.h src/chat_lexical.h src/chat_lexical_data.h src/chat_docgraph.h src/chat_converse.h src/chat_meaning.h src/chat_sessionfact.h src/chat_concept.h src/chat_textplan.h src/chat_discussion.h src/chat_deliberate.h src/chat_goalplan.h src/chat_infer.h src/chat_categorical.h src/chat_ground.h src/chat_synthesis.h src/chat_writeplan.h include/対話.h include/判断.h build/.web-$(WEB) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
@@ -478,11 +495,11 @@ clean:
 	rm -rf build
 
 # 日本語基底能力の独立試験。
-build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test: build/%: tests/%.c build/libminidora-chat.a build/libminidora-decision.a
+build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test build/ja_work_test build/ja_story_test build/ja_table_test build/ja_morphx_test build/ja_grammar_test build/ja_formula_extended_test build/ja_knowledge_mass3_test: build/%: tests/%.c build/libminidora-chat.a build/libminidora-decision.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ -lm $(WEBLIBS) -o $@
 test: test-ja-capabilities
 .PHONY: test-ja-capabilities
-test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test
+test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_quant_test build/ja_read_coordinates_test build/ja_knowledge_expansion_test build/ja_knowledge_composition_test build/ja_transform_test build/ja_graph_test build/ja_discourse_test build/ja_formula_test build/ja_knowledge_mass_test build/ja_work_test build/ja_story_test build/ja_table_test build/ja_morphx_test build/ja_grammar_test build/ja_formula_extended_test build/ja_knowledge_mass3_test
 	./build/ja_instruction_test
 	./build/ja_artifact_test
 	./build/ja_quant_test
@@ -494,3 +511,10 @@ test-ja-capabilities: build/ja_instruction_test build/ja_artifact_test build/ja_
 	./build/ja_discourse_test
 	./build/ja_formula_test
 	./build/ja_knowledge_mass_test
+	./build/ja_work_test
+	./build/ja_story_test
+	./build/ja_table_test
+	./build/ja_morphx_test
+	./build/ja_grammar_test
+	./build/ja_formula_extended_test
+	./build/ja_knowledge_mass3_test

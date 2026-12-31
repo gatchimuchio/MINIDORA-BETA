@@ -59,7 +59,7 @@ static void ordinary(const char*q,bool resolved,const char*s){
     check(ok,q);md_chat_reply_free(&r);md_chat_close(c);
 }
 int main(void){
-    check(jf_catalog_count()==37,"37 independently declared formulas");
+    check(jf_physics_count()+jf_engineering_count()==37,"37 original independently declared formulas retained");
     for(size_t i=0;i<sizeof cases/sizeof*cases;i++){
         const Case*c=&cases[i];char q[1024];snprintf(q,sizeof q,"%sで、%sから%sを求めて",c->formula,c->input,c->target);
         JfPlan p;long double x=0;bool ok=jf_parse(q,&p)&&p.recognized&&p.valid&&jf_solve(&p,&x)&&nearly(x,c->expect);

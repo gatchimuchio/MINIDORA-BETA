@@ -19,20 +19,89 @@ static const Unit units[]={
  U(HEATCAP,"J/(kg·K)",1),U(HEATCAP,"J/(kgK)",1),U(HEATCAP,"kJ/(kg·K)",1000),U(HEATCAP,"J/(g·K)",1000),
  U(TEMPDIFF,"K",1),U(TEMPDIFF,"℃",1),U(TEMPDIFF,"°C",1),U(TEMPERATURE,"K",1),{JF_TEMPERATURE,"℃",1,273.15L},{JF_TEMPERATURE,"°C",1,273.15L},
  U(MOLES,"mol",1),U(MOLES,"mmol",.001L),U(EXPANSION,"1/K",1),U(EXPANSION,"K⁻¹",1),U(FLOW,"m³/s",1),U(FLOW,"m3/s",1),U(FLOW,"L/s",.001L),U(FLOW,"L/min",.001L/60),U(FLOW,"m³/h",1.0L/3600),
- U(CONCENTRATION,"mol/m³",1),U(CONCENTRATION,"mol/m3",1),U(CONCENTRATION,"mol/L",1000),U(CONCENTRATION,"mmol/L",1)
+ U(CONCENTRATION,"mol/m³",1),U(CONCENTRATION,"mol/m3",1),U(CONCENTRATION,"mol/L",1000),U(CONCENTRATION,"mmol/L",1),
+ U(LENGTH,"μm",1e-6L),U(LENGTH,"um",1e-6L),U(LENGTH,"nm",1e-9L),U(LENGTH,"pm",1e-12L),U(LENGTH,"AU",149597870700.L),U(LENGTH,"au",149597870700.L),U(LENGTH,"天文単位",149597870700.L),U(LENGTH,"光年",9460730472580800.L),
+ U(TIME,"μs",1e-6L),U(TIME,"ns",1e-9L),U(TIME,"日",86400),U(TIME,"d",86400),U(TIME,"ユリウス年",31557600),U(TIME,"yr",31557600),U(SPEED,"km/s",1000),U(SPEED,"mm/s",.001L),U(MASS,"μg",1e-9L),
+ U(ENERGY,"eV",1.602176634e-19L),U(ENERGY,"keV",1.602176634e-16L),U(ENERGY,"MeV",1.602176634e-13L),U(ENERGY,"GeV",1.602176634e-10L),U(ENERGY,"mJ",.001L),U(ENERGY,"μJ",1e-6L),U(POWER,"mW",.001L),U(POWER,"GW",1e9L),U(FREQ,"GHz",1e9L),U(FREQ,"THz",1e12L),
+ U(PRESSURE,"GPa",1e9L),U(PRESSURE,"mPa",.001L),U(PRESSURE,"bar",1e5L),U(PRESSURE,"atm",101325),U(CHARGE,"nC",1e-9L),U(CHARGE,"pC",1e-12L),U(CURRENT,"nA",1e-9L),U(RESISTANCE,"mΩ",.001L),
+ U(DIMLESS,"",1),U(DIMLESS,"1",1),U(DIMLESS,"無次元",1),U(DIMLESS,"倍",1),U(DIMLESS,"%",.01L),U(DIMLESS,"％",.01L),U(DIMLESS,"ppm",1e-6L),
+ U(ANGLE,"rad",1),U(ANGLE,"°",.0174532925199432957692369076849L),U(ANGLE,"度",.0174532925199432957692369076849L),U(ANGLE,"deg",.0174532925199432957692369076849L),
+ U(ANGULAR_SPEED,"rad/s",1),U(ANGULAR_SPEED,"rpm",.104719755119659774615421446109L),U(ANGULAR_SPEED,"回転/min",.104719755119659774615421446109L),U(ANGULAR_SPEED,"度/s",.0174532925199432957692369076849L),
+ U(ANGULAR_ACCEL,"rad/s²",1),U(ANGULAR_ACCEL,"rad/s2",1),U(ANGULAR_ACCEL,"度/s²",.0174532925199432957692369076849L),
+ U(MOMENTUM,"kg·m/s",1),U(MOMENTUM,"kgm/s",1),U(MOMENTUM,"N·s",1),U(MOMENTUM,"Ns",1),
+ U(MOMENT_INERTIA,"kg·m²",1),U(MOMENT_INERTIA,"kg·m2",1),U(MOMENT_INERTIA,"kgm2",1),U(MOMENT_INERTIA,"g·cm²",1e-7L),
+ U(ANG_MOMENTUM,"kg·m²/s",1),U(ANG_MOMENTUM,"kg·m2/s",1),U(ANG_MOMENTUM,"J·s",1),
+ U(SPRING,"N/m",1),U(SPRING,"N/mm",1000),U(SPRING,"mN/m",.001L),U(SPRING,"kN/m",1000),
+ U(MASS_FLOW,"kg/s",1),U(MASS_FLOW,"kg/min",1.0L/60),U(MASS_FLOW,"kg/h",1.0L/3600),U(MASS_FLOW,"g/s",.001L),
+ U(DYN_VISC,"Pa·s",1),U(DYN_VISC,"Pa s",1),U(DYN_VISC,"Pas",1),U(DYN_VISC,"mPa·s",.001L),U(DYN_VISC,"cP",.001L),
+ U(KIN_VISC,"m²/s",1),U(KIN_VISC,"m2/s",1),U(KIN_VISC,"mm²/s",1e-6L),U(KIN_VISC,"cm²/s",1e-4L),U(KIN_VISC,"cSt",1e-6L),
+ U(THERMAL_COND,"W/(m·K)",1),U(THERMAL_COND,"W/(mK)",1),U(THERMAL_COND,"mW/(m·K)",.001L),
+ U(POWER_DENSITY,"W/m²",1),U(POWER_DENSITY,"W/m2",1),U(POWER_DENSITY,"kW/m²",1000),U(POWER_DENSITY,"W/cm²",10000),
+ U(MOLAR_MASS,"kg/mol",1),U(MOLAR_MASS,"g/mol",.001L),U(MOLAR_MASS,"mg/mol",1e-6L),U(MOLALITY,"mol/kg",1),U(MOLALITY,"mmol/kg",.001L),
+ U(ENTROPY,"J/K",1),U(ENTROPY,"kJ/K",1000),U(LATENT_HEAT,"J/kg",1),U(LATENT_HEAT,"kJ/kg",1000),U(LATENT_HEAT,"J/g",1000),
+ U(MOLAR_HEATCAP,"J/(mol·K)",1),U(MOLAR_HEATCAP,"J/(molK)",1),U(MOLAR_HEATCAP,"kJ/(mol·K)",1000),
+ U(LINEAR_DENSITY,"kg/m",1),U(LINEAR_DENSITY,"g/m",.001L),U(LINEAR_DENSITY,"g/cm",.1L),
+ U(AREA_MOMENT,"m⁴",1),U(AREA_MOMENT,"m4",1),U(AREA_MOMENT,"cm⁴",1e-8L),U(AREA_MOMENT,"mm⁴",1e-12L),
+ U(E_FIELD,"V/m",1),U(E_FIELD,"N/C",1),U(E_FIELD,"kV/m",1000),U(E_FIELD,"V/cm",100),
+ U(B_FIELD,"T",1),U(B_FIELD,"mT",.001L),U(B_FIELD,"μT",1e-6L),U(B_FIELD,"G",1e-4L),
+ U(MAG_FLUX,"Wb",1),U(MAG_FLUX,"mWb",.001L),U(MAG_FLUX,"μWb",1e-6L),
+ U(INDUCTANCE,"H",1),U(INDUCTANCE,"mH",.001L),U(INDUCTANCE,"μH",1e-6L),U(INDUCTANCE,"nH",1e-9L),
+ U(PERMITTIVITY,"F/m",1),U(PERMITTIVITY,"pF/m",1e-12L),U(PERMEABILITY,"H/m",1),U(PERMEABILITY,"μH/m",1e-6L),
+ U(CONDUCTIVITY,"S/m",1),U(CONDUCTIVITY,"mS/m",.001L),U(CONDUCTIVITY,"S/cm",100),U(CONDUCTANCE,"S",1),U(CONDUCTANCE,"mS",.001L),U(CONDUCTANCE,"μS",1e-6L),
+ U(CURRENT_DENSITY,"A/m²",1),U(CURRENT_DENSITY,"A/m2",1),U(CURRENT_DENSITY,"A/mm²",1e6L),U(CURRENT_DENSITY,"mA/cm²",10),
+ U(SURFACE_CHARGE,"C/m²",1),U(SURFACE_CHARGE,"C/m2",1),U(SURFACE_CHARGE,"μC/m²",1e-6L),
+ U(CHARGE_DENSITY,"C/m³",1),U(CHARGE_DENSITY,"C/m3",1),U(CHARGE_DENSITY,"μC/m³",1e-6L),
+ U(ENERGY_DENSITY,"J/m³",1),U(ENERGY_DENSITY,"J/m3",1),U(ENERGY_DENSITY,"kJ/m³",1000),
+ U(WAVENUMBER,"1/m",1),U(WAVENUMBER,"m⁻¹",1),U(WAVENUMBER,"1/cm",100),U(WAVENUMBER,"cm⁻¹",100),
+ U(OPTICAL_POWER,"1/m",1),U(OPTICAL_POWER,"m⁻¹",1),U(OPTICAL_POWER,"D",1),U(OPTICAL_POWER,"ディオプトリ",1),
+ U(LUMINOUS_INTENSITY,"cd",1),U(LUMINOUS_INTENSITY,"mcd",.001L),U(ILLUMINANCE,"lx",1),U(ILLUMINANCE,"klx",1000),U(PARTICLES,"個",1),U(PARTICLES,"粒子",1),U(NUM_DENSITY,"個/m³",1),U(NUM_DENSITY,"個/m3",1),U(NUM_DENSITY,"個/L",1000),U(TURNS,"回",1),U(TURNS,"巻",1),U(TURNS,"ターン",1),U(TURNS,"",1),U(TURNS,"1",1),
+ U(DENSITY,"g/L",1),U(DENSITY,"mg/L",.001L),U(DENSITY,"mg/mL",1),U(VOLUME,"cm³",1e-6L),U(VOLUME,"cm3",1e-6L),U(VOLUME,"μL",1e-9L),U(MOLES,"μmol",1e-6L),U(FLOW,"mL/s",1e-6L),U(FLOW,"mL/min",1e-6L/60),U(RESISTIVITY,"μΩ·m",1e-6L),U(RESISTIVITY,"mΩ·m",.001L)
 };
-static const char*const si[]={"m","m²","m³","kg","s","m/s","m/s²","N","Pa","J","W","kg/m³","V","A","Ω","Ω·m","C","F","Hz","N·m","N·s","J/(kg·K)","K","K","mol","1/K","m³/s","mol/m³"};
-const char*jf_unit(JfDim d){return d<JF_COUNT?si[d]:NULL;}
+static const char*const si[]={"m","m²","m³","kg","s","m/s","m/s²","N","Pa","J","W","kg/m³","V","A","Ω","Ω·m","C","F","Hz","N·m","N·s","J/(kg·K)","K","K","mol","1/K","m³/s","mol/m³",
+ "","rad","rad/s","rad/s²","kg·m/s","kg·m²","kg·m²/s","N/m","kg/s","Pa·s","m²/s","W/(m·K)","W/m²",
+ "kg/mol","mol/kg","J/K","J/kg","J/(mol·K)","kg/m","m⁴","V/m","T","Wb","H","F/m","H/m","S/m","S","A/m²","C/m²","C/m³","J/m³","1/m","1/m","cd","lx","個","個/m³","回"};
+_Static_assert(sizeof si/sizeof*si==JF_COUNT,"全次元にSI表示が必要");
+const char*jf_unit(JfDim d){return d>=0&&d<JF_COUNT?si[d]:NULL;}
+/* 数量一般の整数/漢数字契約を保持し、物理量だけ明示的な
+   ASCII指数表現を追加する。eV等の単位文字列を指数と誤読しない。 */
+static bool scientific(JqSpan s,long double*v,JqSpan*r){
+    s=jq_trim(s);const char*p=s.a;size_t digits=0;
+    if(p<s.z&&(*p=='+'||*p=='-'))p++;
+    while(p<s.z&&*p>='0'&&*p<='9'){p++;digits++;}
+    if(p<s.z&&*p=='.'){p++;while(p<s.z&&*p>='0'&&*p<='9'){p++;digits++;}}
+    if(!digits||p==s.z||(*p!='e'&&*p!='E'))return false;
+    p++;if(p<s.z&&(*p=='+'||*p=='-'))p++;
+    const char*exp=p;while(p<s.z&&*p>='0'&&*p<='9')p++;
+    if(p==exp||p-exp>3||p-s.a>=96)return false;
+    char raw[96],*end=NULL;size_t n=(size_t)(p-s.a);memcpy(raw,s.a,n);raw[n]=0;
+    long double x=strtold(raw,&end);if(!end||*end||!isfinite(x)||fabsl(x)>1e100L)return false;
+    /* ゼロは真のゼロと丸め/アンダーフローを区別する。 */
+    if(x==0){for(const char*a=raw;*a&&*a!='e'&&*a!='E';a++)if(*a>='1'&&*a<='9')return false;}
+    *v=x;*r=jq_trim((JqSpan){p,s.z});return true;
+}
 bool jf_measure(JqSpan s,JfDim d,long double*out){
-    long double n;JqSpan r;if(!jq_number(s,&n,&r))return false;
+    long double n;JqSpan r;if(!scientific(s,&n,&r)&&!jq_number(s,&n,&r))return false;
     r=jq_trim(r);
     for(size_t i=0;i<sizeof units/sizeof*units;i++)if(units[i].d==d&&jq_is(r,units[i].name)){
-        *out=n*units[i].factor+units[i].offset;return isfinite(*out)&&fabsl(*out)<=1e15L;
+        /* 非零のSI値を1e-100..1e100に限定し、長倍精度の実装差による極端値の採否差を抑える。 */
+        *out=n*units[i].factor+units[i].offset;
+        if(d==JF_TURNS&&(*out<1||*out>1e15L||floorl(*out)!=*out))return false;
+        return isfinite(*out)&&fabsl(*out)<=1e100L&&(*out==0||fabsl(*out)>=1e-100L);
     }
     return false;
 }
-size_t jf_catalog_count(void){return jf_physics_count()+jf_engineering_count();}
-const JfFormula*jf_catalog(size_t i){return i<jf_physics_count()?jf_physics(i):jf_engineering(i-jf_physics_count());}
+size_t jf_catalog_count(void){return jf_physics_count()+jf_engineering_count()+jf_extended_mechanics_count()+jf_extended_field_count()+jf_extended_thermal_count();}
+const JfFormula*jf_catalog(size_t i){
+    if(i<jf_physics_count())return jf_physics(i);
+    i-=jf_physics_count();
+    if(i<jf_engineering_count())return jf_engineering(i);
+    i-=jf_engineering_count();
+    if(i<jf_extended_mechanics_count())return jf_extended_mechanics(i);
+    i-=jf_extended_mechanics_count();
+    if(i<jf_extended_field_count())return jf_extended_field(i);
+    i-=jf_extended_field_count();
+    return jf_extended_thermal(i);
+}
 const JfFormula*jf_find(JqSpan name){for(size_t i=0;i<jf_catalog_count();i++){const JfFormula*f=jf_catalog(i);if(jq_is(name,f->name)||jq_is(name,f->alias))return f;}return NULL;}
 static bool remove_request(JqSpan*s){
     static const char*const tails[]={"を求めてください","を計算してください","を求めて","を計算して","を求めよ","を算出して","を算出してください"};

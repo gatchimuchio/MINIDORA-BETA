@@ -1,0 +1,130 @@
+{
+  "base_revision": "1b481af2524b41d7837ad7ee23dbaaa12ed47df0",
+  "client_date_jst": "2027-01-01",
+  "construction": {
+    "new_c_modules": 41,
+    "new_c_source_lines": 2760,
+    "new_header_files": 5,
+    "new_header_lines": 170,
+    "new_test_programs": 7,
+    "verb_lexemes": 680,
+    "story_genres": 20,
+    "structured_record_operations": 15,
+    "new_typed_formulas": 102,
+    "typed_formulas_total": 139,
+    "formula_groups_added": {
+      "mechanics_orbits_materials": 37,
+      "electromagnetism_optics": 34,
+      "fluids_heat_chemistry": 31
+    },
+    "formula_name_alias_collisions": 0,
+    "knowledge_facts_added": 14385,
+    "knowledge_aliases_added": 3138,
+    "knowledge_facts_total": 21085,
+    "knowledge_aliases_total": 6806,
+    "new_subject_concepts": 3109,
+    "existing_fact_rows_retained": 6700,
+    "existing_alias_rows_retained": 3668,
+    "existing_fact_file_is_byte_prefix": true,
+    "existing_alias_file_is_byte_prefix": true,
+    "new_axis_overlap": 0,
+    "duplicate_new_axis_count": 0,
+    "knowledge_data_sources": {
+      "Unicode_15_1_Unihan_reference_joyo": 2136,
+      "countries": 194,
+      "unicode_notice": "c-beta/UNICODE-NOTICE.txt",
+      "other": "independent edited general knowledge and ISO 3166-1 identifiers"
+    },
+    "knowledge_blob_sha": "c797d5e94c60dd2e29bd4ce38bee93a496e7d80b",
+    "vocabulary_blob_sha": "d56c1740094b5d32993e0e03b26f4b38fc7e13da"
+  },
+  "verification": {
+    "build": "C17 -O2 -std=c17 -Wall -Wextra -Wpedantic -Werror; WEB=0",
+    "programs_exercised": 183,
+    "programs_passed_during_construction": 183,
+    "new_assertions_passed": 39019,
+    "new_assertions_total": 39019,
+    "assertions_by_suite": {
+      "morphx_direct": {
+        "passed": 2862,
+        "total": 2862
+      },
+      "morphx_ordinary": {
+        "passed": 12,
+        "total": 12
+      },
+      "structured_table": {
+        "passed": 342,
+        "total": 342
+      },
+      "structured_work": {
+        "passed": 514,
+        "total": 514
+      },
+      "creative_scene": {
+        "passed": 269,
+        "total": 269
+      },
+      "grammar": {
+        "passed": 201,
+        "total": 201
+      },
+      "formula_extended_direct": {
+        "passed": 584,
+        "total": 584
+      },
+      "formula_extended_ordinary": {
+        "passed": 122,
+        "total": 122
+      },
+      "knowledge_mass3": {
+        "passed": 34113,
+        "total": 34113
+      }
+    },
+    "dialogue_turns_passed": 2279,
+    "dialogue_turns_total": 2279,
+    "first_integrated_regression": "180/180 before final knowledge/grammar/formula extensions",
+    "second_integrated_regression": "181/181 (all registered programs except chat-test and extended formula test), after new knowledge/grammar and formula registration, before final formula range/spacing fix",
+    "separately_verified_chat": "2279/2279 after knowledge canonical-key repair and new normal-entry integration, before final nonzero formula range bound",
+    "final_targeted_verification": "Existing formula 104/104; extended formula 584/584 independent and 122/122 normal entry; grammar 201/201 on final source. Final formula-only range fix and whitespace change did not trigger a third full-suite run.",
+    "final_all_programs_same_snapshot": false,
+    "initial_failures_corrected": [
+      "18 new morph cases initially failed on missing decomposition verb; extended registered verb catalogue and reran.",
+      "Knowledge extension triggered existing Japanese-canonical legacy test on ASCII-leading canonical names; repaired the new canonical subject/relation keys, preserved ASCII aliases and old bytes, reran 34113/34113 plus existing dialogue 2279/2279.",
+      "New formula inverse tests initially concatenated scientific exponential value with 1/m; require unit gap for numeric-leading units, correct tiny input bounds across platforms, reran 706/706 and legacy 104/104."
+    ],
+    "sanitizer": {
+      "table": "342/342 ASan+UBSan, LSan disabled",
+      "grammar": "201/201 ASan+UBSan, LSan disabled",
+      "structured_work": "514/514 ASan+UBSan, LSan disabled; linked existing library"
+    },
+    "log_sha256": {
+      "summary.json": "8e4513839cb763c64d40b3c3b97106e9b960b142e2799a4b3538b7efd2df08ba",
+      "minidora-ja3-end-chat.log": "4a6854e6de158cdf5b95f5a74453e066f6769aaae694c951a1fed90e6a491834",
+      "minidora-ja3-verified-ja_formula_test.log": "f7100b5d161cf65678906a62b3fbc4548ffad088f0ea2aa7c251ef1cbda4d860",
+      "minidora-ja3-verified-ja_formula_extended_test.log": "7f3d7717bd5af2542160820371e0422e18d05c90d76801d0029881a9dbbf3644",
+      "minidora-ja3-verified-ja_grammar_test.log": "0fdceac91dabf0cdacd02707e6d7ae8fe2fabb2de2796a20e442ef7b0efe35b6",
+      "ja3-work-asan.log": "0c767ef8ac4fea49edbba755f1371b65d259b15dbdff288e7d79aef780bd0a63"
+    },
+    "native_cmake": "registered all new tests and sources in CMake and Makefile; CMake executable unavailable locally",
+    "official_benchmark": "not measured; push may start unchanged official workflows, do not wait"
+  },
+  "boundaries": {
+    "decision_core_changed": false,
+    "frozen_versions_changed": false,
+    "official_datasets_or_scorers_changed": false,
+    "existing_regression_expectations_changed": "original formula count check now explicitly verifies the original two catalogues remain 37; all old formula cases and numeric expectations retained. No benchmark oracle changed.",
+    "whole_free_natural_language_established": false,
+    "live_web_run_tested_locally": false,
+    "limitations": [
+      "Finite explicit Japanese grammar and operation shells, with registered lexemes; not arbitrary free natural-language ability.",
+      "Table operations have bounded size, no many-to-many join or multi-line quoted CSV, missing/ambiguous data may block.",
+      "The 15 work operations use explicit records, declared constraints and bounded numerical algorithms; not independent verification of source truth, authority or actual external operations.",
+      "Narrative scene selection uses finite genre/action structures; no guarantee of unrestricted plots/style/long fiction.",
+      "Formula operations use stated idealized models, one unknown, finite nonnegative quantities; not a physical equipment safety or operational approval.",
+      "Reference readings/strokes of common-use Kanji are Unicode 15.1 data, not the authoritative Japanese list of permitted readings or glyph stroke count; geographic reference data is not guaranteed current. General knowledge tests verify exact storage and retrieval, not standalone empirical verification of each claim.",
+      "Final whole-system Linux/Windows/live WebRun CI and all official benchmark scores are pending."
+    ]
+  }
+}
