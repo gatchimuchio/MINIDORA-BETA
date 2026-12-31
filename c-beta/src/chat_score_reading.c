@@ -325,7 +325,21 @@ static bool sp_sentence(const char**cursor,SpClause*c){
  * sentence boundaries. Apostrophes inside words are not delimiters. */
 static bool sp_inside_quote(const char*body,const char*at){
     bool dq=false,sq=false;
+    size_t guillemet=0,corner=0,book=0;
     for(const char*p=body;p<at;p++){
+        if(at-p>=2){
+            if(!strncmp(p,"«",2)){guillemet++;p++;continue;}
+            if(!strncmp(p,"»",2)){if(guillemet)guillemet--;p++;continue;}
+        }
+        if(at-p>=3){
+            if(!strncmp(p,"「",3)){corner++;p+=2;continue;}
+            if(!strncmp(p,"」",3)){if(corner)corner--;p+=2;continue;}
+            if(!strncmp(p,"『",3)){book++;p+=2;continue;}
+            if(!strncmp(p,"』",3)){if(book)book--;p+=2;continue;}
+        }
+        /* An embedded ASCII quotation does not terminate the enclosing
+           paired quotation. Only its own closing delimiter can do so. */
+        if(guillemet||corner||book)continue;
         if(*p=='"'){dq=!dq;continue;}
         if(*p=='\''&&!dq){
             bool prev=p>body&&isalnum((unsigned char)p[-1]);
@@ -343,7 +357,7 @@ static bool sp_inside_quote(const char*body,const char*at){
                (p==body||!isalnum((unsigned char)p[-1])||!isalnum((unsigned char)p[3]))){sq=false;p+=2;continue;}
         }
     }
-    return dq||sq;
+    return dq||sq||guillemet||corner||book;
 }
 /* Non-event projectors must retain attribution/conditional scope too.
  * A local nominal or numeric span is not direct evidence merely because
@@ -668,6 +682,20 @@ static bool sp_age_number(const char*s){
     while(isdigit((unsigned char)*p))p++;
     return p>s&&sp_eq(p,"-year-old");
 }
+/* A stated age may have an explicit time coordinate. Do not turn a
+ * past age into a current one, or vice versa. Appositional ages without
+ * an explicit local copula retain an unspecified tense. */
+static SpTense sp_local_age_tense(const NrxTokens*t,size_t a){
+    size_t lo=a>5?a-5:0;
+    for(size_t j=a;j>lo;){
+        j--;
+        if(nrx_gap(t,j+1,",.;!?\n\r"))break;
+        const char*w=t->w[j].k;
+        if(nrx_cop(w)||SP_IS(w,"will","shall"))return sp_tense(w);
+        if(!SP_IS(w,"now","then","aged","age","of","at","exactly","about","approximately","already","only","just","nearly"))break;
+    }
+    return SP_TENSE_ANY;
+}
 static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,const char*body,SpPick*p){
     const NrxTokens*t=&c->t;if(sp_empty(q->subject))return;
     for(size_t a=0;a<t->n;a++){
@@ -678,6 +706,7 @@ static void sp_project_age(const Knowledge*k,const SpQuery*q,const SpClause*c,co
         bool aged=a&&SP_IS(t->w[a-1].k,"age","aged");
         if(!dash&&!apposition&&!unit&&!aged)continue;
         if(!sp_direct_coordinate(body,c,a))continue;
+        if(!sp_same_tense(q->tense,sp_local_age_tense(t,a)))continue;
         size_t left=a>9?a-9:0,right=a+9<t->n?a+9:t->n;
         bool before=false,after=false;
         if(a>left)for(size_t b=left;b<a;b++)if(sp_subject_equal(k,&q->t,q->subject,t,(SpSpan){b,a})){before=true;break;}
@@ -855,6 +884,7 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
     if(i+2>=q.n)return true;
     if(!SP_IS(q.w[i].k,"what","which","who","how"))return true;
     bool count=sp_eq(q.w[i].k,"how")&&SP_IS(q.w[i+1].k,"many","much");
+    SpTense nominal_tense=count?SP_TENSE_ANY:sp_tense(q.w[i+1].k);
     size_t a=i+2,z=q.n;
     SpSpan attribute={0,0},owner={0,0};
     if(count){
@@ -891,14 +921,15 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
             /* Owner's property is Value. */
             if(sp_len(owner)==1){
                 char possessed[82];int n=snprintf(possessed,sizeof possessed,"%s's",q.w[owner.a].k);
-                if(n>0&&(size_t)n<sizeof possessed&&sp_eq(t->w[j].k,possessed)&&sp_key_at(k,t,j+1,&q,attribute,&prop)&&prop<t->n&&nrx_cop(t->w[prop].k))
+                if(n>0&&(size_t)n<sizeof possessed&&sp_eq(t->w[j].k,possessed)&&sp_key_at(k,t,j+1,&q,attribute,&prop)&&prop<t->n&&nrx_cop(t->w[prop].k)&&sp_same_tense(nominal_tense,sp_tense(t->w[prop].k)))
                     sp_offer_span(p,&c,sp_forward_np(k,t,prop+1,t->n,true),NULL,22);
             }
             /* Property of Owner is Value. */
-            if(sp_key_at(k,t,j,&q,attribute,&prop)&&prop<t->n&&sp_eq(t->w[prop].k,"of")&&sp_key_at(k,t,prop+1,&q,owner,&own)&&own<t->n&&nrx_cop(t->w[own].k))
+            if(sp_key_at(k,t,j,&q,attribute,&prop)&&prop<t->n&&sp_eq(t->w[prop].k,"of")&&sp_key_at(k,t,prop+1,&q,owner,&own)&&own<t->n&&nrx_cop(t->w[own].k)&&sp_same_tense(nominal_tense,sp_tense(t->w[own].k)))
                 sp_offer_span(p,&c,sp_forward_np(k,t,own+1,t->n,true),NULL,22);
             /* Owner has a property of Value. */
-            if(sp_key_at(k,t,j,&q,owner,&own)&&own<t->n&&SP_IS(t->w[own].k,"has","have","had","contains","contained")){
+            if(sp_key_at(k,t,j,&q,owner,&own)&&own<t->n&&SP_IS(t->w[own].k,"has","have","had","contains","contained")&&
+               sp_same_tense(nominal_tense,SP_IS(t->w[own].k,"had","contained")?SP_TENSE_PAST:SP_TENSE_PRESENT)){
                 size_t b=own+1;while(b<t->n&&sp_det(t->w[b].k))b++;
                 if(sp_key_at(k,t,b,&q,attribute,&prop)&&prop+1<t->n&&SP_IS(t->w[prop].k,"of","at"))
                     sp_offer_span(p,&c,sp_forward_np(k,t,prop+1,t->n,true),NULL,22);
