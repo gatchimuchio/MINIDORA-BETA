@@ -5,7 +5,7 @@
  * separate observations. A percentage query requires the identical group,
  * property and tense, and cannot infer the rest of an open list. */
 typedef enum {GP_PERCENT,GP_FRACTION,GP_PROPORTION} GpOp;
-typedef struct{GpOp op;NrxSpan group,property;size_t cop;bool active;} GpRequest;
+typedef struct{GpOp op;NrxSpan group,property;size_t cop;bool active,has_whole;uint64_t whole;} GpRequest;
 typedef struct{uint64_t part,whole;bool found,conflict;ExText proof;} GpCounts;
 
 static bool gp_parse(const Knowledge*k,const NrxTokens*t,size_t start,GpRequest*r){
@@ -17,6 +17,15 @@ static bool gp_parse(const Knowledge*k,const NrxTokens*t,size_t start,GpRequest*
     else return false;
     size_t g=3;
     if(nrx_eq(t,g,"all"))g++;
+    /* A cardinal modifier of the requested cohort is a constraint, not
+     * its nominal identity. It must be independently confirmed in the
+     * document. Preserve the original nominal when no count is present. */
+    size_t cardinal=g,after=0;
+    if(nrx_eq(t,cardinal,"the"))cardinal++;
+    if(cardinal<t->n&&gn_number(t,cardinal,t->n,&r->whole,&after)){
+        if(after>=t->n-1)return false;
+        r->has_whole=true;g=after;
+    }
     size_t v=g+1;while(v<t->n&&!NRX_IS(t->w[v].k,"are","were","is","was"))v++;
     if(v>=t->n-1){
         /* Return each syntactically eligible predicate separately. A word
@@ -139,6 +148,9 @@ static void gp_observe(const NrxTokens*t,const NrxTokens*q,const GpRequest*r,ExT
     }
     if(nrx_risky(t)){c->conflict=true;return;}
     if((nrx_eq(t,v,"is")||nrx_eq(t,v,"was"))&&n!=1)return;
+    /* An explicit requested total cannot override contradictory source
+     * cardinality or manufacture an otherwise absent denominator. */
+    if(r->has_whole&&d!=r->whole){c->conflict=true;return;}
     gp_record(c,n,d,proof);
 }
 bool reading_growth_partwhole_scope(const Knowledge*k,const char*q){

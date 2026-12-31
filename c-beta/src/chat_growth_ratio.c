@@ -12,6 +12,35 @@ typedef struct{bool found,conflict;uint64_t count;ExText proof;} GrValue;
 static bool gr_reference(const Knowledge*k,const NrxTokens*t,size_t start,size_t aux,const GrQuery*q,NrxSpan*out){
     size_t end=t->n;
     if(start>=end)return false;
+    /* A fully stated reference clause may repeat the counted object.
+     * Its object, action and tense must all match the first coordinate.
+     * Keep the reference actor only; never treat the repeated object as
+     * part of its name. The original ellipsis rules remain available. */
+    size_t width=q->type.z-q->type.a;
+    if(width&&end-start>width+1){
+        size_t obj=end-width,verb=obj-1;
+        if(gn_count_type(t,(NrxSpan){obj,end},t,q->type)){
+            size_t actor_start=start,actor_end=verb;
+            bool finite=false;
+            if(nrx_do(t->w[start].k)){
+                if(start+1<verb&&nrx_eq(t,start,t->w[aux].k)&&
+                   nrx_match(k,t,verb,LX_BASE,q->lemma)){
+                    actor_start=start+1;finite=true;
+                }
+            }else if(verb>start&&nrx_do(t->w[verb-1].k)){
+                if(verb-1>start&&nrx_eq(t,verb-1,t->w[aux].k)&&
+                   nrx_match(k,t,verb,LX_BASE,q->lemma)){
+                    actor_end=verb-1;finite=true;
+                }
+            }else if(!t->w[verb].name&&nrx_match(k,t,verb,q->forms,q->lemma)){
+                finite=true;
+            }
+            if(finite&&actor_start<actor_end&&
+               gn_query_nominal(k,t,(NrxSpan){actor_start,actor_end})){
+                *out=(NrxSpan){actor_start,actor_end};return true;
+            }
+        }
+    }
     if(nrx_do(t->w[start].k)){
         if(!nrx_eq(t,start,t->w[aux].k))return false;
         start++;
