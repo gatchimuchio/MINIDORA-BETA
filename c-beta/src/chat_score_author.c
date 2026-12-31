@@ -223,6 +223,29 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
         if(sa_at(raw,a,l)){raw+=l;m=l;break;}
     }
     if(!m&&loc==SA_ZH){const char *b=outer;const char *j=strstr(b,"为");if(j&&j<hit&&hit-j<180){raw=input+(j-b)+strlen("为");const char*z=input+(hit-b);char*v=chat_slice(raw,(size_t)(z-raw));char*t=v?chat_trim(v):NULL;free(v);return t;}}
+    /* Japanese and Hindi commonly place the subject before the genre.
+       Only an explicit adjacent relation marker licenses the left span.
+       Locate it in the masked command, then copy the original bytes. */
+    if(!m&&(loc==SA_JA||loc==SA_HI)){
+        static const char*const ja[]={"のための","についての","向けの","に関する","用の"};
+        static const char*const hi[]={" के लिए "," के बारे में "," हेतु "};
+        const char*const*markers=loc==SA_JA?ja:hi;
+        size_t count=loc==SA_JA?sizeof ja/sizeof *ja:sizeof hi/sizeof *hi;
+        for(size_t k=0;k<count;k++){
+            size_t l=strlen(markers[k]);if((size_t)(hit-outer)<l)continue;
+            const char*end=hit-l;
+            if(strncmp(end,markers[k],l))continue;
+            const char*start=outer;
+            for(const char*x=outer;x<end;x++){
+                if(*x=='\n'||*x=='\r'||*x==':'||*x==';'||*x==','||*x=='.'||*x=='!'||*x=='?')start=x+1;
+                else if(end-x>=3&&(!strncmp(x,"。",3)||!strncmp(x,"、",3)||!strncmp(x,"：",3)||!strncmp(x,"।",3))){start=x+3;x+=2;}
+            }
+            while(start<end&&isspace((unsigned char)*start))start++;
+            if(start==end||(size_t)(end-start)>240)continue;
+            char*v=chat_slice(input+(start-outer),(size_t)(end-start));
+            char*trim=v?chat_trim(v):NULL;free(v);return trim;
+        }
+    }
     if(!m)return NULL;
     const char*z=raw;
     while(*z&&*z!='\n'&&*z!='.'&&*z!='!'&&*z!='?'&&*z!=','&&*z!=';'&&*z!=':'&&(size_t)(z-raw)<240){
