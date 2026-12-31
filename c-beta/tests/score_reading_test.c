@@ -118,7 +118,15 @@ static const Case fixture[]={
  {"The engineer is repairing the valve.","Does the engineer repair the valve?",NULL},
  {"The engineer had repaired the valve.","Did the engineer repair the valve?","一致"},
  {"The engineer repaired the valve.","Was the engineer repairing the valve?",NULL},
- {"The valve was being repaired.","Was the valve repaired?",NULL}
+ {"The valve was being repaired.","Was the valve repaired?",NULL},
+ {"The workers' shift ended. Rina repaired the valve.","What did Rina repair?","valve"},
+ {"Mira said that Talia was 27 years old.","How old was Talia?",NULL},
+ {"Talia was not 27 years old.","How old was Talia?",NULL},
+ {"\"Talia was 27 years old,\" claimed Mira.","How old was Talia?",NULL},
+ {"Mira claimed that the population of the city is 7000.","What is the population of the city?",NULL},
+ {"\"The population of the city is 7000,\" said Mira.","What is the population of the city?",NULL},
+ {"Mira claimed there were nine gardens.","How many gardens were there?",NULL},
+ {"Mira said the city had a population of 7000. The city has a population of 9000.","What is the population of the city?","9000"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
