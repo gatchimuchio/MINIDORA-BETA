@@ -86,6 +86,16 @@ static const Case c[]={
  {"Escreva um plano de projeto a respeito de bombas em JSON.","Tema: bombas\n"},
  {"Scrivi un piano di studio a proposito di pompe con punti elenco.","Argomento: pompe\n"},
  {"Create a questionnaire about \"pumps in JSON\" in markdown.","Subject: \"pumps in JSON\"\n"},
+ {"Create a questionnaire about \"wind, solar\" with headings.","Subject: \"wind, solar\"\n"},
+ {"Write a study plan for \"materials in plain text\" in plain text.","Subject: \"materials in plain text\"\n"},
+ {"Write a study plan for   apprentices as a numbered list.","Subject: apprentices\n"},
+ {"Write a study plan on  the  topic of lubrication as a table.","Subject: lubrication\n"},
+ {"Rédigez un plan d'étude au  sujet de la soudure sous forme de liste.","Sujet: la soudure\n"},
+ {"Escribe un plan de acción acerca de \"carga, descarga\" como lista.","Tema: \"carga, descarga\"\n"},
+ {"Escreva um plano de projeto para motores em texto simples.","Tema: motores\n"},
+ {"Scrivi un piano di studio per pompe come elenco.","Argomento: pompe\n"},
+ {"Create a questionnaire about \"valves\" in JSON.","Subject: \"valves\"\n"},
+ {"Write a study plan for apprentices without a titleholder.","Subject: apprentices without a titleholder\n"},
 };
 int main(void){size_t pass=0;
  for(size_t i=0;i<sizeof c/sizeof *c;i++){
@@ -106,6 +116,7 @@ int main(void){size_t pass=0;
    {"Generate a question from the sentence \"The animal slept.\"","What is happening"},
    {"Write a study plan for apprentices with a title.","Subject: apprentices"},
    {"Write a study plan regarding welding with a numbered list.","Subject: welding"},
+   {"Create a questionnaire about \"valves, pumps\" in a table.","Subject: \"valves, pumps\""},
  };
  for(size_t i=0;i<sizeof ordinary/sizeof *ordinary;i++){
    MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

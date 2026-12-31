@@ -250,29 +250,31 @@ static char *sa_preposed_subject(const char*input,const char*outer,const char*hi
 /* Compare a control phrase at its outer command coordinate. Whitespace
  * is a separator, not a fixed byte; a terminal lexical boundary still
  * prevents e.g. "titleholder" from becoming a title directive. */
-static const char *sa_control_at(const char*p,const char*a,size_t n){
+static const char *sa_control_at(const char*p,const char*raw,const char*a,size_t n){
     size_t j=0;
     while(j<n){
         if(a[j]==' '){
-            if(!isspace((unsigned char)*p))return NULL;
-            while(isspace((unsigned char)*p))p++;
+            /* Masked quotations contain synthetic spaces. Only real
+             * separators in the original request may join command words. */
+            if(!isspace((unsigned char)*p)||!isspace((unsigned char)*raw))return NULL;
+            while(isspace((unsigned char)*p)&&isspace((unsigned char)*raw)){p++;raw++;}
             while(j<n&&a[j]==' ')j++;
         }else{
             unsigned x=0,y=0;size_t ax=sa_decode(p,&x),by=sa_decode(a+j,&y);
             if(!ax||ax!=by||j+by>n||sa_fold(x)!=sa_fold(y))return NULL;
-            p+=ax;j+=by;
+            p+=ax;raw+=ax;j+=by;
         }
     }
     return p;
 }
-static bool sa_topic_control(const char*p,SaLocale loc){
+static bool sa_topic_control(const char*p,const char*raw,SaLocale loc){
     static const char*const controls[SA_LANGS]={
-        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table | in markdown | in json | with bullet points | with numbered steps | with a numbered list | in a numbered list ",
-        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau | avec des puces | en markdown | en json ",
-        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla | con viñetas | en markdown | en json ",
-        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela | com marcadores | em markdown | em json ",
-        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella | con punti elenco | in markdown | in json ",
-        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования | в виде таблицы | в формате json ",
+        [SA_EN]=" in exactly | using exactly | with exactly | and include | and use | and do not | with a title | with a heading | without using | in bullet points | in numbered steps | in a table | in markdown | in json | with bullet points | with numbered steps | with a numbered list | in a numbered list | as a table | as a numbered list | as bullet points | in plain text | with headings | without a title ",
+        [SA_FR]=" en exactement | avec exactement | et incluez | et utilisez | avec un titre | sans utiliser | sous forme de tableau | avec des puces | en markdown | en json | sous forme de liste | en texte brut ",
+        [SA_ES]=" en exactamente | con exactamente | e incluye | y utiliza | con un título | sin usar | en una tabla | con viñetas | en markdown | en json | como lista | en texto plano ",
+        [SA_PT]=" em exatamente | com exatamente | e inclua | e utilize | com um título | sem usar | em uma tabela | com marcadores | em markdown | em json | como lista | em texto simples ",
+        [SA_IT]=" in esattamente | con esattamente | e includi | e usa | con un titolo | senza usare | in una tabella | con punti elenco | in markdown | in json | come elenco | in testo semplice ",
+        [SA_RU]=" ровно | и включите | и используйте | с заголовком | без использования | в виде таблицы | в формате json | в виде списка | без заголовка ",
         [SA_HI]=" शीर्षक के साथ | शब्दों का उपयोग न करें ",
         [SA_ZH]="并使用|并包含|且不要|用表格|使用标题",
         [SA_JA]="を含めて|箇条書きで|表形式で|見出しを付けて"
@@ -284,7 +286,7 @@ static bool sa_topic_control(const char*p,SaLocale loc){
            input. Do not consume a suffix of an ordinary topic word. */
         bool bounded=n&&a[n-1]==' ';
         size_t width=bounded?n-1:n;
-        const char*end=width?sa_control_at(p,a,width):NULL;
+        const char*end=width?sa_control_at(p,raw,a,width):NULL;
         if(end){
             unsigned char next=(unsigned char)*end;
             if(!bounded||!next||isspace(next)||strchr(".,;:!?)]}",next)||
@@ -300,8 +302,8 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
     const char *p=hit+n;
     /* A format-only complement does not supply a subject. An explicit
        preposed subject remains available even with a trailing control. */
-    if(sa_topic_control(p,loc))return sa_preposed_subject(input,outer,hit,loc);
-    while(*p==' '||*p=='\t')p++;
+    if(sa_topic_control(p,input+(p-outer),loc))return sa_preposed_subject(input,outer,hit,loc);
+    while(isspace((unsigned char)*p)&&isspace((unsigned char)input[p-outer]))p++;
     static const char*const prep[]={
         " on the topic of "," regarding "," concerning "," au sujet de "," à propos de "," acerca de "," a respeito de "," a proposito di "," на тему "," for "," about "," to "," of "," on "," in "," pour "," sur "," de "," à "," para "," sobre "," a "," em "," per "," su "," di "," для "," о "," в "," по "," के लिए "," के बारे में "," की ","关于","为","给","について","向け","のため"};
     const char *raw=input+(p-outer);size_t m=0;
@@ -309,7 +311,9 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
     for(size_t i=0;i<sizeof prep/sizeof *prep;i++){
         const char *a=prep[i];while(*a==' ')a++;
         size_t l=strlen(a);
-        if(sa_at(outer+(raw-input),a,l)){raw+=l;m=l;break;}
+        const char*start=outer+(raw-input);
+        const char*end=sa_control_at(start,raw,a,l);
+        if(end){m=(size_t)(end-start);raw+=m;break;}
     }
     if(!m&&loc==SA_ZH){
         /* Subject precedes the artifact: 关于 X 的 [genre], or
@@ -369,7 +373,7 @@ static char *sa_subject(const char *input,const char *outer,const char *hit,size
     const char*z=raw;
     const char*scope=outer+(raw-input);
     while(*scope&&*scope!='\n'&&*scope!='.'&&*scope!='!'&&*scope!='?'&&*scope!=','&&*scope!=';'&&*scope!=':'&&(size_t)(z-raw)<240){
-        if(sa_topic_control(scope,loc)||!strncmp(scope,"。",3)||!strncmp(scope,"，",3)||!strncmp(scope,"；",3)||!strncmp(scope,"।",3))break;
+        if(sa_topic_control(scope,z,loc)||!strncmp(scope,"。",3)||!strncmp(scope,"，",3)||!strncmp(scope,"；",3)||!strncmp(scope,"।",3))break;
         z++;scope++;
     }
     if(z==raw)return NULL;

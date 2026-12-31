@@ -939,6 +939,11 @@ static bool sp_existential_query_tail(const NrxTokens*t,size_t cop,size_t z,SpTe
         *tense=SP_TENSE_FUTURE;
         return sp_skip_existential_adverbs(t,b+1,z)==z;
     }
+    if(sp_eq(t->w[cop].k,"had")){
+        if(b>=z||!sp_eq(t->w[b].k,"been"))return false;
+        *tense=SP_TENSE_PAST;
+        return sp_skip_existential_adverbs(t,b+1,z)==z;
+    }
     if(!nrx_cop(t->w[cop].k))return false;
     if(b+3==z&&sp_eq(t->w[b].k,"going")&&sp_eq(t->w[b+1].k,"to")&&sp_eq(t->w[b+2].k,"be")){
         *tense=SP_TENSE_FUTURE;return true;
@@ -954,10 +959,28 @@ static bool sp_property_value(const NrxTokens*t,size_t a,SpTense wanted,size_t*v
     size_t b=sp_skip_existential_adverbs(t,a+1,t->n);
     if(SP_IS(t->w[a].k,"will","shall")){
         if(b>=t->n||!sp_eq(t->w[b].k,"be"))return false;
-        b++;
+        b=sp_skip_existential_adverbs(t,b+1,t->n);
     }else if(!nrx_cop(t->w[a].k))return false;
-    if(!sp_same_tense(wanted,actual)||b>=t->n)return false;
+    if(!sp_same_tense(wanted,actual)||b>=t->n||sp_boundary_gap(t,b))return false;
     *value=b;return true;
+}
+/* Distinguish possession of an attribute from the copular realization.
+ * A future auxiliary licenses only the explicitly following possession
+ * predicate; no arbitrary future event may be turned into a property. */
+static bool sp_property_possession(const NrxTokens*t,size_t a,SpTense wanted,size_t*after){
+    if(a>=t->n)return false;
+    size_t b=a;SpTense actual=SP_TENSE_ANY;
+    if(SP_IS(t->w[a].k,"will","shall")){
+        actual=SP_TENSE_FUTURE;
+        b=sp_skip_existential_adverbs(t,a+1,t->n);
+        if(b>=t->n||!SP_IS(t->w[b].k,"have","contain"))return false;
+    }else if(SP_IS(t->w[a].k,"has","have","contains"))actual=SP_TENSE_PRESENT;
+    else if(SP_IS(t->w[a].k,"had","contained"))actual=SP_TENSE_PAST;
+    else return false;
+    if(!sp_same_tense(wanted,actual))return false;
+    b=sp_skip_existential_adverbs(t,b+1,t->n);
+    if(b>=t->n||sp_boundary_gap(t,b))return false;
+    *after=b;return true;
 }
 static bool sp_source_nominal_question(const Knowledge*k,const char*body,const char*question,SpPick*p){
     NrxTokens q=sp_tokens(question,question+strlen(question));if(q.overflow||q.n<3||q.n>24)return true;
@@ -971,7 +994,7 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
     if(count){
         size_t cop=SP_ABSENT;
         for(size_t j=a;j<z;j++){
-            if(nrx_cop(q.w[j].k)||SP_IS(q.w[j].k,"will","shall")){cop=j;break;}
+            if(nrx_cop(q.w[j].k)||SP_IS(q.w[j].k,"will","shall","had")){cop=j;break;}
         }
         if(cop==SP_ABSENT||cop<=a)return true;
         if(!sp_existential_query_tail(&q,cop,z,&nominal_tense))return true;
@@ -980,8 +1003,10 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
         if(sp_empty(attribute))return true;
     }else if(nrx_cop(q.w[i+1].k)||SP_IS(q.w[i+1].k,"will","shall")){
         if(nominal_tense==SP_TENSE_FUTURE){
+            while(z>a&&sp_existential_adverb(q.w[z-1].k))z--;
             if(z<=a||!sp_eq(q.w[z-1].k,"be"))return true;
             z--;
+            while(z>a&&sp_existential_adverb(q.w[z-1].k))z--;
         }
         while(a<z&&sp_det(q.w[a].k))a++;
         if(a+1>=z)return true;
@@ -1019,9 +1044,8 @@ static bool sp_source_nominal_question(const Knowledge*k,const char*body,const c
             if(sp_key_at(k,t,j,&q,attribute,&prop)&&prop<t->n&&sp_eq(t->w[prop].k,"of")&&sp_key_at(k,t,prop+1,&q,owner,&own)&&sp_property_value(t,own,nominal_tense,&value))
                 sp_offer_span(p,&c,sp_forward_np(k,t,value,t->n,true),NULL,22);
             /* Owner has a property of Value. */
-            if(sp_key_at(k,t,j,&q,owner,&own)&&own<t->n&&SP_IS(t->w[own].k,"has","have","had","contains","contained")&&
-               sp_same_tense(nominal_tense,SP_IS(t->w[own].k,"had","contained")?SP_TENSE_PAST:SP_TENSE_PRESENT)){
-                size_t b=own+1;while(b<t->n&&sp_det(t->w[b].k))b++;
+            if(sp_key_at(k,t,j,&q,owner,&own)&&sp_property_possession(t,own,nominal_tense,&value)){
+                size_t b=value;while(b<t->n&&sp_det(t->w[b].k))b++;
                 if(sp_key_at(k,t,b,&q,attribute,&prop)&&prop+1<t->n&&SP_IS(t->w[prop].k,"of","at"))
                     sp_offer_span(p,&c,sp_forward_np(k,t,prop+1,t->n,true),NULL,22);
             }
