@@ -237,6 +237,30 @@ int main(void){
   snprintf(q,sizeof q,"What did the %s %s repair?",only[t],roles[a]);verify(&k,b,NULL,q,things[z],false,false);
  }
 
+ /* Independent conjunctive rule families, operand removal, direction,
+  * and paragraph separation. A chain counts rules, not proof lines. */
+ const char *subjects[]={"valve","gate","relay","lever","switch","latch"};
+ const char *outcomes[]={"the alarm sounds","the motor stops","the lamp lights","the fan turns"};
+ for(size_t x=0;x<sizeof subjects/sizeof *subjects;x++)for(size_t y=0;y<sizeof outcomes/sizeof *outcomes;y++){
+  char b[1024],q[256],first[128];
+  snprintf(first,sizeof first,"The %s is open",subjects[x]);
+  snprintf(q,sizeof q,"What follows from %s?",first);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s. The circuit is closed.",first,outcomes[y],first);
+  verify(&k,b,NULL,q,outcomes[y],false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s.",first,outcomes[y],first);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s. The circuit is closed. The circuit is not closed.",first,outcomes[y],first);
+  verify(&k,b,NULL,q,NULL,false,true);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s.\n\nThe circuit is closed.",first,outcomes[y],first);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s. The circuit is closed. If %s, the indicator flashes.",first,outcomes[y],first,outcomes[y]);
+  snprintf(q,sizeof q,"What ultimately follows from %s?",first);
+  verify(&k,b,NULL,q,"the indicator flashes",false,false);
+ }
+ verify(&k,"If the valve is open and the circuit is closed and the tank is full, the alarm sounds. The valve is open. The circuit is closed. The tank is full.",NULL,"What follows from The valve is open?","the alarm sounds",false,false);
+ verify(&k,"If the valve is open and the circuit is closed and the tank is full, the alarm sounds. The valve is open. The tank is full.",NULL,"What follows from The valve is open?",NULL,false,false);
+ verify(&k,"If the valve is open and the circuit is closed, the alarm sounds. The alarm sounds. The circuit is closed.",NULL,"What follows from The alarm sounds?",NULL,false,false);
+ verify(&k,"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed.",NULL,"What ultimately follows from The valve is open?",NULL,false,false);
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

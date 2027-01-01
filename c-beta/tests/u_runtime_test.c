@@ -7,6 +7,8 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed.","What follows from The valve is open?","the alarm sounds",false},
+ {"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed. If the alarm sounds, the indicator flashes.","What ultimately follows from The valve is open?","the indicator flashes",false},
  {NULL,"Generate three titles about libraries. Use uppercase and one title per line.","LIBRARIES",true},
  {NULL,"Generate three titles about libraries; use uppercase; one title per line.","LIBRARIES",true},
  {NULL,"Generate three titles about libraries. Use exactly 2 words and use at least 5 words.",NULL,false},

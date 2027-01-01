@@ -1,9 +1,33 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_u_discourse_private.h"
 #define UDC_CAP 128u
-typedef struct {NDSpan premise,conclusion;size_t unit;} UdRule;
+#define UDC_PARTS 4u
+typedef struct {NDSpan premise,conclusion,part[UDC_PARTS];size_t unit,parts;} UdRule;
 typedef struct {UdRule rule[UDC_CAP];size_t n;} UdRules;
 typedef struct {size_t unit[UDC_CAP],n;} UdSupport;
+/* A conjunction is a set of independently grounded propositions, not
+ * a bag of words. The unsplit antecedent is retained for legacy exact
+ * source binding; the expanded route demands every separate coordinate. */
+static void split_premise(UdRule *r){
+ static const char *const conjunctions[]={" and "," y "," et "," und "," e "," и ",NULL};
+ for(size_t k=0;conjunctions[k];k++){
+  const char *sep=conjunctions[k];size_t n=strlen(sep),count=0;
+  NDSpan part[UDC_PARTS];const char *begin=r->premise.a;
+  for(const char *p=begin;p+n<r->premise.z;p++){
+   if(!nd_eq((NDSpan){p,p+n},sep))continue;
+   if(count>=UDC_PARTS-1){count=0;break;}
+   part[count++]=ud_strip((NDSpan){begin,p});begin=p+n;p=begin-1;
+  }
+  if(!count)continue;
+  part[count++]=ud_strip((NDSpan){begin,r->premise.z});
+  bool valid=true;
+  for(size_t j=0;j<count&&valid;j++){
+   if(!ud_safe(part[j])){valid=false;break;}
+   for(size_t i=0;i<j;i++)if(ud_exact(part[i],part[j])){valid=false;break;}
+  }
+  if(valid){r->parts=count;memcpy(r->part,part,count*sizeof *part);return;}
+ }
+}
 static bool condition(NDSpan s,UdRule*rule){
  static const char*const starters[]={"if","provided that","providing that","on the condition that","si","à condition que","wenn","falls",NULL};
  NDSpan tail={0};bool recognized=false;
@@ -22,7 +46,7 @@ static bool condition(NDSpan s,UdRule*rule){
  /* A merely necessary condition cannot be used in the sufficient
   * direction. No conversion of an embedded 'only if'. */
  if(ud_has(premise,ud_str("only if"))||ud_has(conclusion,ud_str("only if")))return false;
- rule->premise=premise;rule->conclusion=conclusion;return true;
+ rule->premise=premise;rule->conclusion=conclusion;split_premise(rule);return true;
 }
 /* Explicit copular and do-support negation. All other tokens and the
  * lexical verb are preserved; no closed-world denial. */
@@ -56,6 +80,38 @@ static bool support_add(UdSupport*p,size_t unit){
  for(size_t j=0;j<p->n;j++)if(p->unit[j]==unit)return false;
  p->unit[p->n++]=unit;return true;
 }
+static bool support_has(const UdSupport*p,size_t unit){
+ for(size_t j=0;j<p->n;j++)if(p->unit[j]==unit)return true;
+ return false;
+}
+/* Locate each auxiliary antecedent within the same source paragraph.
+ * A separate fact, not a name mentioned inside a different proposition,
+ * must prove it. A competing positive/negative observation is retained
+ * as a conflict; missing premises do not become false statements. */
+static bool match_premise(const UdDoc*d,const UdRule*x,UdSupport*p,NDSpan current,bool *conflict){
+ *conflict=false;
+ if(ud_exact(current,x->premise))return true;
+ if(x->parts<2)return false;
+ size_t active=UD_NO;
+ for(size_t j=0;j<x->parts;j++)if(ud_exact(current,x->part[j]))active=j;
+ if(active==UD_NO)return false;
+ size_t support[UDC_PARTS],count=0;
+ for(size_t j=0;j<x->parts;j++)if(j!=active){
+  size_t hit=UD_NO;
+  for(size_t i=0;i<d->n;i++){
+   const UdUnit*u=d->v+i;
+   if(!u->safe||u->paragraph!=d->v[p->unit[0]].paragraph||
+      (!ud_exact(u->content,x->part[j])&&!ud_exact(u->raw,x->part[j])))continue;
+   if(hit!=UD_NO){hit=UD_NO;break;}
+   hit=i;
+  }
+  if(hit==UD_NO)return false;
+  support[count++]=hit;
+ }
+ for(size_t j=0;j<count;j++)if(contradicted(d,d->v[support[j]].content))*conflict=true;
+ for(size_t j=0;j<count;j++)if(!support_has(p,support[j])&&!support_add(p,support[j]))return false;
+ return true;
+}
 static bool emit(const UdDoc*d,const UdSupport*p,NDSpan conclusion,UdResult*r){
  bool included[UD_MAX]={0};for(size_t j=0;j<p->n;j++)included[p->unit[j]]=true;
  ChatBuf proof={0};char*value=nd_slice(conclusion);bool ok=value!=NULL;
@@ -63,18 +119,22 @@ static bool emit(const UdDoc*d,const UdSupport*p,NDSpan conclusion,UdResult*r){
  if(ok)ok=ud_offer(r,d,value,proof.s,"明示十分条件と成立根拠の連鎖",false);
  free(value);free(proof.s);return ok;
 }
-static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool terminal,UdResult*r){
+static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool terminal,size_t steps,size_t *budget,UdResult*r){
  bool seen=false;
  for(size_t j=0;j<g->n&&!r->conflict;j++){
   const UdRule*x=g->rule+j;
-  if(!ud_exact(s,x->premise)||d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph)continue;
-  if(!support_add(p,x->unit))continue;
+  if(d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph||support_has(p,x->unit))continue;
+  size_t saved=p->n;bool conflict=false;
+  if(!match_premise(d,x,p,s,&conflict)||!support_add(p,x->unit)){p->n=saved;continue;}
   seen=true;
-  if(contradicted(d,x->conclusion)){r->conflict=true;p->n--;break;}
-  bool ok=terminal?solve(d,g,p,x->conclusion,true,r):emit(d,p,x->conclusion,r);
-  p->n--;if(!ok)return false;
+  /* Exhaustion means incomplete observation, not a proved terminal node. */
+  if(!*budget){p->n=saved;return true;}
+  --*budget;
+  if(conflict||contradicted(d,x->conclusion)){r->conflict=true;p->n=saved;break;}
+  bool ok=terminal?solve(d,g,p,x->conclusion,true,steps+1,budget,r):emit(d,p,x->conclusion,r);
+  p->n=saved;if(!ok)return false;
  }
- if(terminal&&!seen&&p->n>=3&&!r->conflict)return emit(d,p,s,r);
+ if(terminal&&!seen&&steps>=2&&!r->conflict&&*budget)return emit(d,p,s,r);
  return true;
 }
 bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
@@ -96,12 +156,19 @@ bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
   x.unit=j;rules.rule[rules.n++]=x;
  }
  if(!rules.n)return true;
+ UdSupport p={.unit={at},.n=1};
  if(contradicted(d,d->v[at].content)){
-  /* A syntactic conditional and positive/negative premise conflict are
-   * only relevant to this request if the anchor is a real rule operand. */
-  for(size_t j=0;j<rules.n;j++)if(ud_exact(rules.rule[j].premise,d->v[at].content)){r->conflict=true;break;}
+  /* Conflict is relevant only to a rule with the remaining antecedents
+   * independently established in its source scope. */
+  for(size_t j=0;j<rules.n;j++){
+   if(d->v[rules.rule[j].unit].paragraph!=d->v[at].paragraph)continue;
+   bool conflict=false;p.n=1;
+   if(match_premise(d,&rules.rule[j],&p,d->v[at].content,&conflict)){r->conflict=true;break;}
+  }
   return true;
  }
- UdSupport p={.unit={at},.n=1};
- return solve(d,&rules,&p,d->v[at].content,terminal,r);
+ size_t budget=4096;
+ bool ok=solve(d,&rules,&p,d->v[at].content,terminal,0,&budget,r);
+ if(ok&&!budget&&!r->conflict){free(r->value);free(r->proof);r->value=r->proof=NULL;}
+ return ok;
 }
