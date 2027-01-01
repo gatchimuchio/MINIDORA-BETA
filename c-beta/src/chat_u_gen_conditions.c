@@ -108,6 +108,22 @@ static void only_kind(UgControls *c,UgOnly kind){
  if(c->only!=UG_ONLY_NONE&&c->only!=kind)c->out.contradictory=true;
  c->only=kind;
 }
+/* Reuse the established complete predicate grammar for literal and scoped
+ * directives. The outer writing request is already bound; no prior answer,
+ * draft, external action or unknown suffix can be adopted here. */
+static bool shared_clause(const char*s,UgControls*c,bool*known){
+ OutContract parsed={0};
+ if(!contract_controls(s,&parsed))return false;
+ bool predicate=parsed.rule_count||parsed.prefix||parsed.suffix||parsed.json||parsed.quoted||
+  parsed.no_comma||parsed.bullets||parsed.numbered||parsed.uppercase||parsed.lowercase;
+ for(size_t j=0;j<OUT_UNITS;j++)predicate|=parsed.range[j].active;
+ if(!parsed.handled||parsed.unparsed_constraint||parsed.owner||parsed.request||parsed.additive||
+    parsed.reset||parsed.deictic||!predicate){contract_free(&parsed);return true;}
+ for(size_t j=0;j<parsed.rule_count;j++)if(parsed.rules[j].scope==OS_LINE)c->line_each=true;
+ bool ok=contract_intersect(&c->out,&parsed);contract_free(&parsed);
+ if(ok)*known=true;
+ return ok;
+}
 static bool control_clause(const char *input,UgControls*c,bool *known){
  *known=false;char *s=ug_clean(input);if(!s)return false;
  if(exact(s,"put each question on its own line|put each item on its own line|put each title on its own line|write each question on a separate line|write each item on a separate line|use one question per line|one question per line|one title per line|one item per line|place each on a separate line|each on a new line|chaque question sur une ligne|una pregunta por línea|uma pergunta por linha|una domanda per riga|по одному вопросу на строку|每行一个问题|一項目ずつ改行して|各質問を別の行に書いて")){c->line_each=true;*known=true;}
@@ -122,6 +138,7 @@ static bool control_clause(const char *input,UgControls*c,bool *known){
  else if(exact(s,"use a numbered list|number each item|number the questions|number the titles|numera las preguntas|numérotez les questions|番号を付けて")){c->out.numbered=c->out.handled=true;*known=true;}
  else if(exact(s,"do not use commas|no commas|without commas|sin comas|sans virgules|逗号を使わないで")){c->out.no_comma=c->out.handled=true;*known=true;}
  else if(!count_clause(s,c,known)){free(s);return false;}
+ if(!*known&&!shared_clause(s,c,known)){free(s);return false;}
  if(c->out.lowercase&&c->out.uppercase)c->out.contradictory=true;
  if(c->plain&&(c->out.numbered||c->out.bullets))c->out.contradictory=true;
  free(s);return true;
@@ -156,25 +173,36 @@ static bool parse_piece(const char *p,size_t n,UgControls *c,bool *known){
  char *s=chat_slice(p,n);if(!s)return false;
  bool ok=control_clause(s,c,known);free(s);return ok;
 }
+static bool copy_controls(const UgControls*c,UgControls*out){
+ *out=*c;out->out=(OutContract){0};
+ return contract_clone(&c->out,&out->out);
+}
+static void adopt_controls(UgControls*c,UgControls*trial){
+ ug_controls_free(c);*c=*trial;*trial=(UgControls){0};
+}
 static bool control_sequence(const char *p,UgControls *c,bool *known,unsigned depth,size_t *budget){
  *known=false;while(isspace((unsigned char)*p))p++;
  if(!*p||depth>=24||!*budget)return true;
  --*budget;
- /* control_clause owns no dynamic literals: only flags and numeric rules.
-  * Copying this value permits transactional exploration of the boundaries. */
- UgControls trial=*c;bool one=false;
- if(!parse_piece(p,strlen(p),&trial,&one))return false;
- if(one){*c=trial;*known=true;return true;}
+ /* Lexical rules have owned allocations. Each alternative owns a deep
+  * snapshot, so a failed conjunction never leaks or mutates another route. */
+ UgControls trial={0};bool one=false;
+ if(!copy_controls(c,&trial))return false;
+ if(!parse_piece(p,strlen(p),&trial,&one)){ug_controls_free(&trial);return false;}
+ if(one){adopt_controls(c,&trial);*known=true;return true;}
+ ug_controls_free(&trial);
  size_t w=0;const char *a=p;
  while(*a&&*budget){
   const char *z=next_separator(p,a,&w);if(!z)break;
-  --*budget;trial=*c;one=false;
-  if(!parse_piece(p,(size_t)(z-p),&trial,&one))return false;
+  --*budget;one=false;
+  if(!copy_controls(c,&trial))return false;
+  if(!parse_piece(p,(size_t)(z-p),&trial,&one)){ug_controls_free(&trial);return false;}
   if(one){
-   bool rest=false;if(!control_sequence(z+w,&trial,&rest,depth+1,budget))return false;
-   if(rest){*c=trial;*known=true;return true;}
+   bool rest=false;
+   if(!control_sequence(z+w,&trial,&rest,depth+1,budget)){ug_controls_free(&trial);return false;}
+   if(rest){adopt_controls(c,&trial);*known=true;return true;}
   }
-  a=z+w;
+  ug_controls_free(&trial);a=z+w;
  }
  return true;
 }

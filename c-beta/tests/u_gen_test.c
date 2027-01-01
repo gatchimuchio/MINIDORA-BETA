@@ -300,7 +300,32 @@ int main(int argc,char **argv){
   check(ok,"unconsumed directive cannot become successful control");free(base);ug_controls_free(&ctl);
   base=NULL;ok=ug_conditions("Generate titles about \"rail and road\". Use uppercase and one title per line.",&base,&ctl)&&base&&strstr(base,"rail and road")&&ctl.out.uppercase&&ctl.line_each;
   check(ok,"quoted topic ownership");free(base);ug_controls_free(&ctl);}
+ /* Compound literal rules retain the exact operand through failed and
+  * successful transactional parse branches. */
+ for(size_t i=1;i<=32;i++){
+  char req[512],clause[160],literal[48],*base=NULL;
+  snprintf(literal,sizeof literal,"Cedar%zu",i);
+  snprintf(clause,sizeof clause,"include the word \"%s\" exactly %zu times",literal,i);
+  snprintf(req,sizeof req,"Generate titles about forests. %s and use uppercase; one title per line",clause);
+  OutContract solo={0};UgControls ctl={0};
+  bool ok=contract_controls(clause,&solo)&&solo.handled&&!solo.unparsed_constraint&&solo.rule_count>0;
+  ok=ok&&ug_conditions(req,&base,&ctl)&&base&&ctl.recognized&&ctl.line_each&&ctl.out.uppercase;
+  bool found=false;
+  for(size_t j=0;j<ctl.out.rule_count;j++){
+   const OutRule*r=&ctl.out.rules[j];
+   if(r->literal&&!strcmp(r->literal,literal)&&r->range.min==i&&r->range.max==i)found=true;
+  }
+  check(ok&&found,"composed owned literal and range");free(base);ug_controls_free(&ctl);contract_free(&solo);
+  base=NULL;snprintf(req,sizeof req,"Generate titles about forests. %s and execute unknown operation",clause);
+  ok=ug_conditions(req,&base,&ctl)&&!base&&!ctl.recognized;
+  check(ok,"transactional literal rollback");free(base);ug_controls_free(&ctl);
+ }
+ {char*base=NULL;UgControls ctl={0};
+  bool ok=ug_conditions("Generate titles about gardens. Include the word \"gardens\" exactly 2 times and use uppercase; one title per line.",&base,&ctl)&&base&&ctl.out.uppercase&&ctl.line_each;
+  check(ok,"composed writing controls");free(base);ug_controls_free(&ctl);
+ }
  if(argc==1){
+  ordinary("Generate 3 titles about libraries. Include the word \"libraries\" exactly 3 times and one title per line.",true,"libraries");
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");
   ordinary("Convert to a JSON array: oak, elm",true,"[\"oak\",\"elm\"]");
   ordinary("Generate 4 titles about libraries. Use exactly 4 bullet points.",true,"- Understanding libraries");

@@ -71,6 +71,63 @@ static size_t choice_mask(size_t attempt,size_t n){
  size_t shift=v% n;size_t bits=v^(v>>1),mask=((size_t)1<<n)-1;
  return ((bits<<shift)|(bits>>(n-shift)))&mask;
 }
+/* Exhaust the bounded feasible choice space using independently measured
+ * additive coordinates before the final verifier. In a whitespace-joined
+ * layout letters/digits are additive; words are additive only when the
+ * verifier supports word segmentation for every candidate. */
+#define UG_SEARCH_NODES 32768u
+typedef struct {
+ const OutContract*c;const SurfacePlan*p;const char*join;
+ size_t cost[24][2][3],low[25][3],high[25][3],nodes;
+ bool active[3];size_t selected[24];char**text;bool*complete;
+} UgLayoutSearch;
+static const int metrics[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS};
+static bool prepare_search(UgLayoutSearch*s){
+ for(size_t j=0;j<3;j++)s->active[j]=s->c&&s->c->range[metrics[j]].active;
+ for(size_t i=0;i<s->p->n;i++){
+  const SurfaceUnit*u=&s->p->units[i];
+  for(size_t a=0;a<u->count;a++){
+   size_t counts[OUT_UNITS]={0};bool words=false;
+   if(!contract_measure(u->alt[a],counts,&words)){for(size_t j=0;j<3;j++)s->active[j]=false;return true;}
+   if(!words)s->active[0]=false;
+   for(size_t j=0;j<3;j++)s->cost[i][a][j]=counts[metrics[j]];
+  }
+ }
+ for(size_t i=s->p->n;i>0;){
+  --i;const SurfaceUnit*u=&s->p->units[i];
+  for(size_t j=0;j<3;j++){
+   size_t a=s->cost[i][0][j],b=u->count>1?s->cost[i][1][j]:a;
+   s->low[i][j]=s->low[i+1][j]+(a<b?a:b);
+   s->high[i][j]=s->high[i+1][j]+(a>b?a:b);
+  }
+ }
+ return true;
+}
+static bool search_layout(UgLayoutSearch*s,size_t i,const size_t totals[3]){
+ if(*s->complete||s->nodes>=UG_SEARCH_NODES)return true;
+ s->nodes++;
+ for(size_t j=0;j<3;j++)if(s->active[j]){
+  OutRange r=s->c->range[metrics[j]];
+  if(totals[j]+s->low[i][j]>r.max||totals[j]+s->high[i][j]<r.min)return true;
+ }
+ if(i==s->p->n){
+  ChatBuf b={0};bool ok=true;
+  for(size_t k=0;k<i&&ok;k++){
+   if(k)ok=cb_add(&b,s->join);
+   if(ok)ok=cb_add(&b,s->p->units[k].alt[s->selected[k]]);
+  }
+  char*out=ok?cb_take(&b):NULL;if(!ok){free(b.s);return false;}if(!out)return false;
+  bool pass=false;ok=format_valid(s->c,out,&pass);
+  if(ok&&pass){*s->text=out;*s->complete=true;}else free(out);
+  return ok;
+ }
+ const SurfaceUnit*u=&s->p->units[i];
+ for(size_t a=0;a<u->count&&!*s->complete;a++){
+  size_t next[3];for(size_t j=0;j<3;j++)next[j]=totals[j]+s->cost[i][a][j];
+  s->selected[i]=a;if(!search_layout(s,i+1,next))return false;
+ }
+ return true;
+}
 static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl,
                              size_t n,char *units[24][2],char **text,bool *complete){
  /* Explicit line ownership cannot be silently regrouped. A per-line
@@ -117,6 +174,13 @@ static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl
     bool pass=false;ok=format_valid(c,out,&pass);
     if(ok&&pass){*text=out;out=NULL;*complete=true;}
     free(out);
+   }
+   /* Retain the previously accepted search order, then extend it with a
+    * deterministic branch-and-bound pass rather than repeating sampled masks. */
+   if(ok&&!*complete&&n>12&&c&&c->handled){
+    UgLayoutSearch search={.c=c,.p=&plan,.join=join,.text=text,.complete=complete};
+    size_t totals[3]={0};
+    ok=prepare_search(&search)&&search_layout(&search,0,totals);
    }
   }
  }
