@@ -6,7 +6,7 @@
 /* Language-specific surfaces map to typed, directed source relations.
  * A stated chain is not a new direct causal or temporal assertion. */
 typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE,NG_GREATER,NG_LONGER,NG_OLDER} NgKind;
-typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST,NG_CHOICE_HIGH,NG_CHOICE_LOW} NgOp;
+typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST,NG_CHOICE_HIGH,NG_CHOICE_LOW,NG_CLOSURE,NG_CLOSURE_INVERSE,NG_CLOSURE_COUNT,NG_CLOSURE_INVERSE_COUNT,NG_DISTANCE} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
 typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;bool contested;} NgEdge;
 typedef struct{NgEdge edge[NG_CAP];size_t n;bool limited;} NgGraph;
@@ -119,6 +119,49 @@ static NgGraph observe(const UdDoc*d,NgKind kind){
 }
 typedef struct{const char*text;NgKind kind;NgOp op;const char*split;} NgRequest;
 static const NgRequest requests[]={
+ {"list all nodes reachable by stated causal relations from",NG_CAUSE,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated causal relations from",NG_CAUSE,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated causal graph of",NG_CAUSE,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated causal graph of",NG_CAUSE,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated causal distance from",NG_CAUSE,NG_DISTANCE," to "},
+ {"list all direct and indirect stated consequences of",NG_CAUSE,NG_CLOSURE,NULL},
+ {"list all direct and indirect stated causes of",NG_CAUSE,NG_CLOSURE_INVERSE,NULL},
+ {"list all nodes reachable by stated temporal relations from",NG_ORDER,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated temporal relations from",NG_ORDER,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated temporal graph of",NG_ORDER,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated temporal graph of",NG_ORDER,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated temporal distance from",NG_ORDER,NG_DISTANCE," to "},
+ {"list all direct and indirect stated successors of",NG_ORDER,NG_CLOSURE,NULL},
+ {"list all direct and indirect stated predecessors of",NG_ORDER,NG_CLOSURE_INVERSE,NULL},
+ {"list all nodes reachable by stated containment relations from",NG_CONTAIN,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated containment relations from",NG_CONTAIN,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated containment graph of",NG_CONTAIN,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated containment graph of",NG_CONTAIN,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated containment distance from",NG_CONTAIN,NG_DISTANCE," to "},
+ {"list all direct and indirect stated containers of",NG_CONTAIN,NG_CLOSURE,NULL},
+ {"list all direct and indirect stated contents of",NG_CONTAIN,NG_CLOSURE_INVERSE,NULL},
+ {"list all nodes reachable by stated prerequisite relations from",NG_REQUIRE,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated prerequisite relations from",NG_REQUIRE,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated prerequisite graph of",NG_REQUIRE,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated prerequisite graph of",NG_REQUIRE,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated prerequisite distance from",NG_REQUIRE,NG_DISTANCE," to "},
+ {"list all direct and indirect stated prerequisites of",NG_REQUIRE,NG_CLOSURE,NULL},
+ {"list all direct and indirect stated dependents of",NG_REQUIRE,NG_CLOSURE_INVERSE,NULL},
+ {"list all nodes reachable by stated magnitude relations from",NG_GREATER,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated magnitude relations from",NG_GREATER,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated magnitude graph of",NG_GREATER,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated magnitude graph of",NG_GREATER,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated magnitude distance from",NG_GREATER,NG_DISTANCE," to "},
+ {"list all nodes reachable by stated length relations from",NG_LONGER,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated length relations from",NG_LONGER,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated length graph of",NG_LONGER,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated length graph of",NG_LONGER,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated length distance from",NG_LONGER,NG_DISTANCE," to "},
+ {"list all nodes reachable by stated age relations from",NG_OLDER,NG_CLOSURE,NULL},
+ {"how many distinct nodes are reachable by stated age relations from",NG_OLDER,NG_CLOSURE_COUNT,NULL},
+ {"list all predecessors in the stated age graph of",NG_OLDER,NG_CLOSURE_INVERSE,NULL},
+ {"how many distinct predecessors are in the stated age graph of",NG_OLDER,NG_CLOSURE_INVERSE_COUNT,NULL},
+ {"what is the shortest stated age distance from",NG_OLDER,NG_DISTANCE," to "},
  {"what is the stated causal chain from",NG_CAUSE,NG_CHAIN," to "},
  {"list the stated causal chain from",NG_CAUSE,NG_CHAIN," to "},
  {"is there a stated causal chain from",NG_CAUSE,NG_REACH," to "},
@@ -477,6 +520,123 @@ static bool choice_extreme(const UdDoc*d,const NgGraph*g,const NgGraph*neg,const
  if(incomplete&&!r->conflict)clear_value(r);
  return true;
 }
+
+/* Finite graph operations over a single observed source world.  Graph
+ * distance counts stated relation edges, not elapsed time or physical
+ * distance. Source ordering of a set is stable; repeated paths do not
+ * duplicate the same target. Positive paths never cross a paragraph. */
+#define NG_VERTICES (2u*NG_CAP+1u)
+typedef struct {
+ NDSpan node[NG_VERTICES];
+ size_t from[NG_CAP],to[NG_CAP],edge[NG_CAP],n,m;
+} NgIndexed;
+static size_t graph_index(NgIndexed *x,NDSpan s){
+ for(size_t i=0;i<x->n;i++)if(ud_exact(x->node[i],s))return i;
+ if(x->n==NG_VERTICES)return SIZE_MAX;
+ x->node[x->n]=s;return x->n++;
+}
+static size_t graph_find(const NgIndexed*x,NDSpan s){
+ for(size_t i=0;i<x->n;i++)if(ud_exact(x->node[i],s))return i;
+ return SIZE_MAX;
+}
+static bool graph_scope(const NgGraph*g,size_t paragraph,bool inverse,NgIndexed*x){
+ *x=(NgIndexed){0};
+ for(size_t i=0;i<g->n;i++){
+  const NgEdge*e=g->edge+i;if(e->paragraph!=paragraph)continue;
+  size_t a=graph_index(x,inverse?e->to:e->from),b=graph_index(x,inverse?e->from:e->to);
+  if(a==SIZE_MAX||b==SIZE_MAX||x->m==NG_CAP)return false;
+  x->from[x->m]=a;x->to[x->m]=b;x->edge[x->m++]=i;
+ }
+ return true;
+}
+static void graph_bfs(const NgIndexed*x,size_t root,size_t dist[NG_VERTICES]){
+ size_t queue[NG_VERTICES],head=0,tail=0;
+ for(size_t i=0;i<x->n;i++)dist[i]=SIZE_MAX;
+ dist[root]=0;queue[tail++]=root;
+ while(head<tail){
+  size_t at=queue[head++];
+  for(size_t j=0;j<x->m;j++)if(x->from[j]==at&&dist[x->to[j]]==SIZE_MAX){
+   size_t next=x->to[j];dist[next]=dist[at]+1;queue[tail++]=next;
+  }
+ }
+}
+/* A strict reachable subgraph may not contain a cycle or an explicit
+ * denial of any implied relation. For a non-strict graph, only direct
+ * contradictory edges are rejected; an indirect route is not a direct edge. */
+static bool graph_consistent(const NgGraph*g,const NgGraph*neg,const NgIndexed*x,
+ const size_t*dist,NgKind kind,size_t paragraph,bool inverse){
+ for(size_t i=0;i<x->m;i++)
+  if(dist[x->from[i]]!=SIZE_MAX&&g->edge[x->edge[i]].contested)return false;
+ if(!strict_kind(kind))return true;
+ size_t local[NG_VERTICES];
+ for(size_t i=0;i<x->n;i++){
+  if(dist[i]==SIZE_MAX)continue;
+  graph_bfs(x,i,local);
+  for(size_t j=0;j<x->m;j++)
+   if(x->to[j]==i&&local[x->from[j]]!=SIZE_MAX)return false;
+  for(size_t j=0;j<neg->n;j++){
+   const NgEdge*e=neg->edge+j;if(e->paragraph!=paragraph)continue;
+   NDSpan a=inverse?e->to:e->from,b=inverse?e->from:e->to;
+   if(!ud_exact(x->node[i],a))continue;
+   size_t target=graph_find(x,b);
+   if(target!=SIZE_MAX&&local[target]!=SIZE_MAX)return false;
+  }
+ }
+ return true;
+}
+static bool graph_projection(const UdDoc*d,const NgGraph*g,const NgGraph*neg,
+ const NgQuery*q,NDSpan a,NDSpan b,UdResult*r){
+ bool inverse=q->op==NG_CLOSURE_INVERSE||q->op==NG_CLOSURE_INVERSE_COUNT;
+ bool count=q->op==NG_CLOSURE_COUNT||q->op==NG_CLOSURE_INVERSE_COUNT;
+ bool distance=q->op==NG_DISTANCE;
+ size_t scope=0;bool found=false;
+ for(size_t i=0;i<g->n;i++){
+  const NgEdge*e=g->edge+i;
+  if(!ud_exact(e->from,a)&&!ud_exact(e->to,a))continue;
+  if(found&&scope!=e->paragraph){r->conflict=true;return true;}
+  scope=e->paragraph;found=true;
+ }
+ if(!found)return true;
+ NgIndexed x={0};
+ if(!graph_scope(g,scope,inverse,&x))return true;
+ size_t root=graph_find(&x,a),goal=distance?graph_find(&x,b):SIZE_MAX;
+ if(root==SIZE_MAX||(distance&&goal==SIZE_MAX))return true;
+ size_t dist[NG_VERTICES];graph_bfs(&x,root,dist);
+ if(distance&&dist[goal]==SIZE_MAX)return true;
+ if(!graph_consistent(g,neg,&x,dist,q->kind,scope,inverse)){
+  r->conflict=true;return true;
+ }
+ ChatBuf value={0},proof={0};bool used[UD_MAX]={0},ok=true;
+ size_t n=0;
+ for(size_t i=0;i<x.n;i++)if(i!=root&&dist[i]!=SIZE_MAX){
+  n++;
+  if(!count&&!distance){
+   NDSpan s=x.node[i];
+   if(value.n+(size_t)(s.z-s.a)+2>UD_PROOF)goto incomplete;
+   ok=ok&&(!value.n||cb_add(&value,", "))&&cb_addn(&value,s.a,(size_t)(s.z-s.a));
+  }
+ }
+ if(!n&&!count)goto incomplete;
+ if(count||distance)ok=ok&&cb_fmt(&value,"%zu",distance?dist[goal]:n);
+ /* All reachable outgoing edges are part of the bounded source graph
+    needed to establish a set or minimum distance. For an explicitly
+    stated zero count, retain the incoming observation binding the root. */
+ for(size_t j=0;j<x.m;j++){
+  const NgEdge*e=g->edge+x.edge[j];
+  if(dist[x.from[j]]!=SIZE_MAX||(!n&&x.to[j]==root))used[e->unit]=true;
+ }
+ for(size_t j=0;j<d->n&&ok;j++)if(used[j]){
+  NDSpan s=d->v[j].raw;
+  if(proof.n+(size_t)(s.z-s.a)+1>UD_PROOF)goto incomplete;
+  ok=ud_join(&proof,s);
+ }
+ if(ok&&proof.n&&value.n)ok=ud_offer(r,d,value.s,proof.s,
+   distance?"明示関係グラフの最短辺数":count?"明示関係の到達対象数":"明示関係の到達対象集合",false);
+ free(value.s);free(proof.s);return ok;
+ incomplete:
+ free(value.s);free(proof.s);return ok;
+}
+
 bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
  NgQuery q=query(question);*owned=q.kind!=NG_NONE&&!q.ordinary;
  if(q.kind==NG_NONE)return true;
@@ -499,6 +659,12 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
   if(!negative_query||!operands(&neg,&q,&a,&b))return true;
  }
  if(q.reverse){NDSpan tmp=a;a=b;b=tmp;}
+ if(q.op==NG_CLOSURE||q.op==NG_CLOSURE_INVERSE||q.op==NG_CLOSURE_COUNT||
+    q.op==NG_CLOSURE_INVERSE_COUNT||q.op==NG_DISTANCE){
+  NgGraph denied=observe_denied(d,q.kind);
+  if(denied.limited)return true;
+  return graph_projection(d,&g,&denied,&q,a,b,r);
+ }
  bool ok=true;
  if(q.op==NG_DIRECT||q.op==NG_INVERSE||q.op==NG_LIST||q.op==NG_INVERSE_LIST)
   ok=neighbors(d,&g,&q,a,r);

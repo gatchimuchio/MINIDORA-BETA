@@ -670,6 +670,55 @@ int main(void){
   snprintf(q,sizeof q,"Which of %s, %s and %s %s?",a,b,d,extrema[f].high);
   verify(&k,body,NULL,q,NULL,false,false);
  }
+
+ /* Reachable sets, cardinalities and shortest edge distances are independent
+    projections of one finite graph; a diamond must not double count. */
+ static const struct{const char*kind,*edge,*deny;bool strict;} reach_cases[]={
+  {"causal","%s caused %s.","%s did not cause %s.",false},
+  {"temporal","%s occurred before %s.","%s did not occur before %s.",true},
+  {"containment","%s is inside %s.","%s is not inside %s.",true},
+  {"prerequisite","%s requires %s.","%s does not require %s.",false},
+  {"magnitude","%s is greater than %s.","%s is not greater than %s.",true},
+  {"length","%s is longer than %s.","%s is not longer than %s.",true},
+  {"age","%s is older than %s.","%s is not older than %s.",true}
+ };
+ for(size_t f=0;f<sizeof reach_cases/sizeof *reach_cases;f++)
+ for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10],*d=names[(j+3)%10];
+  char x[128],y[128],z[128],w[128],bad[128],body[900],q[256],want[128];
+  snprintf(x,sizeof x,reach_cases[f].edge,a,b);
+  snprintf(y,sizeof y,reach_cases[f].edge,a,c);
+  snprintf(z,sizeof z,reach_cases[f].edge,b,d);
+  snprintf(w,sizeof w,reach_cases[f].edge,c,d);
+  snprintf(body,sizeof body,"%s %s %s %s %s",x,y,z,w,x);
+  snprintf(q,sizeof q,"List all nodes reachable by stated %s relations from %s?",reach_cases[f].kind,a);
+  snprintf(want,sizeof want,"%s, %s, %s",b,c,d);
+  verify(&k,body,NULL,q,want,false,false);
+  snprintf(q,sizeof q,"How many distinct nodes are reachable by stated %s relations from %s?",reach_cases[f].kind,a);
+  verify(&k,body,NULL,q,"3",false,false);
+  snprintf(q,sizeof q,"List all predecessors in the stated %s graph of %s?",reach_cases[f].kind,d);
+  snprintf(want,sizeof want,"%s, %s, %s",b,a,c);
+  verify(&k,body,NULL,q,want,false,false);
+  snprintf(q,sizeof q,"How many distinct predecessors are in the stated %s graph of %s?",reach_cases[f].kind,d);
+  verify(&k,body,NULL,q,"3",false,false);
+  snprintf(q,sizeof q,"What is the shortest stated %s distance from %s to %s?",reach_cases[f].kind,a,d);
+  verify(&k,body,NULL,q,"2",false,false);
+  snprintf(bad,sizeof bad,reach_cases[f].edge,a,d);
+  snprintf(body,sizeof body,"%s %s %s %s %s",x,y,z,w,bad);
+  verify(&k,body,NULL,q,"1",false,false);
+  snprintf(body,sizeof body,"%s\n\n%s",x,z);
+  verify(&k,body,NULL,q,NULL,false,false);
+  snprintf(bad,sizeof bad,reach_cases[f].deny,a,b);
+  snprintf(body,sizeof body,"%s %s %s %s %s",x,y,z,w,bad);
+  verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(bad,sizeof bad,reach_cases[f].edge,d,a);
+  snprintf(body,sizeof body,"%s %s %s %s %s",x,y,z,w,bad);
+  verify(&k,body,NULL,q,reach_cases[f].strict?NULL:"2",false,reach_cases[f].strict);
+  snprintf(bad,sizeof bad,reach_cases[f].deny,a,d);
+  snprintf(body,sizeof body,"%s %s %s %s %s",x,y,z,w,bad);
+  verify(&k,body,NULL,q,reach_cases[f].strict?NULL:"2",false,reach_cases[f].strict);
+ }
+
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

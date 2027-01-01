@@ -162,8 +162,13 @@ static const Case cases[]={
  {"Dina wrote 8 reports. Faye wrote 12 reports.","Did Faye write more reports than Dina?","Yes",true},
  {"Dina wrote 8 reports. Faye wrote 12 reports.","How many more reports did Faye write than Dina?","4",false},
  {"Dina wrote 8 reports. Faye wrote 12 reports.","How many fewer reports did Dina write than Faye?","4",false},
- {"Dina wrote 8 reports. Faye wrote 12 reports.","What was the population standard deviation of the number of reports that Dina and Faye wrote?","2",false}
-
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","What was the population standard deviation of the number of reports that Dina and Faye wrote?","2",false},
+ {"Amber caused Birch. Amber caused Cedar. Birch caused Dune. Cedar caused Dune.","How many distinct nodes are reachable by stated causal relations from Amber?","3",false},
+ {"Amber caused Birch. Amber caused Cedar. Birch caused Dune. Cedar caused Dune.","List all direct and indirect stated consequences of Amber?","Birch, Cedar, Dune",false},
+ {"Amber requires Birch. Birch requires Cedar.","What is the shortest stated prerequisite distance from Amber to Cedar?","2",false},
+ {"Amber occurred before Birch. Birch occurred before Amber.","How many distinct nodes are reachable by stated temporal relations from Amber?",NULL,false},
+ {"Amber is inside Birch. Birch is inside Cedar.","List all direct and indirect stated containers of Amber?","Birch, Cedar",false}
+ 
 };
 int main(int argc,char **argv){
  (void)argv;size_t pass=0;
