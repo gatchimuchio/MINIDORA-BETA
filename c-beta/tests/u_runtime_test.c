@@ -172,7 +172,16 @@ static const Case cases[]={
  {NULL,"Calculate the multiset intersection: red, red, blue | red, blue, blue","red, blue",false},
  {NULL,"Calculate the set difference then count items: red, blue | blue, green","1",false},
  {NULL,"Calculate the set union then convert to a JSON array: red, blue | blue, green","[\"red\",\"blue\",\"green\"]",false},
- {NULL,"Calculate the set union: red | blue | green",NULL,false}
+ {NULL,"Calculate the set union: red | blue | green",NULL,false},
+ {"Amber caused Cedar. Birch caused Cedar. Cedar caused Dune. Birch caused Elm.","List the common reachable nodes in the stated causal graph of Amber and Birch?","Cedar, Dune",false},
+ {"Amber caused Cedar. Birch caused Elm.","How many common reachable nodes are in the stated causal graph of Amber and Birch?","0",false},
+ {"Amber occurred before Cedar. Birch occurred before Cedar. Birch occurred before Elm.","List the common predecessors in the stated temporal graph of Cedar and Elm?","Birch",false},
+ {"Amber caused Cedar.\n\nBirch caused Cedar.","List the common reachable nodes in the stated causal graph of Amber and Birch?",NULL,false},
+ {NULL,"Calculate the dot product: 2, 3 | 4, 5","23",false},
+ {NULL,"Calculate the elementwise product then sum the numbers: 2, 3 | 4, 5","23",false},
+ {NULL,"Calculate the euclidean distance: 0, 0 | 3, 4","5",false},
+ {NULL,"Calculate the elementwise quotient: 1, 2 | 3, 0",NULL,false},
+ {NULL,"Calculate the sample covariance: 1, 3 | 2, 6","4",false}
 
 };
 int main(int argc,char **argv){

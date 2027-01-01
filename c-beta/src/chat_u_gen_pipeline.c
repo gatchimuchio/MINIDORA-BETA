@@ -64,7 +64,7 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
    * can be the first sequence stage, but cannot reinterpret an already
    * transformed sequence or scalar as another pair of source lists. */
   if(ug_binary_operation(t->op)){
-   if(i||list||ug_binary_predicate(t->op)){valid=false;break;}
+   if(i||list||ug_binary_predicate(t->op)||ug_pair_scalar(t->op)){valid=false;break;}
    ok=ug_binary_items(t->op,source,&items,&valid);
    list=ok&&valid;unit=UG_UNIT_LIST;continue;
   }
@@ -110,7 +110,7 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
  if(!out->complete){free(out->text);out->text=NULL;}
  ug_items_free(&items);free(source);return ok;
 }
-static bool pipeline_commands(const char *input,const char *z,const char *body,bool prior,UgAnswer *out){
+static bool pipeline_commands(const char *input,const char *z,const char *body,bool prior,const OutContract *format,UgAnswer *out){
  size_t len=0;const char *next=boundary(input,z,&len);if(!next)return true;
  UgPipeline p={0};bool known=false,ok=stage(input,next,&p,&known);
  if(!ok||!known){pipeline_free(&p);return ok;}
@@ -126,15 +126,18 @@ static bool pipeline_commands(const char *input,const char *z,const char *body,b
   char *source=prior?chat_dup(body):ug_operand(body,strlen(body));
   if(!source)ok=false;
   else if(!*source||strlen(source)>UG_MAX_OUTPUT||!chat_utf8(source))free(source);
-  else ok=run(&p,source,prior,out);
+  else {
+   ok=run(&p,source,prior,out);
+   if(ok&&out->complete)ok=ug_transform_contract(p.stage[p.n-1].op,format,out);
+  }
  }
  pipeline_free(&p);return ok;
 }
-bool ug_pipeline(const char *input,const char *previous,UgAnswer *out){
+bool ug_pipeline(const char *input,const char *previous,const OutContract *format,UgAnswer *out){
  size_t width=0;const char *z=ug_colon(input,&width);
- if(z)return pipeline_commands(input,z,z+width,false,out);
+ if(z)return pipeline_commands(input,z,z+width,false,format,out);
  char *command=NULL;if(!ug_prior_command(input,&command))return false;
  if(!command)return true;
- bool ok=pipeline_commands(command,command+strlen(command),previous,true,out);
+ bool ok=pipeline_commands(command,command+strlen(command),previous,true,format,out);
  free(command);return ok;
 }

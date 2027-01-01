@@ -1,6 +1,23 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_u_gen_private.h"
 void ug_answer_free(UgAnswer *a){free(a->text);free(a->proof);memset(a,0,sizeof *a);}
+/* 操作列と独立出力条件を照合する。条件不適合は原文の変更を許可しない。 */
+bool ug_transform_contract(UgOperation terminal,const OutContract *format,UgAnswer *out){
+ if(!out->complete)return true;
+ if(!out->text)return false;
+ if(!format||!format->handled)return true;
+ OutContract f=*format;
+ if(terminal==UG_JSON)f.json=false;
+ /* The complete typed operation grammar owns its operands. Preserve
+    all independently parsed predicates; do not reparse source data. */
+ f.unparsed_constraint=false;
+ char *obs=NULL;bool pass=false;
+ bool ok=contract_verify(&f,out->text,&pass,&obs);free(obs);
+ if(!ok||!pass){
+  free(out->text);out->text=NULL;free(out->proof);out->proof=NULL;out->complete=false;
+ }
+ return ok;
+}
 static bool proof_transform(const UgTransform *p,UgAnswer *out){
  ChatBuf b={0};
  bool ok=cb_fmt(&b,"操作=%s;作用単位=%s;原文範囲=%s;原文バイト数=%zu;言語入口=%u;追加知識なし;外部作用なし",
@@ -33,24 +50,14 @@ bool ug_construct(const Knowledge *k,const char *original,const char *previous,c
  if(ok&&t.recognized){
   out->recognized=true;out->exclusive=t.previous;ok=ug_transform_render(&t,&out->text,&out->complete);
   if(ok&&out->complete){
-   /* The transform grammar consumes the whole directive. Do not reinterpret
-    * quoted or colon-owned material as new requirements. Existing independent
-    * output predicates still apply when explicitly recognized. JSON array is
-    * a separate exact representation, not the generic answer-object envelope. */
-   if(format&&format->handled){
-    OutContract f=*format;
-    if(t.op==UG_JSON)f.json=false;
-    f.unparsed_constraint=false;
-    char *obs=NULL;bool pass=false;ok=contract_verify(&f,out->text,&pass,&obs);free(obs);
-    if(ok&&!pass){free(out->text);out->text=NULL;out->complete=false;}
-   }
+   ok=ug_transform_contract(t.op,format,out);
    if(ok&&out->complete)ok=proof_transform(&t,out);
   }
   ug_transform_free(&t);return ok;
  }
  ug_transform_free(&t);
  if(!ok)return false;
- if(!ug_pipeline(original,previous,out))return false;
+ if(!ug_pipeline(original,previous,format,out))return false;
  if(out->recognized)return true;
  if(format&&format->owner)return true;
  UgControls controls={0};char *base=NULL;
