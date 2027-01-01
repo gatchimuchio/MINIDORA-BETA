@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "../src/chat_internal.h"
-#include "../src/chat_u_gen.h"
+#include "../src/chat_u_gen_private.h"
 #include <assert.h>
 static size_t passed,total;
 static void check(bool ok,const char *label){total++;if(ok)passed++;else fprintf(stderr,"FAIL %s\n",label);}
@@ -264,6 +264,42 @@ int main(int argc,char **argv){
   snprintf(req,sizeof req,"Map each item to its frequency then sum the numbers: oak%zu, elm%zu, oak%zu, ash%zu",i,i,i,i);
   check(direct(&k,req,NULL,true,true,"6",NULL),"frequency composition");
  }
+ /* Independent controls projection: all explicitly owned conjuncts,
+  * range direction, scopes and language adapters are verified separately. */
+ for(size_t i=2;i<=30;i++){
+  char q[320];char *base=NULL;UgControls ctl={0};
+  snprintf(q,sizeof q,"Generate titles about coastal routes. Use between %zu and %zu words and use uppercase; one title per line",i,i+5);
+  bool ok=ug_conditions(q,&base,&ctl)&&base&&ctl.recognized&&ctl.line_each&&ctl.out.uppercase&&
+   ctl.out.range[OUT_WORDS].active&&ctl.out.range[OUT_WORDS].min==i&&ctl.out.range[OUT_WORDS].max==i+5;
+  check(ok,"owned range and conjunction");free(base);ug_controls_free(&ctl);
+  snprintf(q,sizeof q,"Generate titles about water wheels. Each line must contain at least %zu characters. Each sentence must contain at most %zu words.",i,i+8);
+  base=NULL;ok=ug_conditions(q,&base,&ctl)&&base&&ctl.out.rule_count==2&&ctl.line_each&&
+   ctl.out.rules[0].scope==OS_LINE&&ctl.out.rules[0].unit==OUT_CHARACTERS&&ctl.out.rules[0].range.min==i&&
+   ctl.out.rules[1].scope==OS_SENTENCE&&ctl.out.rules[1].unit==OUT_WORDS&&ctl.out.rules[1].range.max==i+8;
+  check(ok,"distinct quantified scopes");free(base);ug_controls_free(&ctl);
+ }
+ static const struct {const char *q;int unit;size_t lo,hi;} projected[]={
+  {"Donne trois titres sur les jardins. Utilisez entre 2 et 8 mots.",OUT_WORDS,2,8},
+  {"Dame tres títulos sobre parques. Usa entre 2 y 8 palabras.",OUT_WORDS,2,8},
+  {"Crie três títulos sobre parques. Use pelo menos 2 palavras.",OUT_WORDS,2,SIZE_MAX},
+  {"Crea tre titoli su parchi. Usa al massimo 8 parole.",OUT_WORDS,0,8},
+  {"Создай три заголовка о парках. Используй ровно 3 слова.",OUT_WORDS,3,3},
+  {"生成3个关于城市公园的标题。使用至少3个词。",OUT_WORDS,3,SIZE_MAX},
+  {"Generate titles about routes. Use exactly 250 characters.",OUT_CHARACTERS,250,250},
+  {"Generate titles about routes. Each paragraph must contain exactly 2 sentences.",-1,2,2}
+ };
+ for(size_t i=0;i<sizeof projected/sizeof *projected;i++){
+  char *base=NULL;UgControls ctl={0};bool ok=ug_conditions(projected[i].q,&base,&ctl)&&base&&ctl.recognized;
+  if(ok&&projected[i].unit>=0){OutRange r=ctl.out.range[projected[i].unit];ok=r.active&&r.min==projected[i].lo&&r.max==projected[i].hi;}
+  else if(ok){ok=ctl.out.rule_count==1&&ctl.out.rules[0].scope==OS_PARAGRAPH&&ctl.out.rules[0].unit==OUT_SENTENCES&&ctl.out.rules[0].range.min==2;}
+  check(ok,"canonical multilingual range projection");free(base);ug_controls_free(&ctl);
+ }
+ {char *base=NULL;UgControls ctl={0};bool ok=ug_conditions("Generate titles about gardens. Use exactly 2 words and use at least 5 words.",&base,&ctl)&&base&&ctl.out.contradictory;
+  check(ok,"conflicting numeric constraints");free(base);ug_controls_free(&ctl);
+  base=NULL;ok=ug_conditions("Generate titles about gardens. Use uppercase and execute unknown operation.",&base,&ctl)&&!base&&!ctl.recognized;
+  check(ok,"unconsumed directive cannot become successful control");free(base);ug_controls_free(&ctl);
+  base=NULL;ok=ug_conditions("Generate titles about \"rail and road\". Use uppercase and one title per line.",&base,&ctl)&&base&&strstr(base,"rail and road")&&ctl.out.uppercase&&ctl.line_each;
+  check(ok,"quoted topic ownership");free(base);ug_controls_free(&ctl);}
  if(argc==1){
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");
   ordinary("Convert to a JSON array: oak, elm",true,"[\"oak\",\"elm\"]");

@@ -7,6 +7,9 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {NULL,"Generate three titles about libraries. Use uppercase and one title per line.","LIBRARIES",true},
+ {NULL,"Generate three titles about libraries; use uppercase; one title per line.","LIBRARIES",true},
+ {NULL,"Generate three titles about libraries. Use exactly 2 words and use at least 5 words.",NULL,false},
  {NULL,"Keep items occurring exactly once: oak, elm, oak, ash","elm, ash",false},
  {NULL,"List repeated items once: oak, elm, oak, ash, elm","oak, elm",false},
  {NULL,"Keep numbers greater than 0 then sum the numbers: 3, -2, 5, 0","8",false},

@@ -47,6 +47,30 @@ static bool prepare_unit(const Knowledge *k,const UgWriting *p,size_t i,bool com
  if(p->genre==UG_FAQ&&!fact){free(b.s);return true;}
  *unit=cb_take(&b);*available=*unit!=NULL;return *available;
 }
+/* For a line-preserving layout, each line's independent predicates
+ * can be evaluated before the global combinatorial search. This cannot
+ * introduce a new surface or weaken the final whole-output verifier. */
+static bool line_candidate(const OutContract *c,const char *text,bool *valid){
+ OutContract local={0};*valid=true;
+ if(!c)return true;
+ for(size_t i=0;i<c->rule_count;i++)if(c->rules[i].scope==OS_LINE)
+  local.rules[local.rule_count++]=c->rules[i];
+ if(!local.rule_count)return true;
+ local.handled=true;
+ return format_valid(&local,text,valid);
+}
+static size_t choice_mask(size_t attempt,size_t n){
+ /* All-short/all-long and every single-position deviation are tested
+  * before mixed choices, including positions beyond the old bit-12 period. */
+ if(attempt==0)return 0;
+ if(attempt==1)return ((size_t)1<<n)-1;
+ if(attempt<2+n)return (size_t)1<<(attempt-2);
+ if(attempt<2+2*n)return (((size_t)1<<n)-1)^((size_t)1<<(attempt-2-n));
+ size_t v=attempt-(2+2*n)+1;
+ if(n<=12)return v;
+ size_t shift=v% n;size_t bits=v^(v>>1),mask=((size_t)1<<n)-1;
+ return ((bits<<shift)|(bits>>(n-shift)))&mask;
+}
 static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl,
                              size_t n,char *units[24][2],char **text,bool *complete){
  /* Explicit line ownership cannot be silently regrouped. A per-line
@@ -55,18 +79,23 @@ static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl
  if(ctl&&ctl->line_each&&(l==LAY_RUNNING||l==LAY_PARAGRAPH))return true;
  SurfacePlan plan={0};char *decorated[24][2]={{0}};
  const char *join=l==LAY_RUNNING?" ":l==LAY_PARAGRAPH?"\n\n":"\n";
- bool ok=true;
- for(size_t i=0;i<n&&ok;i++){
+ bool ok=true,possible=true;
+ for(size_t i=0;i<n&&ok&&possible;i++){
   for(size_t a=0;a<2&&ok;a++){
    if(!units[i][a])continue;
    ok=decorate(units[i][a],i,l,&decorated[i][a])&&case_realize(c,&decorated[i][a]);
-   if(ok&&(a==0||strcmp(decorated[i][0],decorated[i][a]))){
-    SurfaceUnit *u=&plan.units[i];u->alt[u->count++]=decorated[i][a];u->join=i?join:"";
+   bool allowed=true;
+   if(ok&&ctl&&ctl->line_each)ok=line_candidate(c,decorated[i][a],&allowed);
+   if(ok&&allowed){
+    SurfaceUnit *u=&plan.units[i];
+    if(!u->count||strcmp(u->alt[0],decorated[i][a]))u->alt[u->count++]=decorated[i][a];
+    u->join=i?join:"";
    }
   }
+  if(!plan.units[i].count)possible=false;
   plan.n++;
  }
- if(ok){
+ if(ok&&possible){
   if(c&&c->handled&&!(ctl&&(ctl->plain||ctl->line_each))){
    char *base=NULL,*out=NULL,*obs=NULL;bool pass=false;
    ok=contract_compose(c,&plan,&base,&out,&pass,&obs);
@@ -76,10 +105,11 @@ static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl
   }else{
    /* Select one alternative per unit with bounded enumeration; the
     * original layout is never touched by another representation pass. */
-   size_t attempts=n<12?(size_t)1<<n:4096;
+   size_t attempts=n<=12?(size_t)1<<n:4096;
    for(size_t v=0;ok&&v<attempts&&!*complete;v++){
+    size_t mask=n<=12?v:choice_mask(v,n);
     ChatBuf b={0};for(size_t i=0;ok&&i<n;i++){
-     SurfaceUnit *u=&plan.units[i];size_t a=u->count>1?((v>>(i%12))&1u):0;
+     SurfaceUnit *u=&plan.units[i];size_t a=u->count>1?((mask>>i)&1u):0;
      if(i)ok=cb_add(&b,join);
      if(ok)ok=cb_add(&b,u->alt[a]);
     }

@@ -9,36 +9,99 @@ static bool apply_range(OutRange *r,size_t min,size_t max){
  else{if(min>r->min)r->min=min;if(max<r->max)r->max=max;}
  return r->min<=r->max;
 }
+/* A numeric output constraint owns a scope, a measurement and a closed
+ * interval. Language adapters project into that one canonical relation. */
+typedef struct {
+ UgLocale locale;const char *command,*minimum,*maximum,*less,*more,*exactly,*between,*and_word;
+ const char *units[OUT_UNITS];
+} CountGrammar;
+static const CountGrammar count_grammar[]={
+ {UG_EN,"use|write|include|contain|the total should be|the total must be|keep it to|limit the response to",
+ "at least|no fewer than|no less than","at most|no more than|up to","fewer than|less than","more than","exactly","between","and",
+ {[OUT_WORDS]="words|word",[OUT_CHARACTERS]="characters|character",[OUT_LETTERS]="letters|letter",
+ [OUT_ITEMS]="questions|question|titles|title|items|item|entries|entry|ideas|idea",
+ [OUT_LINES]="lines|line",[OUT_BULLETS]="bullet points|bullet point|bullets",[OUT_PARAGRAPHS]="paragraphs|paragraph",
+ [OUT_SENTENCES]="sentences|sentence",[OUT_NUMBERED]="numbered items|numbered entries",[OUT_DIGITS]="digits|digit",
+ [OUT_HIGHLIGHTS]="highlighted sections|highlighted section",[OUT_PLACEHOLDERS]="placeholders|placeholder"}},
+ {UG_FR,"utilisez|utilise|écrivez|écris|incluez|inclus","au moins","au plus","moins de","plus de","exactement","entre","et",
+ {[OUT_WORDS]="mots|mot",[OUT_CHARACTERS]="caractères|caractère",[OUT_LETTERS]="lettres|lettre",[OUT_LINES]="lignes|ligne",
+ [OUT_ITEMS]="éléments|élément|questions|question|titres|titre",[OUT_PARAGRAPHS]="paragraphes|paragraphe",
+ [OUT_SENTENCES]="phrases|phrase",[OUT_BULLETS]="puces|puce"}},
+ {UG_ES,"usa|use|escribe|escriba|incluye|incluya","al menos|como mínimo","como máximo|a lo sumo","menos de","más de","exactamente","entre","y",
+ {[OUT_WORDS]="palabras|palabra",[OUT_CHARACTERS]="caracteres|carácter",[OUT_LETTERS]="letras|letra",[OUT_LINES]="líneas|línea",
+ [OUT_ITEMS]="elementos|elemento|preguntas|pregunta|títulos|título",[OUT_PARAGRAPHS]="párrafos|párrafo",
+ [OUT_SENTENCES]="oraciones|oración|frases|frase",[OUT_BULLETS]="viñetas|viñeta"}},
+ {UG_PT,"use|utilize|escreva|inclua","pelo menos|no mínimo","no máximo","menos de","mais de","exatamente","entre","e",
+ {[OUT_WORDS]="palavras|palavra",[OUT_CHARACTERS]="caracteres|caractere",[OUT_LETTERS]="letras|letra",[OUT_LINES]="linhas|linha",
+ [OUT_ITEMS]="itens|item|perguntas|pergunta|títulos|título",[OUT_PARAGRAPHS]="parágrafos|parágrafo",
+ [OUT_SENTENCES]="frases|frase",[OUT_BULLETS]="marcadores|marcador"}},
+ {UG_IT,"usa|utilizza|scrivi|includi","almeno","al massimo","meno di","più di","esattamente","tra","e",
+ {[OUT_WORDS]="parole|parola",[OUT_CHARACTERS]="caratteri|carattere",[OUT_LETTERS]="lettere|lettera",[OUT_LINES]="righe|riga",
+ [OUT_ITEMS]="elementi|elemento|domande|domanda|titoli|titolo",[OUT_PARAGRAPHS]="paragrafi|paragrafo",
+ [OUT_SENTENCES]="frasi|frase",[OUT_BULLETS]="punti elenco"}},
+ {UG_RU,"используй|используйте|напиши|напишите|включи|включите","не менее|как минимум","не более|максимум","меньше","больше","ровно","от","до",
+ {[OUT_WORDS]="слов|слова|слово",[OUT_CHARACTERS]="символов|символа|символ",[OUT_LETTERS]="букв|буквы|буква",
+ [OUT_LINES]="строк|строки|строка",[OUT_ITEMS]="элементов|элемента|вопросов|вопроса|заголовков",
+ [OUT_PARAGRAPHS]="абзацев|абзаца|абзац",[OUT_SENTENCES]="предложений|предложения|предложение"}},
+ {UG_ZH,"使用|写出|写|包含","至少","至多|最多","少于","多于","恰好|正好","介于","和",
+ {[OUT_WORDS]="个词|个单词",[OUT_CHARACTERS]="个字符|字",[OUT_LINES]="行",[OUT_ITEMS]="项|个问题|个标题",
+ [OUT_PARAGRAPHS]="段|个段落",[OUT_SENTENCES]="句|个句子"}}
+};
+/* Output size, unlike collection cardinality, is not limited to 128.
+ * Reject overflow rather than silently clipping an explicit requirement. */
+static bool output_count(const char **at,UgLocale locale,size_t *n){
+ const char *p=*at,*end=p+strlen(p),*q=p;size_t v=0;
+ while(q<end){
+  const char *next=q;uint32_t c=chat_uc_next(&next,end);unsigned digit;
+  if(c>='0'&&c<='9')digit=c-'0';
+  else if(c>=0xff10&&c<=0xff19)digit=c-0xff10;
+  else if(c>=0x966&&c<=0x96f)digit=c-0x966;
+  else break;
+  if(v>(UG_MAX_OUTPUT-digit)/10u)return false;
+  v=v*10u+digit;q=next;
+ }
+ if(q==p){size_t used=0;if(!ug_parse_count(p,locale,&v,&used))return false;q=p+used;}
+ while(*q==' '||*q=='\t')q++;
+ *at=q;*n=v;return true;
+}
 static bool count_clause(const char *s,UgControls*c,bool *known){
- const char *p=s;bool scoped=false;
- if(ug_take_alias(&p,"each question must contain|each question should contain|each title must contain|each item must contain|each line must contain|each answer must contain|each must contain"))scoped=true;
- else if(!ug_take_alias(&p,"use|write|include|contain|the total should be|the total must be|keep it to|limit the response to"))return true;
- size_t low=0,high=SIZE_MAX,n=0,bytes=0;
- unsigned mode=0;
- if(ug_take_alias(&p,"at least|no fewer than|no less than"))mode=1;
- else if(ug_take_alias(&p,"at most|no more than|up to"))mode=2;
- else if(ug_take_alias(&p,"fewer than|less than"))mode=3;
- else if(ug_take_alias(&p,"more than"))mode=4;
- else ug_take_alias(&p,"exactly");
- if(!ug_parse_count(p,UG_EN,&n,&bytes))return true;
- p+=bytes;while(*p==' ')p++;
- switch(mode){case 0:low=high=n;break;case 1:low=n;break;case 2:high=n;break;case 3:if(!n)return true;high=n-1;break;case 4:low=n+1;break;default:return true;}
- int unit=-1;
- if(exact(p,"words|word"))unit=OUT_WORDS;
- else if(exact(p,"characters|character"))unit=OUT_CHARACTERS;
- else if(exact(p,"letters|letter"))unit=OUT_LETTERS;
- else if(exact(p,"questions|question|titles|title|items|item|entries|entry|ideas|idea"))unit=OUT_ITEMS;
- else if(exact(p,"lines|line"))unit=OUT_LINES;
- else if(exact(p,"bullet points|bullet point|bullets"))unit=OUT_BULLETS;
- else if(exact(p,"paragraphs|paragraph"))unit=OUT_PARAGRAPHS;
- else if(exact(p,"sentences|sentence"))unit=OUT_SENTENCES;
- if(unit<0)return true;
- *known=true;c->out.handled=true;
- if(scoped){
-  if(c->out.rule_count>=OUT_RULE_MAX){c->out.contradictory=true;return true;}
-  c->out.rules[c->out.rule_count++]=(OutRule){OS_LINE,OM_UNIT,unit,NULL,{low,high,true}};
-  c->line_each=true;
- }else if(!apply_range(&c->out.range[unit],low,high))c->out.contradictory=true;
+ static const struct {OutScope scope;const char *aliases;} scopes[]={
+  {OS_LINE,"each question must contain|each question should contain|each title must contain|each item must contain|each line must contain|each answer must contain|each must contain|each line should contain|each item should contain"},
+  {OS_SENTENCE,"each sentence must contain|each sentence should contain|every sentence must contain"},
+  {OS_PARAGRAPH,"each paragraph must contain|each paragraph should contain|every paragraph must contain"}
+ };
+ for(size_t i=0;i<sizeof count_grammar/sizeof *count_grammar;i++){
+  const CountGrammar*g=&count_grammar[i];const char*p=s;OutScope scope=OS_ALL;
+  if(g->locale==UG_EN)for(size_t j=0;j<sizeof scopes/sizeof *scopes;j++){
+   if(ug_take_alias(&p,scopes[j].aliases)){scope=scopes[j].scope;break;}
+  }
+  if(scope==OS_ALL&&!ug_take_alias(&p,g->command))continue;
+  size_t low=0,high=SIZE_MAX,n=0;unsigned mode=0;
+  if(ug_take_alias(&p,g->minimum))mode=1;
+  else if(ug_take_alias(&p,g->maximum))mode=2;
+  else if(ug_take_alias(&p,g->less))mode=3;
+  else if(ug_take_alias(&p,g->more))mode=4;
+  else if(ug_take_alias(&p,g->between))mode=5;
+  else ug_take_alias(&p,g->exactly);
+  if(!output_count(&p,g->locale,&n))continue;
+  switch(mode){
+   case 0:low=high=n;break;case 1:low=n;break;case 2:high=n;break;
+   case 3:if(!n){low=1;high=0;}else high=n-1;break;
+   case 4:low=n+1;break;
+   case 5:low=n;if(!ug_take_alias(&p,g->and_word)||!output_count(&p,g->locale,&high))continue;break;
+   default:continue;
+  }
+  int unit=-1;for(int j=0;j<OUT_UNITS;j++)if(g->units[j]&&exact(p,g->units[j])){unit=j;break;}
+  if(unit<0)continue;
+  *known=true;c->out.handled=true;
+  if(low>high){c->out.contradictory=true;return true;}
+  if(scope!=OS_ALL){
+   if(c->out.rule_count>=OUT_RULE_MAX){c->out.contradictory=true;return true;}
+   c->out.rules[c->out.rule_count++]=(OutRule){scope,OM_UNIT,unit,NULL,{low,high,true}};
+   if(scope==OS_LINE)c->line_each=true;
+  }else if(!apply_range(&c->out.range[unit],low,high))c->out.contradictory=true;
+  return true;
+ }
  return true;
 }
 static void only_kind(UgControls *c,UgOnly kind){
@@ -63,32 +126,76 @@ static bool control_clause(const char *input,UgControls*c,bool *known){
  if(c->plain&&(c->out.numbered||c->out.bullets))c->out.contradictory=true;
  free(s);return true;
 }
+/* Delimit only unquoted directives. A conjunction may itself be part of
+ * a complete interval expression or an opaque topic: try a complete clause
+ * before considering any split. All suffix clauses must be consumed. */
+static const char *next_separator(const char *begin,const char *p,size_t *width){
+ static const char *const opens[]={"\"","'","“","‘","«","「","『","\x60"};
+ static const char *const closes[]={"\"","'","”","’","»","」","』","\x60"};
+ static const char *const separators[]={" and then "," and "," et "," y "," e "," и "," puis "," luego ",";","；","\n","。","、そして","，然后","，并且"};
+ const char *close=NULL;
+ for(;*p;){
+  if(close){size_t n=strlen(close);if(!strncmp(p,close,n)){p+=n;close=NULL;}else p++;continue;}
+  bool opening=false;
+  for(size_t i=0;i<sizeof opens/sizeof *opens;i++){
+   size_t n=strlen(opens[i]);
+   if(!strncmp(p,opens[i],n)&&!(i==1&&p>begin&&isalnum((unsigned char)p[-1]))){
+    close=closes[i];p+=n;opening=true;break;
+   }
+  }
+  if(opening)continue;
+  if(*p=='.'&&isspace((unsigned char)p[1])){*width=1;return p;}
+  for(size_t i=0;i<sizeof separators/sizeof *separators;i++){
+   size_t n=strlen(separators[i]);if(!strncmp(p,separators[i],n)){*width=n;return p;}
+  }
+  p++;
+ }
+ return NULL;
+}
+static bool parse_piece(const char *p,size_t n,UgControls *c,bool *known){
+ char *s=chat_slice(p,n);if(!s)return false;
+ bool ok=control_clause(s,c,known);free(s);return ok;
+}
+static bool control_sequence(const char *p,UgControls *c,bool *known,unsigned depth,size_t *budget){
+ *known=false;while(isspace((unsigned char)*p))p++;
+ if(!*p||depth>=24||!*budget)return true;
+ --*budget;
+ /* control_clause owns no dynamic literals: only flags and numeric rules.
+  * Copying this value permits transactional exploration of the boundaries. */
+ UgControls trial=*c;bool one=false;
+ if(!parse_piece(p,strlen(p),&trial,&one))return false;
+ if(one){*c=trial;*known=true;return true;}
+ size_t w=0;const char *a=p;
+ while(*a&&*budget){
+  const char *z=next_separator(p,a,&w);if(!z)break;
+  --*budget;trial=*c;one=false;
+  if(!parse_piece(p,(size_t)(z-p),&trial,&one))return false;
+  if(one){
+   bool rest=false;if(!control_sequence(z+w,&trial,&rest,depth+1,budget))return false;
+   if(rest){*c=trial;*known=true;return true;}
+  }
+  a=z+w;
+ }
+ return true;
+}
 bool ug_conditions(const char *input,char **base,UgControls *controls){
  *base=NULL;memset(controls,0,sizeof *controls);
- const char *end=input+strlen(input),*split=NULL,*s=input;
- /* A period-space boundary after the outer request opens a sequence of
-  * output commands only when every subsequent complete clause is recognized.
-  * Quoted source and quoted topic strings do not introduce directives. */
- bool quote=false;
- for(;s<end;s++){
-  if(*s=='"')quote=!quote;
-  if(!quote&&*s=='.'&&s+1<end&&isspace((unsigned char)s[1])){split=s;break;}
-  if(!quote&&!strncmp(s,"。",3)&&s+3<end){split=s;break;}
+ size_t width=0,budget=192;const char *a=input;
+ while(*a&&budget){
+  const char *z=next_separator(input,a,&width);if(!z)break;
+  --budget;
+  char *head=chat_slice(input,(size_t)(z-input));if(!head)return false;
+  UgWriting w={0};bool ok=ug_writing_parse(head,&w),owned=w.recognized&&w.valid;ug_writing_free(&w);
+  if(!ok){free(head);return false;}
+  if(owned){
+   UgControls candidate={0};bool known=false;
+   ok=control_sequence(z+width,&candidate,&known,0,&budget);
+   if(!ok){free(head);ug_controls_free(&candidate);return false;}
+   if(known){candidate.recognized=true;*controls=candidate;*base=head;return true;}
+   ug_controls_free(&candidate);
+  }
+  free(head);a=z+width;
  }
- if(!split)return true;
- const char *p=split+(*split=='.'?1:3);
- while(isspace((unsigned char)*p))p++;
- while(*p){
-  const char *z=p;
-  while(*z&&*z!='.'&&strncmp(z,"。",3))z++;
-  char *clause=chat_slice(p,(size_t)(z-p));if(!clause){ug_controls_free(controls);return false;}
-  bool known=false,ok=control_clause(clause,controls,&known);free(clause);
-  if(!ok||!known){ug_controls_free(controls);return ok;}
-  controls->recognized=true;
-  p=*z?z+(*z=='.'?1:3):z;
-  while(isspace((unsigned char)*p))p++;
- }
- if(controls->recognized){*base=chat_slice(input,(size_t)(split-input));if(!*base){ug_controls_free(controls);return false;}}
  return true;
 }
 void ug_controls_free(UgControls *p){contract_free(&p->out);memset(p,0,sizeof *p);}
