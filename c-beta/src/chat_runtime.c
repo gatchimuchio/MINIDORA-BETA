@@ -1812,6 +1812,17 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         rd.conflict=true;
         goto reading_adopt;
     }
+    /* An explicitly bound conditional request owns its operation, not the
+       nominal anchor. Keep missing support and contradiction distinct. */
+    if(ok){
+        bool owned=false,conflict=false;
+        ok=reading_u_condition_status(&c->knowledge,doc->text,index,question,e,&polar,&owned,&conflict);
+        if(ok&&owned){
+            if(e->n&&!hm_source_valid(doc->text,e->e[0].document))evidence_free(e);
+            typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
+            rd.conflict=conflict;ja_rebind=e->n==1;q=question;goto reading_adopt;
+        }
+    }
     /* A fully parsed relative-count operation owns its semantic coordinate:
        a literal number or subset phrase cannot answer that computation.
        Insufficient/contradictory operands never fall through to retrieval. */
@@ -2422,6 +2433,12 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     if(ok&&legacy_owned)ok=reading_legacy_preview(c,input,body,question,fresh,&legacy_reply,&legacy_result);
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
+    if(ok&&use_legacy){
+        Evidence candidate={0};bool p=false,owned=false,conflict=false;
+        ok=reading_u_condition_status(&c->knowledge,doc->text,index,question,&candidate,&p,&owned,&conflict);
+        if(owned)use_legacy=false;
+        evidence_free(&candidate);
+    }
     if(ok&&use_legacy&&!index->hard_limited&&universal_quant_compound(question)){
         Evidence candidate={0};bool p=false,r=false,conflict=false;
         ok=reading_u_quant_status(&c->knowledge,doc->text,index,question,&candidate,&p,&r,&conflict);

@@ -114,7 +114,7 @@ static bool support_has(const UdSupport*p,size_t unit){
  * Proof units are accumulated transactionally: a failed branch cannot
  * leave evidence in the successful one. */
 static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
-                  size_t *budget,size_t depth,bool *conflict){
+                  size_t *budget,size_t depth,bool *conflict,bool *active){
  if(!*budget||depth>=UDC_CAP||!ud_safe(target))return false;
  size_t hit=UD_NO;
  for(size_t i=0;i<d->n;i++){
@@ -129,21 +129,23 @@ static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
   if(contradicted(d,target))*conflict=true;
   return true;
  }
+ bool have_conflict=false;UdSupport conflicting_proof={0};
  for(size_t j=0;j<g->n&&*budget;j++){
   const UdRule*x=g->rule+j;
   if(d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph||
-     support_has(p,x->unit)||!ud_exact(x->conclusion,target))continue;
+     active[x->unit]||!ud_exact(x->conclusion,target))continue;
   --*budget;
   size_t saved=p->n;
-  if(!support_add(p,x->unit))continue;
+  if(!support_has(p,x->unit)&&!support_add(p,x->unit))continue;
+  active[x->unit]=true;
   size_t base=p->n;
   bool bad=false,ok=false;
-  if(!x->parts)ok=prove(d,g,p,x->premise,budget,depth+1,&bad);
+  if(!x->parts)ok=prove(d,g,p,x->premise,budget,depth+1,&bad,active);
   else if(x->any){
    bool conflicting=false;size_t conflict_units[UDC_CAP],conflict_n=0;
    for(size_t a=0;a<x->parts&&*budget;a++){
     p->n=base;bad=false;
-    if(!prove(d,g,p,x->part[a],budget,depth+1,&bad))continue;
+    if(!prove(d,g,p,x->part[a],budget,depth+1,&bad,active))continue;
     if(!bad){ok=true;break;}
     if(!conflicting){conflicting=true;conflict_n=p->n;memcpy(conflict_units,p->unit,p->n*sizeof *p->unit);}
    }
@@ -151,11 +153,16 @@ static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
   }else{
    ok=true;
    for(size_t a=0;a<x->parts&&ok;a++)
-    ok=prove(d,g,p,x->part[a],budget,depth+1,&bad);
+    ok=prove(d,g,p,x->part[a],budget,depth+1,&bad,active);
   }
-  if(ok){if(bad||contradicted(d,target))*conflict=true;return true;}
+  active[x->unit]=false;
+  if(ok){
+   if(!bad&&!contradicted(d,target))return true;
+   if(!have_conflict){conflicting_proof=*p;have_conflict=true;}
+  }
   p->n=saved;
  }
+ if(have_conflict&&*budget){*p=conflicting_proof;*conflict=true;return true;}
  return false;
 }
 /* The queried proposition must be an actual operand of the chosen
@@ -169,8 +176,9 @@ static bool match_premise(const UdDoc*d,const UdRules*g,const UdRule*x,
  for(size_t j=0;j<x->parts;j++)if(ud_exact(current,x->part[j]))active=j;
  if(active==UD_NO)return false;
  if(x->any)return true;
+ bool reserved[UD_MAX]={0};reserved[x->unit]=true;
  for(size_t j=0;j<x->parts;j++)if(j!=active&&
-    !prove(d,g,p,x->part[j],budget,0,conflict))return false;
+    !prove(d,g,p,x->part[j],budget,0,conflict,reserved))return false;
  return true;
 }
 static bool emit(const UdDoc*d,const UdSupport*p,NDSpan conclusion,UdResult*r){
@@ -202,7 +210,8 @@ static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool termin
  if(terminal&&!seen&&steps>=2&&!r->conflict&&*budget)return emit(d,p,s,r);
  return true;
 }
-bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
+bool ud_conditions_owned(const UdDoc*d,const char*q,UdResult*r,bool *scope){
+ *scope=false;
  NDSpan s=ud_str(q),anchor={0};bool terminal=false,owned=false;
  static const char*const chain[]={"what ultimately follows from","what can finally be concluded from","what is the final conclusion from",NULL};
  static const char*const direct[]={"what follows from","what can be concluded from","what does this imply","what does that imply",
@@ -213,14 +222,19 @@ bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
  size_t at=UD_NO;
  if(!ud_span(anchor)||ud_exact(anchor,ud_str("this"))||ud_exact(anchor,ud_str("that")))at=ud_history_anchor(d);
  else at=ud_unique(d,anchor);
- if(at==UD_NO||!d->v[at].safe)return true;
+ NDSpan requested=at!=UD_NO?d->v[at].content:anchor;
  UdRules rules={0};
  for(size_t j=0;j<d->n;j++){
   UdRule x={0};if(!condition(d->v[j].raw,&x))continue;
-  if(rules.n==UDC_CAP)return true;
-  x.unit=j;rules.rule[rules.n++]=x;
+  bool relevant=ud_span(requested)&&(ud_exact(requested,x.premise)||ud_exact(requested,x.conclusion));
+  for(size_t a=0;!relevant&&a<x.parts;a++)relevant=ud_exact(requested,x.part[a]);
+  if(relevant&&(at==UD_NO||d->v[j].paragraph==d->v[at].paragraph))*scope=true;
+  if(rules.n<UDC_CAP){x.unit=j;rules.rule[rules.n++]=x;}
+  else { /* Do not derive against an incomplete rule collection. */
+   return true;
+  }
  }
- if(!rules.n)return true;
+ if(!rules.n||at==UD_NO||!d->v[at].safe)return true;
  UdSupport p={.unit={at},.n=1};
  size_t budget=4096;NDSpan path[UDC_CAP];
  if(contradicted(d,d->v[at].content)){
@@ -236,4 +250,8 @@ bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
  bool ok=solve(d,&rules,&p,d->v[at].content,terminal,0,&budget,path,r);
  if(ok&&!budget&&!r->conflict){free(r->value);free(r->proof);r->value=r->proof=NULL;}
  return ok;
+}
+
+bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
+ bool scope=false;return ud_conditions_owned(d,q,r,&scope);
 }

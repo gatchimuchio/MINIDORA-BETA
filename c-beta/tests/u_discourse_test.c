@@ -292,6 +292,26 @@ int main(void){
  verify(&k,"If the gate is open and the circuit is closed, the alarm sounds. If the battery is charged and the fuse is intact, the circuit is closed. The gate is open. The battery is charged. The fuse is intact.",NULL,"What follows from The gate is open?","the alarm sounds",false,false);
  verify(&k,"If the gate is open and the circuit is closed, the alarm sounds. If the battery is charged and the fuse is intact, the circuit is closed. The gate is open. The battery is charged.",NULL,"What follows from The gate is open?",NULL,false,false);
  verify(&k,"If the gate is open, the circuit is closed. If the circuit is closed, the alarm sounds. If the alarm sounds, the gate is open. The gate is open.",NULL,"What ultimately follows from The gate is open?",NULL,false,false);
+ /* Shared derivation is evidence reuse, not a recursion cycle. */
+ for(size_t a=0;a<sizeof devices/sizeof *devices;a++)for(size_t z=0;z<sizeof results/sizeof *results;z++){
+  char b[1024],q[256],anchor[128];
+  snprintf(anchor,sizeof anchor,"The %s is open",devices[a]);
+  snprintf(q,sizeof q,"What follows from %s?",anchor);
+  snprintf(b,sizeof b,"If %s and the circuit is closed and the supply is connected, %s. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. %s. The battery is charged.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,results[z],false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed and the supply is connected, %s. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. %s.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. If the battery is charged, the circuit is closed. If the generator runs, the circuit is closed. %s. The battery is charged. The battery is not charged. The generator runs.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,results[z],false,false);
+ }
+ const char *scope_body="If the switch is open and the battery is charged, the lamp lights. The switch is open.";
+ const char *scope_queries[]={"What follows from The switch is open?","What follows from The battery is charged?","What follows from The lamp lights?","What color is the switch?"};
+ for(size_t j=0;j<sizeof scope_queries/sizeof *scope_queries;j++){
+  Evidence e={0};bool p=false,o=false,c=false;
+  bool ok=reading_u_condition_status(&k,scope_body,NULL,scope_queries[j],&e,&p,&o,&c);
+  total++;if(!ok||o!=(j<3)||e.n||p||c){failures++;printf("FAIL conditional scope %zu\n",j);}
+  evidence_free(&e);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

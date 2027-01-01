@@ -7,6 +7,11 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"If the switch is open and the circuit is closed and the supply is connected, the lamp lights. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. The switch is open. The battery is charged.","What follows from The switch is open?","the lamp lights",false},
+ {"If the switch is open and the circuit is closed and the supply is connected, the lamp lights. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. The switch is open.","What follows from The switch is open?",NULL,false},
+ {"If the switch is open and the circuit is closed, the lamp lights. If the battery is charged, the circuit is closed. If the generator runs, the circuit is closed. The switch is open. The battery is charged. The battery is not charged. The generator runs.","What follows from The switch is open?","the lamp lights",false},
+ {"If the switch is open and the battery is charged, the lamp lights. The switch is open.","What follows from The battery is charged?",NULL,false},
+ {"If the switch is open and the battery is charged, the lamp lights. The switch is open.","What follows from The lamp lights?",NULL,false},
  {"If the hatch is open and the supply is connected, the beacon glows. If the generator runs, the supply is connected. The hatch is open. The generator runs.","What follows from The hatch is open?","the beacon glows",false},
  {"If the hatch is open and the supply is connected, the beacon glows. If the generator runs, the supply is connected. The hatch is open.","What follows from The hatch is open?",NULL,false},
  {"If either the hatch is open or the supply is connected, the beacon glows. The hatch is open.","What follows from The hatch is open?","the beacon glows",false},

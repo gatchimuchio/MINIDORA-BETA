@@ -24,3 +24,22 @@ bool reading_u_discourse_status(const Knowledge*k,const char*b,const ReadIndex*i
  }
  free(r.value);free(r.proof);ud_free(&d);return ok;
 }
+
+/* Observe explicit conditional ownership independently of other discourse
+ * providers, so a missing antecedent is not converted to a different role. */
+bool reading_u_condition_status(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*polar,bool*owned,bool*conflict){
+ if(!k||!b||!q||!e||e->n||!polar||!owned||!conflict)return false;
+ *polar=*owned=*conflict=false;
+ if(strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q))return true;
+ UdDoc d={0};UdResult r={0};
+ bool ok=ud_build(&d,k,b,i);
+ if(ok)ok=ud_conditions_owned(&d,q,&r,owned);
+ if(ok&&*owned){
+  *conflict=r.conflict;
+  if(!r.conflict&&r.value&&!(i&&i->hard_limited)){
+   ok=evidence_add(e,r.value,"提示資料（談話関係：明示十分条件と成立根拠の連鎖）",r.proof,"universal-discourse-v1");
+   if(ok)*polar=r.polar;
+  }
+ }
+ free(r.value);free(r.proof);ud_free(&d);return ok;
+}
