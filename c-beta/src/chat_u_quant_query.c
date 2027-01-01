@@ -142,8 +142,19 @@ static bool threshold_count(const NrxTokens*t,UqQuery*q){
  if(nrx_eq(t,a,"more")&&nrx_eq(t,a+1,"than")){q->op=UQ_COUNT_ABOVE;a+=2;}
  else if(nrx_eq(t,a,"fewer")&&nrx_eq(t,a+1,"than")){q->op=UQ_COUNT_BELOW;a+=2;}
  else if(nrx_eq(t,a,"exactly")){q->op=UQ_COUNT_EQUAL;a++;}
+ else if(nrx_eq(t,a,"at")&&nrx_eq(t,a+1,"least")){q->op=UQ_COUNT_ATLEAST;a+=2;}
+ else if(nrx_eq(t,a,"at")&&nrx_eq(t,a+1,"most")){q->op=UQ_COUNT_ATMOST;a+=2;}
  else return false;
  size_t end=0;return uq_number(t,a,t->n,&q->threshold,&end)&&uq_item(t,end,t->n,q->item);
+}
+static bool percent_change(const NrxTokens*t,UqQuery*q){
+ if(t->n<9||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
+ size_t a=2;if(nrx_eq(t,a,"the"))a++;
+ if(!nrx_eq(t,a,"percentage")||!nrx_eq(t,a+1,"change")||!nrx_eq(t,a+2,"in"))return false;
+ a+=3;if(a+4>=t->n||!(q->relation=uq_attribute(t->w[a].k))||!nrx_eq(t,a+1,"from"))return false;
+ size_t z=a+2;while(z<t->n&&!nrx_eq(t,z,"to"))z++;
+ if(z>=t->n||!uq_name(t,a+2,z,q->actor[0])||!uq_name(t,z+1,t->n,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
+ q->op=UQ_PERCENT_CHANGE;q->n=2;return true;
 }
 static bool statistic(const NrxTokens*t,UqQuery*q){
  if(t->n<5||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
@@ -152,10 +163,14 @@ static bool statistic(const NrxTokens*t,UqQuery*q){
  static const struct{const char*word;UqOp op;} ops[]={
  {"average",UQ_AVERAGE},{"mean",UQ_AVERAGE},{"total",UQ_SUM},{"combined",UQ_SUM},
  {"maximum",UQ_MAX_VALUE},{"minimum",UQ_MIN_VALUE},{"highest",UQ_MAX_VALUE},{"lowest",UQ_MIN_VALUE},
- {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO}
+ {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO},{"median",UQ_MEDIAN},{"midrange",UQ_MIDRANGE}
  };
  q->op=UQ_VALUE;
- for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(nrx_eq(t,a,"mean")&&nrx_eq(t,a+1,"absolute")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_MAD;a+=3;}
+ else if(nrx_eq(t,a,"population")&&nrx_eq(t,a+1,"standard")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_POP_SD;a+=3;}
+ else if(nrx_eq(t,a,"sample")&&nrx_eq(t,a+1,"standard")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_SAMPLE_SD;a+=3;}
+ else for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(q->op>=UQ_MEDIAN&&q->op<=UQ_SAMPLE_SD&&nrx_eq(t,a,"of"))a++;
  if(a>=t->n)return false;
  if(nrx_eq(t,a,"in")&&q->op==UQ_DIFFERENCE)a++;
  if(a>=t->n)return false;
@@ -174,7 +189,7 @@ bool uq_query_en(const char*s,UqQuery*out){
  NrxTokens t=nrx_tokenize(s,s+strlen(s));
  if(t.overflow||t.n<3||uq_risky(&t))return false;
  typedef bool(*Parse)(const NrxTokens*,UqQuery*);
- const Parse parsers[]={count_question,count_rank,scalar,statistic,threshold_count};
+ const Parse parsers[]={count_question,count_rank,scalar,percent_change,statistic,threshold_count};
  for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
     UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
  }
@@ -196,7 +211,7 @@ bool uq_query_ja(const char*s,UqQuery*out){
  }
  /* 明示対象の集合を一つの属性に射影。 */
  static const struct{const char*s;UqOp op;} calc[]={
-   {"平均",UQ_AVERAGE},{"合計",UQ_SUM},{"最大値",UQ_MAX_VALUE},{"最小値",UQ_MIN_VALUE},{"差",UQ_DIFFERENCE},{"範囲",UQ_RANGE}
+   {"平均",UQ_AVERAGE},{"合計",UQ_SUM},{"最大値",UQ_MAX_VALUE},{"最小値",UQ_MIN_VALUE},{"差",UQ_DIFFERENCE},{"範囲",UQ_RANGE},{"中央値",UQ_MEDIAN},{"中間範囲",UQ_MIDRANGE},{"平均絶対偏差",UQ_MAD},{"母標準偏差",UQ_POP_SD},{"標本標準偏差",UQ_SAMPLE_SD}
  };
  JqSpan first={0},second={0};
  const char*boundary=jq_find(q,"の");

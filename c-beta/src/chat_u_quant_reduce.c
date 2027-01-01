@@ -25,6 +25,28 @@ bool uq_reduce(const UqQuery*q,const UqSelection*s,char value[512],bool*conflict
     x=base(f)/base(s->rows[1]);{
        int n=snprintf(value,512,"%.12Lg",x);return n>0&&n<512;
     }
+ case UQ_MEDIAN:case UQ_MIDRANGE:case UQ_MAD:case UQ_POP_SD:case UQ_SAMPLE_SD:{
+    if(s->n<2||s->n>UQ_MAX)return false;
+    long double v[UQ_MAX],mean=0,m2=0,mad=0;
+    for(size_t i=0;i<s->n;i++){
+       v[i]=base(s->rows[i]);long double delta=v[i]-mean;
+       mean+=delta/(long double)(i+1);m2+=delta*(v[i]-mean);
+    }
+    if(q->op==UQ_MEDIAN){
+       for(size_t i=1;i<s->n;i++){long double y=v[i];size_t j=i;while(j&&v[j-1]>y){v[j]=v[j-1];j--;}v[j]=y;}
+       x=s->n%2?v[s->n/2]:(v[s->n/2-1]/2+v[s->n/2]/2);
+    }else if(q->op==UQ_MIDRANGE)x=min/2+max/2;
+    else if(q->op==UQ_MAD){for(size_t i=0;i<s->n;i++)mad+=fabsl(v[i]-mean);x=mad/(long double)s->n;}
+    else x=sqrtl(fmaxl(0,m2)/(long double)(q->op==UQ_SAMPLE_SD?s->n-1:s->n));
+    if(!isfinite(x))return false;
+    break;
+ }
+ case UQ_PERCENT_CHANGE:{
+    if(s->n!=2||!strcmp(f->relation->key,"温度")||base(f)<=0)return false;
+    x=100*(base(s->rows[1])-base(f))/base(f);
+    if(!isfinite(x))return false;
+    int n=snprintf(value,512,"%.12Lg%%",x);return n>0&&n<512;
+ }
  default:return false;
  }
  return uq_render_number(q,f,x,value);

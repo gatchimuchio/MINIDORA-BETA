@@ -38,7 +38,20 @@ static const Case cases[]={
  {"Mara bought -5 apples. Juno bought 7 apples.","How many apples did Mara and Juno buy together?",NULL,false},
  {"Mara was 150 cm tall. Juno was 175 cm tall.","How much taller was Mara than Juno?",NULL,false},
  {"Mara bought 3 apples. Juno bought 5 apples. Neri bought about 20 apples.","Who bought the most apples?",NULL,false},
- {"The crate weighed 400 kg. Mara weighed 70 kg. Juno weighed 60 kg.","Who was the heaviest?","Mara",false}
+ {"The crate weighed 400 kg. Mara weighed 70 kg. Juno weighed 60 kg.","Who was the heaviest?","Mara",false},
+ {"Lara's score was 10 points. Mara's score was 20 points. Nora's score was 30 points.","What was the median score of Lara, Mara and Nora?","20",false},
+ {"Lara's score was 10 points. Mara's score was 20 points. Nora's score was 30 points.","What was the midrange score of Lara, Mara and Nora?","20",false},
+ {"Lara's score was 10 points. Mara's score was 20 points.","What was the population standard deviation of score of Lara and Mara?","5",false},
+ {"Lara's score was 10 points. Mara's score was 20 points.","What was the mean absolute deviation of score of Lara and Mara?","5",false},
+ {"Lara's score was 10 points. Mara's score was 20 points.","What was the percentage change in score from Lara to Mara?","100%",false},
+ {"Lara's score was 10 points. Mara's score was 20 points.","What was the percentage change in score from Mara to Lara?","-50%",false},
+ {NULL,"Sort alphabetically then remove duplicates then convert to a JSON array: zebra, apple, zebra, pear","[\"apple\",\"pear\",\"zebra\"]",false},
+ {NULL,"Reverse the list then take the first 2 items then join with \" / \": oak, elm, fir","fir / elm",false},
+ {NULL,"Convert to uppercase then convert to lowercase: HeLLo","hello",false},
+ {NULL,"Remove duplicate items then count items: oak, elm, oak","2",false},
+ {NULL,"Sort alphabetically then take the first 4 items: oak, elm",NULL,false},
+ {NULL,"Count items then reverse the list: oak, elm",NULL,false},
+ {NULL,"Sort alphabetically then unknown operation: oak, elm",NULL,false}
 };
 int main(int argc,char **argv){
  (void)argv;size_t pass=0;

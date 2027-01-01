@@ -153,6 +153,24 @@ int main(int argc,char **argv){
  check(direct(&k,"Generate 3 discussion questions about museums. Only give the titles.",NULL,true,false,NULL,NULL),"title-only incompatible");
  check(direct(&k,"Generate 3 discussion questions about museums. Only give the questions.",NULL,true,true,NULL,"museums"),"question-only compatible");
  check(direct(&k,"Generate 3 titles about museums. Only give the titles.",NULL,true,true,NULL,"museums"),"title-only compatible");
+ check(direct(&k,"Sort alphabetically then remove duplicates then convert to a JSON array: zebra, apple, zebra, pear",NULL,true,true,"[\"apple\",\"pear\",\"zebra\"]",NULL),"operation sequence");
+ check(direct(&k,"Reverse the list then take the first 2 items then join with \" / \": oak, elm, fir",NULL,true,true,"fir / elm",NULL),"operation sequence");
+ check(direct(&k,"Convert to uppercase then convert to lowercase: HeLLo",NULL,true,true,"hello",NULL),"operation sequence");
+ check(direct(&k,"Remove duplicate items then count items: oak, elm, oak",NULL,true,true,"2",NULL),"operation sequence");
+ check(direct(&k,"Sort alphabetically then take the first 4 items: oak, elm",NULL,true,false,NULL,NULL),"operation sequence");
+ check(direct(&k,"Count items then reverse the list: oak, elm",NULL,true,false,NULL,NULL),"operation sequence");
+ check(direct(&k,"Sort alphabetically then unknown operation: oak, elm",NULL,true,false,NULL,NULL),"operation sequence");
+ check(direct(&k,"Sort alphabetically then convert to a JSON array: \"red, blue\", amber",NULL,true,true,"[\"amber\",\"red, blue\"]",NULL),"operation sequence");
+ check(direct(&k,"Replace \" then \" with \" / \" then convert to uppercase: a then b",NULL,true,true,"A / B",NULL),"operation sequence");
+ for(size_t n=1;n<=20;n++){
+   char seq[256],expected[256];
+   snprintf(seq,sizeof seq,"Sort alphabetically then remove duplicates then convert to a JSON array: zebra%zu, apple%zu, zebra%zu, pear%zu",n,n,n,n);
+   snprintf(expected,sizeof expected,"[\"apple%zu\",\"pear%zu\",\"zebra%zu\"]",n,n,n);
+   check(direct(&k,seq,NULL,true,true,expected,NULL),"composition variation");
+   snprintf(seq,sizeof seq,"Reverse the list then take the first 2 items then join with \" | \": cedar%zu, birch%zu, ash%zu",n,n,n);
+   snprintf(expected,sizeof expected,"ash%zu | birch%zu",n,n);
+   check(direct(&k,seq,NULL,true,true,expected,NULL),"composition order");
+ }
 
  if(argc==1){
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");

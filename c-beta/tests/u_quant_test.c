@@ -88,5 +88,26 @@ int main(void){
  check("Mara bought 3 apples. Juno bought 5 apples. Neri bought about 20 apples.","Who bought the most apples?",NULL,false);
  check("Mara bought 3 apples. Juno bought 5 apples. Either Neri bought 20 apples or Ana bought 30 apples.","Who bought the most apples?",NULL,false);
  check("Mara bought 3 apples. Juno bought 5 apples. Neri bought about 20 pears.","Who bought the most apples?","Juno",false);
+ check("Lara's score was 10 points. Mara's score was 20 points. Nora's score was 30 points.","What was the median score of Lara, Mara and Nora?","20",false);
+ check("Lara's score was 10 points. Mara's score was 20 points. Nora's score was 30 points.","What was the midrange score of Lara, Mara and Nora?","20",false);
+ check("Lara's score was 10 points. Mara's score was 20 points.","What was the population standard deviation of score of Lara and Mara?","5",false);
+ check("Lara's score was 10 points. Mara's score was 20 points.","What was the mean absolute deviation of score of Lara and Mara?","5",false);
+ check("Lara's score was 10 points. Mara's score was 20 points.","What was the percentage change in score from Lara to Mara?","100%",false);
+ check("Lara's score was 10 points. Mara's score was 20 points.","What was the percentage change in score from Mara to Lara?","-50%",false);
+ check("Lara's score was 0 points. Mara's score was 20 points.","What was the percentage change in score from Lara to Mara?",NULL,false);
+ check("Rita collected 10 medals. Tia collected 4 medals.","How many of Rita and Tia collected at least 4 medals?","2",false);
+ check("Rita collected 10 medals. Tia collected 4 medals.","How many of Rita and Tia collected at most 4 medals?","1",false);
+ check("The width of C was 1.5 meters. The width of D was 90 centimeters.","What was the median width of C and D?","1.2 m",false);
+ /* Affine variations on the source quantities, not on benchmark prompts. */
+ for(int j=1;j<=24;j++){
+   char body[256],want[32];
+   snprintf(body,sizeof body,"Ari's score was %d points. Beni's score was %d points. Cora's score was %d points.",j,j+2,j+4);
+   snprintf(want,sizeof want,"%d",j+2);
+   check(body,"What was the median score of Cora, Ari and Beni?",want,false);
+   check(body,"What was the midrange score of Ari, Beni and Cora?",want,false);
+   check(body,"What was the sample standard deviation of score of Ari, Beni and Cora?","2",false);
+   check(body,"What was the population standard deviation of score of Ari and Cora?","2",false);
+ }
+
  printf("universal quantity operations: %zu cases\n",checks);return 0;
 }

@@ -123,9 +123,14 @@ bool ug_writing_generate(const Knowledge *k,const UgWriting *p,const OutContract
  if(target<lo)target=lo;
  if(target>hi)target=hi;
  if(ok&&hi>=lo){
-  for(size_t delta=0;ok&&delta<hi-lo+1&&!*complete;delta++){
-   size_t n=target+delta;
-   if(n>hi){size_t excess=n-hi;if(excess>target-lo)break;n=target-excess;}
+  size_t counts[24],count=0;
+  counts[count++]=target;
+  for(size_t delta=1;delta<=hi-lo;delta++){
+   if(delta<=hi-target)counts[count++]=target+delta;
+   if(delta<=target-lo)counts[count++]=target-delta;
+  }
+  for(size_t ix=0;ok&&ix<count&&!*complete;ix++){
+   size_t n=counts[ix];
    Layout order[]={LAY_NUMBER,LAY_BULLET,LAY_LINE,LAY_PARAGRAPH,LAY_RUNNING};
    if(format&&format->bullets){order[0]=LAY_BULLET;order[1]=LAY_NUMBER;}
    if(controls&&controls->plain){order[0]=LAY_LINE;order[2]=LAY_NUMBER;}

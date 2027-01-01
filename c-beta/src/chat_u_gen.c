@@ -46,6 +46,8 @@ bool ug_construct(const Knowledge *k,const char *original,const char *previous,c
  }
  ug_transform_free(&t);
  if(!ok)return false;
+ if(!ug_pipeline(original,out))return false;
+ if(out->recognized)return true;
  if(format&&format->owner)return true;
  UgControls controls={0};char *base=NULL;
  if(!ug_conditions(original,&base,&controls))return false;

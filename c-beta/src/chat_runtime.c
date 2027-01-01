@@ -3251,14 +3251,20 @@ static bool ja_grammar_turn(MdChat*c,const char*input,MdChatReply*reply,bool*han
 static bool universal_generation_turn(MdChat*c,const char*original,const OutContract*format,MdChatReply*reply,bool*handled){
     *handled=false;UgAnswer a={0};
     bool ok=ug_construct(&c->knowledge,original,c->last_resolved?c->last_answer:NULL,format,&a);
-    if(ok&&a.recognized&&a.complete&&a.text&&a.proof){
+    if(ok&&a.recognized&&(a.exclusive||(a.complete&&a.text&&a.proof))){
         Work w={0};MdDecisionResult d={0};char ticket[65]={0};
         Evidence*e=coordinate(&w,"利用者要求","意味構造と出力制約の構成");
-        ok=e&&document_evidence(e,original,a.proof,a.text,ticket)&&decide(c,&w,&d);
-        if(ok&&document_selected(&d,ticket)){
+        ok=e&&(!a.complete||document_evidence(e,original,a.proof,a.text,ticket))&&decide(c,&w,&d);
+        if(ok&&a.complete&&document_selected(&d,ticket)){
             *handled=true;reply->resolved=true;reply->decision_actions=d.actions;
             reply->text=a.text;a.text=NULL;c->document_candidate=true;c->pending_form_document=true;
             c->reading_active=c->legacy_reading_active=false;history_add(c,original,reply->text);
+        }
+        else if(ok&&a.exclusive){
+            *handled=true;reply->resolved=false;reply->decision_actions=d.actions;
+            reply->text=chat_dup(chat_is_english(original)?"The specified operations cannot be completed without changing their constraints.":"指定された操作列を条件を保持したまま完了できません。");
+            ok=reply->text!=NULL;
+            if(ok){c->reading_active=c->legacy_reading_active=false;history_add(c,original,reply->text);}
         }
         work_free(&w);md_decision_result_free(&d);
     }

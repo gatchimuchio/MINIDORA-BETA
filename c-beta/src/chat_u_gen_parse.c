@@ -188,6 +188,21 @@ static bool literal_command(const char *s,UgTransform *p){
  if(!ok){free(a);free(b);return false;}
  p->op=op;p->term=a;p->second=b;return true;
 }
+bool ug_transform_command(const char *head,UgTransform *p){
+ memset(p,0,sizeof *p);p->locale=UG_EN;
+ char *clean=chat_trim(head);if(!clean)return false;
+ const char *s=clean;
+ ug_take_alias(&s,"please|please,|s'il vous plaît|por favor|пожалуйста");
+ for(size_t i=0;i<sizeof commands/sizeof commands[0];i++)if(ug_has_alias(s,commands[i].aliases)){
+  p->op=commands[i].op;p->locale=commands[i].l;p->unit=commands[i].unit;p->descending=commands[i].descending;break;
+ }
+ if(p->op==UG_NONE)numeric_command(s,p);
+ if(p->op==UG_NONE)literal_command(s,p);
+ free(clean);
+ if(p->op==UG_NONE)return true;
+ p->recognized=true;
+ return true;
+}
 bool ug_transform_parse(const char *input,const char *previous,UgTransform *p){
  memset(p,0,sizeof *p);p->locale=UG_EN;
  size_t width=0;const char *z=ug_colon(input,&width);char *head=NULL;
@@ -200,17 +215,8 @@ bool ug_transform_parse(const char *input,const char *previous,UgTransform *p){
   }
  }
  if(!head)return true;
- char *clean=chat_trim(head);free(head);if(!clean)return false;
- const char *s=clean;
- ug_take_alias(&s,"please|please,|s'il vous plaît|por favor|пожалуйста");
- for(size_t i=0;i<sizeof commands/sizeof commands[0];i++)if(ug_has_alias(s,commands[i].aliases)){
-  p->op=commands[i].op;p->locale=commands[i].l;p->unit=commands[i].unit;p->descending=commands[i].descending;break;
- }
- if(p->op==UG_NONE)numeric_command(s,p);
- if(p->op==UG_NONE)literal_command(s,p);
- free(clean);
- if(p->op==UG_NONE)return true;
- p->recognized=true;
+ bool prior=p->previous;bool ok=ug_transform_command(head,p);free(head);p->previous=prior;
+ if(!ok||!p->recognized)return ok;
  const char *body=z?z+width:previous;
  if(!body)return true;
  p->source=ug_operand(body,strlen(body));if(!p->source)return false;
