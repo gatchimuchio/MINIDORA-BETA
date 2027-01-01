@@ -1823,6 +1823,16 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             rd.conflict=conflict;ja_rebind=e->n==1;q=question;goto reading_adopt;
         }
     }
+    /* The typed named-relation chain owns its explicit operands. */
+    if(ok){
+        bool owned=false,conflict=false;
+        ok=reading_u_named_graph_status(&c->knowledge,doc->text,index,question,e,&polar,&owned,&conflict);
+        if(ok&&owned){
+            if(e->n&&!hm_source_valid(doc->text,e->e[0].document))evidence_free(e);
+            typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
+            rd.conflict=conflict;ja_rebind=e->n==1;q=question;goto reading_adopt;
+        }
+    }
     /* A fully parsed relative-count operation owns its semantic coordinate:
        a literal number or subset phrase cannot answer that computation.
        Insufficient/contradictory operands never fall through to retrieval. */

@@ -465,6 +465,59 @@ int main(void){
   total++;if(!ok||doc.n!=1||doc.v[0].safe){failures++;printf("FAIL unsupported rule assertion scope %zu\n",j);}
   ud_free(&doc);
  }
+ /* Independent graph tests: type, direction, scope and path composition. */
+ typedef struct{const char*name,*fwd,*rev,*other,*direct,*inverse;} GraphForm;
+ const GraphForm graph_forms[]={
+  {"causal","%s caused %s.","%s was caused by %s.","%s preceded %s.","direct consequence","direct cause"},
+  {"temporal","%s occurred before %s.","%s occurred after %s.","%s caused %s.","direct successor","direct predecessor"},
+  {"containment","%s is inside %s.","%s contains %s.","%s requires %s.","direct container","direct content"},
+  {"prerequisite","%s requires %s.","%s is required by %s.","%s is inside %s.","direct prerequisite","direct dependent"}
+ };
+ const char*graph_labels[]={"Amber","Birch","Cedar","Dune","Elm","Flint"};
+ for(size_t gidx=0;gidx<sizeof graph_forms/sizeof *graph_forms;gidx++)for(size_t j=0;j<6;j++){
+  const GraphForm*f=graph_forms+gidx;const char*a=graph_labels[j],*b=graph_labels[(j+1)%6],*c=graph_labels[(j+2)%6],*z=graph_labels[(j+3)%6];
+  char one[128],two[128],body[1024],q[256],expected[256];
+  snprintf(expected,sizeof expected,"%s -> %s -> %s",a,b,c);
+  for(size_t m=0;m<4;m++){
+   snprintf(one,sizeof one,m&1?f->rev:f->fwd,m&1?b:a,m&1?a:b);
+   snprintf(two,sizeof two,m&2?f->rev:f->fwd,m&2?c:b,m&2?b:c);
+   snprintf(body,sizeof body,"%s %s",one,two);
+   snprintf(q,sizeof q,"What is the stated %s chain from %s to %s?",f->name,a,c);
+   verify(&k,body,NULL,q,expected,false,false);
+   snprintf(q,sizeof q,"Is there a stated %s chain from %s to %s?",f->name,a,c);
+   verify(&k,body,NULL,q,"一致",true,false);
+   snprintf(q,sizeof q,"What is the stated %s chain from %s to %s?",f->name,c,a);
+   verify(&k,body,NULL,q,NULL,false,false);
+   snprintf(q,sizeof q,"What is the stated %s of %s?",f->direct,a);
+   verify(&k,body,NULL,q,b,false,false);
+   snprintf(q,sizeof q,"What is the stated %s of %s?",f->inverse,c);
+   verify(&k,body,NULL,q,b,false,false);
+   snprintf(body,sizeof body,"%s\n\n%s",one,two);
+   snprintf(q,sizeof q,"What is the stated %s chain from %s to %s?",f->name,a,c);
+   verify(&k,body,NULL,q,NULL,false,false);
+  }
+  snprintf(one,sizeof one,f->fwd,a,b);snprintf(two,sizeof two,f->other,b,c);
+  snprintf(body,sizeof body,"%s %s",one,two);
+  snprintf(q,sizeof q,"What is the stated %s chain from %s to %s?",f->name,a,c);
+  verify(&k,body,NULL,q,NULL,false,false);
+  snprintf(two,sizeof two,f->fwd,b,c);
+  char three[128],four[128];snprintf(three,sizeof three,f->fwd,a,z);snprintf(four,sizeof four,f->fwd,z,c);
+  snprintf(body,sizeof body,"%s %s %s %s",one,two,three,four);
+  verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(q,sizeof q,"Is there a stated %s chain from %s to %s?",f->name,a,c);
+  verify(&k,body,NULL,q,"一致",true,false);
+  snprintf(body,sizeof body,"%s %s %s %s",one,two,one,two);
+  snprintf(q,sizeof q,"What is the stated %s chain from %s to %s?",f->name,a,c);
+  verify(&k,body,NULL,q,expected,false,false);
+ }
+ verify(&k,"Amber a causé Birch. Cedar résulte de Birch.",NULL,"What is the stated causal chain from Amber to Cedar?","Amber -> Birch -> Cedar",false,false);
+ verify(&k,"Amber causó Birch. Cedar fue causado por Birch.",NULL,"¿Cuál es la cadena causal de Amber a Cedar?","Amber -> Birch -> Cedar",false,false);
+ verify(&k,"Amber verursachte Birch. Cedar wurde verursacht durch Birch.",NULL,"Welche Kausalkette führt von Amber zu Cedar?","Amber -> Birch -> Cedar",false,false);
+ verify(&k,"Amber did not cause Birch. Birch caused Cedar.",NULL,"What is the stated causal chain from Amber to Cedar?",NULL,false,false);
+ verify(&k,"If Amber caused Birch, Cedar was warm. Birch caused Dune.",NULL,"What is the stated causal chain from Amber to Dune?",NULL,false,false);
+ verify(&k,"Amber caused Birch. Birch caused Amber. Birch caused Cedar.",NULL,"What is the stated causal chain from Amber to Cedar?","Amber -> Birch -> Cedar",false,false);
+ {UdDoc doc={0};bool ok=ud_build(&doc,&k,"Se vende la casa.",NULL);
+  total++;if(!ok||doc.n!=1||!doc.v[0].safe){failures++;printf("FAIL nonconditional clitic assertion\n");}ud_free(&doc);}
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

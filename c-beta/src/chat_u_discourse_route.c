@@ -5,8 +5,9 @@ bool reading_u_discourse_status(const Knowledge*k,const char*b,const ReadIndex*i
  *polar=*recognized=*conflict=false;
  if((i&&i->hard_limited)||strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q))return true;
  UdDoc d={0};UdResult r={0};UdQuery query={0};
- bool ok=ud_build(&d,k,b,i);
- if(ok&&d.n>1){
+ bool ok=ud_build(&d,k,b,i),graph_owned=false;
+ if(ok)ok=ud_named_graph(&d,q,&r,&graph_owned);
+ if(ok&&!graph_owned&&d.n>1){
   ok=ud_paths(&d,q,&r)&&ud_conditions(&d,q,&r);
   if(ok&&!r.conflict&&!r.value&&ud_query(ud_str(q),&query))ok=ud_edges(&d,&query,&r)&&ud_sequence(&d,&query,&r)&&ud_temporal(&d,&query,&r);
   if(ok&&!r.conflict)ok=ud_context(&d,q,&r)&&ud_correction(&d,q,&r);
@@ -14,7 +15,7 @@ bool reading_u_discourse_status(const Knowledge*k,const char*b,const ReadIndex*i
   if(ok&&!r.conflict&&!r.value)ok=ud_description(&d,q,&r);
   if(ok&&!r.conflict&&!r.value)ok=ud_referents(&d,q,&r);
  }
- if(ok&&!r.conflict&&!r.value)ok=ud_history(&d,q,&r);
+ if(ok&&!graph_owned&&!r.conflict&&!r.value)ok=ud_history(&d,q,&r);
  if(ok&&r.conflict)*recognized=*conflict=true;
  else if(ok&&r.value){
   ChatBuf origin={0};ok=cb_fmt(&origin,"提示資料（談話関係：%s）",r.kind);

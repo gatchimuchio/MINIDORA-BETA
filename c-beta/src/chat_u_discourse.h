@@ -9,4 +9,5 @@ bool reading_u_discourse_status(const Knowledge*,const char*,const ReadIndex*,co
 /* Conditional scope is distinct from proved evidence. An owned but empty
  * result must not be replaced by a literal participant extraction. */
 bool reading_u_condition_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
+bool reading_u_named_graph_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
 #endif

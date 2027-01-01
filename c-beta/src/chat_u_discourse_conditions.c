@@ -59,8 +59,12 @@ static bool split_alternatives(UdRule*r){
  * Only marker comparison uses folding; evidence is never rewritten. */
 static bool condition_lead(NDSpan s,const char*marker,NDSpan*rest){
  if(!ud_span(s))return false;
- if(ud_lead(s,marker,rest))return true;
  s=nd_trim(s);
+ if(ud_lead(s,marker,rest)){
+  const char*p=s.a+strlen(marker);
+  if(p<s.z&&(chat_uc_flags(chat_uc_next(&p,s.z))&(UC_LETTER|UC_MARK|UC_NUMBER)))return false;
+  return true;
+ }
  size_t n=strlen(marker);
  bool nonascii=false;
  for(size_t j=0;j<n;j++)if((unsigned char)marker[j]>=128){nonascii=true;break;}
@@ -86,8 +90,16 @@ static const char*const condition_suffixes[]={
  " a condizione che "," desde que ",", если "," при условии что ",NULL
 };
 static bool condition_prefix(NDSpan s,NDSpan*tail){
- for(size_t j=0;condition_starters[j];j++)
-  if(condition_lead(s,condition_starters[j],tail)&&ud_span(*tail))return true;
+ for(size_t j=0;condition_starters[j];j++){
+  if(!condition_lead(s,condition_starters[j],tail)||!ud_span(*tail))continue;
+  /* "se" can be a reflexive/passive clitic rather than a condition. */
+  if(!strcmp(condition_starters[j],"se")){
+   bool delimiter=false;
+   for(const char*p=tail->a;p<tail->z;p++)if(*p==','){delimiter=true;break;}
+   if(!delimiter)continue;
+  }
+  return true;
+ }
  return false;
 }
 /* Report scope independently from proof suitability. An unsupported

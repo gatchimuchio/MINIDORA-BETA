@@ -7,6 +7,15 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"The outage caused the shutdown. The shutdown resulted in the delay.","What is the stated causal chain from the outage to the delay?","The outage -> the shutdown -> the delay",false},
+ {"The outage caused the shutdown. The shutdown resulted in the delay.","Is there a stated causal chain from the outage to the delay?","Yes",false},
+ {"The outage caused the shutdown. The shutdown resulted in the delay.","What is the stated direct cause of the delay?","The shutdown",false},
+ {"The pump test occurred after the inspection. The inspection occurred after the briefing.","What is the stated temporal chain from the briefing to the pump test?","the briefing -> The inspection -> The pump test",false},
+ {"The valve is inside the cabinet. The cabinet is inside the workshop.","What is the stated containment chain from the valve to the workshop?","The valve -> the cabinet -> the workshop",false},
+ {"The release requires the review. The review requires the report.","What is the stated prerequisite chain from the release to the report?","The release -> the review -> the report",false},
+ {"The outage caused the shutdown. The shutdown occurred before the delay.","What is the stated causal chain from the outage to the delay?",NULL,false},
+ {"The outage caused the shutdown. The shutdown resulted in the delay.","Is there a stated causal chain from the delay to the outage?",NULL,false},
+ {"The outage caused the shutdown. The shutdown caused the delay. The outage caused the stoppage. The stoppage caused the delay.","What is the stated causal chain from the outage to the delay?",NULL,false},
  {"À condition que the window is shut, the room is warm. The window is shut.","What follows from The window is shut?","the room is warm",false},
  {"If the door is shut, the indicator is active. The door is shut. The door is shut.","What follows from The door is shut?","the indicator is active",false},
  {"If the pressure is high and the supply is connected, the motor is active. The pressure is low.","What condition is sufficient for the motor is active?","the pressure is high and the supply is connected",false},
