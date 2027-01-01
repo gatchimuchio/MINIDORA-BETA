@@ -429,6 +429,69 @@ int main(int argc,char **argv){
  }
  check(direct(&k,"Using the previous answer, convert to uppercase","\"oak\"",true,true,"\"OAK\"",NULL),"preserve adopted quote bytes");
  check(direct(&k,"Using the previous answer, convert to uppercase",NULL,true,false,NULL,NULL),"no prior response");
+
+ /* Independently vary identity, multiplicity, order, language and operation.
+  * The left/right operands are explicit; a missing or third operand is
+  * never a successful binary expression. */
+ for(size_t n=1;n<=24;n++){
+  char input[200],q[512],want[240],a[24],b[24],c[24],d[24];
+  snprintf(a,sizeof a,"a%zu",n);snprintf(b,sizeof b,"b%zu",n);
+  snprintf(c,sizeof c,"c%zu",n);snprintf(d,sizeof d,"d%zu",n);
+  snprintf(input,sizeof input,"%s, %s, %s, %s | %s, %s, %s, %s",a,a,b,c,b,b,c,d);
+  static const char *const commands[]={"Calculate the set union","Calculate the set intersection",
+   "Calculate the set difference","Calculate the symmetric difference","Calculate the multiset union",
+   "Calculate the multiset intersection","Calculate the multiset difference","Calculate the multiset sum"};
+  const char*const formats[]={"%s, %s, %s, %s","%s, %s","%s","%s, %s",
+    "%s, %s, %s, %s, %s, %s","%s, %s","%s, %s","%s, %s, %s, %s, %s, %s, %s, %s"};
+  for(size_t i=0;i<sizeof commands/sizeof *commands;i++){
+   snprintf(q,sizeof q,"%s: %s",commands[i],input);
+   switch(i){
+    case 0:snprintf(want,sizeof want,formats[i],a,b,c,d);break;
+    case 1:case 5:snprintf(want,sizeof want,formats[i],b,c);break;
+    case 2:snprintf(want,sizeof want,formats[i],a);break;
+    case 3:snprintf(want,sizeof want,formats[i],a,d);break;
+    case 4:snprintf(want,sizeof want,formats[i],a,a,b,c,b,d);break;
+    case 6:snprintf(want,sizeof want,formats[i],a,a);break;
+    case 7:snprintf(want,sizeof want,formats[i],a,a,b,c,b,b,c,d);break;
+   }
+   check(direct(&k,q,NULL,true,true,want,NULL),"finite collection projection");
+  }
+  snprintf(q,sizeof q,"Calculate the set union then sort alphabetically then convert to a JSON array: %s",input);
+  snprintf(want,sizeof want,"[\"%s\",\"%s\",\"%s\",\"%s\"]",a,b,c,d);
+  check(direct(&k,q,NULL,true,true,want,NULL),"binary collection and sequence composition");
+  snprintf(q,sizeof q,"Calculate the multiset difference then count items: %s",input);
+  check(direct(&k,q,NULL,true,true,"2",NULL),"binary bag cardinality");
+  snprintf(q,sizeof q,"Are the two sets equal: %s, %s, %s | %s, %s",a,a,b,b,a);
+  check(direct(&k,q,NULL,true,true,"Yes",NULL),"set equality ignores multiplicity");
+  snprintf(q,sizeof q,"Are the two multisets equal: %s, %s, %s | %s, %s",a,a,b,b,a);
+  check(direct(&k,q,NULL,true,true,"No",NULL),"bag equality retains multiplicity");
+  snprintf(q,sizeof q,"Is the first multiset a subset of the second: %s, %s | %s",a,a,a);
+  check(direct(&k,q,NULL,true,true,"No",NULL),"bag subset retains multiplicity");
+  snprintf(q,sizeof q,"Is the first set a subset of the second: %s, %s | %s",a,a,a);
+  check(direct(&k,q,NULL,true,true,"Yes",NULL),"set subset projection");
+  snprintf(q,sizeof q,"Are the two sets disjoint: %s | %s",a,b);
+  check(direct(&k,q,NULL,true,true,"Yes",NULL),"set disjoint projection");
+  snprintf(q,sizeof q,"Calculate the set union: %s | %s | %s",a,b,c);
+  check(direct(&k,q,NULL,true,false,NULL,NULL),"third operand refused");
+  snprintf(q,sizeof q,"Calculate the set union: %s",a);
+  check(direct(&k,q,NULL,true,false,NULL,NULL),"missing operand refused");
+  snprintf(q,sizeof q,"Reverse the list then calculate the set union: %s",input);
+  check(direct(&k,q,NULL,true,false,NULL,NULL),"no implicit binary reparse");
+ }
+ static const char *const intersection[]={
+  "Calculez l’intersection","Calcula la intersección","Calcule a interseção",
+  "Calcola l’intersezione","Найди пересечение","求两个集合的交集","集合の積を求めて"
+ };
+ for(size_t i=0;i<sizeof intersection/sizeof *intersection;i++){
+  char q[256];snprintf(q,sizeof q,"%s: amber, cedar, amber | cedar, elm",intersection[i]);
+  check(direct(&k,q,NULL,true,true,"cedar",NULL),"common canonical set coordinate");
+ }
+ check(direct(&k,"Calculate the set intersection: amber | cedar",NULL,true,true,"[]",NULL),"explicit empty set");
+ check(direct(&k,"Calculate the set union: [] | cedar",NULL,true,true,"cedar",NULL),"explicit empty operand");
+ check(direct(&k,"Calculate the set union: \"oak | elm\", cedar | cedar, fir",NULL,true,true,"oak | elm, cedar, fir",NULL),"quoted separator remains data");
+ check(direct(&k,"Calculate the set intersection then convert to a JSON array: oak | elm",NULL,true,true,"[]",NULL),"empty typed set to JSON");
+ check(direct(&k,"Calculate the set union then count items from the previous answer.","oak, cedar | elm, cedar",true,true,"3",NULL),"previous owned binary expression");
+
  if(argc==1){
   {
    const MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

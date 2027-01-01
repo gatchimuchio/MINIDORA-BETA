@@ -60,6 +60,14 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
  UgItems items={0};bool list=false,valid=true,ok=true;UgUnit unit=UG_UNIT_LIST;
  for(size_t i=0;i<p->n&&ok&&valid;i++){
   UgTransform *t=&p->stage[i];bool last=i+1==p->n;
+  /* Binary expressions consume two independently owned operands. They
+   * can be the first sequence stage, but cannot reinterpret an already
+   * transformed sequence or scalar as another pair of source lists. */
+  if(ug_binary_operation(t->op)){
+   if(i||list||ug_binary_predicate(t->op)){valid=false;break;}
+   ok=ug_binary_items(t->op,source,&items,&valid);
+   list=ok&&valid;unit=UG_UNIT_LIST;continue;
+  }
   if(raw(t->op)){
    if(list){
     if(!element(t->op)){valid=false;break;}
@@ -84,7 +92,7 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
   ok=ug_transform_select(t,&items,&valid);
  }
  if(ok&&valid&&!out->text){
-  if(list){UgTransform t={0};t.unit=unit;ok=ug_transform_layout(&t,&items,&out->text);}
+  if(list){UgTransform t={0};t.unit=unit;if(!items.n&&ug_binary_operation(p->stage[0].op)){out->text=chat_dup("[]");ok=out->text!=NULL;}else ok=ug_transform_layout(&t,&items,&out->text);}
   else{out->text=source;source=NULL;}
  }
  if(ok&&valid&&out->text&&strlen(out->text)<=UG_MAX_OUTPUT){

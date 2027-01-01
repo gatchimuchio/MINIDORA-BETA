@@ -13,7 +13,8 @@ typedef enum {
  UG_COUNT,UG_EXCLUDE,UG_SELECT,UG_JOIN,UG_UPPER,UG_LOWER,UG_TRIM,UG_NUMBERED,
  UG_BULLETS,UG_CSV,UG_JSON,UG_MARKDOWN,UG_REPLACE,UG_PREFIX,UG_SUFFIX,
  UG_REMOVE,UG_SPLIT,UG_ACROSTIC,UG_ROTATE,UG_INTERLEAVE,UG_SORT_NUMERIC,UG_DROP_FIRST,UG_DROP_LAST,UG_EVERY,UG_RANGE,UG_STARTS,UG_ENDS,UG_NUM_FILTER,UG_LENGTH_FILTER,UG_EXACT,UG_NOT_EXACT,UG_NOT_STARTS,UG_NOT_ENDS,
- UG_AGG_SUM,UG_AGG_MEAN,UG_AGG_MIN,UG_AGG_MAX,UG_AGG_MEDIAN,UG_AGG_RANGE,UG_AGG_POPVAR,UG_AGG_SAMPLEVAR,UG_AGG_POPSD,UG_AGG_SAMPLESD,UG_MAP_LENGTH,UG_MAP_CUMSUM,UG_MAP_DIFF,UG_MAP_ABS,UG_MAP_FREQ,UG_ONCE,UG_REPEATED
+ UG_AGG_SUM,UG_AGG_MEAN,UG_AGG_MIN,UG_AGG_MAX,UG_AGG_MEDIAN,UG_AGG_RANGE,UG_AGG_POPVAR,UG_AGG_SAMPLEVAR,UG_AGG_POPSD,UG_AGG_SAMPLESD,UG_MAP_LENGTH,UG_MAP_CUMSUM,UG_MAP_DIFF,UG_MAP_ABS,UG_MAP_FREQ,UG_ONCE,UG_REPEATED,
+ UG_SET_UNION,UG_SET_INTERSECTION,UG_SET_DIFFERENCE,UG_SET_SYMMETRIC,UG_BAG_UNION,UG_BAG_INTERSECTION,UG_BAG_DIFFERENCE,UG_BAG_SUM,UG_SET_SUBSET,UG_SET_EQUAL,UG_SET_DISJOINT,UG_BAG_SUBSET,UG_BAG_EQUAL
 } UgOperation;
 typedef enum {UG_UNIT_LIST,UG_UNIT_SENTENCE,UG_UNIT_LINE,UG_UNIT_WORD,UG_UNIT_PARAGRAPH} UgUnit;
 typedef enum {
@@ -56,6 +57,10 @@ bool ug_pipeline(const char *input,const char *previous,UgAnswer *out);
 bool ug_transform_parse(const char *input,const char *previous,UgTransform *p);
 void ug_transform_free(UgTransform *p);
 bool ug_transform_render(const UgTransform *p,char **text,bool *complete);
+bool ug_binary_operation(UgOperation op);
+bool ug_binary_predicate(UgOperation op);
+bool ug_binary_items(UgOperation op,const char *source,UgItems *items,bool *valid);
+bool ug_binary_answer(const UgTransform *p,const char *source,char **text,bool *complete);
 bool ug_decimal(const char *s,long double *out);
 size_t ug_scalar_count(const char *s);
 const char *ug_comparison_key(UgComparison op);

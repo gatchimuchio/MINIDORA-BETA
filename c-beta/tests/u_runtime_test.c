@@ -167,8 +167,13 @@ static const Case cases[]={
  {"Amber caused Birch. Amber caused Cedar. Birch caused Dune. Cedar caused Dune.","List all direct and indirect stated consequences of Amber?","Birch, Cedar, Dune",false},
  {"Amber requires Birch. Birch requires Cedar.","What is the shortest stated prerequisite distance from Amber to Cedar?","2",false},
  {"Amber occurred before Birch. Birch occurred before Amber.","How many distinct nodes are reachable by stated temporal relations from Amber?",NULL,false},
- {"Amber is inside Birch. Birch is inside Cedar.","List all direct and indirect stated containers of Amber?","Birch, Cedar",false}
- 
+ {"Amber is inside Birch. Birch is inside Cedar.","List all direct and indirect stated containers of Amber?","Birch, Cedar",false},
+ {NULL,"Calculate the set union: red, blue, red | blue, green","red, blue, green",false},
+ {NULL,"Calculate the multiset intersection: red, red, blue | red, blue, blue","red, blue",false},
+ {NULL,"Calculate the set difference then count items: red, blue | blue, green","1",false},
+ {NULL,"Calculate the set union then convert to a JSON array: red, blue | blue, green","[\"red\",\"blue\",\"green\"]",false},
+ {NULL,"Calculate the set union: red | blue | green",NULL,false}
+
 };
 int main(int argc,char **argv){
  (void)argv;size_t pass=0;
