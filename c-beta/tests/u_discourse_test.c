@@ -261,6 +261,37 @@ int main(void){
  verify(&k,"If the valve is open and the circuit is closed and the tank is full, the alarm sounds. The valve is open. The tank is full.",NULL,"What follows from The valve is open?",NULL,false,false);
  verify(&k,"If the valve is open and the circuit is closed, the alarm sounds. The alarm sounds. The circuit is closed.",NULL,"What follows from The alarm sounds?",NULL,false,false);
  verify(&k,"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed.",NULL,"What ultimately follows from The valve is open?",NULL,false,false);
+ /* Independent derived auxiliary proofs and explicit alternative clauses.
+  * A rule cannot prove its own antecedent, and a disjunction does not
+  * make either unobserved operand a fact. */
+ const char *devices[]={"relay","latch","lever","switch","valve","gate"};
+ const char *results[]={"the alarm sounds","the fan turns","the lamp lights","the motor stops"};
+ for(size_t a=0;a<sizeof devices/sizeof *devices;a++)for(size_t z=0;z<sizeof results/sizeof *results;z++){
+  char b[1024],q[256],anchor[128];
+  snprintf(anchor,sizeof anchor,"The %s is open",devices[a]);
+  snprintf(q,sizeof q,"What follows from %s?",anchor);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. If the battery is charged, the circuit is closed. %s. The battery is charged.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,results[z],false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. If the battery is charged, the circuit is closed. %s.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. If %s, the circuit is closed. %s.",anchor,results[z],results[z],anchor);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. If the battery is charged, the circuit is closed. %s. The battery is charged. The circuit is not closed.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,NULL,false,true);
+  snprintf(b,sizeof b,"If %s and the circuit is closed, %s. %s.\n\nIf the battery is charged, the circuit is closed. The battery is charged.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If either %s or the circuit is closed, %s. %s.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,results[z],false,false);
+  snprintf(b,sizeof b,"If either %s or the circuit is closed, %s. The circuit is closed.",anchor,results[z]);
+  verify(&k,b,NULL,"What follows from The circuit is closed?",results[z],false,false);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If either %s or the circuit is closed, %s. %s. The circuit is not closed.",anchor,results[z],anchor);
+  verify(&k,b,NULL,q,results[z],false,false);
+ }
+ verify(&k,"If the gate is open and the circuit is closed, the alarm sounds. If either the battery is charged or the generator runs, the circuit is closed. The gate is open. The generator runs.",NULL,"What follows from The gate is open?","the alarm sounds",false,false);
+ verify(&k,"If the gate is open and the circuit is closed, the alarm sounds. If the battery is charged and the fuse is intact, the circuit is closed. The gate is open. The battery is charged. The fuse is intact.",NULL,"What follows from The gate is open?","the alarm sounds",false,false);
+ verify(&k,"If the gate is open and the circuit is closed, the alarm sounds. If the battery is charged and the fuse is intact, the circuit is closed. The gate is open. The battery is charged.",NULL,"What follows from The gate is open?",NULL,false,false);
+ verify(&k,"If the gate is open, the circuit is closed. If the circuit is closed, the alarm sounds. If the alarm sounds, the gate is open. The gate is open.",NULL,"What ultimately follows from The gate is open?",NULL,false,false);
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

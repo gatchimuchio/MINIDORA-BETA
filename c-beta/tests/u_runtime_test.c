@@ -7,6 +7,11 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"If the hatch is open and the supply is connected, the beacon glows. If the generator runs, the supply is connected. The hatch is open. The generator runs.","What follows from The hatch is open?","the beacon glows",false},
+ {"If the hatch is open and the supply is connected, the beacon glows. If the generator runs, the supply is connected. The hatch is open.","What follows from The hatch is open?",NULL,false},
+ {"If either the hatch is open or the supply is connected, the beacon glows. The hatch is open.","What follows from The hatch is open?","the beacon glows",false},
+ {"If either the hatch is open or the supply is connected, the beacon glows. The supply is connected.","What follows from The supply is connected?","the beacon glows",false},
+ {"If the hatch is open and the supply is connected, the beacon glows. If the beacon glows, the supply is connected. The hatch is open.","What follows from The hatch is open?",NULL,false},
  {"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed.","What follows from The valve is open?","the alarm sounds",false},
  {"If the valve is open and the circuit is closed, the alarm sounds. The valve is open. The circuit is closed. If the alarm sounds, the indicator flashes.","What ultimately follows from The valve is open?","the indicator flashes",false},
  {NULL,"Generate three titles about libraries. Use uppercase and one title per line.","LIBRARIES",true},
