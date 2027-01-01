@@ -12,14 +12,15 @@ static bool raw(UgOperation op){
  return element(op)||op==UG_PREFIX||op==UG_SUFFIX||op==UG_SPLIT;
 }
 static bool terminal(UgOperation op){
- return op==UG_COUNT||op==UG_JOIN||op==UG_NUMBERED||op==UG_BULLETS||
+ return ug_is_reduction(op)||op==UG_COUNT||op==UG_JOIN||op==UG_NUMBERED||op==UG_BULLETS||
  op==UG_CSV||op==UG_JSON||op==UG_MARKDOWN||op==UG_ACROSTIC;
 }
 static bool listop(UgOperation op){
  return op==UG_SORT||op==UG_REVERSE||op==UG_UNIQUE||op==UG_SORT_LENGTH||
  op==UG_FIRST||op==UG_LAST||op==UG_INDEX||op==UG_SELECT||op==UG_EXCLUDE||op==UG_ROTATE||
  op==UG_SORT_NUMERIC||op==UG_DROP_FIRST||op==UG_DROP_LAST||op==UG_RANGE||op==UG_EVERY||op==UG_STARTS||op==UG_ENDS||
- op==UG_NUM_FILTER||op==UG_LENGTH_FILTER||op==UG_EXACT||op==UG_NOT_EXACT||op==UG_NOT_STARTS||op==UG_NOT_ENDS;
+ op==UG_NUM_FILTER||op==UG_LENGTH_FILTER||op==UG_EXACT||op==UG_NOT_EXACT||op==UG_NOT_STARTS||op==UG_NOT_ENDS||
+ (op>=UG_MAP_LENGTH&&op<=UG_REPEATED);
 }
 static const char *boundary(const char *a,const char *z,size_t *len){
  static const char *const sep[]={" and then ",", then "," then "," puis "," y luego "," luego "," depois "," poi "," затем ","，然后","、次に"};
@@ -72,6 +73,7 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
   else if(unit!=t->unit&&!(terminal(t->op)&&t->unit==UG_UNIT_LIST)){valid=false;break;}
   if(!ok)break;
   if(terminal(t->op)){
+   if(ug_is_reduction(t->op)){ok=ug_reduce_sequence(t->op,&items,&out->text,&valid);break;}
    if(last){ok=ug_transform_layout(t,&items,&out->text);break;}
    /* An explicit join converts a sequence into text. */
    char *joined=NULL;ok=ug_transform_layout(t,&items,&joined);

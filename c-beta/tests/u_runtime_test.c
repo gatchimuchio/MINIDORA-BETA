@@ -7,6 +7,18 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {NULL,"Keep items occurring exactly once: oak, elm, oak, ash","elm, ash",false},
+ {NULL,"List repeated items once: oak, elm, oak, ash, elm","oak, elm",false},
+ {NULL,"Keep numbers greater than 0 then sum the numbers: 3, -2, 5, 0","8",false},
+ {NULL,"Calculate consecutive differences then calculate the mean: 2, 4, 10","4",false},
+ {NULL,"Map each item to its character count then find the largest number: oak, birch, ash","5",false},
+ {NULL,"Keep items occurring exactly once then convert to a JSON array: oak, elm, oak, ash","[\"elm\",\"ash\"]",false},
+ {NULL,"Calculate the median: 10, 2, 8, 4","6",false},
+ {NULL,"Calculate the population variance: 2, 6","4",false},
+ {NULL,"Calculate cumulative sums: 4, -2, 7","4, 2, 9",false},
+ {NULL,"Keep numbers greater than 9 then calculate the mean: 1, 2",NULL,false},
+ {NULL,"Sum the numbers then reverse the list: 1, 2",NULL,false},
+
  {"Iris collected 4 shells. Nila collected 8 shells.","What was the ratio of the number of shells that Nila collected to the number of shells that Iris collected?","2",false},
  {"Iris collected 4 shells. Nila collected 8 shells.","What was the difference between the number of shells that Iris collected and the number of shells that Nila collected?","4",false},
  {"Iris collected 4 shells. Nila collected 8 shells. Pavo collected 16 shells.","Which of Iris and Nila collected the most shells?","Nila",false},

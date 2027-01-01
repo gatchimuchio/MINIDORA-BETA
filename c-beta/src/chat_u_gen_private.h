@@ -12,7 +12,8 @@ typedef enum {
  UG_NONE,UG_SORT,UG_REVERSE,UG_UNIQUE,UG_SORT_LENGTH,UG_FIRST,UG_LAST,UG_INDEX,
  UG_COUNT,UG_EXCLUDE,UG_SELECT,UG_JOIN,UG_UPPER,UG_LOWER,UG_TRIM,UG_NUMBERED,
  UG_BULLETS,UG_CSV,UG_JSON,UG_MARKDOWN,UG_REPLACE,UG_PREFIX,UG_SUFFIX,
- UG_REMOVE,UG_SPLIT,UG_ACROSTIC,UG_ROTATE,UG_INTERLEAVE,UG_SORT_NUMERIC,UG_DROP_FIRST,UG_DROP_LAST,UG_EVERY,UG_RANGE,UG_STARTS,UG_ENDS,UG_NUM_FILTER,UG_LENGTH_FILTER,UG_EXACT,UG_NOT_EXACT,UG_NOT_STARTS,UG_NOT_ENDS
+ UG_REMOVE,UG_SPLIT,UG_ACROSTIC,UG_ROTATE,UG_INTERLEAVE,UG_SORT_NUMERIC,UG_DROP_FIRST,UG_DROP_LAST,UG_EVERY,UG_RANGE,UG_STARTS,UG_ENDS,UG_NUM_FILTER,UG_LENGTH_FILTER,UG_EXACT,UG_NOT_EXACT,UG_NOT_STARTS,UG_NOT_ENDS,
+ UG_AGG_SUM,UG_AGG_MEAN,UG_AGG_MIN,UG_AGG_MAX,UG_AGG_MEDIAN,UG_AGG_RANGE,UG_AGG_POPVAR,UG_AGG_SAMPLEVAR,UG_AGG_POPSD,UG_AGG_SAMPLESD,UG_MAP_LENGTH,UG_MAP_CUMSUM,UG_MAP_DIFF,UG_MAP_ABS,UG_MAP_FREQ,UG_ONCE,UG_REPEATED
 } UgOperation;
 typedef enum {UG_UNIT_LIST,UG_UNIT_SENTENCE,UG_UNIT_LINE,UG_UNIT_WORD,UG_UNIT_PARAGRAPH} UgUnit;
 typedef enum {
@@ -57,6 +58,9 @@ bool ug_transform_render(const UgTransform *p,char **text,bool *complete);
 bool ug_decimal(const char *s,long double *out);
 size_t ug_scalar_count(const char *s);
 const char *ug_comparison_key(UgComparison op);
+bool ug_is_reduction(UgOperation op);
+bool ug_reduce_sequence(UgOperation op,const UgItems *items,char **text,bool *complete);
+bool ug_map_sequence(UgOperation op,UgItems *items,bool *complete);
 bool ug_transform_order(const UgTransform *p,UgItems *items);
 bool ug_transform_select(const UgTransform *p,UgItems *items,bool *complete);
 bool ug_transform_text(const UgTransform *p,char **text,bool *complete);

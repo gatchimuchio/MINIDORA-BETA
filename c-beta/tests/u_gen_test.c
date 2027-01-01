@@ -219,6 +219,51 @@ int main(int argc,char **argv){
   snprintf(want,sizeof want,"%zu|%zu",i+20,i+10);
   check(direct(&k,req,NULL,true,true,want,NULL),"typed range composition");
  }
+
+ /* Independent collection projections and composed source types. */
+ check(direct(&k,"Sum the numbers: -3, 5, 0.5",NULL,true,true,"2.5",NULL),"collection projection");
+ check(direct(&k,"Calculate the mean: -2, 4, 7",NULL,true,true,"3",NULL),"collection projection");
+ check(direct(&k,"Find the smallest number: 10, -4, 2",NULL,true,true,"-4",NULL),"collection projection");
+ check(direct(&k,"Find the largest number: -10, -4, -2",NULL,true,true,"-2",NULL),"collection projection");
+ check(direct(&k,"Calculate the median: 10, 2, 8, 4",NULL,true,true,"6",NULL),"collection projection");
+ check(direct(&k,"Calculate the numeric range: -4, 5, 2",NULL,true,true,"9",NULL),"collection projection");
+ check(direct(&k,"Calculate the population variance: 2, 6",NULL,true,true,"4",NULL),"collection projection");
+ check(direct(&k,"Calculate the sample variance: 2, 6",NULL,true,true,"8",NULL),"collection projection");
+ check(direct(&k,"Calculate the population standard deviation: 2, 6",NULL,true,true,"2",NULL),"collection projection");
+ check(direct(&k,"Calculate the sample standard deviation: 1, 3, 5",NULL,true,true,"2",NULL),"collection projection");
+ check(direct(&k,"Calculate cumulative sums: 4, -2, 7",NULL,true,true,"4, 2, 9",NULL),"collection projection");
+ check(direct(&k,"Calculate consecutive differences: 4, -2, 7",NULL,true,true,"-6, 9",NULL),"collection projection");
+ check(direct(&k,"Take the absolute value of each number: -4, 0, 2.5",NULL,true,true,"4, 0, 2.5",NULL),"collection projection");
+ check(direct(&k,"Map each item to its character count: 猫犬, elm, a",NULL,true,true,"2, 3, 1",NULL),"collection projection");
+ check(direct(&k,"Map each item to its frequency: a, b, a, c, b",NULL,true,true,"2, 2, 2, 1, 2",NULL),"collection projection");
+ check(direct(&k,"Keep items occurring exactly once: oak, elm, oak, ash",NULL,true,true,"elm, ash",NULL),"collection projection");
+ check(direct(&k,"List repeated items once: oak, elm, oak, ash, elm",NULL,true,true,"oak, elm",NULL),"collection projection");
+ check(direct(&k,"Keep numbers greater than 0 then sum the numbers: 3, -2, 5, 0",NULL,true,true,"8",NULL),"collection projection");
+ check(direct(&k,"Calculate consecutive differences then calculate the mean: 2, 4, 10",NULL,true,true,"4",NULL),"collection projection");
+ check(direct(&k,"Map each item to its character count then find the largest number: oak, birch, ash",NULL,true,true,"5",NULL),"collection projection");
+ check(direct(&k,"Keep items occurring exactly once then convert to a JSON array: oak, elm, oak, ash",NULL,true,true,"[\"elm\",\"ash\"]",NULL),"collection projection");
+ check(direct(&k,"Calculez la somme: 2, 4, 7",NULL,true,true,"13",NULL),"collection projection");
+ check(direct(&k,"Calcula la mediana: 8, 3, 5",NULL,true,true,"5",NULL),"collection projection");
+ check(direct(&k,"计算平均值: 1, 3, 8",NULL,true,true,"4",NULL),"collection projection");
+ check(direct(&k,"数値の合計を求めて: 3, 6, 12",NULL,true,true,"21",NULL),"collection projection");
+ check(direct(&k,"Sum the numbers: 3, blue, 5",NULL,true,false,NULL,NULL),"collection rejection");
+ check(direct(&k,"Calculate the sample variance: 8",NULL,true,false,NULL,NULL),"collection rejection");
+ check(direct(&k,"Calculate consecutive differences: 8",NULL,true,false,NULL,NULL),"collection rejection");
+ check(direct(&k,"Keep numbers greater than 9 then calculate the mean: 1, 2",NULL,true,false,NULL,NULL),"collection rejection");
+ check(direct(&k,"Sum the numbers then reverse the list: 1, 2",NULL,true,false,NULL,NULL),"collection rejection");
+ for(size_t i=1;i<=32;i++){
+  char req[256],want[128];
+  snprintf(req,sizeof req,"Keep numbers at least %zu then calculate the median: %zu, %zu, %zu, %zu",i+2,i+6,i,i+2,i+4);
+  snprintf(want,sizeof want,"%zu",i+4);
+  check(direct(&k,req,NULL,true,true,want,NULL),"filtered median");
+  snprintf(req,sizeof req,"Calculate consecutive differences then calculate the population variance: %zu, %zu, %zu",i,i+2,i+8);
+  check(direct(&k,req,NULL,true,true,"4",NULL),"difference variance");
+  snprintf(req,sizeof req,"Calculate cumulative sums then take the last 2 items: %zu, %zu, %zu",i,i+1,i+2);
+  snprintf(want,sizeof want,"%zu, %zu",2*i+1,3*i+3);
+  check(direct(&k,req,NULL,true,true,want,NULL),"running sums");
+  snprintf(req,sizeof req,"Map each item to its frequency then sum the numbers: oak%zu, elm%zu, oak%zu, ash%zu",i,i,i,i);
+  check(direct(&k,req,NULL,true,true,"6",NULL),"frequency composition");
+ }
  if(argc==1){
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");
   ordinary("Convert to a JSON array: oak, elm",true,"[\"oak\",\"elm\"]");

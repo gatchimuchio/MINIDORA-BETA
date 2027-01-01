@@ -18,6 +18,9 @@ bool ug_transform_render(const UgTransform *p,char **text,bool *complete){
  if(p->op==UG_UPPER||p->op==UG_LOWER||p->op==UG_REPLACE||p->op==UG_REMOVE||
    p->op==UG_PREFIX||p->op==UG_SUFFIX||p->op==UG_SPLIT||p->op==UG_TRIM)return ug_transform_text(p,text,complete);
  UgItems items={0};bool valid=p->op==UG_INTERLEAVE?interleave(p,&items):ug_items_parse(p->source,p->unit,&items);
+ if(valid&&ug_is_reduction(p->op)){
+  bool ok=ug_reduce_sequence(p->op,&items,text,complete);ug_items_free(&items);return ok;
+ }
  if(valid)valid=ug_transform_order(p,&items);
  if(valid&&!ug_transform_select(p,&items,&valid)){ug_items_free(&items);return false;}
  if(valid)valid=ug_transform_layout(p,&items,text);
