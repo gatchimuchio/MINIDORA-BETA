@@ -139,11 +139,16 @@ int main(void){
   snprintf(q,sizeof q,"Did Ari %s the same number of %s as Beni?",base,noun);check(body,q,"反証",false);
   snprintf(q,sizeof q,"How many times as many %s did Cora %s as Ari?",noun,base);check(body,q,"4",false);
   snprintf(q,sizeof q,"How many times as many %s did Ari %s as Beni?",noun,base);check(body,q,"0.5",false);
-  snprintf(q,sizeof q,"What was the percentage change in the number of %s from Ari to Beni %s?",noun,verb);check(body,q,"100%",false);
-  snprintf(q,sizeof q,"What was the percentage change in the number of %s from Beni to Ari %s?",noun,verb);check(body,q,"-50%",false);
+  snprintf(q,sizeof q,"What was the percentage change from the number of %s that Ari %s to the number of %s that Beni %s?",noun,verb,noun,verb);check(body,q,"100%",false);
+  snprintf(q,sizeof q,"What was the percentage change from the number of %s that Beni %s to the number of %s that Ari %s?",noun,verb,noun,verb);check(body,q,"-50%",false);
+  snprintf(q,sizeof q,"What was the ratio of the number of %s that Cora %s to the number of %s that Ari %s?",noun,verb,noun,verb);check(body,q,"4",false);
+  snprintf(q,sizeof q,"What was the difference between the number of %s that Ari %s and the number of %s that Cora %s?",noun,verb,noun,verb);check(body,q,"12",false);
  }
  check("Ari collected 4 stones. Beni collected 4 stones. Cora collected 9 stones.","Which of Ari and Beni collected the most stones?",NULL,true);
  check("Ari collected 4 stones. Beni collected no stones.","How many times as many stones did Ari collect as Beni?",NULL,false);
+ check("Ari collected 4 stones. Beni collected 8 shells.","What was the ratio of the number of stones that Ari collected to the number of shells that Beni collected?",NULL,false);
+ check("Ari collected 4 stones. Beni bought 8 stones.","What was the ratio of the number of stones that Ari collected to the number of stones that Beni bought?",NULL,false);
+ check("Ari collected 4 stones. Beni collected no stones.","What was the ratio of the number of stones that Ari collected to the number of stones that Beni collected?",NULL,false);
  check("Ari collected 4 stones. Beni collected 8 shells.","What was the average number of stones that Ari and Beni collected?",NULL,false);
  check("Ari collected 4 stones. Beni collected 8 stones. Beni collected 9 stones.","What was the average number of stones that Ari and Beni collected?",NULL,true);
  check("Ari collected 4 stones. Beni collected 8 stones.","Did Ari collect more stones than Beni?","反証",false);

@@ -261,23 +261,47 @@ static bool counted_ratio(const NrxTokens*t,UqQuery*q){
  }
  return false;
 }
-/* Explicit count-change relation retains source and destination order,
- * including a zero-denominator stop in the existing reduction. */
-static bool counted_percent_change(const NrxTokens*t,UqQuery*q){
- if(t->n<13||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
+/* An explicit quantified event is a typed operand, not just an actor
+ * adjacent to a number. Both operands must name the same count relation,
+ * item and compatible tense before a relational calculation is offered. */
+typedef struct {size_t item_a,item_z;char item[UQ_NAME],actor[UQ_NAME];const UqRelation*relation;const char*tense;} CountOperand;
+static bool count_operand(const NrxTokens*t,size_t a,size_t z,CountOperand*out){
+ if(nrx_eq(t,a,"the"))a++;
+ if(z<=a+5||!nrx_eq(t,a,"number")||!nrx_eq(t,a+1,"of"))return false;
+ a+=2;size_t sep=a+1;
+ while(sep<z&&!NRX_IS(t->w[sep].k,"that","which"))sep++;
+ if(sep+2>=z||!uq_item(t,a,sep,out->item)||!uq_name(t,sep+1,z-1,out->actor))return false;
+ out->relation=uq_verb(t->w[z-1].k,&out->tense);
+ if(!out->relation||!out->relation->count)return false;
+ out->item_a=a;out->item_z=sep;return true;
+}
+static bool counted_operands(const NrxTokens*t,UqQuery*q){
+ if(t->n<17||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
  size_t a=2;if(nrx_eq(t,a,"the"))a++;
- if(!nrx_eq(t,a,"percentage")||!nrx_eq(t,a+1,"change")||!nrx_eq(t,a+2,"in"))return false;
- a+=3;if(nrx_eq(t,a,"the"))a++;
- if(!nrx_eq(t,a,"number")||!nrx_eq(t,a+1,"of"))return false;
- a+=2;size_t z=a+1;
- while(z<t->n&&!nrx_eq(t,z,"from"))z++;
- if(z+4>=t->n||!uq_item(t,a,z,q->item)||!query_item_safe(t,a,z))return false;
- size_t to=z+2;while(to<t->n&&!nrx_eq(t,to,"to"))to++;
- if(to+2>=t->n||!uq_name(t,z+1,to,q->actor[0])||
-    !uq_name(t,to+1,t->n-1,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
- const char*tense=NULL;q->relation=uq_verb(t->w[t->n-1].k,&tense);
- if(!q->relation||!q->relation->count||(!NRX_IS(tense,"基本","未特定")&&strcmp(q->tense,tense)))return false;
- q->n=2;q->op=UQ_PERCENT_CHANGE;return true;
+ const char *join=NULL;
+ if(nrx_eq(t,a,"percentage")&&nrx_eq(t,a+1,"change")&&nrx_eq(t,a+2,"from")){
+   q->op=UQ_PERCENT_CHANGE;join="to";a+=3;
+ }else if(nrx_eq(t,a,"ratio")&&nrx_eq(t,a+1,"of")){
+   q->op=UQ_RATIO;join="to";a+=2;
+ }else if(nrx_eq(t,a,"difference")&&nrx_eq(t,a+1,"between")){
+   q->op=UQ_DIFFERENCE;join="and";a+=2;
+ }else return false;
+ for(size_t j=a+5;j+5<t->n;j++){
+   if(!nrx_eq(t,j,join))continue;
+   CountOperand x={0},y={0};
+   if(!count_operand(t,a,j,&x)||!count_operand(t,j+1,t->n,&y))continue;
+   if(x.relation!=y.relation||!chat_equal(x.item,y.item)||chat_equal(x.actor,y.actor))return false;
+   if((!NRX_IS(x.tense,"基本","未特定")&&strcmp(q->tense,x.tense))||
+      (!NRX_IS(y.tense,"基本","未特定")&&strcmp(q->tense,y.tense)))return false;
+   NrxTokens copy=*t;
+   for(size_t k=0;k<copy.n;k++)
+     if(((k>=x.item_a&&k<x.item_z)||(k>=y.item_a&&k<y.item_z))&&
+        NRX_IS(copy.w[k].k,"reports","claims","plans","hopes"))strcpy(copy.w[k].k,"nominal");
+   if(uq_risky(&copy))return false;
+   strcpy(q->item,x.item);strcpy(q->actor[0],x.actor);strcpy(q->actor[1],y.actor);
+   q->relation=x.relation;q->n=2;return true;
+ }
+ return false;
 }
 static bool percent_change(const NrxTokens*t,UqQuery*q){
  if(t->n<9||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
@@ -325,7 +349,7 @@ bool uq_query_en(const char*s,UqQuery*out){
  if(!uq_risky(&t))for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
     UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
  }
- const Parse bound[]={counted_aggregate,counted_comparison,counted_difference,counted_cohort,counted_same,counted_ratio,counted_percent_change};
+ const Parse bound[]={counted_aggregate,counted_comparison,counted_difference,counted_cohort,counted_same,counted_ratio,counted_operands};
  for(size_t i=0;i<sizeof bound/sizeof *bound;i++){
     UqQuery q={0};if(bound[i](&t,&q)){*out=q;return true;}
  }
