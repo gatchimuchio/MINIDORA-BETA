@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "../src/chat_internal.h"
+
+/* External API, novel inputs independent of the provider test corpus.
+ * observe argument permits observing the previous release without
+ * asserting its capability. Neither this suite nor any other synthetic
+ * test is an official benchmark. */
+typedef struct{const char*body,*question,*answer;bool contains;} Case;
+static const Case cases[]={
+ {"Lina planted 18 roses and Mia planted 12 roses. Olav planted 23 roses.","Who planted the most roses?","Olav",false},
+ {"Lina planted 18 roses and Mia planted 12 roses. Olav planted 23 roses.","How many roses did Lina and Olav plant altogether?","41",false},
+ {"Hiro collected no tickets. Raya collected 9 tickets. Toma collected 11 tickets.","Who collected the fewest tickets?","Hiro",false},
+ {"The width of Saturn Gate was 6 meters. The width of Cedar Gate was 400 centimeters.","What was the average width of Saturn Gate and Cedar Gate?","5 m",false},
+ {"The length of trail north was 5 kilometers. The length of trail south was 1200 meters.","What was the difference in length between trail north and trail south?","3.8 km",false},
+ {"Taro scored 21 points. Davin scored 34 points. Keiko scored 14 points.","Who scored the most points?","Davin",false},
+ {"Laura purchased 11 red notebooks and 8 blue notebooks.","How many blue notebooks did Laura purchase?","8",false},
+ {"Lago held 60 liters. Pico held 20000 ml.","What was the total capacity of Lago and Pico?","80 liters",false},
+ {"The age of Han was 22 years. The age of Lia was 18 years.","Which of Han and Lia was younger?","Lia",false},
+ {"Joan was 71 years old. Mary was 63 years old.","Was Mary older than Joan?","No",false},
+ {"Nami collected 9 stamps. Miko collected 21 stamps. Elda collected 13 stamps.","How many of Nami and Miko collected more than 15 stamps?","1",false},
+ {"Cedar team scored 22 points. Birch team scored 51 points. Olive player scored 90 points.","Which team scored the most points?","Birch team",false},
+ {"The river swelled. Consequently, the bridge collapsed. Consequently, the village lost its road.","What was the final consequence of the river swelled?","the village lost its road",true},
+ {"Tess washed the cup. Then, Tess dried the cup. Then, Tess packed the cup.","What happened between Tess washed the cup and Tess packed the cup?","Tess dried the cup",true},
+ {"Jules repaired the lock. Then, Jules tested the lock. Then, Jules closed the gate. Then, Jules left.","How many events happened between Jules repaired the lock and Jules left?","2",false},
+ {"Ezra authored the technical manual in 2017.","What did Ezra write?","technical manual",true},
+ {"Nico transported the parcel from Madrid to Lisbon.","Where did Nico transport the parcel to?","Lisbon",true},
+ {"Rika safeguarded the rare manuscript.","What did Rika protect?","rare manuscript",true},
+ {"The wooden chair was restored by Pina.","Who repaired the wooden chair?","Pina",true},
+ {"Omar purchased a camera because his old camera broke.","Why did Omar buy a camera?","his old camera broke",true},
+ {NULL,"Sort by length: greenhouse, map, suns","map",true},
+ {NULL,"Sort alphabetically: violet, amber, teal","amber",true},
+ {NULL,"Convert to a JSON array: indigo, crimson, gold","[\"indigo\",\"crimson\",\"gold\"]",false},
+ {NULL,"Remove duplicate items: coral, azure, coral, ivory","coral",true},
+ {NULL,"Reverse the words: spring summer autumn winter","winter autumn summer spring",false},
+ {NULL,"Take the first letter of each word: Navy Iris Coral Echo","NICE",false},
+ {"Mara bought 5% shares. Juno bought 7 shares.","How many shares did Mara and Juno buy together?",NULL,false},
+ {"Mara bought $5 apples. Juno bought 7 apples.","How many apples did Mara and Juno buy together?",NULL,false},
+ {"Mara bought -5 apples. Juno bought 7 apples.","How many apples did Mara and Juno buy together?",NULL,false},
+ {"Mara was 150 cm tall. Juno was 175 cm tall.","How much taller was Mara than Juno?",NULL,false},
+ {"Mara bought 3 apples. Juno bought 5 apples. Neri bought about 20 apples.","Who bought the most apples?",NULL,false},
+ {"The crate weighed 400 kg. Mara weighed 70 kg. Juno weighed 60 kg.","Who was the heaviest?","Mara",false}
+};
+int main(int argc,char **argv){
+ (void)argv;size_t pass=0;
+ MdChatConfig config={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+ for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+    MdChat*c=md_chat_open(&config);if(!c)return 2;
+    ChatBuf b={0};
+    bool ok=cases[i].body?cb_fmt(&b,"Passage: %s\nQuestion: %s",cases[i].body,cases[i].question):cb_add(&b,cases[i].question);
+    MdChatReply r={0};
+    ok=ok&&md_chat_turn(c,b.s,&r)&&r.decision_actions&&r.text;
+    if(ok)ok=cases[i].answer?r.resolved&&
+        (cases[i].contains?strstr(r.text,cases[i].answer)!=NULL:chat_equal(r.text,cases[i].answer)):!r.resolved;
+    if(!ok)fprintf(stderr,"%zu %s => %s (wanted %s, resolved=%d)\n",i,cases[i].question,r.text?r.text:"<none>",cases[i].answer?cases[i].answer:"<unresolved>",r.resolved);
+    else pass++;
+    free(b.s);md_chat_reply_free(&r);md_chat_close(c);
+ }
+ printf("universal ordinary entry: %zu/%zu\n",pass,sizeof cases/sizeof *cases);
+ return argc>1||pass==sizeof cases/sizeof *cases?0:1;
+}

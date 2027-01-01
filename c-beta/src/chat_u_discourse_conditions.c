@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_u_discourse_private.h"
+#define UDC_CAP 128u
+typedef struct {NDSpan premise,conclusion;size_t unit;} UdRule;
+typedef struct {UdRule rule[UDC_CAP];size_t n;} UdRules;
+typedef struct {size_t unit[UDC_CAP],n;} UdSupport;
+static bool condition(NDSpan s,UdRule*rule){
+ static const char*const starters[]={"if","provided that","providing that","on the condition that","si","à condition que","wenn","falls",NULL};
+ NDSpan tail={0};bool recognized=false;
+ for(size_t j=0;starters[j];j++)if(ud_lead(s,starters[j],&tail)&&ud_span(tail)){recognized=true;break;}
+ if(!recognized)return false;
+ /* One explicit antecedent and one conclusion. Comma inside an argument,
+  * subordinate condition, quotes, or nested premises are not guessed. */
+ const char*comma=NULL;for(const char*p=tail.a;p<tail.z;p++)if(*p==','){
+  if(comma)return false;
+  comma=p;
+ }
+ if(!comma)return false;
+ NDSpan premise=ud_strip((NDSpan){tail.a,comma}),conclusion=ud_strip((NDSpan){comma+1,tail.z}),rest={0};
+ if(ud_lead(conclusion,"then",&rest)&&ud_span(rest))conclusion=rest;
+ if(!ud_safe(premise)||!ud_safe(conclusion)||ud_exact(premise,conclusion))return false;
+ /* A merely necessary condition cannot be used in the sufficient
+  * direction. No conversion of an embedded 'only if'. */
+ if(ud_has(premise,ud_str("only if"))||ud_has(conclusion,ud_str("only if")))return false;
+ rule->premise=premise;rule->conclusion=conclusion;return true;
+}
+/* Explicit copular and do-support negation. All other tokens and the
+ * lexical verb are preserved; no closed-world denial. */
+static bool negates(const Knowledge*k,NDSpan a,NDSpan b){
+ NDWord x[ND_WORD_LIMIT],y[ND_WORD_LIMIT];size_t nx=nd_words(a,x,ND_WORD_LIMIT),ny=nd_words(b,y,ND_WORD_LIMIT);
+ if(!nx||!ny)return false;
+ for(size_t pass=0;pass<2;pass++){
+  NDWord*positive=pass?y:x,*negative=pass?x:y;size_t pn=pass?ny:nx,nn=pass?nx:ny;
+  for(size_t j=1;j<nn;j++){
+   if(strcmp(negative[j].key,"not"))continue;
+   if(nn==pn+1&&j<pn&&nd_words_equal(positive,j,negative,j)&&nd_words_equal(positive+j,pn-j,negative+j+1,nn-j-1))return true;
+   if(nn==pn+2&&j>=2&&j+1<nn&&ND_IS(negative[j-1].key,"do","does","did")){
+    size_t v=j-1;
+    if(!nd_words_equal(positive,v,negative,v))continue;
+    LexVerbs candidates={0};LexVerb verb={0};
+    unsigned f=!strcmp(negative[j-1].key,"did")?LX_PAST:!strcmp(negative[j-1].key,"does")?LX_THIRD:LX_BASE;
+    if(!lexical_verbs(k,positive[v].key,&candidates)||!lexical_select(&candidates,f,negative[j+1].key,&verb))continue;
+    bool tail=pn==v+1?nn==j+2:nd_words_equal(positive+v+1,pn-v-1,negative+j+2,nn-j-2);
+    if(tail)return true;
+   }
+  }
+ }
+ return false;
+}
+static bool contradicted(const UdDoc*d,NDSpan s){
+ for(size_t j=0;j<d->n;j++)if(d->v[j].safe&&negates(d->k,d->v[j].content,s))return true;
+ return false;
+}
+static bool support_add(UdSupport*p,size_t unit){
+ if(p->n>=UDC_CAP)return false;
+ for(size_t j=0;j<p->n;j++)if(p->unit[j]==unit)return false;
+ p->unit[p->n++]=unit;return true;
+}
+static bool emit(const UdDoc*d,const UdSupport*p,NDSpan conclusion,UdResult*r){
+ bool included[UD_MAX]={0};for(size_t j=0;j<p->n;j++)included[p->unit[j]]=true;
+ ChatBuf proof={0};char*value=nd_slice(conclusion);bool ok=value!=NULL;
+ for(size_t j=0;j<d->n&&ok;j++)if(included[j])ok=ud_join(&proof,d->v[j].raw);
+ if(ok)ok=ud_offer(r,d,value,proof.s,"明示十分条件と成立根拠の連鎖",false);
+ free(value);free(proof.s);return ok;
+}
+static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool terminal,UdResult*r){
+ bool seen=false;
+ for(size_t j=0;j<g->n&&!r->conflict;j++){
+  const UdRule*x=g->rule+j;
+  if(!ud_exact(s,x->premise)||d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph)continue;
+  if(!support_add(p,x->unit))continue;
+  seen=true;
+  if(contradicted(d,x->conclusion)){r->conflict=true;p->n--;break;}
+  bool ok=terminal?solve(d,g,p,x->conclusion,true,r):emit(d,p,x->conclusion,r);
+  p->n--;if(!ok)return false;
+ }
+ if(terminal&&!seen&&p->n>=3&&!r->conflict)return emit(d,p,s,r);
+ return true;
+}
+bool ud_conditions(const UdDoc*d,const char*q,UdResult*r){
+ NDSpan s=ud_str(q),anchor={0};bool terminal=false,owned=false;
+ static const char*const chain[]={"what ultimately follows from","what can finally be concluded from","what is the final conclusion from",NULL};
+ static const char*const direct[]={"what follows from","what can be concluded from","what does this imply","what does that imply",
+ "what follows if","what can be concluded if","qué se deduce de","que peut-on conclure de",NULL};
+ for(size_t j=0;chain[j];j++)if(ud_lead(s,chain[j],&anchor)){terminal=owned=true;break;}
+ if(!owned)for(size_t j=0;direct[j];j++)if(ud_lead(s,direct[j],&anchor)){owned=true;break;}
+ if(!owned)return true;
+ size_t at=UD_NO;
+ if(!ud_span(anchor)||ud_exact(anchor,ud_str("this"))||ud_exact(anchor,ud_str("that")))at=ud_history_anchor(d);
+ else at=ud_unique(d,anchor);
+ if(at==UD_NO||!d->v[at].safe)return true;
+ UdRules rules={0};
+ for(size_t j=0;j<d->n;j++){
+  UdRule x={0};if(!condition(d->v[j].raw,&x))continue;
+  if(rules.n==UDC_CAP)return true;
+  x.unit=j;rules.rule[rules.n++]=x;
+ }
+ if(!rules.n)return true;
+ if(contradicted(d,d->v[at].content)){
+  /* A syntactic conditional and positive/negative premise conflict are
+   * only relevant to this request if the anchor is a real rule operand. */
+  for(size_t j=0;j<rules.n;j++)if(ud_exact(rules.rule[j].premise,d->v[at].content)){r->conflict=true;break;}
+  return true;
+ }
+ UdSupport p={.unit={at},.n=1};
+ return solve(d,&rules,&p,d->v[at].content,terminal,r);
+}

@@ -1,5 +1,13 @@
 # MINIDORA — new C BETA
 
+## Universal semantic capability expansion — 2027-01-01 JST
+
+日本語正準意味を基底として、通常の読解・推論・生成に57 C実装モジュールを追加。
+直近の公式スコア横ばいを受け、日本語固有の知識追加ではなく、言語を問わず意味関係・演算・文書制約を起動する入口を構築した。
+[設計・適用域・測定記録 / design, coverage and measurement record](UNIVERSAL_CAPABILITIES.md).
+既存HDS、凍結系統、評価データ・採点器は保持。公式再測定の結果はまだない。BETA_COMPLETE=false。
+
+
 
 ## 日本語基底能力の第3段増設
 

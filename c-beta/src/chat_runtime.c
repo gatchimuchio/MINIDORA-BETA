@@ -8,6 +8,10 @@
 #include "chat_ja_story.h"
 #include "chat_ja_table.h"
 #include "chat_ja_grammar.h"
+#include "chat_u_quant.h"
+#include "chat_u_event.h"
+#include "chat_u_discourse.h"
+#include "chat_u_gen.h"
 bool reading_ja_morphx_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
 bool reading_ja_morphx_scope(const Knowledge*,const char*);
 #include "chat_ja_graph.h"
@@ -179,20 +183,39 @@ static bool fetch_search(MdChat *c,const char *query,bool prefer_general,SearchR
 /* Missing public factual coordinates are enriched independently. An excerpt
  * is a separate decision coordinate, never an invented answer to the query.
  * Local evidence and retrieved claims are not silently conflated. */
+/* Registered knowledge must not disable WebRun for externally
+   changeable public coordinates. This is a relation policy, not a
+   special case for an entity or a verification fixture. */
+static bool online_relation(const char *r){
+    const char*const keys[]={"首都","首都・英語表現","人口","通貨","政府首脳","国家元首","大統領","首相","行政区分","現職","価格","公定金利"};
+    for(size_t i=0;i<sizeof keys/sizeof *keys;i++)if(chat_equal(r,keys[i]))return true;
+    return false;
+}
+static bool online_registry(const Evidence*e){
+    /* Previously established edited local coordinates retain the
+       offline/connected lookup contract. Broad imported/expanded
+       registry observations are not an independent online verification. */
+    if(!e->n)return false;
+    for(size_t j=0;j<e->n;j++)if(!chat_equal(e->e[j].origin,"内蔵一般知識（編集版）"))return true;
+    return false;
+}
 static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf *supp,size_t *actions,bool *fresh_unresolved){
     if(!c->web_enabled||!public_question(input)||sessionfact_private(&c->knowledge,&c->meaning,input,false))return true;
     bool fresh=current_request(input);
     for(size_t i=0;i<w->n;i++){
-        if(private_coordinate(c,w->subjects[i],w->relations[i])||(!fresh&&w->evidence[i].n))continue;
+        bool verify=web_available()&&online_relation(w->relations[i])&&online_registry(&w->evidence[i])&&independent_question(input);
+        if(private_coordinate(c,w->subjects[i],w->relations[i])||(!fresh&&!verify&&w->evidence[i].n))continue;
         if(fresh){evidence_free(&w->evidence[i]);*fresh_unresolved=true;}
         if(c->web_searches>=4)continue; /* bounded network operations per turn */
+        Evidence retained={0};
+        if(verify&&!fresh){retained=w->evidence[i];w->evidence[i]=(Evidence){0};}
         const char *subject=kb_label(&c->knowledge,"entity",w->subjects[i],en);
         const char *relation=kb_label(&c->knowledge,"relation",w->relations[i],en);
         ChatBuf q={0};cb_add(&q,subject);
         if(!chat_equal(w->relations[i],"定義"))cb_fmt(&q," %s",relation);
         if(fresh)cb_add(&q,en?" latest":" 最新");
-        char *query=cb_take(&q);if(!query)return false;
-        if(strlen(query)>CHAT_QUERY_MAX){free(query);continue;}
+        char *query=cb_take(&q);if(!query){evidence_free(&retained);return false;}
+        if(strlen(query)>CHAT_QUERY_MAX){free(query);if(retained.n){w->evidence[i]=retained;}continue;}
         size_t general_before=c->web_general,failures_before=c->web_failures;
         SearchResults hits={0};bool fetched=fetch_search(c,query,fresh,&hits),ok=true;
         if(!fetched)cb_fmt(supp,"\n%s %s\n",tr(en,"ネット検索失敗:","Network search failed:"),hits.error);
@@ -229,6 +252,12 @@ static bool retrieve_missing(MdChat *c,Work *w,const char *input,bool en,ChatBuf
             }
         }
         if(fetched&&c->web_failures>failures_before)cb_add(supp,tr(en,"\n一部の検索先は利用できませんでした。取得できた資料のみを使用しています。\n","\nA search provider was unavailable; only retrieved sources are used.\n"));
+        if(ok&&!w->evidence[i].n&&retained.n){
+            w->evidence[i]=retained;retained=(Evidence){0};
+            cb_add(supp,tr(en,"\n取得資料での直接確認に至らず、登録知識に基づく回答です。最新の事実としては未確認です。\n",
+                            "\nThe online sources did not directly establish the relation. The answer uses registered knowledge; its current validity is unverified.\n"));
+        }
+        evidence_free(&retained);
         free(query);search_results_free(&hits);if(!ok||supp->failed)return false;
     }
     return true;
@@ -1715,6 +1744,38 @@ bool reading_exp5_role_correction(const Knowledge*,const char*,const ReadIndex*,
 bool reading_exp6_wh_conjunction(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
 bool reading_exp6_conj_correction(const Knowledge*,const char*,const ReadIndex*,const char*,const Evidence*,Evidence*);
 bool reading_exp4_ctx_scope(const Knowledge*,const char*,const ReadIndex*,const char*);
+/* New providers observe the same source and Japanese-canonical request
+   coordinate. They do not vote, rank confidence, or decide. A complete
+   independently verified matching value is eligible for the existing HDS. */
+static bool universal_read_candidate(const Knowledge*k,const char*body,const ReadIndex*index,const char*q,Evidence*out,bool*polar,bool*conflict){
+    typedef bool (*Provider)(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
+    const Provider providers[]={reading_u_quant_status,reading_u_discourse_status,reading_u_event_status};
+    *conflict=false;*polar=false;
+    if(index->hard_limited)return true;
+    for(size_t j=0;j<sizeof providers/sizeof *providers;j++){
+        Evidence candidate={0};bool p=false,recognized=false,c=false;
+        bool ok=providers[j](k,body,index,q,&candidate,&p,&recognized,&c);
+        if(!ok){evidence_free(&candidate);return false;}
+        if(c){*conflict=true;evidence_free(&candidate);break;}
+        if(recognized&&candidate.n==1&&hm_source_valid(body,candidate.e[0].document)){
+            if(out->n&&(p!=*polar||(p?chat_equal(out->e[0].value,"一致")!=chat_equal(candidate.e[0].value,"一致"):!chat_equal(out->e[0].value,candidate.e[0].value))))*conflict=true;
+            else if(!out->n){*out=candidate;candidate=(Evidence){0};*polar=p;}
+        }
+        evidence_free(&candidate);
+        if(*conflict)break;
+    }
+    if(*conflict)evidence_free(out);
+    return true;
+}
+static bool universal_discourse_complete(const Evidence*e,const char*body){
+    if(e->n!=1||!hm_source_valid(body,e->e[0].document))return false;
+    const char*origin=e->e[0].origin;
+    return origin&&(strstr(origin,"連鎖")||strstr(origin,"明示順序"));
+}
+static bool universal_quant_compound(const char*q){
+    UqQuery query={0};
+    return uq_parse(q,&query)&&query.op!=UQ_VALUE;
+}
 static bool scoped_read_answer(MdChat *c,const char *input,const char *question,ReferenceDoc *doc,ReadIndex *index,EventGraph *events,MdChatReply *reply,bool record,const char *legacy_rejected){
     Work w={0};MdDecisionResult d={0};SemPlan sp={0};EventPlan ep={0};bool use_event=false,polar=false,typed_read=false,en=chat_is_english(question),context_used=false;
     DocCursor cursor={0};char *cursor_value=NULL,*coordinate_label=NULL;bool cursor_polar=false,committed_cursor=false,recorded=false,unbound_projection=false,recover_context=false,recover_reference=false,identity_stop=false;
@@ -1820,6 +1881,16 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
             if(ok&&(e->n||conflict)){typed_read=e->n>0;unbound_projection=true;rd.conflict=conflict;q=question;goto reading_adopt;}
         }
     }
+    /* A complete explicit set/number operation must not collapse into
+       a literal quantity or an unrelated participant. */
+    if(ok&&universal_quant_compound(question)&&!index->hard_limited){
+        bool recognized=false,conflict=false;
+        ok=reading_u_quant_status(&c->knowledge,doc->text,index,question,e,&polar,&recognized,&conflict);
+        if(ok&&(recognized||conflict)){
+            typed_read=e->n>0;unbound_projection=true;rd.conflict=conflict;
+            rd.blocked=!e->n;ja_rebind=e->n==1;q=question;goto reading_adopt;
+        }
+    }
     /* Common observation and role operation precede the compatibility
        extractors; preserve canonical legacy cursor proofs where established. */
     if(ok)ok=hm_reading_query(&c->knowledge,doc->text,index,events,question,&shared,&shared_polar,&shared_conflict);
@@ -1846,6 +1917,15 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
        hm_source_valid(doc->text,shared.e[0].document)){
         *e=shared;shared=(Evidence){0};polar=shared_polar;typed_read=true;
         unbound_projection=true;q=question;goto reading_adopt;
+    }
+    if(ok&&!index->hard_limited&&!shared_conflict&&!legacy_rejected){
+        Evidence discourse={0};bool recognized=false,contrary=false,p=false;
+        ok=reading_u_discourse_status(&c->knowledge,doc->text,index,question,&discourse,&p,&recognized,&contrary);
+        if(ok&&recognized&&!contrary&&universal_discourse_complete(&discourse,doc->text)){
+            *e=discourse;discourse=(Evidence){0};polar=p;typed_read=true;
+            unbound_projection=true;ja_rebind=true;q=question;goto reading_adopt;
+        }
+        evidence_free(&discourse);
     }
     if(ok&&strlen(q)<=CHAT_TEXT_MAX){
         DocAnswer context={0};ok=doc_graph_context_query(index->graph,question,e,&context);
@@ -2230,6 +2310,18 @@ reading_decide:
         }
         evidence_free(&corrected);
     }
+    /* New independent semantic projections supplement unestablished
+       coordinates, not accepted values. Identity ambiguity, explicit
+       source-region restrictions and contradictions remain binding. */
+    if(ok&&!e->n&&!rd.conflict&&!shared_conflict&&!identity_stop&&!index->hard_limited&&!reading_next_discourse_scope(question)&&!legacy_rejected){
+        bool projected=false,conflict=false;
+        ok=universal_read_candidate(&c->knowledge,doc->text,index,question,e,&projected,&conflict);
+        if(ok&&(e->n||conflict)){
+            polar=projected;typed_read=e->n>0;use_event=false;unbound_projection=true;
+            rd.blocked=!e->n;rd.conflict=conflict;ja_rebind=e->n==1;q=question;
+            free(rd.focus);rd.focus=NULL;free(cursor_value);cursor_value=NULL;cursor=(DocCursor){0};
+        }
+    }
 reading_adopt:
     /* Correct a proved reference placeholder or a non-composed quantity
        independently, without assigning a new decision authority. */
@@ -2330,6 +2422,25 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
     if(ok&&legacy_owned)ok=reading_legacy_preview(c,input,body,question,fresh,&legacy_reply,&legacy_result);
     else if(!legacy_owned)c->legacy_reading_active=false;
     bool use_legacy=false;if(ok)ok=reading_legacy_priority(c,doc,index,question,&legacy_reply,&use_legacy);
+    if(ok&&use_legacy&&!index->hard_limited&&universal_quant_compound(question)){
+        Evidence candidate={0};bool p=false,r=false,conflict=false;
+        ok=reading_u_quant_status(&c->knowledge,doc->text,index,question,&candidate,&p,&r,&conflict);
+        if(conflict||(r&&!candidate.n))use_legacy=false;
+        else if(r&&candidate.n==1){
+            const char*v=p?(chat_equal(candidate.e[0].value,"一致")?tr(chat_is_english(question),"はい","Yes"):tr(chat_is_english(question),"いいえ","No")):candidate.e[0].value;
+            if(!chat_equal(v,legacy_reply.text))use_legacy=false;
+        }
+        evidence_free(&candidate);
+    }
+    if(ok&&use_legacy&&!index->hard_limited){
+        Evidence candidate={0};bool p=false,r=false,conflict=false;
+        ok=reading_u_discourse_status(&c->knowledge,doc->text,index,question,&candidate,&p,&r,&conflict);
+        if(ok&&r&&!conflict&&universal_discourse_complete(&candidate,doc->text)){
+            const char*v=p?(chat_equal(candidate.e[0].value,"一致")?tr(chat_is_english(question),"はい","Yes"):tr(chat_is_english(question),"いいえ","No")):candidate.e[0].value;
+            if(!chat_equal(v,legacy_reply.text))use_legacy=false;
+        }
+        evidence_free(&candidate);
+    }
     bool ja_legacy_conflict=false;
     if(ok&&use_legacy&&!chat_is_english(question)&&!index->hard_limited&&reading_ja_coordinates_scope(&c->knowledge,question)){
         Evidence candidate={0};bool p=false,recognized=false;
@@ -3137,6 +3248,22 @@ static bool ja_grammar_turn(MdChat*c,const char*input,MdChatReply*reply,bool*han
     if(!ok)md_chat_reply_free(reply);
     return ok;
 }
+static bool universal_generation_turn(MdChat*c,const char*original,const OutContract*format,MdChatReply*reply,bool*handled){
+    *handled=false;UgAnswer a={0};
+    bool ok=ug_construct(&c->knowledge,original,c->last_resolved?c->last_answer:NULL,format,&a);
+    if(ok&&a.recognized&&a.complete&&a.text&&a.proof){
+        Work w={0};MdDecisionResult d={0};char ticket[65]={0};
+        Evidence*e=coordinate(&w,"利用者要求","意味構造と出力制約の構成");
+        ok=e&&document_evidence(e,original,a.proof,a.text,ticket)&&decide(c,&w,&d);
+        if(ok&&document_selected(&d,ticket)){
+            *handled=true;reply->resolved=true;reply->decision_actions=d.actions;
+            reply->text=a.text;a.text=NULL;c->document_candidate=true;c->pending_form_document=true;
+            c->reading_active=c->legacy_reading_active=false;history_add(c,original,reply->text);
+        }
+        work_free(&w);md_decision_result_free(&d);
+    }
+    ug_answer_free(&a);return ok;
+}
 static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original,const OutContract *format,MdChatReply *reply,bool *validated){
     *validated=false;
     bool ja_generated=false;if(!ja_generated_turn(c,original,reply,&ja_generated))return false;if(ja_generated)return true;
@@ -3144,6 +3271,8 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     bool ja_transformed=false;if(!ja_transform_turn(c,original,reply,&ja_transformed))return false;if(ja_transformed)return true;
     bool ja_calculated=false;if(!ja_formula_turn(c,input,reply,&ja_calculated))return false;if(ja_calculated)return true;
     if(format->owner){
+        bool universal=false;if(!universal_generation_turn(c,original,format,reply,&universal))return false;
+        if(universal){*validated=true;return true;}
         c->reading_active=c->legacy_reading_active=false;
         if(format->owner==1){c->conversation_used=true;c->events.used=true;}
         bool authored=false,ok=writer_format_turn(c,original,format,reply,&authored);
@@ -3184,6 +3313,8 @@ static bool chat_turn_unit_impl(MdChat *c,const char *input,const char *original
     sem_plan_free(&exact);
 
     bool named=false;if(!named_draft_turn(c,input,reply,&named))return false;if(named){c->reading_active=c->legacy_reading_active=false;return true;}
+    bool universal=false;if(!universal_generation_turn(c,original,format,reply,&universal))return false;
+    if(universal){*validated=true;return true;}
     bool composed=false;if(!content_turn(c,input,format,reply,&composed))return false;if(composed){c->reading_active=c->legacy_reading_active=false;*validated=format->handled;return true;}
     bool sections=false;if(!section_turn(c,input,reply,&sections))return false;if(sections){c->reading_active=c->legacy_reading_active=false;return true;}
     bool authored=false;bool author_ok=author_turn(c,original,format,reply,&authored);

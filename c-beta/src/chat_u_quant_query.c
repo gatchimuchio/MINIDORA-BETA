@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_u_quant.h"
+#include "chat_ja_quant.h"
+
+static bool aux(const char*s,const char**tense){
+ if(NRX_IS(s,"did","was","were")){*tense="過去";return true;}
+ if(NRX_IS(s,"do","does","is","are","am")){*tense="現在";return true;}
+ return false;
+}
+static bool actors(const NrxTokens*t,size_t a,size_t z,UqQuery*q){
+ if(a>=z)return false;
+ while(a<z){
+    size_t i=a+1;
+    while(i<z&&!nrx_eq(t,i,"and")&&!nrx_gap(t,i,","))i++;
+    if(q->n==8||!uq_name(t,a,i,q->actor[q->n]))return false;
+    for(size_t j=0;j<q->n;j++)if(chat_equal(q->actor[j],q->actor[q->n]))return false;
+    q->n++;a=i<z&&nrx_eq(t,i,"and")?i+1:i;
+ }
+ return true;
+}
+static bool count_question(const NrxTokens*t,UqQuery*q){
+ if(t->n<5||!nrx_eq(t,0,"how")||!nrx_eq(t,1,"many"))return false;
+ size_t a=2;bool sum=false;
+ if(nrx_eq(t,a,"total")){sum=true;a++;}
+ size_t v=a+1;
+ while(v<t->n&&!nrx_do(t->w[v].k))v++;
+ if(v>=t->n||!aux(t->w[v].k,&q->tense)||!uq_item(t,a,v,q->item))return false;
+ size_t z=t->n;
+ if(z>v+3&&NRX_IS(t->w[z-1].k,"altogether","combined","together")){sum=true;z--;}
+ if(z>v+4&&nrx_eq(t,z-2,"in")&&nrx_eq(t,z-1,"total")){sum=true;z-=2;}
+ if(z<=v+2)return false;
+ q->relation=uq_verb(t->w[z-1].k,NULL);
+ if(!q->relation||!actors(t,v+1,z-1,q))return false;
+ if(!q->relation->count){
+    q->unit=uq_unit(q->item);
+    if(!q->unit||strcmp(q->unit->dimension,q->relation->dimension))return false;
+    q->item[0]=0;
+ }
+ if(q->n>1&&!sum)return false;
+ q->op=sum?UQ_SUM:UQ_VALUE;return true;
+}
+static bool count_rank(const NrxTokens*t,UqQuery*q){
+ if(t->n<3)return false;
+ size_t verb=1;
+ if(nrx_eq(t,0,"which")){
+    while(verb<t->n&&!uq_verb(t->w[verb].k,NULL))verb++;
+    if(verb<=1||verb>=t->n||!uq_item(t,1,verb,q->class_name))return false;
+ }else if(nrx_eq(t,0,"who"))q->person_request=true;
+ else return false;
+ const char*tense=NULL;
+ q->relation=uq_verb(t->w[verb].k,&tense);
+ if(!q->relation)return false;
+ q->tense=!strcmp(tense,"基本")?"現在":tense;
+ size_t a=verb+1;if(nrx_eq(t,a,"the"))a++;
+ if(a>=t->n)return false;
+ if(NRX_IS(t->w[a].k,"most","fewest","least")){
+    q->op=nrx_eq(t,a,"most")?UQ_MAX_ACTOR:UQ_MIN_ACTOR;
+    if(!q->relation->count&&a+1==t->n)return true;
+    if(!uq_item(t,a+1,t->n,q->item))return false;
+    if(!q->relation->count){
+       q->unit=uq_unit(q->item);
+       if(!q->unit||strcmp(q->unit->dimension,q->relation->dimension))return false;
+       q->item[0]=0;
+    }
+    return true;
+ }
+ if(!q->relation->count)return false;
+ if(NRX_IS(t->w[a].k,"more","fewer")&&nrx_eq(t,a+1,"than")){
+    q->op=nrx_eq(t,a,"more")?UQ_ABOVE:UQ_BELOW;a+=2;
+ }else if(nrx_eq(t,a,"at")&&a+2<t->n&&NRX_IS(t->w[a+1].k,"least","most")){
+    q->op=nrx_eq(t,a+1,"least")?UQ_ATLEAST:UQ_ATMOST;a+=2;
+ }else if(nrx_eq(t,a,"exactly")){q->op=UQ_EQUAL;a++;}
+ else return false;
+ size_t end=0;
+ return uq_number(t,a,t->n,&q->threshold,&end)&&uq_item(t,end,t->n,q->item);
+}
+static bool scalar(const NrxTokens*t,UqQuery*q){
+ if(t->n<3)return false;
+ size_t a=0;
+ if(nrx_eq(t,0,"how")){
+    if(nrx_eq(t,1,"much")&&t->n>=7){
+       UqOp cmp=UQ_NONE;
+       if(!uq_alias_property(t->w[2].k,&q->relation,&cmp)||(cmp!=UQ_GREATER&&cmp!=UQ_LESS)||!aux(t->w[3].k,&q->tense))return false;
+       size_t i=5;while(i<t->n&&!nrx_eq(t,i,"than"))i++;
+       if(i+1>=t->n||!uq_name(t,4,i,q->actor[0])||!uq_name(t,i+1,t->n,q->actor[1]))return false;
+       q->op=UQ_DIFFERENCE;q->direction=cmp==UQ_GREATER?1:-1;q->n=2;return true;
+    }
+    q->relation=uq_attribute(t->w[1].k);
+    if(!q->relation)return false;
+    if(aux(t->w[2].k,&q->tense)){
+       size_t z=t->n;
+       if(nrx_do(t->w[2].k)){
+          if(z<=4)return false;
+          const UqRelation*r=uq_verb(t->w[z-1].k,NULL);
+          if(r!=q->relation)return false;
+          z--;
+       }
+       if(!actors(t,3,z,q)||q->n!=1)return false;
+       q->op=UQ_VALUE;return true;
+    }
+    return false;
+ }
+ if(nrx_eq(t,0,"which")&&nrx_eq(t,1,"of")){
+    size_t i=3;
+    while(i<t->n&&!aux(t->w[i].k,&q->tense))i++;
+    if(i>=t->n||!actors(t,2,i,q)||q->n<2)return false;
+    size_t rank=i+1;if(nrx_eq(t,rank,"the"))rank++;
+    if(rank+1!=t->n||!uq_alias_property(t->w[rank].k,&q->relation,&q->op))return false;
+    if(q->op==UQ_GREATER)q->op=UQ_MAX_ACTOR;
+    if(q->op==UQ_LESS)q->op=UQ_MIN_ACTOR;
+    return q->op==UQ_MAX_ACTOR||q->op==UQ_MIN_ACTOR;
+ }
+ if(nrx_eq(t,0,"who")||nrx_eq(t,0,"which")){
+    q->person_request=nrx_eq(t,0,"who");a=1;
+    if(a+1>=t->n||!aux(t->w[a].k,&q->tense))return false;
+    a++;if(nrx_eq(t,a,"the"))a++;
+    if(a+1==t->n&&uq_alias_property(t->w[a].k,&q->relation,&q->op))return q->op==UQ_MAX_ACTOR||q->op==UQ_MIN_ACTOR;
+    if(a+2==t->n&&nrx_eq(t,a,"most")&&nrx_eq(t,a+1,"expensive")){
+       q->relation=uq_relation("価格");q->op=UQ_MAX_ACTOR;return true;
+    }
+    return false;
+ }
+ if(aux(t->w[0].k,&q->tense)){
+    for(size_t i=2;i+2<t->n;i++){
+       UqOp op;const UqRelation*r=NULL;
+       if(nrx_eq(t,i+1,"than")&&uq_alias_property(t->w[i].k,&r,&op)&&
+          (op==UQ_GREATER||op==UQ_LESS)&&uq_name(t,1,i,q->actor[0])&&uq_name(t,i+2,t->n,q->actor[1])){
+           q->relation=r;q->op=op;q->n=2;q->polar=true;return true;
+       }
+    }
+    return false;
+ }
+ return false;
+}
+static bool threshold_count(const NrxTokens*t,UqQuery*q){
+ if(t->n<10||!nrx_eq(t,0,"how")||!nrx_eq(t,1,"many")||!nrx_eq(t,2,"of"))return false;
+ size_t v=4;const char*tense=NULL;
+ while(v<t->n&&!(q->relation=uq_verb(t->w[v].k,&tense)))v++;
+ if(v>=t->n||!q->relation->count||!actors(t,3,v,q)||q->n<2)return false;
+ q->tense=!strcmp(tense,"基本")?"現在":tense;
+ size_t a=v+1;
+ if(nrx_eq(t,a,"more")&&nrx_eq(t,a+1,"than")){q->op=UQ_COUNT_ABOVE;a+=2;}
+ else if(nrx_eq(t,a,"fewer")&&nrx_eq(t,a+1,"than")){q->op=UQ_COUNT_BELOW;a+=2;}
+ else if(nrx_eq(t,a,"exactly")){q->op=UQ_COUNT_EQUAL;a++;}
+ else return false;
+ size_t end=0;return uq_number(t,a,t->n,&q->threshold,&end)&&uq_item(t,end,t->n,q->item);
+}
+static bool statistic(const NrxTokens*t,UqQuery*q){
+ if(t->n<5||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
+ size_t a=2;if(nrx_eq(t,a,"the"))a++;
+ if(a>=t->n)return false;
+ static const struct{const char*word;UqOp op;} ops[]={
+ {"average",UQ_AVERAGE},{"mean",UQ_AVERAGE},{"total",UQ_SUM},{"combined",UQ_SUM},
+ {"maximum",UQ_MAX_VALUE},{"minimum",UQ_MIN_VALUE},{"highest",UQ_MAX_VALUE},{"lowest",UQ_MIN_VALUE},
+ {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO}
+ };
+ q->op=UQ_VALUE;
+ for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(a>=t->n)return false;
+ if(nrx_eq(t,a,"in")&&q->op==UQ_DIFFERENCE)a++;
+ if(a>=t->n)return false;
+ q->relation=uq_attribute(t->w[a].k);if(!q->relation)return false;
+ a++;
+ if(a==t->n)return q->op!=UQ_VALUE&&q->op!=UQ_DIFFERENCE&&q->op!=UQ_RATIO;
+ if(nrx_eq(t,a,"of")||nrx_eq(t,a,"between")){
+    if(!actors(t,a+1,t->n,q))return false;
+    if(q->op==UQ_VALUE)return q->n==1;
+    if(q->op==UQ_DIFFERENCE||q->op==UQ_RATIO)return q->n==2;
+    return q->n>=2;
+ }
+ return false;
+}
+bool uq_query_en(const char*s,UqQuery*out){
+ NrxTokens t=nrx_tokenize(s,s+strlen(s));
+ if(t.overflow||t.n<3||uq_risky(&t))return false;
+ typedef bool(*Parse)(const NrxTokens*,UqQuery*);
+ const Parse parsers[]={count_question,count_rank,scalar,statistic,threshold_count};
+ for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
+    UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
+ }
+ return false;
+}
+bool uq_query_ja(const char*s,UqQuery*out){
+ JqSpan q=jq_question(s),actor={0},rest={0},attr={0};
+ UqQuery r={0};r.japanese=true;r.tense="未特定";
+ if(jq_risky(q))return false;
+ if(jq_cut_suffix(&q,"ですか")||jq_cut_suffix(&q,"でしょうか")){}
+ else (void)jq_cut_suffix(&q,"か");
+ if(jq_split(q,"の",&actor,&rest)&&jq_split(rest,"は",&attr,&rest)){
+    char key[UQ_NAME];
+    if(!jq_coord(actor)||!jq_copy(actor,r.actor[0],UQ_NAME)||!jq_copy(attr,key,sizeof key))return false;
+    r.relation=uq_attribute(key);
+    if(r.relation&&(jq_is(rest,"いくつ")||jq_is(rest,"何歳")||jq_is(rest,"何点")||jq_is(rest,"何人")||jq_is(rest,"いくら")||jq_is(rest,"どれくらい"))){
+       r.n=1;r.op=UQ_VALUE;*out=r;return true;
+    }
+ }
+ /* 明示対象の集合を一つの属性に射影。 */
+ static const struct{const char*s;UqOp op;} calc[]={
+   {"平均",UQ_AVERAGE},{"合計",UQ_SUM},{"最大値",UQ_MAX_VALUE},{"最小値",UQ_MIN_VALUE},{"差",UQ_DIFFERENCE},{"範囲",UQ_RANGE}
+ };
+ JqSpan first={0},second={0};
+ const char*boundary=jq_find(q,"の");
+ if(boundary){
+   actor=jq_trim((JqSpan){q.a,boundary});rest=jq_trim((JqSpan){boundary+strlen("の"),q.z});
+ }
+ if(boundary&&jq_split(actor,"と",&first,&second)&&jq_split(rest,"の",&attr,&rest)){
+    char key[UQ_NAME];if(!jq_copy(attr,key,sizeof key))return false;
+    r.relation=uq_attribute(key);
+    if(!r.relation||!jq_coord(first)||!jq_coord(second)||!jq_copy(first,r.actor[0],UQ_NAME)||
+       !jq_copy(second,r.actor[1],UQ_NAME)||chat_equal(r.actor[0],r.actor[1]))return false;
+    for(size_t i=0;i<sizeof calc/sizeof *calc;i++)if(jq_is(rest,calc[i].s)){
+       r.n=2;r.op=calc[i].op;*out=r;return true;
+    }
+ }
+ return false;
+}
+bool uq_parse(const char*q,UqQuery*out){
+ memset(out,0,sizeof *out);if(!q||strlen(q)>CHAT_QUERY_MAX)return false;
+ return uq_query_en(q,out)||uq_query_ja(q,out);
+}

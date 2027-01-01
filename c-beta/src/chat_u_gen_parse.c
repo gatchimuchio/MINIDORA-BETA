@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_u_gen_private.h"
+/* An operation is recognized only when the entire command, apart from
+ * explicit operands, denotes a member of this grammar. Quoted source
+ * material is never searched for an instruction. */
+typedef struct {UgOperation op;UgUnit unit;UgLocale l;bool descending;const char *aliases;} Command;
+static const Command commands[]={
+ {UG_SORT,UG_UNIT_LIST,UG_EN,false,"sort|sort alphabetically|sort the list|sort the list alphabetically|alphabetize|alphabetize the following|sort these items alphabetically|arrange alphabetically"},
+ {UG_SORT,UG_UNIT_LIST,UG_EN,true,"sort in reverse alphabetical order|sort alphabetically descending|sort descending|sort the list in descending order"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_EN,false,"reverse|reverse the list|reverse the order|reverse the items|reverse these items|reverse the order of the following items"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_EN,false,"deduplicate|remove duplicates|remove duplicates from the list|remove duplicate items|list each item once"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_EN,false,"sort by length|sort by increasing length|sort the items by length|sort from shortest to longest"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_EN,true,"sort by decreasing length|sort from longest to shortest"},
+ {UG_COUNT,UG_UNIT_LIST,UG_EN,false,"count items|count the items|count the elements|how many items are there"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_EN,false,"number the items|number the list|make a numbered list|convert to a numbered list"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_EN,false,"make a bulleted list|convert to bullet points|make bullet points|put these items into bullet points"},
+ {UG_CSV,UG_UNIT_LIST,UG_EN,false,"convert to csv|convert the list to csv|make a comma-separated list|write as a comma separated list"},
+ {UG_JSON,UG_UNIT_LIST,UG_EN,false,"convert to a json array|convert the list to a json array|format as a json array|make a json array"},
+ {UG_MARKDOWN,UG_UNIT_LINE,UG_EN,false,"convert csv to a markdown table|convert tsv to a markdown table|make a markdown table from csv|convert to a markdown table"},
+ {UG_UPPER,UG_UNIT_LIST,UG_EN,false,"uppercase|make uppercase|convert to uppercase|write in uppercase|convert the following to uppercase|capitalize all letters"},
+ {UG_LOWER,UG_UNIT_LIST,UG_EN,false,"lowercase|make lowercase|convert to lowercase|write in lowercase|convert the following to lowercase"},
+ {UG_TRIM,UG_UNIT_LIST,UG_EN,false,"trim whitespace|normalize whitespace|collapse whitespace"},
+ {UG_REVERSE,UG_UNIT_WORD,UG_EN,false,"reverse the words|reverse word order|reverse the order of words"},
+ {UG_REVERSE,UG_UNIT_SENTENCE,UG_EN,false,"reverse the sentences|reverse sentence order|reverse the order of sentences"},
+ {UG_REVERSE,UG_UNIT_LINE,UG_EN,false,"reverse the lines|reverse line order|reverse the order of lines"},
+ {UG_REVERSE,UG_UNIT_PARAGRAPH,UG_EN,false,"reverse the paragraphs|reverse paragraph order"},
+ {UG_COUNT,UG_UNIT_WORD,UG_EN,false,"count words|count the words|count the words in this text"},
+ {UG_COUNT,UG_UNIT_SENTENCE,UG_EN,false,"count sentences|count the sentences|count the sentences in this text"},
+ {UG_COUNT,UG_UNIT_LINE,UG_EN,false,"count lines|count the lines"},
+ {UG_COUNT,UG_UNIT_PARAGRAPH,UG_EN,false,"count paragraphs|count the paragraphs"},
+ {UG_UNIQUE,UG_UNIT_LINE,UG_EN,false,"remove duplicate lines|deduplicate lines"},
+ {UG_UNIQUE,UG_UNIT_WORD,UG_EN,false,"remove duplicate words|deduplicate words"},
+ {UG_ACROSTIC,UG_UNIT_LINE,UG_EN,false,"take the first letter of each line|extract the first letter of every line|read the initials of the lines"},
+ {UG_ACROSTIC,UG_UNIT_WORD,UG_EN,false,"take the first letter of each word|extract the initials|extract the first letter of each word"},
+ {UG_INTERLEAVE,UG_UNIT_LIST,UG_EN,false,"interleave the two lists|alternate the two lists"},
+ {UG_SORT,UG_UNIT_LIST,UG_FR,false,"trier|triez|triez par ordre alphabétique|classez par ordre alphabétique|trier les éléments"},
+ {UG_SORT,UG_UNIT_LIST,UG_FR,true,"triez par ordre alphabétique inverse|trier par ordre décroissant"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_FR,false,"inversez la liste|inverser la liste|inversez l'ordre|inversez les éléments"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_FR,false,"supprimez les doublons|supprimer les doublons|éliminez les doublons"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_FR,false,"triez par longueur|trier par longueur"},
+ {UG_COUNT,UG_UNIT_LIST,UG_FR,false,"comptez les éléments|compter les éléments"},
+ {UG_COUNT,UG_UNIT_WORD,UG_FR,false,"comptez les mots|compter les mots"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_FR,false,"numérotez les éléments|numéroter la liste"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_FR,false,"faites une liste à puces|convertissez en liste à puces"},
+ {UG_UPPER,UG_UNIT_LIST,UG_FR,false,"mettez en majuscules|convertissez en majuscules"},
+ {UG_LOWER,UG_UNIT_LIST,UG_FR,false,"mettez en minuscules|convertissez en minuscules"},
+ {UG_JSON,UG_UNIT_LIST,UG_FR,false,"convertissez en tableau json|convertir en tableau json"},
+ {UG_SORT,UG_UNIT_LIST,UG_ES,false,"ordena alfabéticamente|ordenar alfabéticamente|ordene alfabéticamente"},
+ {UG_SORT,UG_UNIT_LIST,UG_ES,true,"ordena en orden alfabético inverso|ordene en orden descendente"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_ES,false,"invierte la lista|invertir la lista|invierte el orden"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_ES,false,"elimina duplicados|eliminar duplicados|elimina los duplicados"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_ES,false,"ordena por longitud|ordenar por longitud"},
+ {UG_COUNT,UG_UNIT_LIST,UG_ES,false,"cuenta los elementos|contar los elementos"},
+ {UG_COUNT,UG_UNIT_WORD,UG_ES,false,"cuenta las palabras|contar palabras"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_ES,false,"numera los elementos|numerar la lista"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_ES,false,"haz una lista con viñetas|convierte en una lista con viñetas"},
+ {UG_UPPER,UG_UNIT_LIST,UG_ES,false,"convierte a mayúsculas|convierte en mayúsculas"},
+ {UG_LOWER,UG_UNIT_LIST,UG_ES,false,"convierte a minúsculas|convierte en minúsculas"},
+ {UG_JSON,UG_UNIT_LIST,UG_ES,false,"convierte a un arreglo json|convierte en una matriz json"},
+ {UG_SORT,UG_UNIT_LIST,UG_PT,false,"ordene alfabeticamente|ordenar alfabeticamente|ordene em ordem alfabética"},
+ {UG_SORT,UG_UNIT_LIST,UG_PT,true,"ordene em ordem alfabética inversa|ordene em ordem decrescente"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_PT,false,"inverta a lista|inverter a lista|inverta a ordem"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_PT,false,"remova duplicatas|remover duplicatas|elimine duplicados"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_PT,false,"ordene por comprimento|ordenar por comprimento"},
+ {UG_COUNT,UG_UNIT_LIST,UG_PT,false,"conte os itens|contar itens"},
+ {UG_COUNT,UG_UNIT_WORD,UG_PT,false,"conte as palavras|contar palavras"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_PT,false,"numere os itens|numere a lista"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_PT,false,"faça uma lista com marcadores|converta em lista com marcadores"},
+ {UG_UPPER,UG_UNIT_LIST,UG_PT,false,"converta para maiúsculas|escreva em maiúsculas"},
+ {UG_LOWER,UG_UNIT_LIST,UG_PT,false,"converta para minúsculas|escreva em minúsculas"},
+ {UG_JSON,UG_UNIT_LIST,UG_PT,false,"converta para uma matriz json|converta para um array json"},
+ {UG_SORT,UG_UNIT_LIST,UG_IT,false,"ordina alfabeticamente|ordina in ordine alfabetico"},
+ {UG_SORT,UG_UNIT_LIST,UG_IT,true,"ordina in ordine alfabetico inverso|ordina in ordine decrescente"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_IT,false,"inverti la lista|inverti l'ordine|inverti l'elenco"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_IT,false,"rimuovi i duplicati|elimina i duplicati"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_IT,false,"ordina per lunghezza"},
+ {UG_COUNT,UG_UNIT_LIST,UG_IT,false,"conta gli elementi"},
+ {UG_COUNT,UG_UNIT_WORD,UG_IT,false,"conta le parole"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_IT,false,"numera gli elementi|numera l'elenco"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_IT,false,"crea un elenco puntato|converti in elenco puntato"},
+ {UG_UPPER,UG_UNIT_LIST,UG_IT,false,"converti in maiuscolo|scrivi in maiuscolo"},
+ {UG_LOWER,UG_UNIT_LIST,UG_IT,false,"converti in minuscolo|scrivi in minuscolo"},
+ {UG_JSON,UG_UNIT_LIST,UG_IT,false,"converti in un array json"},
+ {UG_SORT,UG_UNIT_LIST,UG_RU,false,"отсортируй по алфавиту|отсортируйте по алфавиту|расположи по алфавиту"},
+ {UG_SORT,UG_UNIT_LIST,UG_RU,true,"отсортируй в обратном алфавитном порядке"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_RU,false,"обрати порядок|измени порядок на обратный|переверни список"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_RU,false,"удали дубликаты|удалите дубликаты|удали повторы"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_RU,false,"отсортируй по длине"},
+ {UG_COUNT,UG_UNIT_LIST,UG_RU,false,"посчитай элементы|подсчитай элементы"},
+ {UG_COUNT,UG_UNIT_WORD,UG_RU,false,"посчитай слова|подсчитай слова"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_RU,false,"пронумеруй элементы|пронумеруй список"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_RU,false,"сделай маркированный список"},
+ {UG_UPPER,UG_UNIT_LIST,UG_RU,false,"преобразуй в верхний регистр|напиши заглавными буквами"},
+ {UG_LOWER,UG_UNIT_LIST,UG_RU,false,"преобразуй в нижний регистр|напиши строчными буквами"},
+ {UG_JSON,UG_UNIT_LIST,UG_RU,false,"преобразуй в массив json"},
+ {UG_SORT,UG_UNIT_LIST,UG_HI,false,"वर्णानुक्रम में क्रमबद्ध करें|वर्णानुक्रम में लगाएँ"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_HI,false,"सूची उलटें|क्रम उलट दें"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_HI,false,"दोहराव हटाएँ|डुप्लिकेट हटाएँ"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_HI,false,"लंबाई के अनुसार क्रमबद्ध करें"},
+ {UG_COUNT,UG_UNIT_LIST,UG_HI,false,"आइटम गिनें|तत्व गिनें"},
+ {UG_COUNT,UG_UNIT_WORD,UG_HI,false,"शब्द गिनें"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_HI,false,"क्रमांकित सूची बनाएँ"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_HI,false,"बुलेट सूची बनाएँ"},
+ {UG_JSON,UG_UNIT_LIST,UG_HI,false,"json सरणी में बदलें"},
+ {UG_SORT,UG_UNIT_LIST,UG_ZH,false,"按字母顺序排列|按字母顺序排序"},
+ {UG_SORT,UG_UNIT_LIST,UG_ZH,true,"按字母逆序排列|降序排列"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_ZH,false,"反转列表|倒序排列|颠倒顺序"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_ZH,false,"删除重复项|去重"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_ZH,false,"按长度排序"},
+ {UG_COUNT,UG_UNIT_LIST,UG_ZH,false,"计算项目数|数一数项目"},
+ {UG_COUNT,UG_UNIT_LINE,UG_ZH,false,"统计行数"},
+ {UG_COUNT,UG_UNIT_SENTENCE,UG_ZH,false,"统计句子数"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_ZH,false,"给列表编号|生成编号列表"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_ZH,false,"转换为项目符号列表"},
+ {UG_UPPER,UG_UNIT_LIST,UG_ZH,false,"转换为大写|改成大写"},
+ {UG_LOWER,UG_UNIT_LIST,UG_ZH,false,"转换为小写|改成小写"},
+ {UG_JSON,UG_UNIT_LIST,UG_ZH,false,"转换为json数组"},
+ {UG_SORT,UG_UNIT_LIST,UG_JA,false,"昇順に並べ替えて|アルファベット順に並べ替えて|昇順に整列"},
+ {UG_SORT,UG_UNIT_LIST,UG_JA,true,"降順に並べ替えて|降順に整列"},
+ {UG_REVERSE,UG_UNIT_LIST,UG_JA,false,"逆順にして|リストを逆順にして|項目を逆順にして"},
+ {UG_UNIQUE,UG_UNIT_LIST,UG_JA,false,"重複を除去して|重複項目を削除して|重複を削除"},
+ {UG_SORT_LENGTH,UG_UNIT_LIST,UG_JA,false,"長さ順に並べ替えて|長さの短い順に整列"},
+ {UG_COUNT,UG_UNIT_LIST,UG_JA,false,"項目数を数えて|要素数を数えて"},
+ {UG_COUNT,UG_UNIT_LINE,UG_JA,false,"行数を数えて"},
+ {UG_COUNT,UG_UNIT_SENTENCE,UG_JA,false,"文数を数えて"},
+ {UG_NUMBERED,UG_UNIT_LIST,UG_JA,false,"項目に番号を付けて|番号付きリストにして"},
+ {UG_BULLETS,UG_UNIT_LIST,UG_JA,false,"箇条書きにして"},
+ {UG_UPPER,UG_UNIT_LIST,UG_JA,false,"大文字に変換して|すべて大文字にして"},
+ {UG_LOWER,UG_UNIT_LIST,UG_JA,false,"小文字に変換して|すべて小文字にして"},
+ {UG_JSON,UG_UNIT_LIST,UG_JA,false,"json配列に変換して|JSON配列にして"}
+};
+static bool numeric_command(const char *s,UgTransform *p){
+ const char *q=s;UgOperation op;
+ if(ug_take_alias(&q,"take the first|get the first|select the first|keep the first"))op=UG_FIRST;
+ else if(ug_take_alias(&q,"take the last|get the last|select the last|keep the last"))op=UG_LAST;
+ else if(ug_take_alias(&q,"take item|select item|select element|get item|extract item"))op=UG_INDEX;
+ else if(ug_take_alias(&q,"rotate the list by|rotate by"))op=UG_ROTATE;
+ else return false;
+ size_t n=0,bytes=0;if(!ug_parse_count(q,UG_EN,&n,&bytes)||n==0)return false;
+ q+=bytes;while(isspace((unsigned char)*q))q++;
+ UgUnit unit=UG_UNIT_LIST;
+ if(op==UG_ROTATE){if(*q&&!ug_has_alias(q,"positions|places|items"))return false;}
+ else if(op==UG_INDEX){if(*q)return false;}
+ else if(ug_has_alias(q,"items|elements|entries|item|element|entry")){}
+ else if(ug_has_alias(q,"words|word"))unit=UG_UNIT_WORD;
+ else if(ug_has_alias(q,"sentences|sentence"))unit=UG_UNIT_SENTENCE;
+ else if(ug_has_alias(q,"lines|line"))unit=UG_UNIT_LINE;
+ else if(ug_has_alias(q,"paragraphs|paragraph"))unit=UG_UNIT_PARAGRAPH;
+ else return false;
+ p->op=op;p->unit=unit;p->n=n;return true;
+}
+static bool quoted(const char **s,char **value){
+ const char *p=*s;while(isspace((unsigned char)*p))p++;
+ static const char *const opens[]={"\"","'","“","‘","«","「","『","\x60"};
+ static const char *const closes[]={"\"","'","”","’","»","」","』","\x60"};
+ for(size_t i=0;i<sizeof opens/sizeof *opens;i++){
+  size_t a=strlen(opens[i]),b=strlen(closes[i]);if(strncmp(p,opens[i],a))continue;
+  p+=a;const char *z=strstr(p,closes[i]);if(!z||(size_t)(z-p)>UG_MAX_TERM)return false;
+  *value=chat_slice(p,(size_t)(z-p));if(!*value)return false;
+  *s=z+b;while(isspace((unsigned char)**s))(*s)++;return true;
+ }
+ return false;
+}
+static bool literal_command(const char *s,UgTransform *p){
+ const char *q=s;UgOperation op;
+ if(ug_take_alias(&q,"replace"))op=UG_REPLACE;
+ else if(ug_take_alias(&q,"remove all occurrences of|remove the exact text|remove literal"))op=UG_REMOVE;
+ else if(ug_take_alias(&q,"prefix with|prepend"))op=UG_PREFIX;
+ else if(ug_take_alias(&q,"suffix with|append"))op=UG_SUFFIX;
+ else if(ug_take_alias(&q,"join with|join the items using"))op=UG_JOIN;
+ else if(ug_take_alias(&q,"split on|split by|split using"))op=UG_SPLIT;
+ else if(ug_take_alias(&q,"keep items containing|select items containing|filter items containing"))op=UG_SELECT;
+ else if(ug_take_alias(&q,"exclude items containing|remove items containing"))op=UG_EXCLUDE;
+ else if(ug_take_alias(&q,"remplacez|remplacer")){op=UG_REPLACE;p->locale=UG_FR;}
+ else if(ug_take_alias(&q,"reemplaza|reemplazar")){op=UG_REPLACE;p->locale=UG_ES;}
+ else if(ug_take_alias(&q,"substitua|substituir")){op=UG_REPLACE;p->locale=UG_PT;}
+ else if(ug_take_alias(&q,"sostituisci|sostituire")){op=UG_REPLACE;p->locale=UG_IT;}
+ else if(ug_take_alias(&q,"замени|замените")){op=UG_REPLACE;p->locale=UG_RU;}
+ else return false;
+ char *a=NULL,*b=NULL;
+ bool ok=quoted(&q,&a);
+ if(ok&&op==UG_REPLACE){
+  const char *link[]={"with|by","par","por","por","con","на","से","为","を"};
+  ok=ug_take_alias(&q,link[p->locale])&&quoted(&q,&b);
+ }
+ if(ok&&*q)ok=false;
+ if(ok&&(!a||(!*a&&op!=UG_JOIN&&op!=UG_PREFIX&&op!=UG_SUFFIX)))ok=false;
+ if(!ok){free(a);free(b);return false;}
+ p->op=op;p->term=a;p->second=b;return true;
+}
+bool ug_transform_parse(const char *input,const char *previous,UgTransform *p){
+ memset(p,0,sizeof *p);p->locale=UG_EN;
+ size_t width=0;const char *z=ug_colon(input,&width);char *head=NULL;
+ if(z){char *r=chat_slice(input,(size_t)(z-input));if(!r)return false;head=ug_clean(r);free(r);}
+ else{
+  static const char *const tails[]={" in the previous answer"," of the previous answer"," in your previous response"," of your previous response"," dans la réponse précédente"," de la respuesta anterior"," in der vorherigen Antwort"};
+  size_t n=strlen(input);
+  for(size_t i=0;i<sizeof tails/sizeof *tails;i++)if(ug_ends(input,tails[i])){
+   head=chat_slice(input,n-strlen(tails[i]));p->previous=true;break;
+  }
+ }
+ if(!head)return true;
+ char *clean=chat_trim(head);free(head);if(!clean)return false;
+ const char *s=clean;
+ ug_take_alias(&s,"please|please,|s'il vous plaît|por favor|пожалуйста");
+ for(size_t i=0;i<sizeof commands/sizeof commands[0];i++)if(ug_has_alias(s,commands[i].aliases)){
+  p->op=commands[i].op;p->locale=commands[i].l;p->unit=commands[i].unit;p->descending=commands[i].descending;break;
+ }
+ if(p->op==UG_NONE)numeric_command(s,p);
+ if(p->op==UG_NONE)literal_command(s,p);
+ free(clean);
+ if(p->op==UG_NONE)return true;
+ p->recognized=true;
+ const char *body=z?z+width:previous;
+ if(!body)return true;
+ p->source=ug_operand(body,strlen(body));if(!p->source)return false;
+ p->valid=(*p->source!=0||p->op==UG_COUNT)&&strlen(p->source)<=UG_MAX_OUTPUT&&chat_utf8(p->source);
+ return true;
+}
+void ug_transform_free(UgTransform *p){free(p->source);free(p->term);free(p->second);memset(p,0,sizeof *p);}

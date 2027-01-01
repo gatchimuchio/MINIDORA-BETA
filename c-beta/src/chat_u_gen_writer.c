@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "chat_u_gen_private.h"
+typedef enum {LAY_NUMBER,LAY_BULLET,LAY_LINE,LAY_PARAGRAPH,LAY_RUNNING} Layout;
+static bool decorate(const char *s,size_t i,Layout l,char **out){
+ ChatBuf b={0};bool ok=true;
+ if(l==LAY_NUMBER)ok=cb_fmt(&b,"%zu. ",i+1);
+ else if(l==LAY_BULLET)ok=cb_add(&b,"- ");
+ if(ok)ok=cb_add(&b,s);
+ if(!ok){free(b.s);return false;}*out=cb_take(&b);return *out!=NULL;
+}
+static bool format_valid(const OutContract *c,const char *s,bool *valid){
+ *valid=true;
+ if(!c||!c->handled)return true;
+ char *obs=NULL;bool ok=contract_verify(c,s,valid,&obs);free(obs);return ok;
+}
+static bool case_realize(const OutContract *c,char **s){
+ if(!c||(!c->uppercase&&!c->lowercase))return true;
+ char *x=chat_uc_map(*s,strlen(*s),c->uppercase?UC_TO_UPPER:UC_TO_LOWER);if(!x)return false;
+ free(*s);*s=x;return true;
+}
+static bool count_intersect(const OutRange *r,size_t *lo,size_t *hi){
+ if(!r->active)return true;
+ if(r->min>*lo)*lo=r->min;
+ if(r->max<*hi)*hi=r->max;
+ return *lo<=*hi;
+}
+static bool count_bounds(const UgWriting *p,const OutContract *c,const UgControls *controls,size_t *lo,size_t *hi){
+ size_t max=ug_genre_role_count(p->genre);
+ if(p->genre==UG_FAQ)max=14;
+ if(p->genre==UG_MESSAGE){*lo=*hi=1;return true;}
+ *lo=1;*hi=max;
+ if(p->explicit_count){*lo=p->count;*hi=p->count;}
+ if(*hi>max||!*lo||*lo>*hi)return false;
+ if(c&&c->handled){
+  static const int counts[]={OUT_ITEMS,OUT_BULLETS,OUT_NUMBERED};
+  for(size_t i=0;i<sizeof counts/sizeof counts[0];i++)if(!count_intersect(&c->range[counts[i]],lo,hi))return false;
+  if(controls&&controls->line_each&&!count_intersect(&c->range[OUT_LINES],lo,hi))return false;
+ }
+ return *lo<=*hi;
+}
+static bool prepare_unit(const Knowledge *k,const UgWriting *p,size_t i,bool compact,char **unit,bool *available){
+ *unit=NULL;*available=false;ChatBuf b={0};bool fact=false,domain=false;
+ bool ok=ug_fact_role(k,p,i,&b,&fact);
+ if(ok&&p->genre!=UG_FAQ&&!fact)ok=ug_domain_role(p,i,&b,&domain);
+ if(ok&&p->genre!=UG_FAQ&&!fact&&!domain)ok=ug_genre_role(p,i,&b,compact);
+ if(!ok){free(b.s);return false;}
+ if(p->genre==UG_FAQ&&!fact){free(b.s);return true;}
+ *unit=cb_take(&b);*available=*unit!=NULL;return *available;
+}
+static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl,
+                             size_t n,char *units[24][2],char **text,bool *complete){
+ /* Explicit line ownership cannot be silently regrouped. A per-line
+  * predicate is verified on the final selected serialization. */
+ if(ctl&&ctl->plain&&(l==LAY_NUMBER||l==LAY_BULLET))return true;
+ if(ctl&&ctl->line_each&&(l==LAY_RUNNING||l==LAY_PARAGRAPH))return true;
+ SurfacePlan plan={0};char *decorated[24][2]={{0}};
+ const char *join=l==LAY_RUNNING?" ":l==LAY_PARAGRAPH?"\n\n":"\n";
+ bool ok=true;
+ for(size_t i=0;i<n&&ok;i++){
+  for(size_t a=0;a<2&&ok;a++){
+   if(!units[i][a])continue;
+   ok=decorate(units[i][a],i,l,&decorated[i][a])&&case_realize(c,&decorated[i][a]);
+   if(ok&&(a==0||strcmp(decorated[i][0],decorated[i][a]))){
+    SurfaceUnit *u=&plan.units[i];u->alt[u->count++]=decorated[i][a];u->join=i?join:"";
+   }
+  }
+  plan.n++;
+ }
+ if(ok){
+  if(c&&c->handled&&!(ctl&&(ctl->plain||ctl->line_each))){
+   char *base=NULL,*out=NULL,*obs=NULL;bool pass=false;
+   ok=contract_compose(c,&plan,&base,&out,&pass,&obs);
+   free(base);free(obs);
+   if(ok&&pass){*text=out;out=NULL;*complete=true;}
+   free(out);
+  }else{
+   /* Select one alternative per unit with bounded enumeration; the
+    * original layout is never touched by another representation pass. */
+   size_t attempts=n<12?(size_t)1<<n:4096;
+   for(size_t v=0;ok&&v<attempts&&!*complete;v++){
+    ChatBuf b={0};for(size_t i=0;ok&&i<n;i++){
+     SurfaceUnit *u=&plan.units[i];size_t a=u->count>1?((v>>(i%12))&1u):0;
+     if(i)ok=cb_add(&b,join);
+     if(ok)ok=cb_add(&b,u->alt[a]);
+    }
+    char *out=ok?cb_take(&b):NULL;if(!ok){free(b.s);break;}if(!out){ok=false;break;}
+    bool pass=false;ok=format_valid(c,out,&pass);
+    if(ok&&pass){*text=out;out=NULL;*complete=true;}
+    free(out);
+   }
+  }
+ }
+ for(size_t i=0;i<n;i++)for(size_t a=0;a<2;a++)free(decorated[i][a]);
+ return ok;
+}
+bool ug_writing_generate(const Knowledge *k,const UgWriting *p,const OutContract *format,const UgControls *controls,char **text,bool *complete){
+ *text=NULL;*complete=false;
+ if(!p->valid||(format&&format->contradictory))return true;
+ if(controls){
+  if(controls->only==UG_ONLY_ANSWERS)return true; /* no independently specified answer-only genre */
+  if(controls->only==UG_ONLY_TITLES&&p->genre!=UG_TITLES)return true;
+  if(controls->only==UG_ONLY_QUESTIONS&&p->genre!=UG_INTERVIEW&&p->genre!=UG_DISCUSSION&&p->genre!=UG_DEBATE&&p->genre!=UG_REFLECTION)return true;
+ }
+ if(p->genre==UG_MESSAGE){
+  ChatBuf b={0};bool ok=ug_message_generate(p,&b);
+  if(!ok){free(b.s);return true;}
+  char *s=cb_take(&b);if(!s)return false;
+  bool valid=false;ok=case_realize(format,&s)&&format_valid(format,s,&valid);
+  if(ok&&valid){*text=s;*complete=true;}else free(s);
+  return ok;
+ }
+ size_t lo=0,hi=0;if(!count_bounds(p,format,controls,&lo,&hi))return true;
+ char *units[24][2]={{0}};size_t available=0;bool ok=true;
+ for(size_t i=0;i<hi;i++){
+  bool found=false;ok=prepare_unit(k,p,i,false,&units[i][0],&found);
+  if(!ok||!found)break;
+  if(found){bool shorter=false;ok=prepare_unit(k,p,i,true,&units[i][1],&shorter);}
+  available++;
+  if(!ok)break;
+ }
+ if(available<hi)hi=available;
+ size_t target=p->explicit_count?p->count:p->genre==UG_FAQ?4:p->genre==UG_TITLES||p->genre==UG_REFLECTION||p->genre==UG_DISCUSSION?5:6;
+ if(target<lo)target=lo;
+ if(target>hi)target=hi;
+ if(ok&&hi>=lo){
+  for(size_t delta=0;ok&&delta<hi-lo+1&&!*complete;delta++){
+   size_t n=target+delta;
+   if(n>hi){size_t excess=n-hi;if(excess>target-lo)break;n=target-excess;}
+   Layout order[]={LAY_NUMBER,LAY_BULLET,LAY_LINE,LAY_PARAGRAPH,LAY_RUNNING};
+   if(format&&format->bullets){order[0]=LAY_BULLET;order[1]=LAY_NUMBER;}
+   if(controls&&controls->plain){order[0]=LAY_LINE;order[2]=LAY_NUMBER;}
+   if(format&&format->range[OUT_PARAGRAPHS].active&&format->range[OUT_PARAGRAPHS].min>1){order[0]=LAY_PARAGRAPH;order[3]=LAY_NUMBER;}
+   for(size_t j=0;ok&&j<sizeof order/sizeof *order&&!*complete;j++)ok=layout_candidate(format,order[j],controls,n,units,text,complete);
+  }
+ }
+ for(size_t i=0;i<available;i++){free(units[i][0]);free(units[i][1]);}
+ return ok;
+}

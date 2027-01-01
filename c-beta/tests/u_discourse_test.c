@@ -1,0 +1,242 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "../src/chat_u_discourse_private.h"
+#include <assert.h>
+static size_t total,failures;
+static void verify(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,const char*expected,bool p,bool c){
+ Evidence e={0};bool polar=false,recognized=false,conflict=false;
+ bool ok=reading_u_discourse_status(k,b,i,q,&e,&polar,&recognized,&conflict);
+ bool pass=ok&&conflict==c&&recognized==(expected||c)&&polar==p&&
+    (expected?e.n==1&&hm_same(expected,e.e[0].value)&&hm_source_valid(b,e.e[0].document):!e.n);
+ total++;if(!pass){failures++;printf("FAIL %zu [%s] <%s> actual <%s>, expected <%s> (r=%d p=%d c=%d)\n",
+  total,b,q,e.n?e.e[0].value:"",expected?expected:"",recognized,polar,conflict);}
+ evidence_free(&e);
+}
+static void prior(ReadIndex*i,const char*q,const char*a,const char*proof){
+ *i=(ReadIndex){0};i->accepted.complete=true;i->recent_question=chat_dup(q);i->recent_answer=chat_dup(a);
+ assert(result_add_source_answer(&i->accepted,q,a,"synthetic independent text",proof));
+}
+typedef struct{const char*left,*right,*q;} Pair;
+/* Metamorphic independent combinations: a change of surface connector
+ * leaves a relation's direction intact; changing the request's anchor or
+ * removing the connector cannot preserve the proved answer. */
+int main(void){
+ Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
+ const Pair pairs[]={
+ {"The workshop lost power","The mechanic stopped the drill","Why did the mechanic stop the drill?"},
+ {"The rain flooded the crossing","The driver avoided the crossing","Why did the driver avoid the crossing?"},
+ {"The window broke","Kira repaired the window","Why did Kira repair the window?"},
+ {"The battery failed","The technician replaced the battery","Why did the technician replace the battery?"},
+ {"A storm struck the village","The inhabitants left the village","Why did the inhabitants leave the village?"},
+ {"The baker heated the oven","The bread rose","Why did the bread rise?"},
+ {"Mara lost the key","Mara opened the spare box","Why did Mara open the spare box?"},
+ {"The river froze","The ferry stopped operating","Why did the ferry stop operating?"}
+ };
+ const char*effect[]={"As a result, ","Consequently, ","For this reason, ","Therefore, ","Hence, ","As a consequence, ","Because of this, ","Thus, "};
+ const char*reason[]={"This was because ","This is because ","That was because ","The reason was that "};
+ for(size_t a=0;a<sizeof pairs/sizeof *pairs;a++)for(size_t j=0;j<sizeof effect/sizeof *effect;j++){
+  char b[1024],q[1024];
+  snprintf(b,sizeof b,"%s. %s%s.",pairs[a].left,effect[j],pairs[a].right);
+  snprintf(q,sizeof q,"What happened as a result of %s?",pairs[a].left);
+  verify(&k,b,NULL,q,pairs[a].right,false,false);
+  snprintf(q,sizeof q,"What was the reason for %s?",pairs[a].right);
+  verify(&k,b,NULL,q,pairs[a].left,false,false);
+  snprintf(q,sizeof q,"What happened as a result of %s?",pairs[a].right);
+  verify(&k,b,NULL,q,NULL,false,false);
+  /* An unrelated frame appended cannot become the causal premise. */
+  strncat(b," Leto bought a hammer.",sizeof b-strlen(b)-1);
+  snprintf(q,sizeof q,"What happened as a result of %s?",pairs[a].left);
+  verify(&k,b,NULL,q,pairs[a].right,false,false);
+ }
+ for(size_t a=0;a<sizeof pairs/sizeof *pairs;a++)for(size_t j=0;j<sizeof reason/sizeof *reason;j++){
+  char b[1024],q[1024];snprintf(b,sizeof b,"%s. %s%s.",pairs[a].right,reason[j],pairs[a].left);
+  snprintf(q,sizeof q,"What caused %s?",pairs[a].right);verify(&k,b,NULL,q,pairs[a].left,false,false);
+  snprintf(q,sizeof q,"What happened as a result of %s?",pairs[a].left);verify(&k,b,NULL,q,pairs[a].right,false,false);
+ }
+ const char*after[]={"Then, ","After that, ","Subsequently, ","Afterward, ","Later, ","Next, ","Thereafter, "};
+ const char*before[]={"Before that, ","Prior to that, ","Earlier, ","Previously, "};
+ for(size_t a=0;a<sizeof pairs/sizeof *pairs;a++){
+  for(size_t j=0;j<sizeof after/sizeof *after;j++){
+   char b[1024],q[1024];
+   snprintf(b,sizeof b,"%s. %s%s.",pairs[a].left,after[j],pairs[a].right);
+   snprintf(q,sizeof q,"What happened after %s?",pairs[a].left);verify(&k,b,NULL,q,pairs[a].right,false,false);
+   snprintf(q,sizeof q,"What happened before %s?",pairs[a].right);verify(&k,b,NULL,q,pairs[a].left,false,false);
+   verify(&k,b,NULL,"What happened next?",NULL,false,false);
+  }
+  for(size_t j=0;j<sizeof before/sizeof *before;j++){
+   char b[1024],q[1024];snprintf(b,sizeof b,"%s. %s%s.",pairs[a].right,before[j],pairs[a].left);
+   snprintf(q,sizeof q,"What happened before %s?",pairs[a].right);verify(&k,b,NULL,q,pairs[a].left,false,false);
+   snprintf(q,sizeof q,"What happened after %s?",pairs[a].left);verify(&k,b,NULL,q,pairs[a].right,false,false);
+  }
+ }
+ typedef struct{const char*mark,*question,*answer;} Rel;
+ const Rel relationships[]={
+  {"Instead, ","What happened instead?","Mara installed a wooden door"},
+  {"In fact, ","What actually happened?","Mara installed a wooden door"},
+  {"On the contrary, ","What really happened?","Mara installed a wooden door"},
+  {"In contrast, ","What was the contrast?","Mara installed a wooden door"},
+  {"On the other hand, ","What happened in contrast?","Mara installed a wooden door"},
+  {"In other words, ","What does that mean?","Mara installed a wooden door"},
+  {"Put differently, ","How was that restated?","Mara installed a wooden door"},
+  {"For example, ","What example was given?","Mara installed a wooden door"},
+  {"For instance, ","What was the example?","Mara installed a wooden door"},
+  {"In addition, ","What else was mentioned?","Mara installed a wooden door"},
+  {"Furthermore, ","What was added?","Mara installed a wooden door"},
+  {"To that end, ","What was done to that end?","Mara installed a wooden door"},
+  {"For that purpose, ","What was done for that purpose?","Mara installed a wooden door"},
+  {"As a result, ","What happened as a result?","Mara installed a wooden door"},
+  {"Therefore, ","What was the consequence?","Mara installed a wooden door"},
+  {"This was because ","Why?","Mara installed a wooden door"},
+  {"Then, ","What happened next?","Mara installed a wooden door"},
+  {"Before that, ","What happened previously?","Mara installed a wooden door"}
+ };
+ for(size_t j=0;j<sizeof relationships/sizeof *relationships;j++){
+  char b[1024];snprintf(b,sizeof b,"Mara sold a gate. %s%s.",relationships[j].mark,relationships[j].answer);
+  ReadIndex i={0};prior(&i,"What did Mara sell?","a gate","Mara sold a gate.");
+  verify(&k,b,&i,relationships[j].question,relationships[j].answer,false,false);
+  verify(&k,b,NULL,relationships[j].question,NULL,false,false);
+  verify(&k,b,&i,"Which sentence supports your answer?","Mara sold a gate.",false,false);
+  /* Stale or fabricated proof cannot create an event. */
+  free(i.recent_answer);i.recent_answer=chat_dup("a bridge");
+  verify(&k,b,&i,relationships[j].question,NULL,false,false);
+  reading_index_free(&i);
+ }
+ const char*initial[]={"At first, ","Initially, ","At the beginning, ","To begin with, "};
+ const char*last[]={"Finally, ","In the end, ","Ultimately, "};
+ for(size_t a=0;a<sizeof initial/sizeof *initial;a++)for(size_t z=0;z<sizeof last/sizeof *last;z++){
+  char b[1024];snprintf(b,sizeof b,"%sKira inspected the pipe. Then, Kira ordered a new valve. %sKira replaced the valve.",initial[a],last[z]);
+  verify(&k,b,NULL,"What happened initially?","Kira inspected the pipe",false,false);
+  verify(&k,b,NULL,"What happened in the end?","Kira replaced the valve",false,false);
+ }
+ const char*former[]={"Formerly, ","In the past, "};
+ const char*current[]={"Now, ","Currently, ","At present, ","Nowadays, "};
+ for(size_t a=0;a<sizeof former/sizeof *former;a++)for(size_t z=0;z<sizeof current/sizeof *current;z++){
+  char b[1024];snprintf(b,sizeof b,"%sMara worked in a bakery. %sMara works in a library.",former[a],current[z]);
+  verify(&k,b,NULL,"What was the former state?","Mara worked in a bakery",false,false);
+  verify(&k,b,NULL,"What is the current state?","Mara works in a library",false,false);
+ }
+ typedef struct{const char*b,*q,*a;} Case;
+ const Case multilingual[]={
+ {"El motor falló. Por lo tanto, Ana cerró la puerta.","¿Qué ocurrió como resultado de El motor falló?","Ana cerró la puerta"},
+ {"El motor falló. Después, Ana cerró la puerta.","¿Qué pasó después de El motor falló?","Ana cerró la puerta"},
+ {"El motor falló. Después, Ana cerró la puerta.","¿Qué pasó antes de Ana cerró la puerta?","El motor falló"},
+ {"Al principio, Ana compró un cable. Finalmente, Ana instaló el cable.","¿Qué ocurrió finalmente?","Ana instaló el cable"},
+ {"Le moteur est tombé en panne. Ensuite, Ana a fermé la porte.","Que s'est-il passé après Le moteur est tombé en panne ?","Ana a fermé la porte"},
+ {"Le moteur est tombé en panne. Ensuite, Ana a fermé la porte.","Que s'est-il passé avant Ana a fermé la porte ?","Le moteur est tombé en panne"},
+ {"Au début, Ana a acheté un câble. Finalement, Ana a installé le câble.","Que s'est-il passé finalement ?","Ana a installé le câble"},
+ {"Zunächst kaufte Ana ein Kabel. Schließlich installierte Ana das Kabel.","Was geschah schließlich?","installierte Ana das Kabel"},
+ {"最初、装置を確認した。当初、制御盤を調べた。最終的に、電源を復旧した。","最後に何が起きた？","電源を復旧した"}
+ };
+ for(size_t j=0;j<sizeof multilingual/sizeof *multilingual;j++)verify(&k,multilingual[j].b,NULL,multilingual[j].q,multilingual[j].a,false,false);
+ /* Explicit source-world qualifiers, duplicate anchors, paragraphs, and
+    absent premises must not yield adjacency hallucinations. */
+ const Case blockers[]={
+ {"The motor failed. Ana left.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed. If Ana leaves, the door closes.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed. As a result, Ana might leave.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed. As a result, Ana said the door closed.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed? As a result, Ana left.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed.\n\nAs a result, Ana left.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed. As a result, Ana left. The motor failed.","What happened as a result of The motor failed?",NULL},
+ {"First, Mara worked in a bakery.","What happened at first?",NULL},
+ {"Formerly, Mara worked in a bakery. Now, Juno works in a library.","What is the current state?",NULL},
+ {"The motor failed. As a result, Ana left.","What happened as a result of The engine failed?",NULL},
+ {"The motor failed. Afterward, Ana left.","What happened as a result of The motor failed?",NULL},
+ {"The motor failed. As a result, Ana left.","What happened after The motor failed?",NULL},
+ {"The motor failed. As a result, Ana left or Neri left.","What happened as a result of The motor failed?",NULL}
+ };
+ for(size_t j=0;j<sizeof blockers/sizeof *blockers;j++)verify(&k,blockers[j].b,NULL,blockers[j].q,NULL,false,false);
+ /* Strong source role parsing, including direct causal question and
+ * composition via alias chain. */
+ verify(&k,"The motor failed. Therefore, Mara left the workshop.",NULL,"Why did Mara leave the workshop?","The motor failed",false,false);
+ verify(&k,"Mara is also known as Leto. Leto lives in Paris.",NULL,"Where does Mara live?","in Paris",false,false);
+ verify(&k,"Mara is also known as Leto. Leto is also called Siri. Siri lives in Rome.",NULL,"Where does Mara live?","in Rome",false,false);
+ verify(&k,"Mara is also known as Leto. Leto lives in Paris. Mara lives in Rome.",NULL,"Where does Mara live?",NULL,false,true);
+ verify(&k,"Mara is also known as Leto. Leto is also called Siri. Siri lives in Rome.",NULL,"Where does Neri live?",NULL,false,false);
+ ReadIndex i={0};prior(&i,"What did Mara buy?","a lamp","Mara bought a lamp.");
+ verify(&k,"Mara bought a lamp. Then, Mara visited Paris.",&i,"What did Mara visit next?","Paris",false,false);
+ verify(&k,"Mara bought a lamp. Then, Mara repaired a kettle.",&i,"What did Mara repair next?","a kettle",false,false);
+ verify(&k,"Mara bought a lamp. In fact, Mara repaired a kettle.",&i,"What did Mara actually repair?","a kettle",false,false);
+ verify(&k,"Mara bought a lamp. In fact, Mara repaired a kettle.",&i,"What did Mara repair actually?","a kettle",false,false);
+ reading_index_free(&i);
+
+ /* Explicit graph paths, interval count, inverse order, and condition
+  * firing under independently observed positive/negative premises. */
+ const char*path="The motor failed. As a result, the rotor stopped. Consequently, the machine shut down. Therefore, the operator evacuated the room.";
+ verify(&k,path,NULL,"What was the final consequence of The motor failed?","the operator evacuated the room",false,false);
+ verify(&k,path,NULL,"What was the original cause of the operator evacuated the room?","The motor failed",false,false);
+ verify(&k,path,NULL,"What ultimately happened because of the rotor stopped?","the operator evacuated the room",false,false);
+ verify(&k,path,NULL,"What was the original cause of the rotor stopped?",NULL,false,false);
+ verify(&k,path,NULL,"What happened two steps after The motor failed?",NULL,false,false);
+ const char*order="Initially, Mara inspected a pipe. Next, Mara installed a gasket. Later, Mara tested a valve. Finally, Mara closed the cabinet.";
+ verify(&k,order,NULL,"What ultimately happened after Mara inspected a pipe?","Mara closed the cabinet",false,false);
+ verify(&k,order,NULL,"What was the first event before Mara closed the cabinet?","Mara inspected a pipe",false,false);
+ verify(&k,order,NULL,"What happened between Mara inspected a pipe and Mara closed the cabinet?","Mara installed a gasket; Mara tested a valve",false,false);
+ verify(&k,order,NULL,"What happened between Mara closed the cabinet and Mara inspected a pipe?","Mara installed a gasket; Mara tested a valve",false,false);
+ verify(&k,order,NULL,"How many events are described between Mara inspected a pipe and Mara closed the cabinet?","2",false,false);
+ verify(&k,order,NULL,"How many events happened between Mara installed a gasket and Mara tested a valve?","0",false,false);
+ verify(&k,order,NULL,"Which happened first, Mara tested a valve or Mara installed a gasket?","Mara installed a gasket",false,false);
+ verify(&k,order,NULL,"Which happened last, Mara tested a valve or Mara installed a gasket?","Mara tested a valve",false,false);
+ verify(&k,order,NULL,"Did Mara inspected a pipe happen before Mara closed the cabinet?","一致",true,false);
+ verify(&k,order,NULL,"Did Mara inspected a pipe happen after Mara closed the cabinet?","矛盾",true,false);
+ verify(&k,order,NULL,"What happened two steps after Mara inspected a pipe?","Mara tested a valve",false,false);
+ verify(&k,order,NULL,"What happened 2 steps before Mara closed the cabinet?","Mara installed a gasket",false,false);
+ verify(&k,order,NULL,"What happened 7 steps after Mara inspected a pipe?",NULL,false,false);
+ const char*backward="Mara closed a valve. Before that, Mara tightened a bolt. Earlier, Mara cleaned a pipe.";
+ verify(&k,backward,NULL,"What ultimately happened after Mara cleaned a pipe?","Mara closed a valve",false,false);
+ verify(&k,backward,NULL,"What was the first event before Mara closed a valve?","Mara cleaned a pipe",false,false);
+ verify(&k,backward,NULL,"What happened between Mara cleaned a pipe and Mara closed a valve?","Mara tightened a bolt",false,false);
+ verify(&k,"The motor failed. Therefore, the rotor stopped. This was because the fuse opened.",NULL,"What was the original cause of the rotor stopped?",NULL,false,true);
+ verify(&k,"If the motor fails, the rotor stops. The motor fails.",NULL,"What follows from The motor fails?","the rotor stops",false,false);
+ verify(&k,"If the motor fails, the rotor stops. If the rotor stops, the air cools. The motor fails.",NULL,"What ultimately follows from The motor fails?","the air cools",false,false);
+ verify(&k,"If the motor fails, the rotor stops. If the rotor stops, the air cools. The motor fails.",NULL,"What follows from The motor fails?","the rotor stops",false,false);
+ verify(&k,"If the motor fails, the rotor stops. The motor does not fail.",NULL,"What follows from The motor fails?",NULL,false,false);
+ verify(&k,"If the motor fails, the rotor stops. The motor fails. The motor does not fail.",NULL,"What follows from The motor fails?",NULL,false,true);
+ verify(&k,"If the motor fails, the rotor stops. The motor fails. The rotor does not stop.",NULL,"What follows from The motor fails?",NULL,false,true);
+ verify(&k,"If the valve is not open, the pipe is blocked. The valve is not open.",NULL,"What follows from The valve is not open?","the pipe is blocked",false,false);
+ verify(&k,"If the valve is not open, the pipe is blocked. The valve is open.",NULL,"What follows from The valve is not open?",NULL,false,false);
+ verify(&k,"Only if the motor fails, the rotor stops. The motor fails.",NULL,"What follows from The motor fails?",NULL,false,false);
+ verify(&k,"The motor fails. If the motor fails, the rotor stops or the fan stalls.",NULL,"What follows from The motor fails?",NULL,false,false);
+ verify(&k,"If the motor fails, the rotor stops. The motor fails. If the motor fails, the fan stalls.",NULL,"What follows from The motor fails?",NULL,false,true);
+ verify(&k,"Provided that the valve closes, the pressure rises. The valve closes.",NULL,"What can be concluded from The valve closes?","the pressure rises",false,false);
+ verify(&k,"The gate was locked. Even so, the runner entered the yard.",NULL,"What happened despite The gate was locked?","the runner entered the yard",false,false);
+ verify(&k,"The gate was locked. Nevertheless, the runner entered the yard.",NULL,"What happened in spite of The gate was locked?","the runner entered the yard",false,false);
+ verify(&k,"The gate was locked. Despite this, the runner entered the yard.",NULL,"What happened as a result of The gate was locked?",NULL,false,false);
+ verify(&k,"The motor failed. Therefore, Mara did not leave the workshop.",NULL,"Why did Mara not leave the workshop?","The motor failed",false,false);
+ /* Adopted-person/thing/actor referent and another source event. */
+ prior(&i,"Who repaired a lamp?","Mara","Mara repaired a lamp.");
+ verify(&k,"Mara repaired a lamp. Mara worked in Paris.",&i,"Where did she work?","in Paris",false,false);
+ verify(&k,"Mara repaired a lamp. Then, Mara worked in Paris.",&i,"Where did she work next?","in Paris",false,false);
+ verify(&k,"Mara repaired a lamp. Mara worked in Paris. Mara worked in Rome.",&i,"Where did she work?",NULL,false,true);
+ verify(&k,"Mara repaired a lamp. Neri worked in Paris.",&i,"Where did she work?",NULL,false,false);
+ reading_index_free(&i);
+ prior(&i,"What did Mara buy?","a lamp","Mara bought a lamp.");
+ verify(&k,"Mara bought a lamp. The lamp was stored in the attic.",&i,"Where was it stored?","in the attic",false,false);
+ verify(&k,"Mara bought a lamp. Mara lived in Paris.",&i,"Where did she live?","in Paris",false,false);
+ verify(&k,"Mara bought a lamp. Mara sold the lamp.",&i,"Did she sell a lamp?","一致",true,false);
+ reading_index_free(&i);
+ prior(&i,"Who met Juno?","Mara","Mara met Juno.");
+ verify(&k,"Mara met Juno. Mara worked in Paris. Juno worked in Rome.",&i,"Where did she work?",NULL,false,false);
+ reading_index_free(&i);
+
+
+ verify(&k,"Mara is also known as Leto. Juno is also called Leto. Juno lives in Paris.",NULL,"Where does Mara live?",NULL,false,false);
+ verify(&k,"Mara is also known as Leto. Juno is also called Leto. Leto lives in Paris.",NULL,"Where does Mara live?",NULL,false,false);
+ verify(&k,"Mara was the only mechanic. Mara repaired a lamp.",NULL,"What did the mechanic repair?","a lamp",false,false);
+ verify(&k,"The sole mechanic was Mara. The mechanic repaired a lamp.",NULL,"What did Mara repair?","a lamp",false,false);
+ verify(&k,"The only pilot of the vessel was Mara. Mara repaired a lamp.",NULL,"What did the pilot of the vessel repair?","a lamp",false,false);
+ verify(&k,"The only pilot of the vessel was Mara. Mara repaired a lamp.",NULL,"What did the pilot repair?",NULL,false,false);
+ verify(&k,"Mara was a mechanic. Mara repaired a lamp.",NULL,"What did the mechanic repair?",NULL,false,false);
+ verify(&k,"Mara was the only mechanic. Juno was the sole mechanic. Mara repaired a lamp.",NULL,"What did the mechanic repair?",NULL,false,false);
+ verify(&k,"Mara was the only mechanic. The mechanic repaired a lamp. Mara repaired a kettle.",NULL,"What did the mechanic repair?",NULL,false,true);
+ const char*roles[]={"engineer","technician","mechanic","pilot","baker","doctor","carpenter"};
+ const char*things[]={"a valve","a kettle","a lamp","an engine","a pipe","a cabinet"};
+ const char*only[]={"only","sole","unique"};
+ for(size_t a=0;a<sizeof roles/sizeof *roles;a++)for(size_t z=0;z<sizeof things/sizeof *things;z++)for(size_t t=0;t<sizeof only/sizeof *only;t++){
+  char b[512],q[256];snprintf(b,sizeof b,"Mara was the %s %s. Mara repaired %s.",only[t],roles[a],things[z]);
+  snprintf(q,sizeof q,"What did the %s repair?",roles[a]);verify(&k,b,NULL,q,things[z],false,false);
+  snprintf(q,sizeof q,"What did the %s %s repair?",only[t],roles[a]);verify(&k,b,NULL,q,things[z],false,false);
+ }
+
+ kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
+ return failures?1:0;
+}

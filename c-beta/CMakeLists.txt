@@ -35,6 +35,7 @@ target_sources(minidora-chat-lib PRIVATE src/chat_ja_work.c src/chat_ja_work_arg
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_morphx_conjugate.c src/chat_ja_morphx_frame.c src/chat_ja_morphx_lexicon.c src/chat_ja_morphx_project.c src/chat_ja_morphx_relative.c)
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_work_path.c src/chat_ja_work_match.c src/chat_ja_work_knapsack.c src/chat_ja_work_linear.c src/chat_ja_work_probability.c src/chat_ja_work_regression.c)
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_grammar_parse.c src/chat_ja_grammar_verb.c src/chat_ja_grammar_adjective.c src/chat_ja_grammar_honor.c src/chat_ja_grammar_route.c src/chat_ja_formula_extended_mechanics.c src/chat_ja_formula_extended_field.c src/chat_ja_formula_extended_thermal.c)
+target_sources(minidora-chat-lib PRIVATE src/chat_u_discourse_base.c src/chat_u_discourse_bridge.c src/chat_u_discourse_conditions.c src/chat_u_discourse_context.c src/chat_u_discourse_correction.c src/chat_u_discourse_description.c src/chat_u_discourse_edges.c src/chat_u_discourse_history.c src/chat_u_discourse_identity.c src/chat_u_discourse_paths.c src/chat_u_discourse_query.c src/chat_u_discourse_referents.c src/chat_u_discourse_route.c src/chat_u_discourse_sequence.c src/chat_u_discourse_temporal.c src/chat_u_event.c src/chat_u_event_attr.c src/chat_u_event_lex.c src/chat_u_event_nominal.c src/chat_u_event_observe.c src/chat_u_event_phrase.c src/chat_u_event_project.c src/chat_u_event_query.c src/chat_u_event_relative.c src/chat_u_event_roles.c src/chat_u_event_scope.c src/chat_u_event_terms.c src/chat_u_event_tokens.c src/chat_u_gen.c src/chat_u_gen_conditions.c src/chat_u_gen_domain.c src/chat_u_gen_ground.c src/chat_u_gen_layout.c src/chat_u_gen_messages.c src/chat_u_gen_number.c src/chat_u_gen_order.c src/chat_u_gen_parse.c src/chat_u_gen_roles.c src/chat_u_gen_select.c src/chat_u_gen_semantic.c src/chat_u_gen_text.c src/chat_u_gen_transform.c src/chat_u_gen_units.c src/chat_u_gen_writer.c src/chat_u_gen_writer_parse.c src/chat_u_quant_coverage.c src/chat_u_quant_order.c src/chat_u_quant_parallel.c src/chat_u_quant_parse.c src/chat_u_quant_query.c src/chat_u_quant_reduce.c src/chat_u_quant_route.c src/chat_u_quant_schema.c src/chat_u_quant_select.c src/chat_u_quant_source.c src/chat_u_quant_threshold.c src/chat_u_quant_zero.c)
 target_sources(minidora-chat-lib PRIVATE src/chat_ja_graph_logic.c src/chat_ja_graph_parse.c src/chat_ja_graph_relations.c src/chat_ja_graph_route.c src/chat_ja_graph_space.c src/chat_ja_discourse_compound.c src/chat_ja_discourse_condition.c src/chat_ja_discourse_core.c src/chat_ja_discourse_graph.c src/chat_ja_discourse_projection.c src/chat_ja_discourse_quote.c src/chat_ja_discourse_reference.c src/chat_ja_formula.c src/chat_ja_formula_engineering.c src/chat_ja_formula_parse.c src/chat_ja_formula_physics.c)
 target_link_libraries(minidora-chat-lib PUBLIC minidora-decision)
 if(NOT MSVC)
@@ -94,6 +95,14 @@ foreach(t IN ITEMS c24_catalog_test c23_source_coordinate_test c23_document_mean
 endforeach()
 
 foreach(t IN ITEMS growth_numeric_test valency_growth_test growth_semantic_test growth_context_test score_author_test score_reading_test score_contract_realize_test score_contract_parse_test ja_instruction_test ja_artifact_test ja_quant_test ja_read_coordinates_test ja_knowledge_expansion_test ja_knowledge_composition_test ja_transform_test ja_graph_test ja_discourse_test ja_formula_test ja_knowledge_mass_test ja_work_test ja_story_test ja_table_test ja_morphx_test ja_grammar_test ja_formula_extended_test ja_knowledge_mass3_test)
+  add_executable(${t} tests/${t}.c)
+  target_link_libraries(${t} PRIVATE minidora-chat-lib)
+  add_test(NAME ${t} COMMAND ${t})
+  set_tests_properties(${t} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endforeach()
+
+# Universal meaning capability tests (not official evaluation).
+foreach(t IN ITEMS u_discourse_runtime_test u_discourse_test u_event_semantic_test u_gen_test u_quant_test u_runtime_test)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE minidora-chat-lib)
   add_test(NAME ${t} COMMAND ${t})

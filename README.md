@@ -4,6 +4,17 @@
 
 [English entry and quick start](README.en.md)
 
+### 現行C BETA — 汎用意味能力の大規模増設（2027-01-01 JST）
+
+日本語基底は内部の正準意味座標であり、日本語固有の機能だけを追加するという意味ではない。
+直近の公式採点でCoQAはEM 7.3343%、F1 10.2659%の横ばい、Multi-IFは28.3825%、COLLIEは100%。
+今回、英語を含む通常の自然文から起動する事象・属性・関係節・談話連鎖・数量演算・文書生成/構造制約の57 Cモジュールを構築した。
+単体だけでなく通常入口へ接続し、独立入力に対して旧版8/26件から新規版26/26件を観測した（公式ベンチマークではない）。
+HDS判断コア、凍結系統、公式採点条件を保持し、測定待ちで拡充を止めない。新規版の公式得点は未測定。
+
+Japanese is the canonical **internal semantic basis**, not a restriction to Japanese user-facing capabilities.
+This wave adds source-grounded events, discourse, numeric relation operations and multilingual construction/constraint handling to the existing ordinary chat runtime. See [implementation and evidence boundaries](c-beta/UNIVERSAL_CAPABILITIES.md).
+
 ### 現行C BETA — 日本語基底の第3段能力増設（2027-01-01 JST）
 
 日本語の活用・態・格フレーム、CSV/TSV/Markdown表の演算、明示された要求/工程/論証/比較/資源/責任/最適化/状態遷移の計算、設定に基づく創作文を通常対話入口に接続した。
