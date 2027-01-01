@@ -109,6 +109,12 @@ static bool condition(NDSpan s,UdRule*rule){
  if(!ud_safe(premise))return split_alternatives(rule);
  split_premise(rule);return true;
 }
+/* A parsed rule is a relation between propositions, not an assertion
+ * of its conclusion. Export the same parser to the document builder
+ * instead of maintaining a second list of language-specific markers. */
+bool ud_conditional_statement(NDSpan s){
+ UdRule rule={0};return condition(s,&rule);
+}
 /* Explicit copular and do-support negation. All other tokens and the
  * lexical verb are preserved; no closed-world denial. */
 static bool negates(const Knowledge*k,NDSpan a,NDSpan b){

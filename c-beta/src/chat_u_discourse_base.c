@@ -136,7 +136,12 @@ bool ud_build(UdDoc*d,const Knowledge*k,const char*b,const ReadIndex*i){
     u->marker=markers[j].relation;u->content=rest;break;
    }
   }
-  u->safe=ud_safe(u->raw)&&ud_safe(u->content);prev=s.z;
+  u->safe=ud_safe(u->raw)&&ud_safe(u->content);
+  /* Some sufficient-condition markers are themselves safe lexical
+   * strings (e.g. "provided that", German "wenn"). Their parsed rule
+   * status, not the marker's language, removes assertion authority. */
+  if(u->safe&&ud_conditional_statement(u->raw))u->safe=false;
+  prev=s.z;
  }
  return true;
 }

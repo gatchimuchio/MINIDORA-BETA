@@ -7,6 +7,10 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"Provided that the door is closed, the lamp is active. The door is closed.","What follows from The door is closed?","the lamp is active",false},
+ {"The lamp is active provided that the door is closed. The door is closed.","What follows from The door is closed?","The lamp is active",false},
+ {"On the condition that the gate is locked, the indicator is warm. The gate is locked.","Is the indicator warm?","Yes",false},
+ {"Provided that the gate is locked, the indicator is warm. The gate is open.","Is the indicator warm?",NULL,false},
  {"If the pressure is low then the pump is active. The pressure is low.","Is the pump active?","Yes",false},
  {"The pump is active, if the pressure is low. The pressure is low.","Is the pump active?","Yes",false},
  {"The pump is active provided that the pressure is low. The pressure is high.","Is the pump active?",NULL,false},

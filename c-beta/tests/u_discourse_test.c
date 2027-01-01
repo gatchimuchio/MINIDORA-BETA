@@ -372,6 +372,40 @@ int main(void){
   snprintf(b,sizeof b,"If %s and the battery is charged, %s. %s. The battery is charged. The battery is charged.",cond_inputs[a],cond_outputs[z],cond_inputs[a]);
   verify(&k,b,NULL,q,"一致",true,false);
  }
+ /* Condition source ownership is invariant under direction and language.
+  * A rule is retained in the source units, but must not enter an
+  * assertion-only evidence path. An adjacent fact remains eligible. */
+ const char *scope_forms[]={
+  "If %s, %s. %s.", "If %s then %s. %s.",
+  "%s, if %s. %s.", "%s provided that %s. %s.",
+  "Provided that %s, %s. %s.", "On the condition that %s, %s. %s."
+ };
+ for(size_t a=0;a<sizeof cond_inputs/sizeof *cond_inputs;a++)for(size_t z=0;z<sizeof cond_outputs/sizeof *cond_outputs;z++){
+  for(size_t j=0;j<sizeof scope_forms/sizeof *scope_forms;j++){
+   char body[1024],query[256];bool post=j==2||j==3;
+   snprintf(body,sizeof body,scope_forms[j],post?cond_outputs[z]:cond_inputs[a],post?cond_inputs[a]:cond_outputs[z],cond_inputs[a]);
+   UdDoc doc={0};bool good=ud_build(&doc,&k,body,NULL);
+   total++;if(!good||doc.n!=2||doc.v[0].safe||!doc.v[1].safe){
+    failures++;printf("FAIL conditional assertion boundary [%s]\n",body);
+   }
+   ud_free(&doc);
+   snprintf(query,sizeof query,"What follows from %s?",cond_inputs[a]);
+   verify(&k,body,NULL,query,cond_outputs[z],false,false);
+  }
+ }
+ const char *scope_localized[]={
+  "Si la puerta está cerrada, la alarma suena.",
+  "Wenn die Tür geschlossen ist, der Alarm ertönt.",
+  "Falls das Gerät aktiv ist, die Lampe leuchtet.",
+  "À condition que la porte soit fermée, la lampe brille."
+ };
+ for(size_t j=0;j<sizeof scope_localized/sizeof *scope_localized;j++){
+  UdDoc doc={0};bool good=ud_build(&doc,&k,scope_localized[j],NULL);
+  total++;if(!good||doc.n!=1||doc.v[0].safe){
+   failures++;printf("FAIL localized conditional scope [%s]\n",scope_localized[j]);
+  }
+  ud_free(&doc);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }
