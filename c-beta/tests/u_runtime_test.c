@@ -7,6 +7,13 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"If the relay is active and the circuit is closed, the motor is ready. The relay is active. The circuit is closed.","Is the motor ready?","Yes",false},
+ {"If the relay is active and the circuit is closed, the motor is ready. The relay is active.","Is the motor ready?",NULL,false},
+ {"If the relay is active, the motor is not ready. The relay is active.","Is the motor ready?","No",false},
+ {"If the relay is active, the motor is ready. If the circuit is closed, the motor is not ready. The relay is active. The circuit is closed.","Is the motor ready?",NULL,false},
+ {"If the relay is active, the motor is ready. The relay is active.","Can it be concluded that the motor is ready?","Yes",false},
+ {"If the relay is active, the motor is ready. The relay is active.","Is the motor not ready?","No",false},
+ {"If the lever is open, the lamp lights. The lever is open.","Does the lamp light?","Yes",false},
  {"If the switch is open and the circuit is closed and the supply is connected, the lamp lights. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. The switch is open. The battery is charged.","What follows from The switch is open?","the lamp lights",false},
  {"If the switch is open and the circuit is closed and the supply is connected, the lamp lights. If the battery is charged, the circuit is closed. If the circuit is closed, the supply is connected. The switch is open.","What follows from The switch is open?",NULL,false},
  {"If the switch is open and the circuit is closed, the lamp lights. If the battery is charged, the circuit is closed. If the generator runs, the circuit is closed. The switch is open. The battery is charged. The battery is not charged. The generator runs.","What follows from The switch is open?","the lamp lights",false},

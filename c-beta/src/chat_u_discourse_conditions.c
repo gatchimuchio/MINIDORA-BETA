@@ -4,7 +4,7 @@
 #define UDC_PARTS 4u
 typedef struct {NDSpan premise,conclusion,part[UDC_PARTS];size_t unit,parts;bool any;} UdRule;
 typedef struct {UdRule rule[UDC_CAP];size_t n;} UdRules;
-typedef struct {size_t unit[UDC_CAP],n;} UdSupport;
+typedef struct {size_t unit[UDC_CAP],n,paragraph;} UdSupport;
 /* A conjunction is a set of independently grounded propositions, not
  * a bag of words. The unsplit antecedent is retained for legacy exact
  * source binding; the expanded route demands every separate coordinate. */
@@ -119,7 +119,7 @@ static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
  size_t hit=UD_NO;
  for(size_t i=0;i<d->n;i++){
   const UdUnit*u=d->v+i;
-  if(!u->safe||u->paragraph!=d->v[p->unit[0]].paragraph||
+  if(!u->safe||u->paragraph!=p->paragraph||
      (!ud_exact(u->content,target)&&!ud_exact(u->raw,target)))continue;
   if(hit!=UD_NO)return false;
   hit=i;
@@ -132,7 +132,7 @@ static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
  bool have_conflict=false;UdSupport conflicting_proof={0};
  for(size_t j=0;j<g->n&&*budget;j++){
   const UdRule*x=g->rule+j;
-  if(d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph||
+  if(d->v[x->unit].paragraph!=p->paragraph||
      active[x->unit]||!ud_exact(x->conclusion,target))continue;
   --*budget;
   size_t saved=p->n;
@@ -194,7 +194,7 @@ static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool termin
  path[steps]=s;
  for(size_t j=0;j<g->n&&!r->conflict;j++){
   const UdRule*x=g->rule+j;
-  if(d->v[x->unit].paragraph!=d->v[p->unit[0]].paragraph||support_has(p,x->unit))continue;
+  if(d->v[x->unit].paragraph!=p->paragraph||support_has(p,x->unit))continue;
   size_t saved=p->n;bool conflict=false;
   if(!support_add(p,x->unit)||!match_premise(d,g,x,p,s,budget,&conflict)){p->n=saved;continue;}
   seen=true;
@@ -210,15 +210,132 @@ static bool solve(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan s,bool termin
  if(terminal&&!seen&&steps>=2&&!r->conflict&&*budget)return emit(d,p,s,r);
  return true;
 }
-bool ud_conditions_owned(const UdDoc*d,const char*q,UdResult*r,bool *scope){
- *scope=false;
- NDSpan s=ud_str(q),anchor={0};bool terminal=false,owned=false;
+/* A polar request is normalized by matching a full proposition, not a
+ * keyword or a presumed noun. Source and query auxiliaries, subject,
+ * finite-verb inflection, explicit negation and all arguments must align.
+ * This is a projection of a source proposition, not generation of a fact. */
+typedef struct {NDSpan proposition;bool polar,explicit;} UdTruthQuery;
+static bool condition_question(const char*q,NDSpan*anchor,bool*terminal){
+ NDSpan s=ud_str(q);*anchor=(NDSpan){0};*terminal=false;
  static const char*const chain[]={"what ultimately follows from","what can finally be concluded from","what is the final conclusion from",NULL};
  static const char*const direct[]={"what follows from","what can be concluded from","what does this imply","what does that imply",
  "what follows if","what can be concluded if","qué se deduce de","que peut-on conclure de",NULL};
- for(size_t j=0;chain[j];j++)if(ud_lead(s,chain[j],&anchor)){terminal=owned=true;break;}
- if(!owned)for(size_t j=0;direct[j];j++)if(ud_lead(s,direct[j],&anchor)){owned=true;break;}
- if(!owned)return true;
+ for(size_t j=0;chain[j];j++)if(ud_lead(s,chain[j],anchor)){*terminal=true;return true;}
+ for(size_t j=0;direct[j];j++)if(ud_lead(s,direct[j],anchor))return true;
+ return false;
+}
+static UdTruthQuery truth_query(const char*q){
+ UdTruthQuery r={0};NDSpan s=ud_str(q);
+ static const char*const explicit[]={"can it be concluded that","can we conclude that","does it follow that",
+ "is it true that","is it established that","is it entailed that","can one infer that","can we infer that",NULL};
+ for(size_t j=0;explicit[j];j++)if(ud_lead(s,explicit[j],&r.proposition)){
+  r.polar=ud_safe(r.proposition);r.explicit=true;return r;
+ }
+ r.polar=nd_polar(q)&&!nd_reference(q);
+ r.proposition=ud_strip(s);return r;
+}
+bool ud_condition_request(const char*q){
+ NDSpan anchor={0};bool terminal=false;
+ return condition_question(q,&anchor,&terminal)||truth_query(q).polar;
+}
+static bool equal_words(const NDWord*a,size_t n,const NDWord*b,size_t m){
+ return n==m&&(!n||nd_words_equal(a,n,b,m));
+}
+static bool simple_words(NDSpan s,const NDWord*w,size_t n){
+ if(!n||w[0].s.a!=s.a||w[n-1].s.z!=s.z)return false;
+ for(size_t j=1;j<n;j++)for(const char*p=w[j-1].s.z;p<w[j].s.a;p++)
+  if(!isspace((unsigned char)*p))return false;
+ return true;
+}
+static bool not_at(const NDWord*w,size_t n,size_t i){return i<n&&!strcmp(w[i].key,"not");}
+static bool match_truth(const Knowledge*k,NDSpan clause,const UdTruthQuery*q,bool*same){
+ *same=false;
+ if(!q->polar||!ud_safe(clause))return false;
+ if(q->explicit){
+  if(ud_exact(clause,q->proposition)){*same=true;return true;}
+  return negates(k,clause,q->proposition);
+ }
+ NDWord a[ND_WORD_LIMIT],b[ND_WORD_LIMIT];
+ NDSpan c=ud_strip(clause),v=q->proposition;
+ size_t na=nd_words(c,a,ND_WORD_LIMIT),nb=nd_words(v,b,ND_WORD_LIMIT);
+ if(na<2||nb<2||!simple_words(c,a,na)||!simple_words(v,b,nb))return false;
+ bool do_support=ND_IS(b[0].key,"do","does","did");
+ bool aux=ND_IS(b[0].key,"is","are","am","was","were","has","have","had","will","can","must","should");
+ if(!do_support&&!aux)return false;
+ size_t matches=0;bool polarity=false;
+ for(size_t j=1;j<na&&j<nb;j++){
+  if(!equal_words(a,j,b+1,j))continue;
+  size_t qa=j+1,sa=j+1;
+  bool qneg=not_at(b,nb,qa),sneg=false;
+  if(qneg)qa++;
+  if(!strcmp(a[j].key,b[0].key)){
+   sneg=not_at(a,na,sa);if(sneg)sa++;
+   if(sa>=na||qa>=nb||!equal_words(a+sa,na-sa,b+qa,nb-qa))continue;
+  }else if(do_support){
+   /* Do-support adds tense/agreement, not a new source action. */
+   if(qa>=nb)continue;
+   LexVerbs verbs={0};LexVerb verb={0};
+   unsigned form=!strcmp(b[0].key,"did")?LX_PAST:!strcmp(b[0].key,"does")?LX_THIRD:LX_BASE;
+   if(!lexical_verbs(k,a[j].key,&verbs)||!lexical_select(&verbs,form,b[qa].key,&verb))continue;
+   if(!equal_words(a+sa,na-sa,b+qa+1,nb-qa-1))continue;
+  }else continue;
+  matches++;polarity=sneg==qneg;
+ }
+ if(matches!=1)return false;
+ *same=polarity;return true;
+}
+static bool emit_truth(const UdDoc*d,const UdSupport*p,bool same,UdResult*r){
+ bool included[UD_MAX]={0};for(size_t j=0;j<p->n;j++)included[p->unit[j]]=true;
+ ChatBuf proof={0};bool ok=p->n>0;
+ for(size_t j=0;j<d->n&&ok;j++)if(included[j])ok=ud_join(&proof,d->v[j].raw);
+ if(ok)ok=ud_offer(r,d,same?"一致":"矛盾",proof.s,"明示十分条件と命題の正否",true);
+ free(proof.s);return ok;
+}
+/* A rule conclusion may be queried even though it is not asserted as an
+ * independent sentence. Derive each polarity from a complete support DAG.
+ * No proof is unknown, not false; direct and derived opposite observations
+ * conflict. Each derivation remains in its own source paragraph. */
+static bool truth_owned(const UdDoc*d,const UdTruthQuery*q,UdResult*r,bool*scope){
+ if(!q->polar)return true;
+ UdRules rules={0};
+ for(size_t j=0;j<d->n;j++){
+  UdRule x={0};if(!condition(d->v[j].raw,&x))continue;
+  bool same=false;
+  if(match_truth(d->k,x.conclusion,q,&same))*scope=true;
+  if(rules.n==UDC_CAP)return true;
+  x.unit=j;rules.rule[rules.n++]=x;
+ }
+ if(!*scope)return true;
+ size_t budget=4096;
+ /* Inspect actual source assertions of either sign before deriving. */
+ for(size_t j=0;j<d->n&&!r->conflict;j++){
+  bool same=false;
+  if(!d->v[j].safe||!match_truth(d->k,d->v[j].content,q,&same))continue;
+  UdSupport p={.unit={j},.n=1,.paragraph=d->v[j].paragraph};
+  if(!emit_truth(d,&p,same,r))return false;
+ }
+ for(size_t j=0;j<rules.n&&!r->conflict&&budget;j++){
+  const UdRule*x=rules.rule+j;bool same=false;
+  if(!match_truth(d->k,x->conclusion,q,&same))continue;
+  size_t paragraph=d->v[x->unit].paragraph;bool duplicate=false;
+  for(size_t a=0;a<j;a++)if(d->v[rules.rule[a].unit].paragraph==paragraph&&
+     ud_exact(rules.rule[a].conclusion,x->conclusion)){duplicate=true;break;}
+  if(duplicate)continue;
+  UdSupport p={.paragraph=paragraph};bool active[UD_MAX]={0},conflict=false;
+  if(!prove(d,&rules,&p,x->conclusion,&budget,0,&conflict,active))continue;
+  if(conflict){r->conflict=true;break;}
+  if(!emit_truth(d,&p,same,r))return false;
+ }
+ if(!budget&&!r->conflict){free(r->value);free(r->proof);r->value=r->proof=NULL;r->polar=false;}
+ if(r->conflict){free(r->value);free(r->proof);r->value=r->proof=NULL;r->polar=false;}
+ return true;
+}
+bool ud_conditions_owned(const UdDoc*d,const char*q,UdResult*r,bool *scope){
+ *scope=false;
+ NDSpan anchor={0};bool terminal=false;
+ if(!condition_question(q,&anchor,&terminal)){
+  UdTruthQuery truth=truth_query(q);return truth_owned(d,&truth,r,scope);
+ }
  size_t at=UD_NO;
  if(!ud_span(anchor)||ud_exact(anchor,ud_str("this"))||ud_exact(anchor,ud_str("that")))at=ud_history_anchor(d);
  else at=ud_unique(d,anchor);
@@ -235,7 +352,7 @@ bool ud_conditions_owned(const UdDoc*d,const char*q,UdResult*r,bool *scope){
   }
  }
  if(!rules.n||at==UD_NO||!d->v[at].safe)return true;
- UdSupport p={.unit={at},.n=1};
+ UdSupport p={.unit={at},.n=1,.paragraph=d->v[at].paragraph};
  size_t budget=4096;NDSpan path[UDC_CAP];
  if(contradicted(d,d->v[at].content)){
   /* Conflict is relevant only to a rule with the remaining antecedents

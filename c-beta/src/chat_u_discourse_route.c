@@ -30,15 +30,17 @@ bool reading_u_discourse_status(const Knowledge*k,const char*b,const ReadIndex*i
 bool reading_u_condition_status(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,Evidence*e,bool*polar,bool*owned,bool*conflict){
  if(!k||!b||!q||!e||e->n||!polar||!owned||!conflict)return false;
  *polar=*owned=*conflict=false;
- if(strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q))return true;
+ if(strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q)||!ud_condition_request(q))return true;
  UdDoc d={0};UdResult r={0};
  bool ok=ud_build(&d,k,b,i);
  if(ok)ok=ud_conditions_owned(&d,q,&r,owned);
  if(ok&&*owned){
   *conflict=r.conflict;
   if(!r.conflict&&r.value&&!(i&&i->hard_limited)){
-   ok=evidence_add(e,r.value,"提示資料（談話関係：明示十分条件と成立根拠の連鎖）",r.proof,"universal-discourse-v1");
+   ChatBuf origin={0};ok=cb_fmt(&origin,"提示資料（談話関係：%s）",r.kind);
+   if(ok)ok=evidence_add(e,r.value,origin.s,r.proof,"universal-discourse-v1");
    if(ok)*polar=r.polar;
+   free(origin.s);
   }
  }
  free(r.value);free(r.proof);ud_free(&d);return ok;

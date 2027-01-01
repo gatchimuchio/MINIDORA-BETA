@@ -45,6 +45,7 @@ bool ud_temporal(const UdDoc*,const UdQuery*,UdResult*);
 bool ud_paths(const UdDoc*,const char*,UdResult*);
 bool ud_conditions(const UdDoc*,const char*,UdResult*);
 bool ud_conditions_owned(const UdDoc*,const char*,UdResult*,bool*);
+bool ud_condition_request(const char*);
 bool ud_description(const UdDoc*,const char*,UdResult*);
 bool ud_referents(const UdDoc*,const char*,UdResult*);
 bool ud_history(const UdDoc*,const char*,UdResult*);
