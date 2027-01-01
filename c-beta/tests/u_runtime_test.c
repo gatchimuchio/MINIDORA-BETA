@@ -7,6 +7,10 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {NULL,"Keep numbers at most 5 then sort numerically: 9, 5, -2, 7, 3","-2, 3, 5",false},
+ {NULL,"Keep items with length at least 4 then join with \" / \": oak, pine, birch","pine / birch",false},
+ {NULL,"Exclude items equal to \"elm\" then reverse the list: elm, oak, elmwood","elmwood, oak",false},
+ {NULL,"Keep numbers greater than 3: 4, amber, 9",NULL,false},
  {"Lina planted 18 roses and Mia planted 12 roses. Olav planted 23 roses.","Who planted the most roses?","Olav",false},
  {"Lina planted 18 roses and Mia planted 12 roses. Olav planted 23 roses.","How many roses did Lina and Olav plant altogether?","41",false},
  {"Hiro collected no tickets. Raya collected 9 tickets. Toma collected 11 tickets.","Who collected the fewest tickets?","Hiro",false},

@@ -180,6 +180,48 @@ static bool quoted(const char **s,char **value){
  }
  return false;
 }
+/* Typed predicate operands are consumed in full. The comparison is a
+ * canonical operation; surface language determines neither its arithmetic
+ * nor how the original source is subsequently selected. */
+typedef struct {UgLocale locale;const char *number,*length;const char *compare[6];} PredicateGrammar;
+static const PredicateGrammar predicates[]={
+ {UG_EN,"keep numbers|select numbers|filter numbers","keep items with length|select items with length|keep items whose length is",{"equal to|exactly|=|==","not equal to|!=","less than|below|<","at most|less than or equal to|<=","greater than|above|>","at least|greater than or equal to|>="}},
+ {UG_FR,"gardez les nombres|sélectionnez les nombres","gardez les éléments de longueur",{"égaux à|égale à|=","différents de|!=","inférieurs à|<","au plus|<=","supérieurs à|>","au moins|>="}},
+ {UG_ES,"conserva los números|selecciona los números","conserva los elementos de longitud",{"iguales a|=","distintos de|!=","menores que|<","como máximo|<=","mayores que|>","como mínimo|>="}},
+ {UG_PT,"mantenha os números|selecione os números","mantenha os itens de comprimento",{"iguais a|=","diferentes de|!=","menores que|<","no máximo|<=","maiores que|>","no mínimo|>="}},
+ {UG_IT,"mantieni i numeri|seleziona i numeri","mantieni gli elementi di lunghezza",{"uguali a|=","diversi da|!=","minori di|<","al massimo|<=","maggiori di|>","almeno|>="}},
+ {UG_RU,"оставь числа","оставь элементы длиной",{"равные|=","не равные|!=","меньше|<","не больше|<=","больше|>","не меньше|>="}},
+ {UG_HI,"संख्याएँ चुनें","लंबाई वाले आइटम चुनें",{"=","!=","<","<=",">",">="}},
+ {UG_ZH,"保留数值|筛选数值","保留长度|筛选长度",{"等于|=","不等于|!=","小于|<","不大于|<=","大于|>","不小于|>="}},
+ {UG_JA,"数値を選択|数値を抽出","文字数で項目を選択",{"=","!=","<","<=",">",">="}}
+};
+static bool predicate_command(const char *s,UgTransform *p){
+ for(size_t i=0;i<sizeof predicates/sizeof *predicates;i++){
+  const PredicateGrammar *g=&predicates[i];const char *a=s;
+  UgOperation op=UG_NUM_FILTER;
+  if(!ug_take_alias(&a,g->number)){
+   a=s;op=UG_LENGTH_FILTER;if(!ug_take_alias(&a,g->length))continue;
+  }
+  /* Long operators must win over their prefixes. */
+  const UgComparison order[]={UG_CMP_LE,UG_CMP_GE,UG_CMP_NE,UG_CMP_EQ,UG_CMP_LT,UG_CMP_GT};
+  for(size_t j=0;j<sizeof order/sizeof *order;j++){
+   UgComparison cmp=order[j];const char *q=a;
+   if(!ug_take_alias(&q,g->compare[cmp]))continue;
+   if(op==UG_LENGTH_FILTER){
+    size_t n=0,used=0;
+    if(!ug_parse_count(q,g->locale,&n,&used))continue;
+    q+=used;while(isspace((unsigned char)*q))q++;
+    if(*q&&!ug_has_alias(q,"characters|character|caractères|caracteres|caratteri"))continue;
+    p->n=n;
+   }else{
+    long double value=0;if(!ug_decimal(q,&value))continue;
+    p->term=chat_slice(q,strlen(q));if(!p->term)return false;
+   }
+   p->op=op;p->locale=g->locale;p->comparison=cmp;return true;
+  }
+ }
+ return false;
+}
 static bool literal_command(const char *s,UgTransform *p){
  const char *q=s;UgOperation op;
  if(ug_take_alias(&q,"replace"))op=UG_REPLACE;
@@ -192,6 +234,10 @@ static bool literal_command(const char *s,UgTransform *p){
  else if(ug_take_alias(&q,"exclude items containing|remove items containing"))op=UG_EXCLUDE;
  else if(ug_take_alias(&q,"keep items starting with|select items starting with|keep items beginning with"))op=UG_STARTS;
  else if(ug_take_alias(&q,"keep items ending with|select items ending with"))op=UG_ENDS;
+ else if(ug_take_alias(&q,"keep items equal to|select items exactly matching"))op=UG_EXACT;
+ else if(ug_take_alias(&q,"exclude items equal to|remove items exactly matching"))op=UG_NOT_EXACT;
+ else if(ug_take_alias(&q,"exclude items starting with|remove items starting with"))op=UG_NOT_STARTS;
+ else if(ug_take_alias(&q,"exclude items ending with|remove items ending with"))op=UG_NOT_ENDS;
  else if(ug_take_alias(&q,"remplacez|remplacer")){op=UG_REPLACE;p->locale=UG_FR;}
  else if(ug_take_alias(&q,"reemplaza|reemplazar")){op=UG_REPLACE;p->locale=UG_ES;}
  else if(ug_take_alias(&q,"substitua|substituir")){op=UG_REPLACE;p->locale=UG_PT;}
@@ -217,6 +263,7 @@ bool ug_transform_command(const char *head,UgTransform *p){
  for(size_t i=0;i<sizeof commands/sizeof commands[0];i++)if(ug_has_alias(s,commands[i].aliases)){
   p->op=commands[i].op;p->locale=commands[i].l;p->unit=commands[i].unit;p->descending=commands[i].descending;break;
  }
+ if(p->op==UG_NONE)predicate_command(s,p);
  if(p->op==UG_NONE)numeric_command(s,p);
  if(p->op==UG_NONE)literal_command(s,p);
  free(clean);

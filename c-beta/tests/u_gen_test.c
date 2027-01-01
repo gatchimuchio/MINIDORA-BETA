@@ -172,6 +172,27 @@ int main(int argc,char **argv){
    check(direct(&k,seq,NULL,true,true,expected,NULL),"composition order");
  }
 
+ /* Independent comparison/predicate variation. No official data. */
+ check(direct(&k,"Keep numbers greater than 2: 1, 3, 2, 4",NULL,true,true,"3, 4",NULL),"numeric greater");
+ check(direct(&k,"Keep numbers at most 2: 1, 3, 2, -1",NULL,true,true,"1, 2, -1",NULL),"numeric inclusive");
+ check(direct(&k,"Keep numbers equal to 1: 1, 1.0, +1, 2",NULL,true,true,"1, 1.0, +1",NULL),"numeric equality");
+ check(direct(&k,"Keep numbers less than 3: 2, blue, 4",NULL,true,false,NULL,NULL),"numeric entire cohort boundary");
+ check(direct(&k,"Keep items with length at least 3: a, elm, oak, xy",NULL,true,true,"elm, oak",NULL),"scalar length");
+ check(direct(&k,"Keep items with length equal to 2: a, 猫犬, café, ab",NULL,true,true,"猫犬, ab",NULL),"unicode scalar length");
+ check(direct(&k,"Keep items equal to \"red\": red, redwood, blue",NULL,true,true,"red",NULL),"exact identity");
+ check(direct(&k,"Exclude items starting with \"re\": red, oak, reed",NULL,true,true,"oak",NULL),"negative prefix");
+ check(direct(&k,"Exclude items ending with \"ing\": sing, oak, ring",NULL,true,true,"oak",NULL),"negative suffix");
+ check(direct(&k,"Conserva los números mayores que 2: 1, 3, 2",NULL,true,true,"3",NULL),"spanish numeric predicate");
+ check(direct(&k,"Gardez les nombres inférieurs à 3: 2, 5, 1",NULL,true,true,"2, 1",NULL),"french numeric predicate");
+ check(direct(&k,"保留数值大于 2: 1, 3, 2",NULL,true,true,"3",NULL),"chinese numeric predicate");
+ for(size_t i=1;i<=40;i++){
+  char q[256],want[128];
+  snprintf(q,sizeof q,"Keep numbers at least %zu then sort numerically descending then join with \"|\": %zu, %zu, %zu, %zu",i+1,i+2,i,i+1,i+3);
+  snprintf(want,sizeof want,"%zu|%zu|%zu",i+3,i+2,i+1);
+  check(direct(&k,q,NULL,true,true,want,NULL),"numeric predicate composition");
+  snprintf(q,sizeof q,"Sort numerically then keep numbers less than %zu then count items: %zu, %zu, %zu, %zu",i+2,i+3,i,i+1,i+2);
+  check(direct(&k,q,NULL,true,true,"2",NULL),"numeric count composition");
+ }
  /* Independent operand variation and order-sensitive compositions. */
  check(direct(&k,"Sort numerically: 20, -3, 2.5, 0",NULL,true,true,"-3, 0, 2.5, 20",NULL),"numeric order");
  check(direct(&k,"Sort numerically descending: 10, 2, -2",NULL,true,true,"10, 2, -2",NULL),"numeric order");

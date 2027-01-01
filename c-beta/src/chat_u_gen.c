@@ -11,6 +11,8 @@ static bool proof_transform(const UgTransform *p,UgAnswer *out){
  if(ok&&p->limit)ok=cb_fmt(&b,";終端位置=%zu",p->limit);
  if(ok&&p->op==UG_SORT_NUMERIC)ok=cb_add(&b,";整列基準=有限十進数;元表記保持");
  if(ok&&p->op==UG_SORT_LENGTH)ok=cb_add(&b,";整列基準=Unicodeスカラー数");
+ if(ok&&p->op==UG_NUM_FILTER)ok=cb_fmt(&b,";数値条件=%s:%s",ug_comparison_key(p->comparison),p->term);
+ if(ok&&p->op==UG_LENGTH_FILTER)ok=cb_fmt(&b,";文字数条件=%s:%zu;基準=Unicodeスカラー数",ug_comparison_key(p->comparison),p->n);
  if(!ok){free(b.s);return false;}
  out->proof=cb_take(&b);return out->proof!=NULL;
 }

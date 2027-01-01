@@ -18,7 +18,8 @@ static bool terminal(UgOperation op){
 static bool listop(UgOperation op){
  return op==UG_SORT||op==UG_REVERSE||op==UG_UNIQUE||op==UG_SORT_LENGTH||
  op==UG_FIRST||op==UG_LAST||op==UG_INDEX||op==UG_SELECT||op==UG_EXCLUDE||op==UG_ROTATE||
- op==UG_SORT_NUMERIC||op==UG_DROP_FIRST||op==UG_DROP_LAST||op==UG_RANGE||op==UG_EVERY||op==UG_STARTS||op==UG_ENDS;
+ op==UG_SORT_NUMERIC||op==UG_DROP_FIRST||op==UG_DROP_LAST||op==UG_RANGE||op==UG_EVERY||op==UG_STARTS||op==UG_ENDS||
+ op==UG_NUM_FILTER||op==UG_LENGTH_FILTER||op==UG_EXACT||op==UG_NOT_EXACT||op==UG_NOT_STARTS||op==UG_NOT_ENDS;
 }
 static const char *boundary(const char *a,const char *z,size_t *len){
  static const char *const sep[]={" and then ",", then "," then "," puis "," y luego "," luego "," depois "," poi "," затем ","，然后","、次に"};
@@ -86,7 +87,12 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
  }
  if(ok&&valid&&out->text&&strlen(out->text)<=UG_MAX_OUTPUT){
   ChatBuf b={0};ok=cb_add(&b,prior?"採用済み直前応答;操作列=":"明示原文;操作列=");
-  for(size_t i=0;i<p->n&&ok;i++)ok=cb_fmt(&b,"%s%s(%s)",i?"→":"",ug_operation_key(p->stage[i].op),ug_unit_key(p->stage[i].unit));
+  for(size_t i=0;i<p->n&&ok;i++){
+   const UgTransform *t=&p->stage[i];
+   ok=cb_fmt(&b,"%s%s(%s)",i?"→":"",ug_operation_key(t->op),ug_unit_key(t->unit));
+   if(ok&&t->op==UG_NUM_FILTER)ok=cb_fmt(&b,"[%s:%s]",ug_comparison_key(t->comparison),t->term);
+   if(ok&&t->op==UG_LENGTH_FILTER)ok=cb_fmt(&b,"[%s:%zu]",ug_comparison_key(t->comparison),t->n);
+  }
   if(ok)ok=cb_add(&b,";中間型保持;外部作用なし");
   if(ok){out->proof=cb_take(&b);ok=out->proof!=NULL;}else free(b.s);
   out->complete=ok;
