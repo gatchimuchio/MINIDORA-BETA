@@ -205,6 +205,80 @@ static bool counted_difference(const NrxTokens*t,UqQuery*q){
  }
  return false;
 }
+/* A cohort is explicit; an unrelated source actor must not enter the
+ * requested ranking. Preserve governing action, count theme and tense. */
+static bool counted_cohort(const NrxTokens*t,UqQuery*q){
+ if(t->n<8)return false;
+ if(!(nrx_eq(t,0,"which")&&nrx_eq(t,1,"of"))&&
+    !(nrx_eq(t,0,"who")&&nrx_eq(t,1,"among")))return false;
+ for(size_t v=3;v+3<t->n;v++){
+    const char*tense=NULL;const UqRelation*r=uq_verb(t->w[v].k,&tense);
+    if(!r||!r->count||!tense)continue;
+    size_t a=v+1;if(nrx_eq(t,a,"the"))a++;
+    if(!NRX_IS(t->w[a].k,"most","fewest","least")||a+1>=t->n)continue;
+    UqQuery trial={0};
+    if(!actors(t,2,v,&trial)||trial.n<2||!uq_item(t,a+1,t->n,trial.item)||
+       !query_item_safe(t,a+1,t->n))continue;
+    trial.relation=r;trial.tense=!strcmp(tense,"基本")?"現在":tense;
+    trial.op=nrx_eq(t,a,"most")?UQ_MAX_ACTOR:UQ_MIN_ACTOR;
+    *q=trial;return true;
+ }
+ return false;
+}
+/* Quantitative comparison of two explicit actors, without confusing
+ * equality with equality against a numeric threshold. */
+static bool counted_same(const NrxTokens*t,UqQuery*q){
+ if(t->n<10||!NRX_IS(t->w[0].k,"did","do","does")||!aux(t->w[0].k,&q->tense))return false;
+ for(size_t v=2;v+7<t->n;v++){
+    const char*tense=NULL;const UqRelation*r=uq_verb(t->w[v].k,&tense);
+    if(!r||!r->count||!NRX_IS(tense,"基本","未特定"))continue;
+    size_t a=v+1;
+    if(nrx_eq(t,a,"the"))a++;
+    if(!nrx_eq(t,a,"same")||!nrx_eq(t,a+1,"number")||!nrx_eq(t,a+2,"of"))continue;
+    a+=3;size_t z=a+1;
+    while(z<t->n&&!nrx_eq(t,z,"as"))z++;
+    if(z+1>=t->n||!uq_item(t,a,z,q->item)||!query_item_safe(t,a,z)||
+       !uq_name(t,1,v,q->actor[0])||!uq_name(t,z+1,t->n,q->actor[1])||
+       chat_equal(q->actor[0],q->actor[1]))return false;
+    q->relation=r;q->n=2;q->op=UQ_EQUAL_ACTORS;q->polar=true;return true;
+ }
+ return false;
+}
+/* Exact ratio A/B, not an absolute difference or percentage.
+ * "times more" is not accepted because its conventional readings differ. */
+static bool counted_ratio(const NrxTokens*t,UqQuery*q){
+ if(t->n<11||!nrx_eq(t,0,"how")||!nrx_eq(t,1,"many")||!nrx_eq(t,2,"times")||
+    !nrx_eq(t,3,"as")||!nrx_eq(t,4,"many"))return false;
+ size_t d=6;while(d<t->n&&!NRX_IS(t->w[d].k,"did","do","does"))d++;
+ if(d+4>=t->n||!aux(t->w[d].k,&q->tense)||!uq_item(t,5,d,q->item)||
+    !query_item_safe(t,5,d))return false;
+ for(size_t v=d+2;v+2<t->n;v++){
+    const char*tense=NULL;const UqRelation*r=uq_verb(t->w[v].k,&tense);
+    if(!r||!r->count||!NRX_IS(tense,"基本","未特定")||!nrx_eq(t,v+1,"as"))continue;
+    if(!uq_name(t,d+1,v,q->actor[0])||!uq_name(t,v+2,t->n,q->actor[1])||
+       chat_equal(q->actor[0],q->actor[1]))return false;
+    q->relation=r;q->n=2;q->op=UQ_RATIO;return true;
+ }
+ return false;
+}
+/* Explicit count-change relation retains source and destination order,
+ * including a zero-denominator stop in the existing reduction. */
+static bool counted_percent_change(const NrxTokens*t,UqQuery*q){
+ if(t->n<13||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
+ size_t a=2;if(nrx_eq(t,a,"the"))a++;
+ if(!nrx_eq(t,a,"percentage")||!nrx_eq(t,a+1,"change")||!nrx_eq(t,a+2,"in"))return false;
+ a+=3;if(nrx_eq(t,a,"the"))a++;
+ if(!nrx_eq(t,a,"number")||!nrx_eq(t,a+1,"of"))return false;
+ a+=2;size_t z=a+1;
+ while(z<t->n&&!nrx_eq(t,z,"from"))z++;
+ if(z+4>=t->n||!uq_item(t,a,z,q->item)||!query_item_safe(t,a,z))return false;
+ size_t to=z+2;while(to<t->n&&!nrx_eq(t,to,"to"))to++;
+ if(to+2>=t->n||!uq_name(t,z+1,to,q->actor[0])||
+    !uq_name(t,to+1,t->n-1,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
+ const char*tense=NULL;q->relation=uq_verb(t->w[t->n-1].k,&tense);
+ if(!q->relation||!q->relation->count||(!NRX_IS(tense,"基本","未特定")&&strcmp(q->tense,tense)))return false;
+ q->n=2;q->op=UQ_PERCENT_CHANGE;return true;
+}
 static bool percent_change(const NrxTokens*t,UqQuery*q){
  if(t->n<9||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
  size_t a=2;if(nrx_eq(t,a,"the"))a++;
@@ -251,7 +325,7 @@ bool uq_query_en(const char*s,UqQuery*out){
  if(!uq_risky(&t))for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
     UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
  }
- const Parse bound[]={counted_aggregate,counted_comparison,counted_difference};
+ const Parse bound[]={counted_aggregate,counted_comparison,counted_difference,counted_cohort,counted_same,counted_ratio,counted_percent_change};
  for(size_t i=0;i<sizeof bound/sizeof *bound;i++){
     UqQuery q={0};if(bound[i](&t,&q)){*out=q;return true;}
  }

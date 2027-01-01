@@ -7,6 +7,11 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"Iris collected 4 shells. Nila collected 8 shells. Pavo collected 16 shells.","Which of Iris and Nila collected the most shells?","Nila",false},
+ {"Iris collected 4 shells. Nila collected 4 shells.","Did Iris collect the same number of shells as Nila?","Yes",true},
+ {"Iris collected 4 shells. Nila collected 8 shells.","Did Iris collect the same number of shells as Nila?","No",true},
+ {"Iris collected 4 shells. Nila collected 8 shells.","How many times as many shells did Nila collect as Iris?","2",false},
+ {"Iris collected 4 shells. Nila collected 8 shells.","What was the percentage change in the number of shells from Iris to Nila collected?","100%",false},
  {NULL,"Keep numbers at most 5 then sort numerically: 9, 5, -2, 7, 3","-2, 3, 5",false},
  {NULL,"Keep items with length at least 4 then join with \" / \": oak, pine, birch","pine / birch",false},
  {NULL,"Exclude items equal to \"elm\" then reverse the list: elm, oak, elmwood","elmwood, oak",false},
