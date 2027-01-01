@@ -19,8 +19,16 @@ int ue_prep_role(const UETokens*t,size_t j,size_t z,const UEFrame*f){const char*
  return -1;}
 static bool dative(const UETokens*t,UEFrame*f,size_t a,size_t z){if(!(f->lex->traits&UE_DATIVE)||z-a<2)return false;/* Distinct recipient and transferred item require a determiner or
  * possessive at the split; otherwise the whole phrase remains one NP. */for(size_t i=a+1;i<z;i++){if(ue_at(t,i,"the|a|an|my|your|his|her|its|our|their|some|one|two|three|four|five")&&ue_np(t,(UESpan){a,i})&&ue_person_role(t,(UESpan){a,i})&&ue_np(t,(UESpan){i,z})){return ue_assign(t,f,UE_RECIPIENT,(UESpan){a,i})&&ue_assign(t,f,UE_OBJECT,(UESpan){i,z});}}return false;}
+static bool amount_comma(const UETokens*t,size_t p){
+ if(!p||p>=t->n||t->w[p].a-t->w[p-1].z!=1||*t->w[p-1].z!=',')return false;
+ const char*a=t->w[p-1].k,*b=t->w[p].k;
+ if(!*a||strlen(b)!=3)return false;
+ for(;*a;a++)if(!isdigit((unsigned char)*a))return false;
+ for(;*b;b++)if(!isdigit((unsigned char)*b))return false;
+ return true;
+}
 bool ue_arguments(const UETokens*t,UEFrame*f,size_t a,size_t z,bool query,int*omitted){if(a>z||z>t->n)return false;size_t p=a;while(p<z&&ue_adverb(t->w[p].k)&&!ue_at(t,p,"today|yesterday|tomorrow|now|then|here|there|never|not")){if(!ue_assign(t,f,UE_MANNER,(UESpan){p,p+1}))return false;p++;}size_t b=p;
- while(p<z&&!ue_preposition(t,p)){if(p>b&&ue_gap(t,p,",;"))break;if(ue_at(t,p,"but|whereas|although|while|if|unless"))break;if(p>b&&ue_temporal(t,(UESpan){p,z})&&ue_at(t,p,"today|yesterday|tomorrow|tonight"))break;p++;}
+ while(p<z&&!ue_preposition(t,p)){if(p>b&&ue_gap(t,p,",;")&&!amount_comma(t,p))break;if(ue_at(t,p,"but|whereas|although|while|if|unless"))break;if(p>b&&ue_temporal(t,(UESpan){p,z})&&ue_at(t,p,"today|yesterday|tomorrow|tonight"))break;p++;}
  if(b<p){size_t o=p;while(o>b&&ue_adverb(t->w[o-1].k)&&!ue_at(t,o-1,"there|here|now|then"))o--;if(o<p&&!ue_assign(t,f,UE_MANNER,(UESpan){o,p}))return false;
  if(o>b){if(ue_temporal(t,(UESpan){b,o})&&(f->lex->traits&UE_INTRANS))ue_assign(t,f,UE_TIME,(UESpan){b,o});else if(!dative(t,f,b,o)){if(!ue_np(t,(UESpan){b,o}))return false;if(!ue_assign(t,f,UE_OBJECT,(UESpan){b,o}))return false;}}}
  while(p<z){if(ue_at(t,p,"today|yesterday|tomorrow|tonight")&&p+1==z){return ue_assign(t,f,UE_TIME,(UESpan){p,z});}if(!ue_preposition(t,p))return false;size_t pp=p++,start=p;
@@ -28,7 +36,7 @@ bool ue_arguments(const UETokens*t,UEFrame*f,size_t a,size_t z,bool query,int*om
  if(ue_at(t,pp,"due")&&ue_at(t,p,"to"))start=++p;
  if(ue_at(t,pp,"because|due")){if(p<z){if(!ue_assign(t,f,UE_CAUSE,(UESpan){start,z}))return false;return true;}}
  if(ue_at(t,pp,"to")&&p<z){UEVerb verb={0};if(!(f->lex->traits&(UE_TRANSFER|UE_MOVE|UE_SPEECH))&&ue_verb(t,p,&verb)&&verb.form==UE_BASE){return ue_assign(t,f,UE_PURPOSE,(UESpan){start,z});}}
- while(p<z&&!ue_preposition(t,p)&&(!ue_gap(t,p,",;")))p++;
+ while(p<z&&!ue_preposition(t,p)&&(!ue_gap(t,p,",;")||amount_comma(t,p)))p++;
  int r=ue_prep_role(t,pp,p,f);if(query&&start==p&&p==z){if(omitted&&r>=0&&*omitted<0){*omitted=r;return true;}return false;}if(r<0||start>=p)return false;
  UESpan s={start,p};if(!ue_np(t,s)&&r!=UE_CAUSE&&r!=UE_TIME&&r!=UE_PURPOSE)return false;
  if(!ue_assign(t,f,(UERole)r,s))return false;

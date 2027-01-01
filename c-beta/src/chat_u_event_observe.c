@@ -39,60 +39,85 @@ bool ue_observe_clause(const UETokens*t,UESpan s,UEFrame*out){if(!ue_span(s)||s.
  * or an adjunct. The inherited actor remains at its original byte span.
  * Search is bounded and only an entirely parsed chain may be published. */
 #define UE_COORD_BUDGET 4096u
-static bool coord_piece(const UETokens*t,size_t a,size_t z,const UEFrame*prior,UEFrame*out){
- if(z<=a)return false;
- UEFrame f={0};
- if(ue_observe_clause(t,(UESpan){a,z},&f)){
-  UESpan subject=f.slot[f.passive?UE_OBJECT:UE_SUBJECT];
-  for(size_t j=subject.a;j<subject.z;j++){
-   if(ue_at(t,j,"and|but"))return false;
-  }
-  *out=f;return true;
- }
+/* 継承候補は明示主体とは別の生成条件を持つ。
+ * 作用語から始まる有限節では、後続名詞を述語へ誤変換して
+ * 「wrote a」を主体にしてはならない。原文座標はそのまま保つ。 */
+static bool coord_inherited(const UETokens*t,size_t a,size_t z,const UEFrame*prior,UEFrame*out){
  if(!prior||prior->negative||prior->passive||!ue_span(prior->slot[UE_SUBJECT]))return false;
- f=(UEFrame){.proof={prior->proof.a,z}};
+ if(t->w[a].name||ue_at(t,a,"the|a|an|my|your|his|her|its|our|their|this|that|these|those"))return false;
+ UEFrame f={.proof={prior->proof.a,z}};
  size_t end=0;
- if(!aux_verb(t,a,z,&f,&end)||f.passive||f.negative)return false;
+ if(!aux_verb(t,a,z,&f,&end)||f.passive||f.negative||end>z)return false;
  if(f.tense!=prior->tense&&f.tense!=UE_ANY&&prior->tense!=UE_ANY)return false;
  f.slot[UE_SUBJECT]=prior->slot[UE_SUBJECT];
+ f.subject_alias=prior->subject_alias;
  if(f.particle){
   if(!ue_arguments(t,&f,end,f.particle,false,NULL)||!ue_arguments(t,&f,f.particle+1,z,false,NULL))return false;
  }else if(!ue_arguments(t,&f,end,z,false,NULL))return false;
  if(f.limited)return false;
  *out=f;return true;
 }
+static bool coord_piece(const UETokens*t,size_t a,size_t z,const UEFrame*prior,UEFrame*out){
+ if(z<=a)return false;
+ /* 分離動詞の探索が別節の particle を拾わないよう、探索上限を
+  * 当該節末に制限する。格と根拠の座標は元の配列添字を維持。 */
+ UETokens bounded=*t;
+ bounded.n=z;
+ const UETokens*v=&bounded;
+ UEVerb first={0};
+ bool verb_start=!v->w[a].name&&
+  (ue_at(v,a,"will|has|have|had|is|am|are|was|were|do|does|did")||
+   (ue_resolve_verb(v,a,&first)&&first.form!=UE_BASE&&first.form!=UE_PROGRESS));
+ if(prior&&verb_start)return coord_inherited(v,a,z,prior,out);
+ UEFrame f={0};
+ if(ue_observe_clause(v,(UESpan){a,z},&f)){
+  UESpan subject=f.slot[f.passive?UE_OBJECT:UE_SUBJECT];
+  for(size_t j=subject.a;j<subject.z;j++){
+   if(ue_at(v,j,"and|but")||ue_gap(v,j,";:!?"))return false;
+  }
+  *out=f;return true;
+ }
+ return coord_inherited(v,a,z,prior,out);
+}
 static bool coord_chain(const UETokens*t,size_t a,UEFrame*frames,size_t depth,size_t cap,
-                        size_t*budget,size_t*count){
+                        size_t*budget,size_t*count,bool comma_series){
  if(depth==cap||!*budget||a>=t->n)return false;
  (*budget)--;
  /* Try the first possible boundary first. Later boundaries remain
   * available, so an NP-internal conjunction need not split a clause. */
  for(size_t z=a+1;z<=t->n&&*budget;z++){
-  if(z<t->n&&!ue_at(t,z,"and|but"))continue;
-  if(z<t->n&&z+1==t->n)continue;
+  bool conjunction=z<t->n&&ue_at(t,z,"and|but");
+  bool comma=z<t->n&&comma_series&&!conjunction&&ue_gap(t,z,",");
+  /* 数値内部の桁区切りと節区切りは別。 */
+  if(comma&&t->w[z-1].num&&t->w[z].num)comma=false;
+  if(z<t->n&&!conjunction&&!comma)continue;
+  if(conjunction&&z+1==t->n)continue;
   if(z==t->n&&depth<2)continue;
   UEFrame f={0};
   (*budget)--;
   if(!coord_piece(t,a,z,depth?frames+depth-1:NULL,&f))continue;
   frames[depth]=f;
   if(z==t->n){*count=depth+1;return true;}
-  if(coord_chain(t,z+1,frames,depth+1,cap,budget,count))return true;
+  if(coord_chain(t,z+(conjunction?1u:0u),frames,depth+1,cap,budget,count,comma_series))return true;
  }
  return false;
 }
 static size_t coord_observe(const UETokens*t,UEFrame*out,size_t cap){
- size_t joints=0;
+ size_t joints=0,commas=0;
  for(size_t i=0;i<t->n;i++){
   if(ue_at(t,i,"and|but"))joints++;
+  else if(ue_gap(t,i,",")&&!(t->w[i-1].num&&t->w[i].num))commas++;
   /* These markers introduce alternative, embedded or conditional scope.
    * Leave their analysis to the already existing dedicated providers. */
   if(ue_at(t,i,"or|nor|either|neither|because|due|although|while|who|which|that"))return 0;
  }
- if(joints<2||cap<3)return 0;
+ if(!joints||joints+commas<2||cap<3)return 0;
  size_t budget=UE_COORD_BUDGET,n=0;
  UEFrame frames[UE_MAX_FRAMES];
  if(cap>UE_MAX_FRAMES)cap=UE_MAX_FRAMES;
- if(!coord_chain(t,0,frames,0,cap,&budget,&n))return 0;
+ bool complete=joints>=2&&coord_chain(t,0,frames,0,cap,&budget,&n,false);
+ if(!complete&&commas&&budget)complete=coord_chain(t,0,frames,0,cap,&budget,&n,true);
+ if(!complete)return 0;
  memcpy(out,frames,n*sizeof *out);return n;
 }
 size_t ue_observe(const UETokens*t,UEFrame*out,size_t cap){if(t->bad||t->quotation||t->question||t->n<2||!cap)return 0;size_t n=0;UESpan all={0,t->n};

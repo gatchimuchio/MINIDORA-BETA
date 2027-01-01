@@ -185,7 +185,11 @@ static const Case cases[]={
  {"Mira repaired the clock and Nora bought the notebook and Lina wrote a report.","What did Lina write?","a report",true},
  {"Mira inspected the valve and repaired the clock and closed the door.","What did Mira close?","the door",true},
  {"Mira purchased twenty-one notebooks.","How many notebooks did Mira buy?","21",true},
- {"Mira purchased two hundred and six red notebooks.","How many red notebooks did Mira buy?","206",true}
+ {"Mira purchased two hundred and six red notebooks.","How many red notebooks did Mira buy?","206",true},
+ {"Nora inspected a valve, repaired a clock, and wrote a report.","What did Nora write?","a report",true},
+ {"Nora inspected a valve and Mira repaired a clock and wrote a report.","Who wrote a report?","Mira",true},
+ {"Mira purchased a hundred red notebooks.","How many red notebooks did Mira buy?","100",true},
+ {"Mira purchased 1,234 red notebooks.","How many red notebooks did Mira buy?","1234",true}
 
 };
 int main(int argc,char **argv){

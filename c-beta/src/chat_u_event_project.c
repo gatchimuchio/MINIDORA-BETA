@@ -31,7 +31,7 @@ static bool below_hundred(const UETokens*t,size_t a,size_t z,unsigned*out){
 static bool number_group(const UETokens*t,size_t a,size_t z,unsigned*out){
  if(a>=z)return false;
  if(a+1<z&&ue_at(t,a+1,"hundred")){
-  int h=small_number(t->w[a].k);if(h<1||h>9)return false;
+  int h=ue_at(t,a,"a")?1:small_number(t->w[a].k);if(h<1||h>9)return false;
   unsigned v=(unsigned)h*100;a+=2;
   if(a<z){
    if(ue_at(t,a,"and"))a++;
@@ -44,13 +44,15 @@ static bool number_group(const UETokens*t,size_t a,size_t z,unsigned*out){
 }
 static bool word_integer(const UETokens*t,size_t a,size_t z,unsigned long long*out){
  if(a>=z)return false;
- unsigned long long value=0,last=1000000000ULL;
+ unsigned long long value=0,last=1000000000000ULL;
  size_t start=a;
  for(size_t j=a;j<z;j++){
-  unsigned long long scale=ue_at(t,j,"million")?1000000ULL:ue_at(t,j,"thousand")?1000ULL:0;
+  unsigned long long scale=ue_at(t,j,"billion")?1000000000ULL:ue_at(t,j,"million")?1000000ULL:ue_at(t,j,"thousand")?1000ULL:0;
   if(!scale)continue;
   unsigned group=0;
-  if(scale>=last||!number_group(t,start,j,&group)||!group)return false;
+  if(scale>=last)return false;
+  if(j==start+1&&ue_at(t,start,"a"))group=1;
+  else if(!number_group(t,start,j,&group)||!group)return false;
   value+=(unsigned long long)group*scale;last=scale;start=j+1;
  }
  if(start<z){
@@ -67,21 +69,40 @@ static bool digits_only(const char*w){
  for(size_t j=0;w[j];j++)if(!isdigit((unsigned char)w[j]))return false;
  return true;
 }
+/* ASCII桁区切りは原文の隣接した comma だけを認める。
+ * 小数点、空白で分離された整数、崩れた桁組、符号は不成立。 */
+static bool grouped_digits(const UETokens*t,size_t a,size_t z,char*out,size_t cap){
+ if(a>=z||!cap)return false;
+ size_t n=0;
+ for(size_t j=a;j<z;j++){
+  const char*w=t->w[j].k;size_t k=strlen(w);
+  if(!digits_only(w)||k>=cap-n)return false;
+  if(z-a>1){
+   if(j==a){if(k>3||w[0]=='0')return false;}
+   else if(k!=3||t->w[j].a-t->w[j-1].z!=1||*t->w[j-1].z!=',')return false;
+  }
+  memcpy(out+n,w,k);n+=k;
+ }
+ out[n]=0;return true;
+}
 static bool counted_class(const UETokens*s,UESpan span,const UETokens*q,const UEQuery*r){
  if(!ue_span(span))return false;
  if(ue_span(r->type))return ue_term(s,span,q,r->type);
  return span.z-span.a==1&&!strcmp(s->w[span.a].k,r->qualifier);
 }
 static bool count_matches(const UETokens*t,UESpan s,const UETokens*q,const UEQuery*r,char**out){
- s=ue_trim(t,s);
+ /* "a hundred" の a は数量の一部。単なる不定冠詞除去で
+  * 正準数量を壊さない。他の限定詞も勝手に取り除かない。 */
+ if(!ue_at(t,s.a,"a"))s=ue_trim(t,s);
  if(!ue_span(s))return false;
  if(!r->qualifier){if(!ue_amount(t,s))return false;*out=ue_copy(t,s);return *out!=NULL;}
  /* Try only a complete number followed by the exact requested class.
   * A number in a later modifier or a different class is not evidence. */
  for(size_t split=s.a+1;split<s.z;split++){
   if(!counted_class(t,(UESpan){split,s.z},q,r))continue;
-  if(split==s.a+1&&digits_only(t->w[s.a].k)){
-   *out=ue_copy(t,(UESpan){s.a,split});return *out!=NULL;
+  char digits[64];
+  if(grouped_digits(t,s.a,split,digits,sizeof digits)){
+   *out=chat_dup(digits);return *out!=NULL;
   }
   unsigned long long n=0;
   if(!word_integer(t,s.a,split,&n))continue;

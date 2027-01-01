@@ -143,3 +143,8 @@ Strict line-layout candidate search now intersects whole-output Unicode characte
 ## 2027-01-02 — coordinated event chains and exact counted classes (candidate)
 
 三つ以上の明示連言を完全な事象列に分解し、主体・作用・対象・極性・時制・原文範囲を別々に保持する。共有主体は肯定・能動の有限節からのみ継承し、目的語や時空間・否定を継承しない。最大24事象・4096探索の範囲で完全な解析のみ採用。別施工群として英語数詞の正準整数への変換と複数語の個数対象束縛を拡張し、桁順序・近似・選言・対象不一致を区別する。通常入口と独立変形・反例試験を追加。公式評価・判断コア・凍結系統は保持。実行・公式得点は未確認。
+
+
+## 2027-01-02 — measurement-gated candidate repair and numeric/coordination expansion
+
+正規測定 run 53193514487 (main 7b731cec6df71a477f400f3165503cef79ad57f8) の採点確定を確認後、先行未合格候補 4695eb6d6196fe526f8aae3c4ef5b13cf8433e30 の独立CI失敗を修正する。明示主体の誤生成を防ぎ、共有主体の有限節と明示主体を分離する。分離動詞探索を節の範囲へ閉じ、連言を含む列のコンマ境界、基数詞の a hundred / thousand / million / billion、厳密な三桁区切り整数、対象格との束縛を追加。独立変形・反例と通常入口を拡張する。参照は Cambridge English Grammar Today の [Number](https://dictionary.cambridge.org/grammar/british-grammar/number) と [Punctuation](https://dictionary.cambridge.org/grammar/british-grammar/commas)。固定ベンチの設問・回答・評価器を使用・変更しない。判断コア・凍結系統を保持。候補CIの合格前はmainへ反映しない。新規測定の起動条件はmainへの反映後。処理状態: 検証候補（同一測定に対する新規候補の重複作成禁止）。

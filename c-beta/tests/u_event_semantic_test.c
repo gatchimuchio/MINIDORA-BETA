@@ -211,11 +211,38 @@ int main(void){
  C("Mira did not inspect the valve and Nora repaired the clock and Lina wrote a report.","What did Mira inspect?",NULL);
  P("Mira did not inspect the valve and Nora repaired the clock and Lina wrote a report.","Did Mira inspect the valve?","反証");
  C("Mira inspected the valve and Nora repaired the clock or Lina wrote a report.","What did Lina write?",NULL);
+ /* Shared actor, explicit actor and a noun phrase are separate alternatives.
+  * The final action is never inferred from a noun homograph. */
+ static const struct{const char*body,*question,*answer;} coord_cases[]={
+  {"Nora inspected a valve and repaired a clock and wrote a report.","What did Nora write?","a report"},
+  {"Nora inspected a valve and repaired a clock and wrote a report.","Who wrote a report?","Nora"},
+  {"Nora inspected a valve and repaired a clock and wrote a report.","What did Nora repair?","a clock"},
+  {"Nora inspected a valve and repaired a clock and wrote a report.","What did Nora inspect?","a valve"},
+  {"Nora inspected a valve and repaired a clock and wrote a report.","What did Lina write?",NULL},
+  {"Nora inspected a valve, repaired a clock, and wrote a report.","What did Nora write?","a report"},
+  {"Nora inspected a valve, repaired a clock and wrote a report.","What did Nora repair?","a clock"},
+  {"Nora inspected a valve, Mira repaired a clock, and Lina wrote a report.","Who wrote a report?","Lina"},
+  {"Nora inspected a valve, Mira repaired a clock, and Lina wrote a report.","What did Nora write?",NULL},
+  {"Nora inspected a valve, Mira repaired a clock, and Lina wrote a report.","What did Mira repair?","a clock"},
+  {"Nora inspected a valve and Mira repaired a clock and Lina wrote a report.","What did Mira write?",NULL},
+  {"Nora inspected a valve and Mira repaired a clock and Lina wrote a report.","What did Lina repair?",NULL},
+  {"Nora inspected a valve and Rose repaired a clock and Lina wrote a report.","Who repaired a clock?","Rose"},
+  {"Nora inspected a valve and Mira repaired a clock and wrote a report.","Who wrote a report?","Mira"},
+  {"Nora inspected a valve and Mira repaired a clock and wrote a report.","What did Nora write?",NULL},
+  {"Nora inspected a valve and Mira repaired a clock and wrote a report.","What did Mira write?","a report"}
+ };
+ for(size_t j=0;j<sizeof coord_cases/sizeof *coord_cases;j++)
+  C(coord_cases[j].body,coord_cases[j].question,coord_cases[j].answer);
  static const struct{const char*words,*value;} nums[]={
   {"zero","0"},{"nine","9"},{"nineteen","19"},{"twenty-one","21"},{"thirty five","35"},
   {"ninety-nine","99"},{"one hundred","100"},{"two hundred and six","206"},
   {"three hundred forty two","342"},{"one thousand","1000"},{"one thousand and seven","1007"},
   {"twelve thousand five hundred","12500"},{"one million two thousand three","1002003"},
+  {"a hundred","100"},{"a thousand","1000"},{"a million","1000000"},{"a billion","1000000000"},
+  {"two billion three million four thousand five","2003004005"},
+  {"1,234","1234"},{"12,345,678","12345678"},{"999,999","999999"},
+  {"1,23",NULL},{"12,345,67",NULL},{"1.234",NULL},{"12 345",NULL},{"0,123",NULL},
+  {"one thousand two billion",NULL},{"a hundred and",NULL},{"three hundred and zero",NULL},
   {"one two",NULL},{"twenty hundred",NULL},{"one thousand two million",NULL},
   {"one hundred and",NULL},{"about five",NULL},{"three or four",NULL}
  };
