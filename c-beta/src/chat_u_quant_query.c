@@ -147,6 +147,14 @@ static bool threshold_count(const NrxTokens*t,UqQuery*q){
  else return false;
  size_t end=0;return uq_number(t,a,t->n,&q->threshold,&end)&&uq_item(t,end,t->n,q->item);
 }
+/* Only a grammar-bound counted theme may neutralize a reporting homograph.
+   Preserve risk operators in the governing clause and actor coordinates. */
+static bool query_item_safe(const NrxTokens*t,size_t a,size_t z){
+ NrxTokens copy=*t;
+ for(size_t i=a;i<z;i++)if(NRX_IS(copy.w[i].k,"reports","claims","plans","hopes"))
+    strcpy(copy.w[i].k,"nominal");
+ return !uq_risky(&copy);
+}
 /* Explicit event aggregates retain the item, action, tense and cohort. */
 static bool counted_aggregate(const NrxTokens*t,UqQuery*q){
  if(t->n<8||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
@@ -155,13 +163,19 @@ static bool counted_aggregate(const NrxTokens*t,UqQuery*q){
  static const struct{const char*word;UqOp op;} ops[]={
   {"average",UQ_AVERAGE},{"mean",UQ_AVERAGE},{"total",UQ_SUM},{"combined",UQ_SUM},
   {"median",UQ_MEDIAN},{"maximum",UQ_MAX_VALUE},{"minimum",UQ_MIN_VALUE},
-  {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO},{"midrange",UQ_MIDRANGE}
+  {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO},{"midrange",UQ_MIDRANGE},
+  {"highest",UQ_MAX_VALUE},{"lowest",UQ_MIN_VALUE}
  };
- for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(nrx_eq(t,a,"mean")&&nrx_eq(t,a+1,"absolute")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_MAD;a+=3;}
+ else if(nrx_eq(t,a,"population")&&nrx_eq(t,a+1,"standard")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_POP_SD;a+=3;}
+ else if(nrx_eq(t,a,"sample")&&nrx_eq(t,a+1,"standard")&&nrx_eq(t,a+2,"deviation")){q->op=UQ_SAMPLE_SD;a+=3;}
+ else for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(nrx_eq(t,a,"of"))a++;
+ if(nrx_eq(t,a,"the"))a++;
  if(q->op==UQ_NONE||!nrx_eq(t,a,"number")||!nrx_eq(t,a+1,"of"))return false;
  a+=2;size_t sep=a+1;
  while(sep<t->n&&!NRX_IS(t->w[sep].k,"that","which"))sep++;
- if(sep>=t->n||sep+3>=t->n||!uq_item(t,a,sep,q->item))return false;
+ if(sep>=t->n||sep+3>=t->n||!uq_item(t,a,sep,q->item)||!query_item_safe(t,a,sep))return false;
  const char*verb_tense=NULL;q->relation=uq_verb(t->w[t->n-1].k,&verb_tense);
  if(!q->relation||!q->relation->count||!actors(t,sep+1,t->n-1,q)||q->n<2)return false;
  if(strcmp(verb_tense,"未特定")&&strcmp(verb_tense,"基本")&&strcmp(q->tense,verb_tense))return false;
@@ -173,8 +187,21 @@ static bool counted_comparison(const NrxTokens*t,UqQuery*q){
    const char*verb_tense=NULL;const UqRelation*r=uq_verb(t->w[v].k,&verb_tense);
    if(!r||!r->count||!NRX_IS(verb_tense,"基本","未特定")||!NRX_IS(t->w[v+1].k,"more","fewer"))continue;
    size_t a=v+2,z=a+1;while(z<t->n&&!nrx_eq(t,z,"than"))z++;
-   if(z+1>=t->n||!uq_item(t,a,z,q->item)||!uq_name(t,1,v,q->actor[0])||!uq_name(t,z+1,t->n,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
+   if(z+1>=t->n||!uq_item(t,a,z,q->item)||!query_item_safe(t,a,z)||!uq_name(t,1,v,q->actor[0])||!uq_name(t,z+1,t->n,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
    q->relation=r;q->n=2;q->polar=true;q->op=nrx_eq(t,v+1,"more")?UQ_GREATER:UQ_LESS;return true;
+ }
+ return false;
+}
+/* Directional difference: actor order is part of the requested operation. */
+static bool counted_difference(const NrxTokens*t,UqQuery*q){
+ if(t->n<9||!nrx_eq(t,0,"how")||!nrx_eq(t,1,"many")||!NRX_IS(t->w[2].k,"more","fewer"))return false;
+ size_t v=4;while(v<t->n&&!NRX_IS(t->w[v].k,"did","do","does"))v++;
+ if(v+4>=t->n||!aux(t->w[v].k,&q->tense)||!uq_item(t,3,v,q->item)||!query_item_safe(t,3,v))return false;
+ for(size_t i=v+2;i+2<t->n;i++){
+    const char*tense=NULL;const UqRelation*r=uq_verb(t->w[i].k,&tense);
+    if(!r||!r->count||!NRX_IS(tense,"基本","未特定")||!nrx_eq(t,i+1,"than"))continue;
+    if(!uq_name(t,v+1,i,q->actor[0])||!uq_name(t,i+2,t->n,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
+    q->relation=r;q->op=UQ_DIFFERENCE;q->direction=nrx_eq(t,2,"more")?1:-1;q->n=2;return true;
  }
  return false;
 }
@@ -218,11 +245,15 @@ static bool statistic(const NrxTokens*t,UqQuery*q){
 }
 bool uq_query_en(const char*s,UqQuery*out){
  NrxTokens t=nrx_tokenize(s,s+strlen(s));
- if(t.overflow||t.n<3||uq_risky(&t))return false;
+ if(t.overflow||t.n<3)return false;
  typedef bool(*Parse)(const NrxTokens*,UqQuery*);
- const Parse parsers[]={count_question,count_rank,scalar,percent_change,statistic,threshold_count,counted_aggregate,counted_comparison};
- for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
+ const Parse parsers[]={count_question,count_rank,scalar,percent_change,statistic,threshold_count};
+ if(!uq_risky(&t))for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
     UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
+ }
+ const Parse bound[]={counted_aggregate,counted_comparison,counted_difference};
+ for(size_t i=0;i<sizeof bound/sizeof *bound;i++){
+    UqQuery q={0};if(bound[i](&t,&q)){*out=q;return true;}
  }
  return false;
 }

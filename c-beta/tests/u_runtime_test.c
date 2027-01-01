@@ -58,7 +58,13 @@ static const Case cases[]={
  {NULL,"Reverse the list then join with \"-\" then convert to uppercase: elm, fir","FIR-ELM",false},
  {"Lina planted 18 roses. Mia planted 12 roses. Olav planted 24 roses.","What was the average number of roses that Lina and Mia planted?","15",false},
  {"Lina planted 18 roses. Mia planted 12 roses. Olav planted 24 roses.","Did Olav plant more roses than Mia?","Yes",true},
- {"Lina planted 18 roses. Mia planted 12 roses.","Did Mia plant more roses than Lina?","No",true}
+ {"Lina planted 18 roses. Mia planted 12 roses.","Did Mia plant more roses than Lina?","No",true},
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","What was the average number of reports that Dina and Faye wrote?","10",false},
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","Did Faye write more reports than Dina?","Yes",true},
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","How many more reports did Faye write than Dina?","4",false},
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","How many fewer reports did Dina write than Faye?","4",false},
+ {"Dina wrote 8 reports. Faye wrote 12 reports.","What was the population standard deviation of the number of reports that Dina and Faye wrote?","2",false}
+
 };
 int main(int argc,char **argv){
  (void)argv;size_t pass=0;

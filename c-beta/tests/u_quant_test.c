@@ -119,6 +119,13 @@ int main(void){
   snprintf(q,sizeof q,"What was the total number of %s that Beni and Cora %s?",noun,verb);check(body,q,"20",false);
   snprintf(q,sizeof q,"Did Cora %s more %s than Ari?",base,noun);check(body,q,"一致",false);
   snprintf(q,sizeof q,"Did Cora %s fewer %s than Ari?",base,noun);check(body,q,"反証",false);
+  snprintf(q,sizeof q,"How many more %s did Cora %s than Ari?",noun,base);check(body,q,"8",false);
+  snprintf(q,sizeof q,"How many fewer %s did Ari %s than Cora?",noun,base);check(body,q,"8",false);
+  snprintf(q,sizeof q,"How many fewer %s did Cora %s than Ari?",noun,base);check(body,q,NULL,true);
+  snprintf(q,sizeof q,"What was the mean absolute deviation of the number of %s that Ari and Cora %s?",noun,verb);check(body,q,"4",false);
+  snprintf(q,sizeof q,"What was the population standard deviation of the number of %s that Ari and Cora %s?",noun,verb);check(body,q,"4",false);
+  snprintf(q,sizeof q,"What was the sample standard deviation of the number of %s that Cora, Ari and Beni %s?",noun,verb);check(body,q,"4",false);
+
  }
  check("Ari collected 4 stones. Beni collected 8 shells.","What was the average number of stones that Ari and Beni collected?",NULL,false);
  check("Ari collected 4 stones. Beni collected 8 stones. Beni collected 9 stones.","What was the average number of stones that Ari and Beni collected?",NULL,true);
