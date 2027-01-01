@@ -17,8 +17,10 @@ static bool interleave(const UgTransform *p,UgItems *items){
  * expression only; quoted/parenthesized data never creates another
  * operand. Set equality is exact item equality, not semantic synonymy.
  * A multiset retains multiplicity as an independent coordinate. */
-bool ug_binary_operation(UgOperation op){return op>=UG_SET_UNION&&op<=UG_BAG_EQUAL;}
+bool ug_binary_operation(UgOperation op){return op>=UG_SET_UNION&&op<=UG_PAIR_CORRELATION;}
 bool ug_binary_predicate(UgOperation op){return op>=UG_SET_SUBSET&&op<=UG_BAG_EQUAL;}
+bool ug_pair_scalar(UgOperation op){return op>=UG_PAIR_DOT&&op<=UG_PAIR_CORRELATION;}
+static bool pair_operation(UgOperation op){return op>=UG_PAIR_ADD&&op<=UG_PAIR_CORRELATION;}
 static const char *binary_boundary(const char *s){
  static const char *const opens[]={"\"","“","«","「","『","\x60"};
  static const char *const closes[]={"\"","”","»","」","』","\x60"};
@@ -113,11 +115,69 @@ static bool disjoint(const UgItems *a,const UgItems *b){
  for(size_t i=0;i<a->n;i++)if(frequency(b,a->v[i],b->n))return false;
  return true;
 }
+/* Ordered dimensionless decimal pairs. No zip truncation, broadcasting,
+ * implicit unit conversion, or coercion of missing/invalid coordinates.
+ * Reductions and elementwise projections use distinct result types. */
+static bool pair_numbers(const UgItems*a,const UgItems*b,long double*x,long double*y){
+ if(!a->n||a->n!=b->n)return false;
+ for(size_t i=0;i<a->n;i++)if(!ug_decimal(a->v[i],x+i)||!ug_decimal(b->v[i],y+i))return false;
+ return true;
+}
+static bool pair_text(long double x,char**text){
+ if(!isfinite(x))return false;
+ if(x==0)x=0;
+ char s[128];int n=snprintf(s,sizeof s,"%.12Lg",x);
+ if(n<=0||(size_t)n>=sizeof s)return false;
+ *text=chat_dup(s);return *text!=NULL;
+}
+static bool pair_projection(UgOperation op,const UgItems*a,const UgItems*b,UgItems*out){
+ long double x[UG_MAX_ITEMS],y[UG_MAX_ITEMS];
+ if(!pair_numbers(a,b,x,y))return false;
+ for(size_t i=0;i<a->n;i++){
+  long double v;
+  switch(op){
+   case UG_PAIR_ADD:v=x[i]+y[i];break;
+   case UG_PAIR_SUB:v=x[i]-y[i];break;
+   case UG_PAIR_MUL:v=x[i]*y[i];break;
+   case UG_PAIR_DIV:if(y[i]==0)return false;v=x[i]/y[i];break;
+   case UG_PAIR_MIN:v=fminl(x[i],y[i]);break;
+   case UG_PAIR_MAX:v=fmaxl(x[i],y[i]);break;
+   default:return false;
+  }
+  if(!pair_text(v,&out->v[out->n]))return false;
+  out->n++;
+ }
+ return true;
+}
+static bool pair_scalar_value(UgOperation op,const UgItems*a,const UgItems*b,long double*out){
+ long double x[UG_MAX_ITEMS],y[UG_MAX_ITEMS];
+ if(!pair_numbers(a,b,x,y))return false;
+ if((op==UG_PAIR_COV_SAMPLE||op==UG_PAIR_CORRELATION)&&a->n<2)return false;
+ long double mx=0,my=0,c=0,vx=0,vy=0,dot=0,l1=0,l2=0;
+ for(size_t i=0;i<a->n;i++){
+  long double n=(long double)(i+1),dx=x[i]-mx,dy=y[i]-my;
+  mx+=dx/n;my+=dy/n;
+  c+=dx*(y[i]-my);vx+=dx*(x[i]-mx);vy+=dy*(y[i]-my);
+  dot+=x[i]*y[i];l1+=fabsl(x[i]-y[i]);l2=hypotl(l2,x[i]-y[i]);
+ }
+ switch(op){
+  case UG_PAIR_DOT:*out=dot;break;
+  case UG_PAIR_MANHATTAN:*out=l1;break;
+  case UG_PAIR_EUCLIDEAN:*out=l2;break;
+  case UG_PAIR_COV_POP:*out=c/(long double)a->n;break;
+  case UG_PAIR_COV_SAMPLE:*out=c/(long double)(a->n-1);break;
+  case UG_PAIR_CORRELATION:
+   if(vx<=0||vy<=0)return false;
+   *out=fmaxl(-1,fminl(1,c/sqrtl(vx)/sqrtl(vy)));break;
+  default:return false;
+ }
+ return isfinite(*out);
+}
 bool ug_binary_items(UgOperation op,const char *source,UgItems *items,bool *valid){
- *valid=false;if(!ug_binary_operation(op)||ug_binary_predicate(op))return true;
+ *valid=false;if(!ug_binary_operation(op)||ug_binary_predicate(op)||ug_pair_scalar(op))return true;
  UgItems a={0},b={0},out={0};
  bool parsed=binary_parse(source,&a,&b);
- bool ok=parsed&&collection_projection(op,&a,&b,&out);
+ bool ok=parsed&&(pair_operation(op)?pair_projection(op,&a,&b,&out):collection_projection(op,&a,&b,&out));
  ug_items_free(&a);ug_items_free(&b);
  if(ok){*items=out;*valid=true;}else ug_items_free(&out);
  return true;
@@ -130,6 +190,13 @@ static const char *binary_truth(UgLocale locale,bool value){
 }
 bool ug_binary_answer(const UgTransform *p,const char *source,char **text,bool *complete){
  *text=NULL;*complete=false;
+ if(ug_pair_scalar(p->op)){
+  UgItems a={0},b={0};long double value=0;
+  bool valid=binary_parse(source,&a,&b)&&pair_scalar_value(p->op,&a,&b,&value);
+  ug_items_free(&a);ug_items_free(&b);
+  if(!valid)return true;
+  *complete=pair_text(value,text);return *complete;
+ }
  if(ug_binary_predicate(p->op)){
   UgItems a={0},b={0};bool valid=binary_parse(source,&a,&b);
   if(valid){

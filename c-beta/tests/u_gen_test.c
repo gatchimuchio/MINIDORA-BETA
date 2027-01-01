@@ -492,6 +492,55 @@ int main(int argc,char **argv){
  check(direct(&k,"Calculate the set intersection then convert to a JSON array: oak | elm",NULL,true,true,"[]",NULL),"empty typed set to JSON");
  check(direct(&k,"Calculate the set union then count items from the previous answer.","oak, cedar | elm, cedar",true,true,"3",NULL),"previous owned binary expression");
 
+ /* Independently vary paired operands, sign, order, length and operation. */
+ for(int n=1;n<=30;n++){
+  char body[160],q[512],want[160];
+  snprintf(body,sizeof body,"%d, %d, %d | %d, %d, %d",n,-n,2*n,2*n,n,-n);
+  static const char*const commands[]={"Calculate the elementwise sum","Calculate the elementwise difference",
+   "Calculate the elementwise product","Calculate the elementwise quotient","Calculate the elementwise minimum",
+   "Calculate the elementwise maximum","Calculate the dot product","Calculate the manhattan distance"};
+  for(size_t j=0;j<sizeof commands/sizeof *commands;j++){
+   snprintf(q,sizeof q,"%s: %s",commands[j],body);
+   switch(j){
+    case 0:snprintf(want,sizeof want,"%d, 0, %d",3*n,n);break;
+    case 1:snprintf(want,sizeof want,"%d, %d, %d",-n,-2*n,3*n);break;
+    case 2:snprintf(want,sizeof want,"%d, %d, %d",2*n*n,-n*n,-2*n*n);break;
+    case 3:snprintf(want,sizeof want,"0.5, -1, -2");break;
+    case 4:snprintf(want,sizeof want,"%d, %d, %d",n,-n,-n);break;
+    case 5:snprintf(want,sizeof want,"%d, %d, %d",2*n,n,2*n);break;
+    case 6:snprintf(want,sizeof want,"%d",-n*n);break;
+    default:snprintf(want,sizeof want,"%d",6*n);break;
+   }
+   check(direct(&k,q,NULL,true,true,want,NULL),"ordered numeric pair operation");
+  }
+  snprintf(q,sizeof q,"Calculate the elementwise product then sum the numbers: %s",body);
+  snprintf(want,sizeof want,"%d",-n*n);
+  check(direct(&k,q,NULL,true,true,want,NULL),"vector projection composition");
+  snprintf(q,sizeof q,"Calculate the dot product: %d, %d | %d",n,n,n);
+  check(direct(&k,q,NULL,true,false,NULL,NULL),"dimension mismatch");
+  snprintf(q,sizeof q,"Calculate the elementwise quotient: %d, %d | %d, 0",n,n,n);
+  check(direct(&k,q,NULL,true,false,NULL,NULL),"zero divisor");
+ }
+ static const struct{const char*q,*want;} pairs[]={
+  {"Calculate the euclidean distance: 0, 0 | 3, 4","5"},
+  {"Calculate the population covariance: 1, 3 | 2, 6","2"},
+  {"Calculate the sample covariance: 1, 3 | 2, 6","4"},
+  {"Calculate the pearson correlation: 1, 2, 3 | 6, 4, 2","-1"},
+  {"Calculate the pearson correlation: 2, 4, 6 | 1, 2, 3","1"},
+  {"Calculate the pearson correlation: 2, 2 | 1, 2",NULL},
+  {"Calculate the sample covariance: 2 | 4",NULL},
+  {"Calculate the dot product: [] | []",NULL},
+  {"Calculate the dot product: 2, x | 3, 4",NULL},
+  {"Calculate the dot product: 1 | 2 | 3",NULL},
+  {"Calculate the dot product then reverse the list: 1, 2 | 3, 4",NULL},
+  {"Calculez le produit scalaire: 2, 3 | 4, 5","23"},
+  {"Calcula el producto escalar: 2, 3 | 4, 5","23"},
+  {"计算向量点积: 2, 3 | 4, 5","23"},
+  {"内積を求めて: 2, 3 | 4, 5","23"}
+ };
+ for(size_t i=0;i<sizeof pairs/sizeof *pairs;i++)
+  check(direct(&k,pairs[i].q,NULL,true,pairs[i].want!=NULL,pairs[i].want,NULL),"paired scalar boundary");
+
  if(argc==1){
   {
    const MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};

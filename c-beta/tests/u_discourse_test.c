@@ -719,6 +719,32 @@ int main(void){
   verify(&k,body,NULL,q,reach_cases[f].strict?NULL:"2",false,reach_cases[f].strict);
  }
 
+ /* Common graph projection: independent roots, direction, repeated
+    evidence, incompatible worlds and contradictory observations. */
+ for(size_t f=0;f<sizeof reach_cases/sizeof *reach_cases;f++)
+ for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10],*d=names[(j+3)%10],*e=names[(j+4)%10];
+  char x[128],y[128],z[128],w[128],u[128],bad[128],body[900],q[256],want[128];
+  snprintf(x,sizeof x,reach_cases[f].edge,a,c);
+  snprintf(y,sizeof y,reach_cases[f].edge,b,c);
+  snprintf(z,sizeof z,reach_cases[f].edge,c,d);
+  snprintf(w,sizeof w,reach_cases[f].edge,b,e);
+  snprintf(u,sizeof u,reach_cases[f].edge,e,d);
+  snprintf(body,sizeof body,"%s %s %s %s %s %s",x,y,z,w,u,x);
+  snprintf(q,sizeof q,"List the common reachable nodes in the stated %s graph of %s and %s?",reach_cases[f].kind,a,b);
+  snprintf(want,sizeof want,"%s, %s",c,d);verify(&k,body,NULL,q,want,false,false);
+  snprintf(q,sizeof q,"How many common reachable nodes are in the stated %s graph of %s and %s?",reach_cases[f].kind,b,a);
+  verify(&k,body,NULL,q,"2",false,false);
+  snprintf(q,sizeof q,"List the common predecessors in the stated %s graph of %s and %s?",reach_cases[f].kind,c,e);
+  verify(&k,body,NULL,q,b,false,false);
+  snprintf(q,sizeof q,"How many common predecessors are in the stated %s graph of %s and %s?",reach_cases[f].kind,c,e);
+  verify(&k,body,NULL,q,"1",false,false);
+  snprintf(q,sizeof q,"How many common reachable nodes are in the stated %s graph of %s and %s?",reach_cases[f].kind,a,b);
+  snprintf(body,sizeof body,"%s %s",x,w);verify(&k,body,NULL,q,"0",false,false);
+  snprintf(body,sizeof body,"%s\n\n%s %s",x,y,z);verify(&k,body,NULL,q,NULL,false,false);
+  snprintf(bad,sizeof bad,reach_cases[f].deny,b,c);
+  snprintf(body,sizeof body,"%s %s %s %s",x,y,z,bad);verify(&k,body,NULL,q,NULL,false,true);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

@@ -6,7 +6,7 @@
 /* Language-specific surfaces map to typed, directed source relations.
  * A stated chain is not a new direct causal or temporal assertion. */
 typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE,NG_GREATER,NG_LONGER,NG_OLDER} NgKind;
-typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST,NG_CHOICE_HIGH,NG_CHOICE_LOW,NG_CLOSURE,NG_CLOSURE_INVERSE,NG_CLOSURE_COUNT,NG_CLOSURE_INVERSE_COUNT,NG_DISTANCE} NgOp;
+typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST,NG_CHOICE_HIGH,NG_CHOICE_LOW,NG_CLOSURE,NG_CLOSURE_INVERSE,NG_CLOSURE_COUNT,NG_CLOSURE_INVERSE_COUNT,NG_DISTANCE,NG_COMMON,NG_COMMON_COUNT,NG_COMMON_INVERSE,NG_COMMON_INVERSE_COUNT} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
 typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;bool contested;} NgEdge;
 typedef struct{NgEdge edge[NG_CAP];size_t n;bool limited;} NgGraph;
@@ -119,6 +119,34 @@ static NgGraph observe(const UdDoc*d,NgKind kind){
 }
 typedef struct{const char*text;NgKind kind;NgOp op;const char*split;} NgRequest;
 static const NgRequest requests[]={
+ {"list the common reachable nodes in the stated causal graph of",NG_CAUSE,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated causal graph of",NG_CAUSE,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated causal graph of",NG_CAUSE,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated causal graph of",NG_CAUSE,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated temporal graph of",NG_ORDER,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated temporal graph of",NG_ORDER,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated temporal graph of",NG_ORDER,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated temporal graph of",NG_ORDER,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated containment graph of",NG_CONTAIN,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated containment graph of",NG_CONTAIN,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated containment graph of",NG_CONTAIN,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated containment graph of",NG_CONTAIN,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated prerequisite graph of",NG_REQUIRE,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated prerequisite graph of",NG_REQUIRE,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated prerequisite graph of",NG_REQUIRE,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated prerequisite graph of",NG_REQUIRE,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated magnitude graph of",NG_GREATER,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated magnitude graph of",NG_GREATER,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated magnitude graph of",NG_GREATER,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated magnitude graph of",NG_GREATER,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated length graph of",NG_LONGER,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated length graph of",NG_LONGER,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated length graph of",NG_LONGER,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated length graph of",NG_LONGER,NG_COMMON_INVERSE_COUNT," and "},
+ {"list the common reachable nodes in the stated age graph of",NG_OLDER,NG_COMMON," and "},
+ {"how many common reachable nodes are in the stated age graph of",NG_OLDER,NG_COMMON_COUNT," and "},
+ {"list the common predecessors in the stated age graph of",NG_OLDER,NG_COMMON_INVERSE," and "},
+ {"how many common predecessors are in the stated age graph of",NG_OLDER,NG_COMMON_INVERSE_COUNT," and "},
  {"list all nodes reachable by stated causal relations from",NG_CAUSE,NG_CLOSURE,NULL},
  {"how many distinct nodes are reachable by stated causal relations from",NG_CAUSE,NG_CLOSURE_COUNT,NULL},
  {"list all predecessors in the stated causal graph of",NG_CAUSE,NG_CLOSURE_INVERSE,NULL},
@@ -637,6 +665,70 @@ static bool graph_projection(const UdDoc*d,const NgGraph*g,const NgGraph*neg,
  free(value.s);free(proof.s);return ok;
 }
 
+/* Intersect independently observed reachability coordinates. The two
+ * roots must be bound in one source paragraph. Distinct vertices are
+ * counted once even when multiple paths or repeated source facts exist.
+ * No closed-world negative assertion is generated. */
+static bool graph_common(const UdDoc*d,const NgGraph*g,const NgGraph*neg,
+ const NgQuery*q,NDSpan a,NDSpan b,UdResult*r){
+ bool inverse=q->op==NG_COMMON_INVERSE||q->op==NG_COMMON_INVERSE_COUNT;
+ bool count=q->op==NG_COMMON_COUNT||q->op==NG_COMMON_INVERSE_COUNT;
+ bool bound_a=false,bound_b=false;size_t scope_a=0,scope_b=0;
+ for(size_t i=0;i<g->n;i++){
+  const NgEdge*e=g->edge+i;
+  if(ud_exact(e->from,a)||ud_exact(e->to,a)){
+   if(bound_a&&scope_a!=e->paragraph){r->conflict=true;return true;}
+   bound_a=true;scope_a=e->paragraph;
+  }
+  if(ud_exact(e->from,b)||ud_exact(e->to,b)){
+   if(bound_b&&scope_b!=e->paragraph){r->conflict=true;return true;}
+   bound_b=true;scope_b=e->paragraph;
+  }
+ }
+ if(!bound_a||!bound_b||scope_a!=scope_b)return true;
+ NgIndexed x={0};if(!graph_scope(g,scope_a,inverse,&x))return true;
+ size_t left=graph_find(&x,a),right=graph_find(&x,b);
+ if(left==SIZE_MAX||right==SIZE_MAX||left==right)return true;
+ size_t da[NG_VERTICES],db[NG_VERTICES];
+ graph_bfs(&x,left,da);graph_bfs(&x,right,db);
+ if(!graph_consistent(g,neg,&x,da,q->kind,scope_a,inverse)||
+    !graph_consistent(g,neg,&x,db,q->kind,scope_a,inverse)){
+  r->conflict=true;return true;
+ }
+ ChatBuf value={0},proof={0};bool used[UD_MAX]={0},ok=true;
+ size_t n=0;
+ for(size_t i=0;i<x.n;i++){
+  /* Reachability is a positive-length relation; the roots do not
+   * count as their own successors in this finite projection. */
+  if(i==left||i==right||da[i]==SIZE_MAX||db[i]==SIZE_MAX)continue;
+  n++;
+  if(!count){
+   NDSpan s=x.node[i];
+   if(value.n+(size_t)(s.z-s.a)+2>UD_PROOF)goto incomplete;
+   ok=ok&&(!value.n||cb_add(&value,", "))&&cb_addn(&value,s.a,(size_t)(s.z-s.a));
+  }
+ }
+ if(count)ok=ok&&cb_fmt(&value,"%zu",n);
+ else if(!n)ok=ok&&cb_add(&value,"[]");
+ /* Retain the full source evidence for both reachable subgraphs and
+  * the observations binding the roots even if their intersection is empty. */
+ for(size_t j=0;j<x.m;j++){
+  const NgEdge*e=g->edge+x.edge[j];
+  if(da[x.from[j]]!=SIZE_MAX||db[x.from[j]]!=SIZE_MAX||
+     x.to[j]==left||x.to[j]==right)used[e->unit]=true;
+ }
+ for(size_t j=0;j<d->n&&ok;j++)if(used[j]){
+  NDSpan s=d->v[j].raw;
+  if(proof.n+(size_t)(s.z-s.a)+1>UD_PROOF)goto incomplete;
+  ok=ud_join(&proof,s);
+ }
+ if(ok&&proof.n&&value.n)ok=ud_offer(r,d,value.s,proof.s,
+   count?"明示関係の共通到達対象数":"明示関係の共通到達対象集合",false);
+ free(value.s);free(proof.s);return ok;
+ incomplete:
+ free(value.s);free(proof.s);return ok;
+}
+
 bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
  NgQuery q=query(question);*owned=q.kind!=NG_NONE&&!q.ordinary;
  if(q.kind==NG_NONE)return true;
@@ -659,6 +751,11 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
   if(!negative_query||!operands(&neg,&q,&a,&b))return true;
  }
  if(q.reverse){NDSpan tmp=a;a=b;b=tmp;}
+ if(q.op==NG_COMMON||q.op==NG_COMMON_COUNT||q.op==NG_COMMON_INVERSE||q.op==NG_COMMON_INVERSE_COUNT){
+  NgGraph denied=observe_denied(d,q.kind);
+  if(denied.limited)return true;
+  return graph_common(d,&g,&denied,&q,a,b,r);
+ }
  if(q.op==NG_CLOSURE||q.op==NG_CLOSURE_INVERSE||q.op==NG_CLOSURE_COUNT||
     q.op==NG_CLOSURE_INVERSE_COUNT||q.op==NG_DISTANCE){
   NgGraph denied=observe_denied(d,q.kind);

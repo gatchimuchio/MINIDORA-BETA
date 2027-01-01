@@ -64,7 +64,7 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
    * can be the first sequence stage, but cannot reinterpret an already
    * transformed sequence or scalar as another pair of source lists. */
   if(ug_binary_operation(t->op)){
-   if(i||list||ug_binary_predicate(t->op)){valid=false;break;}
+   if(i||list||ug_binary_predicate(t->op)||ug_pair_scalar(t->op)){valid=false;break;}
    ok=ug_binary_items(t->op,source,&items,&valid);
    list=ok&&valid;unit=UG_UNIT_LIST;continue;
   }
