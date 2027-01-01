@@ -147,6 +147,37 @@ static bool threshold_count(const NrxTokens*t,UqQuery*q){
  else return false;
  size_t end=0;return uq_number(t,a,t->n,&q->threshold,&end)&&uq_item(t,end,t->n,q->item);
 }
+/* Explicit event aggregates retain the item, action, tense and cohort. */
+static bool counted_aggregate(const NrxTokens*t,UqQuery*q){
+ if(t->n<8||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
+ size_t a=2;if(nrx_eq(t,a,"the"))a++;
+ if(a>=t->n)return false;
+ static const struct{const char*word;UqOp op;} ops[]={
+  {"average",UQ_AVERAGE},{"mean",UQ_AVERAGE},{"total",UQ_SUM},{"combined",UQ_SUM},
+  {"median",UQ_MEDIAN},{"maximum",UQ_MAX_VALUE},{"minimum",UQ_MIN_VALUE},
+  {"range",UQ_RANGE},{"difference",UQ_DIFFERENCE},{"ratio",UQ_RATIO},{"midrange",UQ_MIDRANGE}
+ };
+ for(size_t i=0;i<sizeof ops/sizeof *ops;i++)if(nrx_eq(t,a,ops[i].word)){q->op=ops[i].op;a++;break;}
+ if(q->op==UQ_NONE||!nrx_eq(t,a,"number")||!nrx_eq(t,a+1,"of"))return false;
+ a+=2;size_t sep=a+1;
+ while(sep<t->n&&!NRX_IS(t->w[sep].k,"that","which"))sep++;
+ if(sep>=t->n||sep+3>=t->n||!uq_item(t,a,sep,q->item))return false;
+ const char*verb_tense=NULL;q->relation=uq_verb(t->w[t->n-1].k,&verb_tense);
+ if(!q->relation||!q->relation->count||!actors(t,sep+1,t->n-1,q)||q->n<2)return false;
+ if(strcmp(verb_tense,"未特定")&&strcmp(verb_tense,"基本")&&strcmp(q->tense,verb_tense))return false;
+ return (q->op!=UQ_DIFFERENCE&&q->op!=UQ_RATIO)||q->n==2;
+}
+static bool counted_comparison(const NrxTokens*t,UqQuery*q){
+ if(t->n<7||!aux(t->w[0].k,&q->tense)||!NRX_IS(t->w[0].k,"did","do","does"))return false;
+ for(size_t v=2;v+4<t->n;v++){
+   const char*verb_tense=NULL;const UqRelation*r=uq_verb(t->w[v].k,&verb_tense);
+   if(!r||!r->count||!NRX_IS(verb_tense,"基本","未特定")||!NRX_IS(t->w[v+1].k,"more","fewer"))continue;
+   size_t a=v+2,z=a+1;while(z<t->n&&!nrx_eq(t,z,"than"))z++;
+   if(z+1>=t->n||!uq_item(t,a,z,q->item)||!uq_name(t,1,v,q->actor[0])||!uq_name(t,z+1,t->n,q->actor[1])||chat_equal(q->actor[0],q->actor[1]))return false;
+   q->relation=r;q->n=2;q->polar=true;q->op=nrx_eq(t,v+1,"more")?UQ_GREATER:UQ_LESS;return true;
+ }
+ return false;
+}
 static bool percent_change(const NrxTokens*t,UqQuery*q){
  if(t->n<9||!nrx_eq(t,0,"what")||!aux(t->w[1].k,&q->tense))return false;
  size_t a=2;if(nrx_eq(t,a,"the"))a++;
@@ -189,7 +220,7 @@ bool uq_query_en(const char*s,UqQuery*out){
  NrxTokens t=nrx_tokenize(s,s+strlen(s));
  if(t.overflow||t.n<3||uq_risky(&t))return false;
  typedef bool(*Parse)(const NrxTokens*,UqQuery*);
- const Parse parsers[]={count_question,count_rank,scalar,percent_change,statistic,threshold_count};
+ const Parse parsers[]={count_question,count_rank,scalar,percent_change,statistic,threshold_count,counted_aggregate,counted_comparison};
  for(size_t i=0;i<sizeof parsers/sizeof *parsers;i++){
     UqQuery q={0};if(parsers[i](&t,&q)){*out=q;return true;}
  }

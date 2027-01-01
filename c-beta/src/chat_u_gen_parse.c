@@ -5,6 +5,17 @@
  * material is never searched for an instruction. */
 typedef struct {UgOperation op;UgUnit unit;UgLocale l;bool descending;const char *aliases;} Command;
 static const Command commands[]={
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_EN,false,"sort numerically|sort numbers in ascending order|sort from smallest to largest|sort the numbers"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_EN,true,"sort numerically descending|sort numbers in descending order|sort from largest to smallest"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_FR,false,"triez par valeur numérique|trier les nombres par ordre croissant"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_ES,false,"ordena numéricamente|ordena los números de menor a mayor"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_PT,false,"ordene numericamente|ordene os números em ordem crescente"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_IT,false,"ordina numericamente|ordina i numeri in ordine crescente"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_RU,false,"отсортируй числа по возрастанию"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_HI,false,"संख्याओं को आरोही क्रम में लगाएँ"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_ZH,false,"按数值升序排列|按数字大小排序"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_JA,false,"数値の昇順に並べ替えて|数値順に整列"},
+ {UG_SORT_NUMERIC,UG_UNIT_LIST,UG_JA,true,"数値の降順に並べ替えて"},
  {UG_SORT,UG_UNIT_LIST,UG_EN,false,"sort|sort alphabetically|sort the list|sort the list alphabetically|alphabetize|alphabetize the following|sort these items alphabetically|arrange alphabetically"},
  {UG_SORT,UG_UNIT_LIST,UG_EN,true,"sort in reverse alphabetical order|sort alphabetically descending|sort descending|sort the list in descending order"},
  {UG_REVERSE,UG_UNIT_LIST,UG_EN,false,"reverse|reverse the list|reverse the order|reverse the items|reverse these items|reverse the order of the following items"},
@@ -135,11 +146,19 @@ static bool numeric_command(const char *s,UgTransform *p){
  else if(ug_take_alias(&q,"take the last|get the last|select the last|keep the last"))op=UG_LAST;
  else if(ug_take_alias(&q,"take item|select item|select element|get item|extract item"))op=UG_INDEX;
  else if(ug_take_alias(&q,"rotate the list by|rotate by"))op=UG_ROTATE;
+ else if(ug_take_alias(&q,"drop the first|remove the first|skip the first"))op=UG_DROP_FIRST;
+ else if(ug_take_alias(&q,"drop the last|remove the last|skip the last"))op=UG_DROP_LAST;
+ else if(ug_take_alias(&q,"take every|keep every|select every"))op=UG_EVERY;
+ else if(ug_take_alias(&q,"take items from|select items from|keep items from"))op=UG_RANGE;
  else return false;
  size_t n=0,bytes=0;if(!ug_parse_count(q,UG_EN,&n,&bytes)||n==0)return false;
  q+=bytes;while(isspace((unsigned char)*q))q++;
  UgUnit unit=UG_UNIT_LIST;
- if(op==UG_ROTATE){if(*q&&!ug_has_alias(q,"positions|places|items"))return false;}
+ if(op==UG_RANGE){
+   size_t end=0;if(!ug_take_alias(&q,"to|through")||!ug_parse_count(q,UG_EN,&p->limit,&end)||p->limit<n)return false;
+   q+=end;while(isspace((unsigned char)*q))q++;
+   if(*q)return false;
+ }else if(op==UG_ROTATE){if(*q&&!ug_has_alias(q,"positions|places|items"))return false;}
  else if(op==UG_INDEX){if(*q)return false;}
  else if(ug_has_alias(q,"items|elements|entries|item|element|entry")){}
  else if(ug_has_alias(q,"words|word"))unit=UG_UNIT_WORD;
@@ -171,6 +190,8 @@ static bool literal_command(const char *s,UgTransform *p){
  else if(ug_take_alias(&q,"split on|split by|split using"))op=UG_SPLIT;
  else if(ug_take_alias(&q,"keep items containing|select items containing|filter items containing"))op=UG_SELECT;
  else if(ug_take_alias(&q,"exclude items containing|remove items containing"))op=UG_EXCLUDE;
+ else if(ug_take_alias(&q,"keep items starting with|select items starting with|keep items beginning with"))op=UG_STARTS;
+ else if(ug_take_alias(&q,"keep items ending with|select items ending with"))op=UG_ENDS;
  else if(ug_take_alias(&q,"remplacez|remplacer")){op=UG_REPLACE;p->locale=UG_FR;}
  else if(ug_take_alias(&q,"reemplaza|reemplazar")){op=UG_REPLACE;p->locale=UG_ES;}
  else if(ug_take_alias(&q,"substitua|substituir")){op=UG_REPLACE;p->locale=UG_PT;}

@@ -8,6 +8,8 @@ static bool proof_transform(const UgTransform *p,UgAnswer *out){
  if(ok&&p->n)ok=cb_fmt(&b,";要求数量=%zu",p->n);
  if(ok&&p->term)ok=cb_fmt(&b,";明示文字列バイト数=%zu",strlen(p->term));
  if(ok&&p->op==UG_SORT)ok=cb_add(&b,";整列基準=Unicode正準case-foldスカラー列");
+ if(ok&&p->limit)ok=cb_fmt(&b,";終端位置=%zu",p->limit);
+ if(ok&&p->op==UG_SORT_NUMERIC)ok=cb_add(&b,";整列基準=有限十進数;元表記保持");
  if(ok&&p->op==UG_SORT_LENGTH)ok=cb_add(&b,";整列基準=Unicodeスカラー数");
  if(!ok){free(b.s);return false;}
  out->proof=cb_take(&b);return out->proof!=NULL;
@@ -46,7 +48,7 @@ bool ug_construct(const Knowledge *k,const char *original,const char *previous,c
  }
  ug_transform_free(&t);
  if(!ok)return false;
- if(!ug_pipeline(original,out))return false;
+ if(!ug_pipeline(original,previous,out))return false;
  if(out->recognized)return true;
  if(format&&format->owner)return true;
  UgControls controls={0};char *base=NULL;

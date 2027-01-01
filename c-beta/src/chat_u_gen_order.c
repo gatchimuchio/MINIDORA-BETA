@@ -11,7 +11,30 @@ static int compare(const char *x,const char *y,bool length){
  char *a=chat_uc_map(x,strlen(x),UC_TO_FOLD),*b=chat_uc_map(y,strlen(y),UC_TO_FOLD);
  int n=a&&b?strcmp(a,b):strcmp(x,y);free(a);free(b);return n;
 }
+/* Numeric order preserves original spelling and requires a finite decimal
+ * on every operand. No unit, currency, hexadecimal or NaN coercion. */
+static bool decimal(const char *s,long double *out){
+ const unsigned char *p=(const unsigned char *)s;bool neg=false,seen=false;
+ if(*p=='+'||*p=='-'){neg=*p=='-';p++;}
+ long double x=0;size_t digits=0,places=0;
+ while(*p>='0'&&*p<='9'){if(++digits>15)return false;seen=true;x=x*10+(*p++-'0');}
+ if(*p=='.'){p++;while(*p>='0'&&*p<='9'){if(++digits>15)return false;seen=true;x=x*10+(*p++-'0');places++;}}
+ if(!seen||*p)return false;
+ long double scale=1;while(places--)scale*=10;
+ *out=neg?-x/scale:x/scale;return true;
+}
+static bool numeric_order(const UgTransform *p,UgItems *items){
+ long double v[UG_MAX_ITEMS];
+ for(size_t i=0;i<items->n;i++)if(!decimal(items->v[i],&v[i]))return false;
+ for(size_t i=1;i<items->n;i++){
+   long double key=v[i];char *s=items->v[i];size_t j=i;
+   while(j&&(p->descending?v[j-1]<key:v[j-1]>key)){v[j]=v[j-1];items->v[j]=items->v[j-1];j--;}
+   v[j]=key;items->v[j]=s;
+ }
+ return true;
+}
 bool ug_transform_order(const UgTransform *p,UgItems *items){
+ if(p->op==UG_SORT_NUMERIC)return numeric_order(p,items);
  if(p->op==UG_REVERSE){
   for(size_t i=0;i<items->n/2;i++){char *tmp=items->v[i];items->v[i]=items->v[items->n-i-1];items->v[items->n-i-1]=tmp;}
  }else if(p->op==UG_SORT||p->op==UG_SORT_LENGTH){

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_u_gen_private.h"
 const char *ug_operation_key(UgOperation op){
- static const char *const keys[]={"未指定","整列","逆順","重複除去","長さ整列","先頭取得","末尾取得","位置取得","個数","除外","包含選択","連結","大文字変換","小文字変換","空白除去","番号付与","箇条書き","CSV構成","JSON配列構成","Markdown表構成","文字列置換","前置","後置","文字列削除","分割","頭文字列","循環移動","交互配置"};
+ static const char *const keys[]={"未指定","整列","逆順","重複除去","長さ整列","先頭取得","末尾取得","位置取得","個数","除外","包含選択","連結","大文字変換","小文字変換","空白除去","番号付与","箇条書き","CSV構成","JSON配列構成","Markdown表構成","文字列置換","前置","後置","文字列削除","分割","頭文字列","循環移動","交互配置","数値整列","先頭除去","末尾除去","周期抽出","区間抽出","前方一致","後方一致"};
  return (size_t)op<sizeof keys/sizeof keys[0]?keys[op]:keys[0];
 }
 const char *ug_unit_key(UgUnit unit){

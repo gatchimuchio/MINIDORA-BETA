@@ -172,6 +172,32 @@ int main(int argc,char **argv){
    check(direct(&k,seq,NULL,true,true,expected,NULL),"composition order");
  }
 
+ /* Independent operand variation and order-sensitive compositions. */
+ check(direct(&k,"Sort numerically: 20, -3, 2.5, 0",NULL,true,true,"-3, 0, 2.5, 20",NULL),"numeric order");
+ check(direct(&k,"Sort numerically descending: 10, 2, -2",NULL,true,true,"10, 2, -2",NULL),"numeric order");
+ check(direct(&k,"Sort numerically: 2, blue, 4",NULL,true,false,NULL,NULL),"numeric type boundary");
+ check(direct(&k,"Sort numerically: 2, NaN",NULL,true,false,NULL,NULL),"finite type boundary");
+ check(direct(&k,"Sort numerically: 1, 1.0, +1",NULL,true,true,"1, 1.0, +1",NULL),"stable equal number spelling");
+ check(direct(&k,"Drop the first two items: a, b, c, d",NULL,true,true,"c, d",NULL),"drop first");
+ check(direct(&k,"Drop the last two items: a, b, c, d",NULL,true,true,"a, b",NULL),"drop last");
+ check(direct(&k,"Take every 2 items: a, b, c, d, e",NULL,true,true,"b, d",NULL),"stride");
+ check(direct(&k,"Take items from 2 to 4: a, b, c, d, e",NULL,true,true,"b, c, d",NULL),"range");
+ check(direct(&k,"Take items from 2 to 5: a, b",NULL,true,false,NULL,NULL),"range bound");
+ check(direct(&k,"Keep items starting with \"re\": red, blue, rose, reply",NULL,true,true,"red, reply",NULL),"prefix predicate");
+ check(direct(&k,"Keep items ending with \"ing\": sing, singer, ring",NULL,true,true,"sing, ring",NULL),"suffix predicate");
+ check(direct(&k,"Reverse the lines then join with \" / \": a\nb\nc",NULL,true,true,"c / b / a",NULL),"cross-unit layout");
+ check(direct(&k,"Reverse the list then join with \"-\" then convert to uppercase: a, b",NULL,true,true,"B-A",NULL),"join to text");
+ check(direct(&k,"Sort alphabetically then remove duplicates in the previous answer","z, a, z",true,true,"a, z",NULL),"previous source");
+ check(direct(&k,"Sort alphabetically then remove duplicates in the previous answer",NULL,true,false,NULL,NULL),"missing previous source");
+ for(size_t i=1;i<=24;i++){
+  char req[256],want[128];
+  snprintf(req,sizeof req,"Sort numerically then drop the first 1 items then take every 2 items: %zu, %zu, %zu, %zu",i+30,i,i+20,i+10);
+  snprintf(want,sizeof want,"%zu",i+20);
+  check(direct(&k,req,NULL,true,true,want,NULL),"typed selection composition");
+  snprintf(req,sizeof req,"Sort numerically descending then take items from 2 to 3 then join with \"|\": %zu, %zu, %zu, %zu",i,i+30,i+10,i+20);
+  snprintf(want,sizeof want,"%zu|%zu",i+20,i+10);
+  check(direct(&k,req,NULL,true,true,want,NULL),"typed range composition");
+ }
  if(argc==1){
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");
   ordinary("Convert to a JSON array: oak, elm",true,"[\"oak\",\"elm\"]");

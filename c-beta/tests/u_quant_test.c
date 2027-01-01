@@ -109,5 +109,19 @@ int main(void){
    check(body,"What was the population standard deviation of score of Ari and Cora?","2",false);
  }
 
+ /* Vary item and event across the established source families. */
+ for(size_t i=0;i<sizeof families/sizeof *families;i++){
+  char body[512],q[256];
+  const char *verb=families[i].past,*noun=families[i].noun,*base=families[i].base;
+  snprintf(body,sizeof body,"Ari %s 4 %s. Beni %s 8 %s. Cora %s 12 %s.",verb,noun,verb,noun,verb,noun);
+  snprintf(q,sizeof q,"What was the average number of %s that Ari and Beni %s?",noun,verb);check(body,q,"6",false);
+  snprintf(q,sizeof q,"What was the median number of %s that Cora, Ari and Beni %s?",noun,verb);check(body,q,"8",false);
+  snprintf(q,sizeof q,"What was the total number of %s that Beni and Cora %s?",noun,verb);check(body,q,"20",false);
+  snprintf(q,sizeof q,"Did Cora %s more %s than Ari?",base,noun);check(body,q,"一致",false);
+  snprintf(q,sizeof q,"Did Cora %s fewer %s than Ari?",base,noun);check(body,q,"反証",false);
+ }
+ check("Ari collected 4 stones. Beni collected 8 shells.","What was the average number of stones that Ari and Beni collected?",NULL,false);
+ check("Ari collected 4 stones. Beni collected 8 stones. Beni collected 9 stones.","What was the average number of stones that Ari and Beni collected?",NULL,true);
+ check("Ari collected 4 stones. Beni collected 8 stones.","Did Ari collect more stones than Beni?","反証",false);
  printf("universal quantity operations: %zu cases\n",checks);return 0;
 }

@@ -12,7 +12,7 @@ typedef enum {
  UG_NONE,UG_SORT,UG_REVERSE,UG_UNIQUE,UG_SORT_LENGTH,UG_FIRST,UG_LAST,UG_INDEX,
  UG_COUNT,UG_EXCLUDE,UG_SELECT,UG_JOIN,UG_UPPER,UG_LOWER,UG_TRIM,UG_NUMBERED,
  UG_BULLETS,UG_CSV,UG_JSON,UG_MARKDOWN,UG_REPLACE,UG_PREFIX,UG_SUFFIX,
- UG_REMOVE,UG_SPLIT,UG_ACROSTIC,UG_ROTATE,UG_INTERLEAVE
+ UG_REMOVE,UG_SPLIT,UG_ACROSTIC,UG_ROTATE,UG_INTERLEAVE,UG_SORT_NUMERIC,UG_DROP_FIRST,UG_DROP_LAST,UG_EVERY,UG_RANGE,UG_STARTS,UG_ENDS
 } UgOperation;
 typedef enum {UG_UNIT_LIST,UG_UNIT_SENTENCE,UG_UNIT_LINE,UG_UNIT_WORD,UG_UNIT_PARAGRAPH} UgUnit;
 typedef enum {
@@ -24,7 +24,7 @@ typedef enum {UG_NO_ACT,UG_GRATITUDE,UG_APOLOGY,UG_INVITATION,UG_REMINDER,UG_REQ
 typedef struct {char *v[UG_MAX_ITEMS];size_t n;} UgItems;
 typedef struct {
  UgOperation op;UgUnit unit;UgLocale locale;bool recognized,valid,descending,casefold;
- char *source,*term,*second;size_t n;bool previous;
+ char *source,*term,*second;size_t n,limit;bool previous;
 } UgTransform;
 typedef struct {
  UgGenre genre;UgLocale locale;UgAct act;bool recognized,valid;
@@ -49,7 +49,7 @@ bool ug_items_parse(const char *source,UgUnit unit,UgItems *items);
 void ug_items_free(UgItems *items);
 bool ug_items_add(UgItems *items,const char *a,size_t n);
 bool ug_transform_command(const char *head,UgTransform *p);
-bool ug_pipeline(const char *input,UgAnswer *out);
+bool ug_pipeline(const char *input,const char *previous,UgAnswer *out);
 bool ug_transform_parse(const char *input,const char *previous,UgTransform *p);
 void ug_transform_free(UgTransform *p);
 bool ug_transform_render(const UgTransform *p,char **text,bool *complete);

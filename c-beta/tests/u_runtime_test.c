@@ -51,7 +51,14 @@ static const Case cases[]={
  {NULL,"Remove duplicate items then count items: oak, elm, oak","2",false},
  {NULL,"Sort alphabetically then take the first 4 items: oak, elm",NULL,false},
  {NULL,"Count items then reverse the list: oak, elm",NULL,false},
- {NULL,"Sort alphabetically then unknown operation: oak, elm",NULL,false}
+ {NULL,"Sort alphabetically then unknown operation: oak, elm",NULL,false},
+ {NULL,"Sort numerically then take items from 2 to 3: 30, 2, 11, 4","4, 11",false},
+ {NULL,"Drop the first 1 items then keep items ending with \"a\": delta, beta, elm, gamma","beta, gamma",false},
+ {NULL,"Reverse the lines then join with \" / \": red\nblue\ngreen","green / blue / red",false},
+ {NULL,"Reverse the list then join with \"-\" then convert to uppercase: elm, fir","FIR-ELM",false},
+ {"Lina planted 18 roses. Mia planted 12 roses. Olav planted 24 roses.","What was the average number of roses that Lina and Mia planted?","15",false},
+ {"Lina planted 18 roses. Mia planted 12 roses. Olav planted 24 roses.","Did Olav plant more roses than Mia?","Yes",true},
+ {"Lina planted 18 roses. Mia planted 12 roses.","Did Mia plant more roses than Lina?","No",true}
 };
 int main(int argc,char **argv){
  (void)argv;size_t pass=0;

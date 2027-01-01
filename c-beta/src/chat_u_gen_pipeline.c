@@ -17,12 +17,13 @@ static bool terminal(UgOperation op){
 }
 static bool listop(UgOperation op){
  return op==UG_SORT||op==UG_REVERSE||op==UG_UNIQUE||op==UG_SORT_LENGTH||
- op==UG_FIRST||op==UG_LAST||op==UG_INDEX||op==UG_SELECT||op==UG_EXCLUDE||op==UG_ROTATE;
+ op==UG_FIRST||op==UG_LAST||op==UG_INDEX||op==UG_SELECT||op==UG_EXCLUDE||op==UG_ROTATE||
+ op==UG_SORT_NUMERIC||op==UG_DROP_FIRST||op==UG_DROP_LAST||op==UG_RANGE||op==UG_EVERY||op==UG_STARTS||op==UG_ENDS;
 }
 static const char *boundary(const char *a,const char *z,size_t *len){
  static const char *const sep[]={" and then ",", then "," then "," puis "," y luego "," luego "," depois "," poi "," затем ","，然后","、次に"};
- static const char *const open[]={"\"","'","“","‘","«","「","『"};
- static const char *const close[]={"\"","'","”","’","»","」","』"};
+ static const char *const open[]={"\"","'","“","‘","«","「","『","`"};
+ static const char *const close[]={"\"","'","”","’","»","」","』","`"};
  const char *end=NULL;
  for(const char *p=a;p<z;){
   if(end){size_t n=strlen(end);if((size_t)(z-p)>=n&&!strncmp(p,end,n)){p+=n;end=NULL;}else p++;continue;}
@@ -53,7 +54,7 @@ static bool transform_text(const UgTransform *op,char **source,bool *valid){
  else{free(s);*valid=false;}
  return ok;
 }
-static bool run(UgPipeline *p,char *source,UgAnswer *out){
+static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
  UgItems items={0};bool list=false,valid=true,ok=true;UgUnit unit=UG_UNIT_LIST;
  for(size_t i=0;i<p->n&&ok&&valid;i++){
   UgTransform *t=&p->stage[i];bool last=i+1==p->n;
@@ -65,19 +66,26 @@ static bool run(UgPipeline *p,char *source,UgAnswer *out){
    continue;
   }
   if(!listop(t->op)&&!terminal(t->op)){valid=false;break;}
-  if(terminal(t->op)&&!last){valid=false;break;}
+  if(terminal(t->op)&&!last&&t->op!=UG_JOIN){valid=false;break;}
   if(!list){unit=t->unit;ok=ug_items_parse(source,unit,&items);list=ok;}
-  else if(unit!=t->unit){valid=false;break;}
+  else if(unit!=t->unit&&!(terminal(t->op)&&t->unit==UG_UNIT_LIST)){valid=false;break;}
   if(!ok)break;
-  if(terminal(t->op)){ok=ug_transform_layout(t,&items,&out->text);break;}
-  ok=ug_transform_order(t,&items)&&ug_transform_select(t,&items,&valid);
+  if(terminal(t->op)){
+   if(last){ok=ug_transform_layout(t,&items,&out->text);break;}
+   /* An explicit join converts a sequence into text. */
+   char *joined=NULL;ok=ug_transform_layout(t,&items,&joined);
+   if(ok){free(source);source=joined;ug_items_free(&items);list=false;}else free(joined);
+   continue;
+  }
+  if(!ug_transform_order(t,&items)){valid=false;break;}
+  ok=ug_transform_select(t,&items,&valid);
  }
  if(ok&&valid&&!out->text){
   if(list){UgTransform t={0};t.unit=unit;ok=ug_transform_layout(&t,&items,&out->text);}
   else{out->text=source;source=NULL;}
  }
  if(ok&&valid&&out->text&&strlen(out->text)<=UG_MAX_OUTPUT){
-  ChatBuf b={0};ok=cb_add(&b,"明示原文;操作列=");
+  ChatBuf b={0};ok=cb_add(&b,prior?"採用済み直前応答;操作列=":"明示原文;操作列=");
   for(size_t i=0;i<p->n&&ok;i++)ok=cb_fmt(&b,"%s%s(%s)",i?"→":"",ug_operation_key(p->stage[i].op),ug_unit_key(p->stage[i].unit));
   if(ok)ok=cb_add(&b,";中間型保持;外部作用なし");
   if(ok){out->proof=cb_take(&b);ok=out->proof!=NULL;}else free(b.s);
@@ -86,8 +94,15 @@ static bool run(UgPipeline *p,char *source,UgAnswer *out){
  if(!out->complete){free(out->text);out->text=NULL;}
  ug_items_free(&items);free(source);return ok;
 }
-bool ug_pipeline(const char *input,UgAnswer *out){
- size_t width=0,len=0;const char *z=ug_colon(input,&width);if(!z)return true;
+bool ug_pipeline(const char *input,const char *previous,UgAnswer *out){
+ size_t width=0,len=0;const char *z=ug_colon(input,&width);
+ bool prior=false;
+ if(!z){
+  static const char *const tails[]={" in the previous answer"," of the previous answer"," in your previous response"," of your previous response"," dans la réponse précédente"," de la respuesta anterior"};
+  size_t n=strlen(input);
+  for(size_t i=0;i<sizeof tails/sizeof *tails;i++)if(ug_ends(input,tails[i])){z=input+n-strlen(tails[i]);prior=true;break;}
+ }
+ if(!z)return true;
  const char *next=boundary(input,z,&len);if(!next)return true;
  UgPipeline p={0};bool known=false,ok=stage(input,next,&p,&known);
  if(!ok||!known){pipeline_free(&p);return ok;}
@@ -100,10 +115,12 @@ bool ug_pipeline(const char *input,UgAnswer *out){
   a=next+len;
  }
  if(ok&&known){
-  char *source=ug_operand(z+width,strlen(z+width));
+  const char *body=prior?previous:z+width;
+  char *source=body?ug_operand(body,strlen(body)):NULL;
+  if(!body){pipeline_free(&p);return true;}
   if(!source)ok=false;
   else if(!*source||strlen(source)>UG_MAX_OUTPUT||!chat_utf8(source))free(source);
-  else ok=run(&p,source,out);
+  else ok=run(&p,source,prior,out);
  }
  pipeline_free(&p);return ok;
 }

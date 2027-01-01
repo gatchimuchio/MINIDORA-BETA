@@ -11,11 +11,22 @@ bool ug_transform_select(const UgTransform *p,UgItems *items,bool *complete){
   for(size_t i=end;i<items->n;i++)free(items->v[i]);
   size_t n=end-begin;
   memmove(items->v,items->v+begin,n*sizeof *items->v);items->n=n;
- }else if(p->op==UG_EXCLUDE||p->op==UG_SELECT){
+ }else if(p->op==UG_DROP_FIRST||p->op==UG_DROP_LAST||p->op==UG_RANGE||p->op==UG_EVERY){
+  if(!p->n||p->n>items->n||(p->op==UG_RANGE&&(p->limit<p->n||p->limit>items->n))){*complete=false;return true;}
   size_t n=0;
   for(size_t i=0;i<items->n;i++){
-   bool found=strstr(items->v[i],p->term)!=NULL;
-   if(found==(p->op==UG_SELECT))items->v[n++]=items->v[i];
+   bool keep=p->op==UG_DROP_FIRST?i>=p->n:p->op==UG_DROP_LAST?i<items->n-p->n:
+             p->op==UG_RANGE?i+1>=p->n&&i+1<=p->limit:(i+1)%p->n==0;
+   if(keep)items->v[n++]=items->v[i];else free(items->v[i]);
+  }
+  items->n=n;
+ }else if(p->op==UG_EXCLUDE||p->op==UG_SELECT||p->op==UG_STARTS||p->op==UG_ENDS){
+  size_t n=0;
+  for(size_t i=0;i<items->n;i++){
+   const char *s=items->v[i];size_t nbytes=strlen(s),tbytes=strlen(p->term);
+   bool found=p->op==UG_STARTS?nbytes>=tbytes&&!strncmp(s,p->term,tbytes):
+              p->op==UG_ENDS?nbytes>=tbytes&&!strcmp(s+nbytes-tbytes,p->term):strstr(s,p->term)!=NULL;
+   if(found==(p->op!=UG_EXCLUDE))items->v[n++]=items->v[i];
    else free(items->v[i]);
   }items->n=n;
  }
