@@ -18,6 +18,46 @@ static void check(const char *name,OutContract *c,const char *source,bool expect
     else{printf("FAIL %s\n%s\n%s\n",name,out?out:"(null)",obs?obs:"(null)");failed++;}
     free(out);free(obs);free(proof);
 }
+static void compose_check(const char*name,OutContract*c,SurfacePlan*p,bool want,const char*must){
+ char*base=NULL,*out=NULL,*obs=NULL,*qc=NULL;bool pass=false,verify=false;
+ bool ok=contract_compose(c,p,&base,&out,&pass,&obs)&&base&&out&&obs&&contract_verify(c,out,&verify,&qc)&&pass==verify&&pass==want;
+ if(ok&&must)ok=strstr(out,must)!=NULL;
+ if(ok){printf("PASS %s\n",name);passed++;}else{printf("FAIL %s\n%s\n%s\n",name,out?out:"(null)",obs?obs:"(null)");failed++;}
+ free(base);free(out);free(obs);free(qc);
+}
+static void coupled_search_tests(void){
+ OutContract c={.handled=true,.english=true};
+ count(&c,OUT_LINES,4);count(&c,OUT_PARAGRAPHS,2);rule(&c,OS_PARAGRAPH,OM_UNIT,OUT_WORDS,NULL,6);
+ check("uneven 3+1 paragraphs",&c,"Birds sing. Wind blows. Rain falls. The quiet river flows through town.",true,"Rain falls.\n\n",NULL);
+ check("uneven 1+3 paragraphs",&c,"The quiet river flows through town. Birds sing. Wind blows. Rain falls.",true,"town.\n\n",NULL);
+ check("contradictory paragraph quotas",&c,"Birds sing. Wind blows. Rain falls. The river flows.",false,NULL,NULL);
+ c.bullets=true;count(&c,OUT_BULLETS,4);
+ check("bullet grouping not balanced",&c,"Birds sing. Wind blows. Rain falls. The quiet river flows through town.",true,"- Rain falls.\n\n- The",NULL);
+ c=(OutContract){.handled=true,.english=true,.numbered=true};count(&c,OUT_NUMBERED,4);count(&c,OUT_LINES,4);count(&c,OUT_PARAGRAPHS,2);rule(&c,OS_PARAGRAPH,OM_UNIT,OUT_WORDS,NULL,6);
+ check("numbered markers included in unequal grouping",&c,"Go. Stop. Wait. Check the relay before startup.",true,"3. Wait.\n\n4.",NULL);
+ c=(OutContract){.handled=true,.english=true,.bullets=true};count(&c,OUT_BULLETS,4);count(&c,OUT_LINES,6);count(&c,OUT_PARAGRAPHS,2);rule(&c,OS_ALL,OM_SECTION,0,"Stage",2);rule(&c,OS_PARAGRAPH,OM_UNIT,OUT_WORDS,NULL,8);
+ check("sections plus uneven bullets plus paragraph words",&c,"Birds sing. Wind blows. Rain falls. The quiet river flows through town.",true,"Stage 2",NULL);
+ c=(OutContract){.handled=true,.english=true};count(&c,OUT_LINES,4);count(&c,OUT_PARAGRAPHS,2);rule(&c,OS_PARAGRAPH,OM_WORD,0,"maple",1);
+ check("one keyword per uneven paragraph",&c,"Maple grows. Maple bends. River flows. Wind blows.",true,"Maple grows.\n\n",NULL);
+ c=(OutContract){.handled=true,.english=true};count(&c,OUT_LINES,4);count(&c,OUT_PARAGRAPHS,2);rule(&c,OS_LINE,OM_UNIT,OUT_WORDS,NULL,2);rule(&c,OS_PARAGRAPH,OM_UNIT,OUT_WORDS,NULL,4);
+ check("word wrapping across independent paragraphs",&c,"Check the relay and inspect the red motor.",true,"relay and\n\n",NULL);
+ c=(OutContract){.handled=true,.english=true};rule(&c,OS_ALL,OM_WORD,0,"cedar",20);
+ SurfacePlan p={.n=20};for(size_t i=0;i<p.n;i++)p.units[i]=(SurfaceUnit){.alt={"maple","cedar"},.count=2,.join=i?" ":""};
+ compose_check("20 independent keyword decisions",&c,&p,true,"cedar cedar");
+ c=(OutContract){.handled=true,.english=true};rule(&c,OS_ALL,OM_WORD,0,"cedar",12);rule(&c,OS_ALL,OM_WORD,0,"maple",8);count(&c,OUT_WORDS,20);count(&c,OUT_CHARACTERS,119);
+ compose_check("joint keyword and exact characters",&c,&p,true,NULL);
+ c=(OutContract){.handled=true,.english=true};rule(&c,OS_ALL,OM_WORD,0,"cedar",21);
+ compose_check("unsatisfiable keyword count",&c,&p,false,NULL);
+ c=(OutContract){.handled=true,.english=true};count(&c,OUT_CHARACTERS,7);p=(SurfacePlan){.n=2};
+ p.units[0]=(SurfaceUnit){.alt={"a","rose"},.count=2,.join=""};p.units[1]=(SurfaceUnit){.alt={"b","ivy"},.count=2,.join="\n\n"};
+ compose_check("join characters included",&c,&p,true,"rose\n\nb");
+ c=(OutContract){.handled=true,.english=true};rule(&c,OS_ALL,OM_TEXT,0,"red oak",1);p=(SurfacePlan){.n=2};
+ p.units[0]=(SurfaceUnit){.alt={"blue","red"},.count=2,.join=""};p.units[1]=(SurfaceUnit){.alt={"pine","oak"},.count=2,.join=" "};
+ compose_check("nonseparable literal remains fully verified",&c,&p,true,"red oak");
+ c=(OutContract){.handled=true,.english=false};rule(&c,OS_ALL,OM_TEXT,0,"森",15);p=(SurfacePlan){.n=15};
+ for(size_t i=0;i<p.n;i++)p.units[i]=(SurfaceUnit){.alt={"川","森"},.count=2,.join=i?" ":""};
+ compose_check("Unicode literal", &c,&p,true,NULL);
+}
 static void ordinary(const char *name,const char *query,const OutContract *expected,const char *content,const char *content2){
     MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
     MdChat *chat=md_chat_open(&cfg);MdChatReply reply={0};char *obs=NULL,*folded=NULL;bool verified=false;
@@ -112,6 +152,8 @@ int main(void){
         "Write a report. Use exactly three bullet points. Notes:\nCheck the relay; start the motor; inspect the alarm.",
         &c,"check the relay","inspect the alarm");
 
+    coupled_search_tests();
     printf("Score-oriented compositional realization: %u/%u\n",passed,passed+failed);
     return failed?1:0;
 }
+

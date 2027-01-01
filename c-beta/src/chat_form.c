@@ -904,6 +904,181 @@ static bool extended_layout(const OutContract *c,const Spans *atoms,bool refined
     }
     return ok;
 }
+/* 構成の独立探索: meaning atoms remain in their original order. Unlike
+ * the balanced-layout heuristic, independently enumerate boundaries of
+ * lines/items, paragraphs and numbered sections. A candidate is adopted
+ * only by the existing full serialized-surface verifier. */
+#define FORM_COUPLED_NODES 60000u
+#define FORM_COUPLED_LEAVES 1200u
+typedef struct {
+    const OutContract *c; const Spans *atoms; Layout layout;
+    size_t groups,paragraphs,sections;
+    const char *marker;
+    size_t cut[FORM_GROUPS+1];
+    bool paragraph[FORM_GROUPS],section[FORM_GROUPS];
+    size_t nodes,leaves;
+    bool *fulfilled;char **result,**obs;
+} CoupledLayout;
+
+static bool coupled_available(const CoupledLayout*s){
+    return !*s->fulfilled&&s->nodes<FORM_COUPLED_NODES&&s->leaves<FORM_COUPLED_LEAVES;
+}
+static char *coupled_text(const CoupledLayout*s,size_t first,size_t end){
+    ChatBuf b={0};size_t sec=0;bool ok=true;
+    for(size_t j=0;j<first;j++)sec+=s->section[j];
+    for(size_t j=first;j<end&&ok;j++){
+        if(j>first)ok=cb_add(&b,s->paragraph[j]?"\n\n":"\n");
+        if(ok&&s->section[j])ok=cb_fmt(&b,"%s %zu\n",s->marker,++sec);
+        if(ok&&s->layout==L_BULLET)ok=cb_add(&b,"- ");
+        else if(ok&&s->layout==L_NUMBERED)ok=cb_fmt(&b,"%zu. ",j+1);
+        char *part=ok?join_atoms(s->atoms,s->cut[j],s->cut[j+1],s->c->english):NULL;
+        if(!part){free(b.s);return NULL;}
+        ok=cb_add(&b,part);free(part);
+    }
+    if(!ok){free(b.s);return NULL;}return cb_take(&b);
+}
+/* Prune only when later realization cannot insert/alter text inside a
+ * completed paragraph. Count and lexical rules on the full response
+ * are never treated as local rules. */
+static bool coupled_paragraph_safe(const OutContract*c){
+    if(c->prefix||c->suffix||c->uppercase||c->lowercase||c->no_comma||c->quoted||c->json||
+       c->range[OUT_TITLES].active||c->range[OUT_HIGHLIGHTS].active||
+       c->range[OUT_UPPER_WORDS].active||c->range[OUT_LOWER_WORDS].active)return false;
+    for(size_t i=0;i<c->rule_count;i++){
+        const OutRule*r=&c->rules[i];
+        if(r->measure==OM_PREFIX||r->measure==OM_SUFFIX||r->measure==OM_POSTSCRIPT||
+           r->measure==OM_PARA_START||r->measure==OM_PARA_DIVIDER)return false;
+    }
+    return true;
+}
+static bool coupled_paragraph_ok(CoupledLayout*s,size_t a,size_t z,bool*pass){
+    *pass=true;
+    if(!coupled_paragraph_safe(s->c))return true;
+    bool used=false;for(size_t i=0;i<s->c->rule_count;i++)used|=s->c->rules[i].scope==OS_PARAGRAPH;
+    if(!used)return true;
+    char *part=coupled_text(s,a,z);if(!part)return false;
+    Span span={part,part+strlen(part)};
+    for(size_t i=0;i<s->c->rule_count&&*pass;i++){
+        const OutRule*r=&s->c->rules[i];if(r->scope!=OS_PARAGRAPH)continue;
+        size_t actual=0;bool supported=true;
+        if(!rule_test(r,span,&actual,&supported)){free(part);return false;}
+        *pass=supported&&in_range(&r->range,actual);
+    }
+    free(part);return true;
+}
+static bool coupled_boundaries(CoupledLayout*s,size_t j,size_t p,size_t sec,size_t prev){
+    if(!coupled_available(s))return true;
+    s->nodes++;
+    if(j==s->groups){
+        if(p!=s->paragraphs||sec!=s->sections)return true;
+        bool pass=false;if(!coupled_paragraph_ok(s,prev,j,&pass))return false;
+        if(!pass)return true;
+        char *v=coupled_text(s,0,j);if(!v)return false;
+        s->leaves++;
+        bool ok=attempt(s->c,v,s->result,s->obs,s->fulfilled);free(v);return ok;
+    }
+    size_t remaining=s->groups-j;
+    if(p>s->paragraphs||sec>s->sections||s->paragraphs-p>remaining||s->sections-sec>remaining)return true;
+    /* Balanced placements are visited first only as a heuristic, never
+       as a restriction. Each valid independent placement is reachable. */
+    bool pb=s->layout==L_PARAGRAPH||j*s->paragraphs/s->groups+1>p;
+    bool sb=s->sections&&j*s->sections/s->groups+1>sec;
+    for(size_t x=0;x<2&&coupled_available(s);x++){
+        bool para=x?!pb:pb;
+        if((s->layout==L_PARAGRAPH&&!para)||(para&&p==s->paragraphs)||
+           (!para&&s->paragraphs-p==remaining))continue;
+        if(para){bool pass=false;if(!coupled_paragraph_ok(s,prev,j,&pass))return false;if(!pass)continue;}
+        s->paragraph[j]=para;
+        for(size_t y=0;y<2&&coupled_available(s);y++){
+            bool section=y?!sb:sb;
+            if((section&&sec==s->sections)||(!section&&s->sections-sec==remaining))continue;
+            s->section[j]=section;
+            if(!coupled_boundaries(s,j+1,p+para,sec+section,para?j:prev))return false;
+        }
+    }
+    return true;
+}
+static bool coupled_cuts(CoupledLayout*s,size_t j,size_t a){
+    if(!coupled_available(s))return true;
+    s->nodes++;
+    if(j==s->groups){
+        if(a!=s->atoms->n)return true;
+        s->paragraph[0]=true;s->section[0]=s->sections!=0;
+        return coupled_boundaries(s,1,1,s->sections?1:0,0);
+    }
+    size_t left=s->groups-j,remain=s->atoms->n-a;
+    if(remain<left)return true;
+    size_t lo=a+1,hi=s->atoms->n-(left-1),center=a+(remain+left/2)/left;
+    if(center<lo)center=lo;
+    if(center>hi)center=hi;
+    if(left==1)lo=hi=center=s->atoms->n;
+    for(size_t offset=0;offset<=hi-lo&&coupled_available(s);offset++){
+        size_t candidate[2]={center>=offset?center-offset:0,center+offset};
+        for(size_t k=0;k<(offset?2u:1u)&&coupled_available(s);k++){
+            size_t z=candidate[k];if(z<lo||z>hi)continue;
+            /* Existing group rules are safe only for single, non-header
+               item/paragraph scopes with no later text insertion. */
+            if(!s->sections&&coupled_paragraph_safe(s->c)&&
+               (s->layout==L_PARAGRAPH||s->layout==L_BULLET||s->layout==L_NUMBERED)){
+                bool pass=false;if(!group_allowed(s->c,s->atoms,a,z,s->layout,s->c->english,&pass))return false;
+                if(!pass)continue;
+            }
+            s->cut[j]=a;s->cut[j+1]=z;
+            if(!coupled_cuts(s,j+1,z))return false;
+        }
+    }
+    return true;
+}
+static bool coupled_layout(const OutContract*c,const Spans*atoms,bool wrap,char**result,char**obs,bool*fulfilled){
+    if(!atoms->n||atoms->n>FORM_ATOMS||*fulfilled)return true;
+    SectionLayout sec=section_layout(c);if(!sec.compatible)return true;
+    bool paragraph_rule=false,line_rule=false,item_rule=false;
+    for(size_t i=0;i<c->rule_count;i++){
+        const OutRule*r=&c->rules[i];paragraph_rule|=r->scope==OS_PARAGRAPH||r->measure==OM_PARA_START;
+        line_rule|=r->scope==OS_LINE;item_rule|=r->scope==OS_ITEM;
+    }
+    /* Avoid a second exhaustive walk in the ordinary single-axis case.
+       These are independent hierarchy dimensions or scoped predicates. */
+    size_t axes=(size_t)(c->range[OUT_PARAGRAPHS].active||paragraph_rule)+
+        (size_t)(c->range[OUT_LINES].active||line_rule)+
+        (size_t)(c->bullets||c->numbered||c->range[OUT_ITEMS].active||
+                 c->range[OUT_BULLETS].active||c->range[OUT_NUMBERED].active||item_rule)+
+        (size_t)sec.active;
+    if(axes<2&&!paragraph_rule&&!line_rule&&!item_rule)return true;
+    CoupledLayout s={.c=c,.atoms=atoms,.marker=sec.marker,.result=result,.obs=obs,.fulfilled=fulfilled};
+    const Layout layouts[]={L_PARAGRAPH,L_LINE,L_BULLET,L_NUMBERED};
+    for(size_t l=0;l<sizeof layouts/sizeof *layouts&&coupled_available(&s);l++){
+        s.layout=layouts[l];bool list=s.layout==L_BULLET||s.layout==L_NUMBERED;
+        if(wrap&&s.layout!=L_LINE)continue;
+        if(c->bullets&&s.layout!=L_BULLET)continue;
+        if(c->numbered&&s.layout!=L_NUMBERED)continue;
+        if(list&&!c->bullets&&!c->numbered&&!item_rule&&!c->range[OUT_ITEMS].active&&
+           !c->range[OUT_BULLETS].active&&!c->range[OUT_NUMBERED].active)continue;
+        size_t max=atoms->n<FORM_GROUPS?atoms->n:FORM_GROUPS;
+        for(size_t n=1;n<=max&&coupled_available(&s);n++){
+            if(!in_range(&c->range[OUT_ITEMS],list?n:0)||
+               !in_range(&c->range[OUT_BULLETS],s.layout==L_BULLET?n:0)||
+               !in_range(&c->range[OUT_NUMBERED],s.layout==L_NUMBERED?n:0))continue;
+            s.groups=n;
+            size_t smin=sec.active?sec.min:0,smax=sec.active?(sec.max<n?sec.max:n):0;
+            for(size_t h=smin;h<=smax&&coupled_available(&s);h++){
+                if(!in_range(&c->range[OUT_LINES],n+h))continue;
+                s.sections=h;
+                size_t pmin=s.layout==L_PARAGRAPH?n:1,pmax=n;
+                if(c->range[OUT_PARAGRAPHS].active){
+                    if(pmin<c->range[OUT_PARAGRAPHS].min)pmin=c->range[OUT_PARAGRAPHS].min;
+                    if(pmax>c->range[OUT_PARAGRAPHS].max)pmax=c->range[OUT_PARAGRAPHS].max;
+                }
+                for(size_t p=pmin;p<=pmax&&coupled_available(&s);p++){
+                    s.paragraphs=p;
+                    if(!coupled_cuts(&s,0,0))return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 bool contract_realize(const OutContract *c,const char *content,char **result,bool *satisfied,char **observation){
     *result=*observation=NULL;*satisfied=false;
     char *surface=case_surface(c,content);if(!surface)return false;
@@ -942,18 +1117,20 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
         }
     }
     if(ok&&!*satisfied&&section_layout(c).active)ok=extended_layout(c,atoms,false,false,result,observation,satisfied);
+    if(ok&&!*satisfied)ok=coupled_layout(c,atoms,false,result,observation,satisfied);
     if(ok&&!*satisfied){
         Spans refined={0};bool limited=false;
         ok=refine_atoms(atoms,&refined,&limited);
         if(ok&&!limited&&refined.n>atoms->n)ok=extended_layout(c,&refined,true,false,result,observation,satisfied);
+        if(ok&&!*satisfied&&!limited&&refined.n>atoms->n)ok=coupled_layout(c,&refined,false,result,observation,satisfied);
         free(refined.v);
     }
     if(ok&&!*satisfied&&i.scope[OS_LINE].n==1&&c->range[OUT_LINES].active&&!c->bullets&&!c->numbered&&!c->range[OUT_ITEMS].active&&
-       !c->range[OUT_BULLETS].active&&!c->range[OUT_NUMBERED].active&&
-       (!c->range[OUT_PARAGRAPHS].active||in_range(&c->range[OUT_PARAGRAPHS],1))){
+       !c->range[OUT_BULLETS].active&&!c->range[OUT_NUMBERED].active){
         Spans wrapped={0};bool limited=false;
         ok=wrapping_atoms(atoms,&wrapped,&limited);
         if(ok&&!limited&&wrapped.n>atoms->n)ok=extended_layout(c,&wrapped,true,true,result,observation,satisfied);
+        if(ok&&!*satisfied&&!limited&&wrapped.n>atoms->n)ok=coupled_layout(c,&wrapped,true,result,observation,satisfied);
         free(wrapped.v);
     }
     index_free(&i);free(surface);if(!ok)goto fail;return true;
@@ -963,14 +1140,25 @@ fail:free(*result);free(*observation);*result=*observation=NULL;return false;
 /* Product search over complete meaning-preserving alternatives. The default
  * is tried first; remaining paths are bounded, not asserted exhaustive when
  * the budget expires. The independent serialized-text oracle accepts a path. */
+/* 選択可能な表現を横断して、独立した計測軸を同時に閉じる。
+ * Each slot is a count predicate certified additive over the supplied
+ * whitespace joins. Unsupported constraints remain checked only by the
+ * full verifier; they must never become a pruning assumption. */
+#define FORM_SEARCH_AXES (4u+OUT_RULE_MAX)
+#define FORM_SEARCH_MEMO 4096u
+typedef struct {uint64_t hash;size_t depth;bool used;size_t total[FORM_SEARCH_AXES];} SurfaceMemo;
 typedef struct {
     const OutContract *c;const SurfacePlan *p;
-    size_t pick[SURFACE_UNITS],nodes,leaves;
-    size_t measure[SURFACE_UNITS][SURFACE_ALTS][3],lo[SURFACE_UNITS+1][3],hi[SURFACE_UNITS+1][3];
-    bool prune[3],pass;
+    size_t pick[SURFACE_UNITS],nodes,leaves,axes;
+    size_t measure[SURFACE_UNITS][SURFACE_ALTS][FORM_SEARCH_AXES];
+    size_t lo[SURFACE_UNITS+1][FORM_SEARCH_AXES],hi[SURFACE_UNITS+1][FORM_SEARCH_AXES];
+    OutRange goal[FORM_SEARCH_AXES];int source[FORM_SEARCH_AXES];bool full_additive,pass;
+    SurfaceMemo *memo;
     char *base,*result,*obs;
 } SurfaceSearch;
-static const int surface_measures[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS};
+/* Nonnegative sum bounds saturate rather than wrap on large supplied
+ * lengths or an unbounded count; every pruning comparison is sound. */
+static size_t surface_sum(size_t a,size_t b){return SIZE_MAX-a<b?SIZE_MAX:a+b;}
 static bool surface_leaf(SurfaceSearch *s){
     ChatBuf b={0};
     for(size_t i=0;i<s->p->n;i++){
@@ -983,56 +1171,147 @@ static bool surface_leaf(SurfaceSearch *s){
     if(ok&&(pass||!s->base)){free(s->base);free(s->result);free(s->obs);s->base=raw;s->result=out;s->obs=obs;s->pass=pass;raw=out=obs=NULL;}
     free(raw);free(out);free(obs);return ok;
 }
-static bool surface_walk(SurfaceSearch *s,size_t i,const size_t total[3],bool changed){
+static uint64_t surface_hash(const SurfaceSearch*s,size_t depth,const size_t*total){
+    uint64_t h=UINT64_C(1469598103934665603)^(uint64_t)depth;
+    for(size_t k=0;k<s->axes;k++)h=(h^(uint64_t)total[k])*UINT64_C(1099511628211);
+    return h;
+}
+static bool surface_memo(SurfaceSearch*s,size_t depth,const size_t*total,bool insert){
+    if(!s->memo)return false;
+    uint64_t h=surface_hash(s,depth,total);size_t slot=h%FORM_SEARCH_MEMO;
+    for(size_t n=0;n<12;n++,slot=(slot+1)%FORM_SEARCH_MEMO){
+        SurfaceMemo*m=&s->memo[slot];
+        if(!m->used){
+            if(insert){m->hash=h;m->depth=depth;m->used=true;memcpy(m->total,total,s->axes*sizeof *total);}
+            return false;
+        }
+        if(m->hash==h&&m->depth==depth&&!memcmp(m->total,total,s->axes*sizeof *total))return true;
+    }
+    return false; /* Saturated bucket: lose optimization, not a path. */
+}
+static bool surface_walk(SurfaceSearch *s,size_t i,const size_t *total,bool changed){
     if(s->pass||s->nodes>=32768||s->leaves>=2048)return true;
     s->nodes++;
-    for(size_t k=0;k<3;k++)if(s->prune[k]){
-        const OutRange *r=&s->c->range[surface_measures[k]];
-        if(total[k]+s->hi[i][k]<r->min||total[k]+s->lo[i][k]>r->max)return true;
+    for(size_t k=0;k<s->axes;k++){
+        const OutRange *r=&s->goal[k];
+        if(surface_sum(total[k],s->hi[i][k])<r->min||surface_sum(total[k],s->lo[i][k])>r->max)return true;
     }
-    if(i==s->p->n){if(!changed)return true;s->leaves++;return surface_leaf(s);}
+    if(i==s->p->n){
+        if(!changed)return true;
+        s->leaves++;return surface_leaf(s);
+    }
+    if(surface_memo(s,i,total,false))return true;
     const SurfaceUnit *u=&s->p->units[i];
     for(size_t a=0;a<u->count&&!s->pass&&s->nodes<32768&&s->leaves<2048;a++){
-        /* Identical expressions are not distinct search paths. */
+        /* Identical expressions are no additional search path. */
         bool duplicate=false;for(size_t b=0;b<a;b++)if(!strcmp(u->alt[a],u->alt[b]))duplicate=true;
         if(duplicate)continue;
-        size_t next[3];for(size_t k=0;k<3;k++)next[k]=total[k]+s->measure[i][a][k];
+        size_t next[FORM_SEARCH_AXES]={0};
+        for(size_t k=0;k<s->axes;k++)next[k]=surface_sum(total[k],s->measure[i][a][k]);
         s->pick[i]=a;if(!surface_walk(s,i+1,next,changed||a!=0))return false;
-    }return true;
+    }
+    /* Only a fully explored count-equivalent state is memoized. A
+       budget-truncated or structurally non-equivalent state is not. */
+    if(!s->pass&&s->nodes<32768&&s->leaves<2048)surface_memo(s,i,total,true);
+    return true;
+}
+static bool surface_axis(SurfaceSearch*s,int source,const OutRange*r){
+    if(s->axes==FORM_SEARCH_AXES)return false;
+    s->source[s->axes]=source;s->goal[s->axes++]=*r;return true;
+}
+static bool surface_setup(SurfaceSearch*s){
+    const OutContract*c=s->c;const SurfacePlan*p=s->p;
+    bool stable=!c->json&&!c->quoted&&!c->prefix&&!c->suffix&&!c->uppercase&&!c->lowercase&&
+        !c->bullets&&!c->numbered&&!c->no_comma&&!c->contradictory&&!c->unparsed_constraint;
+    static const int units[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS,OUT_CHARACTERS};
+    for(size_t j=0;j<OUT_UNITS;j++)if(c->range[j].active){
+        bool known=false;for(size_t k=0;k<sizeof units/sizeof *units;k++)known|=j==(size_t)units[k];
+        if(!known)stable=false;
+    }
+    for(size_t j=0;j<c->rule_count;j++){
+        const OutRule*r=&c->rules[j];
+        if(r->scope!=OS_ALL||(r->measure!=OM_WORD&&r->measure!=OM_CHAR&&r->measure!=OM_TEXT))stable=false;
+    }
+    /* Whitespace separators force independent Unicode word boundaries.
+       A leading nonempty join is also counted for character constraints. */
+    size_t max_bytes=0;bool valid_utf8=true;
+    for(size_t i=0;i<p->n;i++){
+        const SurfaceUnit*u=&p->units[i];
+        if(!u->count||u->count>SURFACE_ALTS)return false;
+        size_t max_alt=0;
+        if(i&&(!u->join||!*u->join))stable=false;
+        if(u->join)for(const unsigned char*j=(const unsigned char*)u->join;*j;j++)if(!isspace(*j))stable=false;
+        for(size_t a=0;a<u->count;a++){
+            if(!u->alt[a])return false;
+            if(!*u->alt[a]||protected_surface(u->alt[a]))stable=false;
+            size_t bytes=strlen(u->alt[a]);if(bytes>max_alt)max_alt=bytes;
+            valid_utf8&=chat_utf8(u->alt[a]);
+        }
+        max_bytes=surface_sum(max_bytes,surface_sum(max_alt,u->join?strlen(u->join):0));
+    }
+    if(!stable)return true; /* preserve exhaustive verified fallback */
+    s->full_additive=valid_utf8&&max_bytes<=FORM_SPANS;
+    for(size_t j=0;j<sizeof units/sizeof *units;j++)
+        if(c->range[units[j]].active&&!surface_axis(s,units[j],&c->range[units[j]]))return false;
+    for(size_t j=0;j<c->rule_count;j++){
+        /* The existing measurement contract proves whether a literal is
+           separable. Multiword literals are not automatically separable. */
+        size_t n=0;bool supported=false;
+        if(!contract_measure_literal(&c->rules[j],"",&n,&supported))return false;
+        if(supported){if(c->rules[j].range.active&&!surface_axis(s,-(int)j-1,&c->rules[j].range))return false;}
+        else s->full_additive=false;
+    }
+    /* Fill valid axes, removing only an unsupported axis when token
+       measurement cannot be certified on some alternative. */
+    for(size_t k=0;k<s->axes;){
+        bool valid=true;int id=s->source[k];
+        for(size_t i=0;i<p->n&&valid;i++){
+            const SurfaceUnit*u=&p->units[i];
+            size_t join_chars=0;if(u->join)join_chars=strlen(u->join); /* ASCII whitespace */
+            for(size_t a=0;a<u->count;a++){
+                const char*raw=u->alt[a];size_t v=0;
+                if(id>=0){
+                    size_t values[OUT_UNITS]={0};bool words,letters,cs;
+                    lexical_metrics((Span){raw,raw+strlen(raw)},values,&words,&letters,&cs);
+                    if(!metric_valid(id,words,letters,cs)){valid=false;break;}
+                    v=values[id];if(id==OUT_CHARACTERS)v=surface_sum(v,join_chars);
+                }else{
+                    bool supported=false;
+                    if(!contract_measure_literal(&c->rules[-id-1],raw,&v,&supported))return false;
+                    if(!supported){valid=false;break;}
+                }
+                s->measure[i][a][k]=v;
+            }
+        }
+        if(valid){k++;continue;}
+        s->full_additive=false;s->axes--;
+        s->goal[k]=s->goal[s->axes];s->source[k]=s->source[s->axes];
+    }
+    for(size_t i=p->n;i>0;i--)for(size_t k=0;k<s->axes;k++){
+        size_t lo=SIZE_MAX,hi=0;
+        for(size_t a=0;a<p->units[i-1].count;a++){
+            size_t v=s->measure[i-1][a][k];if(v<lo)lo=v;if(v>hi)hi=v;
+        }
+        s->lo[i-1][k]=surface_sum(s->lo[i][k],lo);s->hi[i-1][k]=surface_sum(s->hi[i][k],hi);
+    }
+    if(s->full_additive&&s->axes){
+        /* Memo allocation is optional; the independently bounded walk
+           still works when memory is not available. */
+        s->memo=calloc(FORM_SEARCH_MEMO,sizeof *s->memo);
+    }
+    return true;
 }
 bool contract_compose(const OutContract *c,const SurfacePlan *p,char **base,char **result,bool *satisfied,char **observation){
     *base=*result=*observation=NULL;*satisfied=false;
     if(!p->n||p->n>SURFACE_UNITS)return false;
-    SurfaceSearch s={0};s.c=c;s.p=p;
-    bool additive=!c->json&&!c->prefix&&!c->suffix&&!c->uppercase&&!c->lowercase&&!c->bullets&&!c->numbered;
-    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].measure==OM_PREFIX||c->rules[j].measure==OM_SUFFIX)additive=false;
-    for(size_t j=0;j<OUT_UNITS;j++)if(j!=OUT_WORDS&&j!=OUT_LETTERS&&j!=OUT_DIGITS&&c->range[j].active)additive=false;
-    /* Whitespace-separated, unprotected surfaces with no structural change
-       make these three lexical measurements additive. */
-    for(size_t i=0;i<p->n;i++){
-        const SurfaceUnit *u=&p->units[i];if(!u->count||u->count>SURFACE_ALTS)return false;
-        if(i&&(!u->join||!*u->join))additive=false;
-        if(u->join)for(const char *j=u->join;*j;j++)if(!isspace((unsigned char)*j))additive=false;
-        for(size_t a=0;a<u->count;a++){
-            if(!u->alt[a])return false;
-            if(!*u->alt[a])additive=false;
-            if(protected_surface(u->alt[a]))additive=false;
-            size_t m[OUT_UNITS]={0};bool words,letters,cs;
-            lexical_metrics((Span){u->alt[a],u->alt[a]+strlen(u->alt[a])},m,&words,&letters,&cs);
-            if(!words)additive=false;
-            for(size_t k=0;k<3;k++)s.measure[i][a][k]=m[surface_measures[k]];
-        }
-    }
-    for(size_t j=0;j<c->rule_count;j++)if(c->rules[j].scope!=OS_ALL)additive=false;
-    for(size_t k=0;k<3;k++)s.prune[k]=additive&&c->range[surface_measures[k]].active;
-    for(size_t i=p->n;i>0;i--)for(size_t k=0;k<3;k++){
-        size_t lo=SIZE_MAX,hi=0;for(size_t a=0;a<p->units[i-1].count;a++){
-            size_t v=s.measure[i-1][a][k];if(v<lo)lo=v;if(v>hi)hi=v;
-        }
-        s.lo[i-1][k]=s.lo[i][k]+lo;s.hi[i-1][k]=s.hi[i][k]+hi;
-    }
-    bool ok=surface_leaf(&s);const size_t zero[3]={0};
-    if(ok&&!s.pass&&c->handled&&!c->contradictory&&!c->unparsed_constraint)ok=surface_walk(&s,0,zero,false);
-    if(!ok||!s.base){free(s.base);free(s.result);free(s.obs);return false;}
-    *base=s.base;*result=s.result;*observation=s.obs;*satisfied=s.pass;return true;
+    SurfaceSearch *s=calloc(1,sizeof *s);if(!s)return false;s->c=c;s->p=p;
+    bool ok=surface_setup(s);
+    if(ok)ok=surface_leaf(s);
+    const size_t zero[FORM_SEARCH_AXES]={0};
+    if(ok&&!s->pass&&c->handled&&!c->contradictory&&!c->unparsed_constraint)ok=surface_walk(s,0,zero,false);
+    if(ok&&s->base){
+        *base=s->base;*result=s->result;*observation=s->obs;*satisfied=s->pass;
+    }else {ok=false;free(s->base);free(s->result);free(s->obs);}
+    free(s->memo);free(s);return ok;
 }
+
