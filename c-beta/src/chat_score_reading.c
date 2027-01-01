@@ -1096,19 +1096,264 @@ static void sp_run_query(const Knowledge*k,const char*body,const ReadIndex*index
         }
     }
 }
+/* Open predicate requests use a separate Japanese-basis coordinate:
+ * 行為主体／作用／対象／時制／相／付帯条件. The source's predicate is
+ * not selected by an answer template or by a fixed list of actions. */
+typedef enum {SP_OPEN_ACTION,SP_OPEN_OCCURRENCE,SP_OPEN_PATIENT} SpOpenKind;
+typedef struct {
+    NrxTokens t;
+    SpOpenKind kind;
+    SpSpan subject,condition;
+    char prep[32];
+    SpTense tense;
+    bool progressive,perfect,negative;
+} SpOpenQuery;
+
+static bool sp_open_qualifier(SpOpenQuery*q,size_t j){
+    if(j==q->t.n)return true;
+    if(!SP_IS(q->t.w[j].k,"in","at","on","during","with","to","from","for","about","near","inside","outside","before","after"))return false;
+    if(j+1>=q->t.n||!sp_np(&q->t,(SpSpan){j+1,q->t.n}))return false;
+    snprintf(q->prep,sizeof q->prep,"%.31s",q->t.w[j].k);
+    q->condition=(SpSpan){j+1,q->t.n};
+    return true;
+}
+static bool sp_open_parse(const Knowledge*k,const char*raw,SpOpenQuery*q){
+    memset(q,0,sizeof *q);q->t=sp_tokens(raw,raw+strlen(raw));
+    const NrxTokens*t=&q->t;size_t a=0;
+    if(t->overflow||t->n<2||t->n>40)return false;
+    if(sp_eq(t->w[a].k,"and"))a++;
+    if(a+1>=t->n||!sp_eq(t->w[a].k,"what"))return false;
+    a++;
+    if(SP_IS(t->w[a].k,"happened","happens")){
+        q->tense=sp_eq(t->w[a].k,"happened")?SP_TENSE_PAST:SP_TENSE_PRESENT;
+        q->kind=SP_OPEN_OCCURRENCE;
+        if(a+1<t->n&&sp_eq(t->w[a+1].k,"to")){
+            /* Explicit affected participant: the whole remaining NP
+               is the patient, not a location or a guessed event. */
+            q->kind=SP_OPEN_PATIENT;q->subject=(SpSpan){a+2,t->n};
+            return sp_np(t,q->subject);
+        }
+        return sp_open_qualifier(q,a+1);
+    }
+    const char*aux=t->w[a].k;
+    if(!SP_IS(aux,"did","do","does","was","were","is","are","will","shall","has","have","had"))return false;
+    q->kind=SP_OPEN_ACTION;q->tense=sp_tense(aux);
+    q->progressive=nrx_cop(aux);q->perfect=SP_IS(aux,"has","have","had");
+    const char*required=q->progressive?"doing":q->perfect?"done":"do";
+    for(size_t j=a+2;j<t->n;j++){
+        if(!sp_eq(t->w[j].k,required))continue;
+        size_t z=j;
+        if(z>a+1&&sp_eq(t->w[z-1].k,"not")){q->negative=true;z--;}
+        q->subject=(SpSpan){a+1,z};
+        if(!sp_np(t,q->subject)||!sp_open_qualifier(q,j+1))return false;
+        /* No verb clause inside the query's subject. */
+        for(size_t x=q->subject.a+1;x<q->subject.z;x++)
+            if(sp_query_verb(k,t,x,LX_PAST|LX_THIRD)&&!t->w[x].name&&
+               !sp_det(t->w[x-1].k)&&!nrx_prep(t->w[x-1].k))return false;
+        return true;
+    }
+    return false;
+}
+static bool sp_open_condition(const Knowledge*k,const SpOpenQuery*q,const NrxTokens*t,SpEvent e){
+    if(sp_empty(q->condition))return true;
+    if(q->kind==SP_OPEN_ACTION&&sp_eq(q->prep,"to")&&sp_span_equal(k,&q->t,q->condition,t,e.object))return true;
+    for(size_t j=e.left;j<e.right;j++){
+        if(j==e.verb||!sp_eq(q->prep,t->w[j].k))continue;
+        /* A phrase inside the subject does not qualify the event. */
+        if(j>=e.subject.a&&j<e.subject.z)continue;
+        SpSpan r=sp_forward_np(k,t,j+1,e.right,false);
+        if(sp_span_equal(k,&q->t,q->condition,t,r))return true;
+    }
+    return false;
+}
+static bool sp_open_actual(const NrxTokens*t,SpEvent e){
+    if(e.uncertain||sp_empty(e.subject)||!sp_np(t,e.subject)||e.right<=e.verb||e.right>t->n)return false;
+    for(size_t j=e.left;j<e.right;j++){
+        const char*w=t->w[j].k;
+        /* Clause-level uncertainty and conditional boundaries cannot
+           be dropped simply because the subject is otherwise exact. */
+        if(SP_IS(w,"if","unless","either","or","whether","perhaps","possibly","maybe","allegedly","reportedly","supposedly"))return false;
+    }
+    if(e.right<t->n&&SP_IS(t->w[e.right].k,"if","unless","or","whether"))return false;
+    return true;
+}
+static bool sp_open_subject(const Knowledge*k,const SpOpenQuery*q,const NrxTokens*t,SpSpan r,bool single){
+    if(sp_empty(r))return false;
+    SpSpan a=sp_strip(&q->t,q->subject),b=sp_strip(t,r);
+    if(sp_empty(a)||sp_empty(b))return false;
+    if(!single&&((sp_len(a)==1&&sp_personal(q->t.w[a.a].k))||
+                 (sp_len(b)==1&&sp_personal(t->w[b.a].k))))return false;
+    return sp_span_equal(k,&q->t,a,t,b);
+}
+static bool sp_open_patient_predicate(const Knowledge*k,const NrxTokens*t,SpEvent e){
+    /* An active intransitive change has an affected subject. A generic
+       active verb with an object instead requires that object to match.
+       The distinction prevents returning what the queried patient did
+       when the question asks what happened to it. */
+    if(!sp_empty(e.object))return false;
+    static const char*const stems[]={"fall","break","collapse","sink","disappear","vanish","die","arrive","depart","return","spill","melt","freeze","burst","crash","rise","drop","shatter","explode","decay","recover","escape","slip","trip","fail","stop","sleep","wake","land","float","roll","move","change","grow","shrink","fall apart",NULL};
+    for(size_t j=0;stems[j];j++)if(nrx_match(k,t,e.verb,e.tense==SP_TENSE_PAST?LX_PAST:(LX_BASE|LX_THIRD),stems[j]))return true;
+    return false;
+}
+static bool sp_open_affected_object(const Knowledge*k,const NrxTokens*t,SpEvent e){
+    static const char*const stems[]={"repair","break","fix","damage","destroy","remove","replace","move","carry","push","pull","open","close","lock","unlock","turn","cut","burn","paint","wash","clean","drop","lift","bend","fold","tear","crush","bury","build","make","give","send","deliver","steal","take","lose","sell","buy","hit","catch","rescue","release","free","injure","kill","help","save","change","melt","freeze","heat","cool","fill","empty","pour","throw","plant","harvest","water","feed","dress","cover","uncover",NULL};
+    for(size_t j=0;stems[j];j++)if(nrx_match(k,t,e.verb,e.tense==SP_TENSE_PAST?LX_PAST:(LX_BASE|LX_THIRD),stems[j]))return true;
+    return false;
+}
+static void sp_open_offer(SpPick*p,const SpClause*c,size_t a,size_t z,int rank){
+    if(a>=z||z>c->t.n||z-a>50)return;
+    char*v=chat_slice(c->t.w[a].a,(size_t)(c->t.w[z-1].z-c->t.w[a].a));
+    if(!v){p->failed=true;return;}
+    sp_offer(p,v,c,NULL,rank,false);free(v);
+}
+static SpTense sp_open_infer_tense(const Knowledge*k,const NrxTokens*t,SpEvent e){
+    if(e.tense!=SP_TENSE_ANY)return e.tense;
+    if(e.first!=e.verb||sp_empty(e.subject))return SP_TENSE_ANY;
+    SpSpan r=sp_strip(t,e.subject);if(sp_empty(r))return SP_TENSE_ANY;
+    const char*h=t->w[r.z-1].k;
+    bool plural=SP_IS(h,"i","you","we","they")||(!sp_name_sequence(t,r)&&lexical_nominal_number(h)==2);
+    bool singular=SP_IS(h,"he","she","it")||(!plural&&(sp_name_sequence(t,r)||lexical_nominal_number(h)==1));
+    bool past=sp_query_verb(k,t,e.verb,LX_PAST);
+    bool base=sp_query_verb(k,t,e.verb,LX_BASE);
+    if(singular&&past)return SP_TENSE_PAST; /* base cannot agree */
+    if(plural&&base&&!past)return SP_TENSE_PRESENT;
+    return SP_TENSE_ANY;
+}
+static void sp_open_run(const Knowledge*k,const char*body,const SpOpenQuery*q,SpPick*p){
+    const char*cursor=body,*probe=body;SpClause c={0};
+    bool single=sp_sentence(&probe,&c)&&!sp_sentence(&probe,&c);
+    size_t count=0;
+    while(count++<SP_MAX&&sp_sentence(&cursor,&c)&&!p->failed){
+        const NrxTokens*t=&c.t;
+        if(t->overflow||!t->n||*c.z=='?')continue;
+        for(size_t j=0;j<t->n;j++){
+            /* Only finite or auxiliary-supported predicates qualify.
+               A noun with a verbal dictionary entry is not evidence. */
+            if(sp_inside_quote(body,t->w[j].a)||
+               (!sp_query_verb(k,t,j,LX_PAST)&&!sp_query_verb(k,t,j,LX_THIRD)&&
+                !sp_query_verb(k,t,j,LX_BASE)&&!sp_query_verb(k,t,j,LX_PART)&&!sp_query_verb(k,t,j,LX_ING))||t->w[j].name)continue;
+            if(j&&sp_det(t->w[j-1].k))continue;
+            SpEvent e=sp_event(k,t,j);
+            e.tense=sp_open_infer_tense(k,t,e);
+            if(!sp_open_actual(t,e)||e.cop||e.tense!=q->tense||
+               !sp_open_condition(k,q,t,e))continue;
+            if(e.first==j&&!sp_query_verb(k,t,j,e.tense==SP_TENSE_PAST?LX_PAST:(LX_THIRD|LX_BASE)))continue;
+            /* Keep the first auxiliary as part of a positive perfect,
+               negative event or delivery of a passive occurrence. */
+            bool pastperfect=false,prospective=false;
+            for(size_t a=e.first;a<j;a++){
+                if(SP_IS(t->w[a].k,"had","has","have"))pastperfect=true;
+                if(SP_IS(t->w[a].k,"will","shall"))prospective=true;
+            }
+            if(q->kind==SP_OPEN_ACTION){
+                if(e.passive||e.progressive!=q->progressive||e.negative!=q->negative||
+                   (q->perfect&&!pastperfect)||!sp_open_subject(k,q,t,e.subject,single))continue;
+                if(q->tense==SP_TENSE_FUTURE&&!prospective)continue;
+                /* For a bare past/present action the finite source
+                   predicate is the answer. For continuous requests
+                   use the participle, for negation keep the auxiliary. */
+                size_t start=q->negative?e.first:j;
+                sp_open_offer(p,&c,start,e.right,20);
+            }else{
+                if(e.negative||e.progressive||pastperfect)continue;
+                if(q->kind==SP_OPEN_PATIENT){
+                    bool affected=(e.passive||sp_open_patient_predicate(k,t,e))&&
+                        sp_open_subject(k,q,t,e.subject,single);
+                    if(!e.passive&&!affected&&!sp_empty(e.object)&&sp_open_affected_object(k,t,e))
+                        affected=sp_open_subject(k,q,t,e.object,single);
+                    if(!affected)continue;
+                }
+                /* Occurrence requests need the subject as well as the
+                   predicate; an isolated predicate is not a proposition. */
+                if(e.subject.z>e.first||e.subject.a>=e.right)continue;
+                sp_open_offer(p,&c,e.subject.a,e.right,20);
+            }
+        }
+    }
+    /* Never silently treat a partial traversal as exhaustive. */
+    if(*cursor)p->conflict=true;
+}
+static void sp_open_profile(const Knowledge*k,const char*body,const char*q,SpPick*p){
+    SpOpenQuery o;
+    if(sp_open_parse(k,q,&o))sp_open_run(k,body,&o,p);
+}
+
+/* 感覚・状態の補語: manner is not always an adverbial manner.
+ * In a linking predicate (feel/look/sound/taste/smell) the requested
+ * value is the explicit subject property, not an action on an object.
+ * No emotion or physical property is inferred from behaviour alone. */
+static bool sp_state_word(const Knowledge*k,const char*w){
+    if(SP_IS(w,"happy","sad","angry","afraid","scared","tired","sleepy","hungry","thirsty","excited","bored","surprised","worried","nervous","anxious","upset","lonely","proud","ashamed","confused","relieved","disappointed","embarrassed","grateful","comfortable","uncomfortable","calm","quiet","sick","ill","well","fine","better","worse","good","bad","cold","warm","hot","cool","soft","hard","rough","smooth","sweet","sour","bitter","salty","fresh","stale","bright","dark","beautiful","ugly","strange","odd","nice","terrible","wonderful","loud","faint","clear","dull","heavy","light","wet","dry","safe","unsafe","ready","weak","strong","painful","pleasant","unpleasant","different","similar","normal","unusual","great","awful"))return true;
+    LexSenses x={0};return k->lexicon&&lexicon_senses(k->lexicon,w,LEX_EN,LEX_ADJ,&x)&&x.n&&!x.limited;
+}
+static bool sp_state_link(const char*w){return SP_IS(w,"feel","look","sound","taste","smell","seem","appear");}
+static void sp_state_run(const Knowledge*k,const char*body,const SpQuery*q,SpPick*p){
+    if(q->want!=SP_MANNER||q->neg||q->passive||sp_empty(q->subject)||!sp_empty(q->object)||
+       !sp_state_link(q->lemma)||*q->prep)return;
+    const char*cursor=body,*probe=body;SpClause c={0};
+    bool single=sp_sentence(&probe,&c)&&!sp_sentence(&probe,&c);size_t count=0;
+    while(count++<SP_MAX&&sp_sentence(&cursor,&c)&&!p->failed){
+        const NrxTokens*t=&c.t;if(t->overflow||*c.z=='?')continue;
+        for(size_t j=0;j<t->n;j++){
+            if(!sp_predicate_at(k,q,t,j)||sp_inside_quote(body,t->w[j].a))continue;
+            SpEvent e=sp_event(k,t,j);e.tense=sp_open_infer_tense(k,t,e);
+            if(!sp_open_actual(t,e)||e.negative||e.passive||e.progressive!=q->progressive||
+               e.tense!=q->tense||e.after>=e.right)continue;
+            /* A linking predicate can report an appearance; only its
+               property coordinate is supplied, not an independent fact. */
+            SpSpan a=sp_strip(&q->t,q->subject),b=sp_strip(t,e.subject);
+            if(sp_empty(a)||sp_empty(b)||!sp_span_equal(k,&q->t,a,t,b))continue;
+            if(!single&&((sp_len(a)==1&&sp_personal(q->t.w[a.a].k))||
+                         (sp_len(b)==1&&sp_personal(t->w[b.a].k))))continue;
+            size_t begin=j+1;
+            if(begin>=e.right)continue;
+            size_t z=begin;bool adj=false;
+            /* Modifier + adjective or coordinated adjectives; an
+               unresolved noun/verb after a sensory action is excluded. */
+            for(;z<e.right&&z-begin<16;z++){
+                const char*w=t->w[z].k;
+                if(nrx_prep(w)||sp_clause_intro(w)||sp_time_word(w)||sp_pause_gap(t,z))break;
+                if(SP_IS(w,"and","but")){
+                    if(!adj||z+1>=e.right||!sp_state_word(k,t->w[z+1].k))break;
+                    continue;
+                }
+                if(sp_state_word(k,w)){adj=true;continue;}
+                if(!adj&&sp_adv(w)&&!sp_uncertain(w))continue;
+                break;
+            }
+            if(!adj||z<=begin)continue;
+            if(z<e.right&&!nrx_prep(t->w[z].k)&&!sp_clause_intro(t->w[z].k)&&
+                !sp_time_word(t->w[z].k)&&!sp_pause_gap(t,z))continue;
+            sp_open_offer(p,&c,begin,z,20);
+        }
+    }
+    if(*cursor)p->conflict=true;
+}
+static void sp_state_profile(const Knowledge*k,const char*body,const char*question,SpPick*p){
+    SpQuery q;if(sp_question(k,question,&q))sp_state_run(k,body,&q,p);
+}
+
 bool reading_score_profile(const Knowledge*k,const char*body,const ReadIndex*index,const char*question,Evidence*out,bool*polar){
     if(!k||!body||!index||!question||!out||!polar||out->n||index->hard_limited||
         strlen(body)>CHAT_DOCUMENT_MAX||strlen(question)>CHAT_TEXT_MAX)return true;
     SpQuery q={0};char*resolved=reading_resolve_question(k,index,question);
     if(!resolved)return false;
     SpPick pick={0};
-    if(sp_question(k,resolved,&q))sp_run_query(k,body,index,&q,&pick);
+    /* The typed state complement is more specific than the old generic
+       manner coordinate (e.g. "very tired" is not merely "very").
+       All other existing routes keep their original precedence. */
+    sp_state_profile(k,body,resolved,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_state_profile(k,body,question,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict&&sp_question(k,resolved,&q))sp_run_query(k,body,index,&q,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question)&&sp_question(k,question,&q))sp_run_query(k,body,index,&q,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict)sp_postposed(k,body,question,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict)sp_source_nominal_question(k,body,resolved,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_source_nominal_question(k,body,question,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict)sp_open_profile(k,body,resolved,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_open_profile(k,body,question,&pick);
     free(resolved);
     /* A true and contradicted identical request may not be decided by
        encounter order or by a weak profile. */
     return sp_finish(&pick,out,polar);
 }
+

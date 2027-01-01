@@ -181,7 +181,56 @@ static const Case fixture[]={
     ,{"The capacity of the tank had been 60 liters.","What had the capacity of the tank been?","60 liters"}
     ,{"The tank's capacity had been 60 liters.","What had the tank's capacity been?","60 liters"}
     ,{"The tank's capacity is 60 liters.","What had the tank's capacity been?",NULL}
-    ,{"The width of a doorway will be 80 centimeters.","What will the width of the doorway be?","80 centimeters"}
+    ,{"The width of a doorway will be 80 centimeters.","What will the width of the doorway be?","80 centimeters"},
+ {"Mira repaired the bicycle.","What did Mira do?","repaired the bicycle"},
+ {"Mira repairs the bicycle.","What does Mira do?","repairs the bicycle"},
+ {"Mira was repairing the bicycle.","What was Mira doing?","repairing the bicycle"},
+ {"Mira had repaired the bicycle.","What had Mira done?","repaired the bicycle"},
+ {"Mira will repair the bicycle.","What will Mira do?","repair the bicycle"},
+ {"Mira did not repair the bicycle.","What did Mira not do?","did not repair the bicycle"},
+ {"Mira repaired the bicycle with a wrench.","What did Mira do with a wrench?","repaired the bicycle with a wrench"},
+ {"Mira repaired the bicycle in the garage. Mira washed the wagon outside.","What did Mira do in the garage?","repaired the bicycle in the garage"},
+ {"The bicycle fell.","What happened to the bicycle?","The bicycle fell"},
+ {"The bicycle was repaired by Mira.","What happened to the bicycle?","The bicycle was repaired by Mira"},
+ {"Mira repaired the bicycle.","What happened to the bicycle?","Mira repaired the bicycle"},
+ {"Mira repaired the bicycle.","What happened?","Mira repaired the bicycle"},
+ {"The bicycle fell in the garage.","What happened in the garage?","The bicycle fell in the garage"},
+ {"Mira repaired the bicycle. Mira washed the wagon.","What did Mira do?",NULL},
+ {"Talia repaired the bicycle.","What did Mira do?",NULL},
+ {"Mira might repair the bicycle.","What did Mira do?",NULL},
+ {"Mira was repairing the bicycle.","What did Mira do?",NULL},
+ {"Mira did not repair the bicycle.","What did Mira do?",NULL},
+ {"If Mira repaired the bicycle, she would leave.","What did Mira do?",NULL},
+ {"Nora said Mira repaired the bicycle.","What did Mira do?",NULL},
+ {"Mira repaired the bicycle with a wrench.","What did Mira do with a hammer?",NULL},
+ {"Mira repaired the bicycle.","What happened to the wagon?",NULL},
+ {"Mira repaired the bicycle.","What happened to Mira?",NULL},
+ {"Mira repaired the bicycle.","What did Mira do in the garage?",NULL},
+ {"The bicycle was being repaired.","What happened to the bicycle?",NULL},
+ {"The bicycle will fall.","What happened to the bicycle?",NULL},
+ {"Mira repaired the bicycle or washed the wagon.","What did Mira do?",NULL},
+ {"Mira repaired the bicycle if it broke.","What did Mira do?",NULL},
+ {"\"Mira repaired the bicycle,\" said Talia.","What did Mira do?",NULL},
+ {"Mira repaired the bicycle.","What was Mira doing?",NULL},
+ {"Mira repaired the bicycle.","What had Mira done?",NULL},
+ {"Mira repaired the bicycle.","What did Mira do to the bicycle?","repaired the bicycle"},
+ {"Mira saw the bicycle.","What happened to the bicycle?",NULL},
+ {"The workers repair the bicycle.","What do the workers do?","repair the bicycle"},
+ {"Mira feels happy.","How does Mira feel?","happy"},
+ {"Mira felt very tired.","How did Mira feel?","very tired"},
+ {"Mira was feeling sad.","How was Mira feeling?","sad"},
+ {"The fabric felt rough.","How did the fabric feel?","rough"},
+ {"The soup tasted salty.","How did the soup taste?","salty"},
+ {"The bell sounded loud.","How did the bell sound?","loud"},
+ {"The garden smelled fresh.","How did the garden smell?","fresh"},
+ {"Mira looked nervous.","How did Mira look?","nervous"},
+ {"Mira felt the cloth.","How did Mira feel?",NULL},
+ {"Mira felt happy. Mira felt sad.","How did Mira feel?",NULL},
+ {"Mira was feeling sad.","How did Mira feel?",NULL},
+ {"Mira felt sad.","How does Mira feel?",NULL},
+ {"Nora said Mira felt happy.","How did Mira feel?",NULL},
+ {"Talia looked tired.","How did Mira look?",NULL},
+ {"Mira felt happy and calm.","How did Mira feel?","happy and calm"}
 };
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
@@ -197,3 +246,4 @@ int main(void){
     printf("%zu/%zu\n",pass,sizeof fixture/sizeof *fixture);
     kb_close(&k);return pass==sizeof fixture/sizeof *fixture?0:1;
 }
+
