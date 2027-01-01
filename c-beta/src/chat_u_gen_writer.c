@@ -71,31 +71,57 @@ static size_t choice_mask(size_t attempt,size_t n){
  size_t shift=v% n;size_t bits=v^(v>>1),mask=((size_t)1<<n)-1;
  return ((bits<<shift)|(bits>>(n-shift)))&mask;
 }
-/* Exhaust the bounded feasible choice space using independently measured
- * additive coordinates before the final verifier. In a whitespace-joined
- * layout letters/digits are additive; words are additive only when the
- * verifier supports word segmentation for every candidate. */
+/* Search bounded feasible variants using the verifier's additive metrics.
+ * Nonadditive predicates remain exclusively in final verification.
+ * Character counts include the actual separators, and lexical rules keep
+ * their scope, case policy and exact operand. */
 #define UG_SEARCH_NODES 32768u
+#define UG_SEARCH_AXES (6+OUT_RULE_MAX)
+typedef struct {
+ OutRange range;int unit;const OutRule*rule;bool active;
+} UgSearchAxis;
 typedef struct {
  const OutContract*c;const SurfacePlan*p;const char*join;
- size_t cost[24][2][3],low[25][3],high[25][3],nodes;
- bool active[3];size_t selected[24];char**text;bool*complete;
+ UgSearchAxis axes[UG_SEARCH_AXES];size_t axis_count;
+ size_t cost[24][2][UG_SEARCH_AXES],low[25][UG_SEARCH_AXES],high[25][UG_SEARCH_AXES],nodes;
+ size_t selected[24];char**text;bool*complete;
 } UgLayoutSearch;
-static const int metrics[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS};
-static bool prepare_search(UgLayoutSearch*s){
- for(size_t j=0;j<3;j++)s->active[j]=s->c&&s->c->range[metrics[j]].active;
+static const int metrics[]={OUT_WORDS,OUT_LETTERS,OUT_DIGITS,OUT_CHARACTERS,OUT_UPPER_WORDS,OUT_LOWER_WORDS};
+static bool prepare_search(UgLayoutSearch*s,size_t initial[UG_SEARCH_AXES]){
+ for(size_t j=0;j<sizeof metrics/sizeof *metrics;j++){
+  int u=metrics[j];OutRange r=s->c->range[u];
+  if(r.active)s->axes[s->axis_count++]=(UgSearchAxis){r,u,NULL,true};
+ }
+ for(size_t j=0;j<s->c->rule_count;j++){
+  const OutRule*r=&s->c->rules[j];
+  if(r->scope!=OS_ALL||!r->range.active||!r->literal||
+     (r->measure!=OM_WORD&&r->measure!=OM_TEXT&&r->measure!=OM_CHAR))continue;
+  s->axes[s->axis_count++]=(UgSearchAxis){r->range,-1,r,true};
+ }
+ for(size_t j=0;j<s->axis_count;j++)if(s->axes[j].unit==OUT_CHARACTERS)
+  initial[j]=strlen(s->join)*(s->p->n-1);
  for(size_t i=0;i<s->p->n;i++){
   const SurfaceUnit*u=&s->p->units[i];
   for(size_t a=0;a<u->count;a++){
    size_t counts[OUT_UNITS]={0};bool words=false;
-   if(!contract_measure(u->alt[a],counts,&words)){for(size_t j=0;j<3;j++)s->active[j]=false;return true;}
-   if(!words)s->active[0]=false;
-   for(size_t j=0;j<3;j++)s->cost[i][a][j]=counts[metrics[j]];
+   bool measured=contract_measure(u->alt[a],counts,&words);
+   for(size_t j=0;j<s->axis_count;j++){
+    UgSearchAxis*x=&s->axes[j];if(!x->active)continue;
+    if(x->rule){
+     bool supported=false;size_t value=0;
+     if(!contract_measure_literal(x->rule,u->alt[a],&value,&supported))return false;
+     if(!supported)x->active=false;
+     else s->cost[i][a][j]=value;
+    }else{
+     if(!measured||(!words&&(x->unit==OUT_WORDS||x->unit==OUT_UPPER_WORDS||x->unit==OUT_LOWER_WORDS)))x->active=false;
+     else s->cost[i][a][j]=counts[x->unit];
+    }
+   }
   }
  }
  for(size_t i=s->p->n;i>0;){
   --i;const SurfaceUnit*u=&s->p->units[i];
-  for(size_t j=0;j<3;j++){
+  for(size_t j=0;j<s->axis_count;j++){
    size_t a=s->cost[i][0][j],b=u->count>1?s->cost[i][1][j]:a;
    s->low[i][j]=s->low[i+1][j]+(a<b?a:b);
    s->high[i][j]=s->high[i+1][j]+(a>b?a:b);
@@ -103,11 +129,11 @@ static bool prepare_search(UgLayoutSearch*s){
  }
  return true;
 }
-static bool search_layout(UgLayoutSearch*s,size_t i,const size_t totals[3]){
+static bool search_layout(UgLayoutSearch*s,size_t i,const size_t totals[UG_SEARCH_AXES]){
  if(*s->complete||s->nodes>=UG_SEARCH_NODES)return true;
  s->nodes++;
- for(size_t j=0;j<3;j++)if(s->active[j]){
-  OutRange r=s->c->range[metrics[j]];
+ for(size_t j=0;j<s->axis_count;j++)if(s->axes[j].active){
+  OutRange r=s->axes[j].range;
   if(totals[j]+s->low[i][j]>r.max||totals[j]+s->high[i][j]<r.min)return true;
  }
  if(i==s->p->n){
@@ -123,10 +149,27 @@ static bool search_layout(UgLayoutSearch*s,size_t i,const size_t totals[3]){
  }
  const SurfaceUnit*u=&s->p->units[i];
  for(size_t a=0;a<u->count&&!*s->complete;a++){
-  size_t next[3];for(size_t j=0;j<3;j++)next[j]=totals[j]+s->cost[i][a][j];
+  size_t next[UG_SEARCH_AXES]={0};
+  for(size_t j=0;j<s->axis_count;j++)next[j]=totals[j]+s->cost[i][a][j];
   s->selected[i]=a;if(!search_layout(s,i+1,next))return false;
  }
  return true;
+}
+bool ug_layout_search(const OutContract*c,const SurfacePlan*p,const char*join,char**text,bool*complete){
+ if(!c||!p||!join||!*join||!text||!complete||*complete||!c->handled||
+    c->contradictory||c->unparsed_constraint||!p->n||p->n>24||c->rule_count>OUT_RULE_MAX)return true;
+ /* Only explicit whitespace joins: literal, word and character axes
+    must compose exactly. Each input variant is already authorized. */
+ size_t width=strlen(join);if(width>UG_MAX_OUTPUT)return true;
+ for(const unsigned char*j=(const unsigned char*)join;*j;j++)
+  if(*j>=128||!isspace(*j))return true;
+ for(size_t i=0;i<p->n;i++){
+  const SurfaceUnit*u=&p->units[i];if(!u->count||u->count>2)return true;
+  for(size_t a=0;a<u->count;a++)if(!u->alt[a]||strlen(u->alt[a])>UG_MAX_OUTPUT)return true;
+ }
+ UgLayoutSearch s={.c=c,.p=p,.join=join,.text=text,.complete=complete};
+ size_t totals[UG_SEARCH_AXES]={0};
+ return prepare_search(&s,totals)&&search_layout(&s,0,totals);
 }
 static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl,
                              size_t n,char *units[24][2],char **text,bool *complete){
@@ -178,9 +221,7 @@ static bool layout_candidate(const OutContract *c,Layout l,const UgControls *ctl
    /* Retain the previously accepted search order, then extend it with a
     * deterministic branch-and-bound pass rather than repeating sampled masks. */
    if(ok&&!*complete&&n>12&&c&&c->handled){
-    UgLayoutSearch search={.c=c,.p=&plan,.join=join,.text=text,.complete=complete};
-    size_t totals[3]={0};
-    ok=prepare_search(&search)&&search_layout(&search,0,totals);
+    ok=ug_layout_search(c,&plan,join,text,complete);
    }
   }
  }

@@ -74,6 +74,8 @@ void ug_controls_free(UgControls *p);
 bool ug_writing_generate(const Knowledge *k,const UgWriting *p,const OutContract *format,const UgControls *controls,
                          char **text,bool *complete);
 bool ug_message_generate(const UgWriting *p,ChatBuf *b);
+/* Internal exact-layout search over already authorized surface variants. */
+bool ug_layout_search(const OutContract *c,const SurfacePlan *p,const char *join,char **text,bool *complete);
 size_t ug_genre_role_count(UgGenre genre);
 bool ug_genre_role(const UgWriting *p,size_t i,ChatBuf *b,bool compact);
 bool ug_domain_role(const UgWriting *p,size_t i,ChatBuf *b,bool *found);

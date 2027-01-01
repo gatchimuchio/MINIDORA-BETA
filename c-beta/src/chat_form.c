@@ -250,6 +250,17 @@ static bool rule_test(const OutRule *r,Span s,size_t *actual,bool *supported){
     }
     return true;
 }
+bool contract_measure_literal(const OutRule *r,const char *content,size_t *count,bool *supported){
+    *count=0;*supported=false;
+    if(r->scope!=OS_ALL||!r->literal||!*r->literal||
+       (r->measure!=OM_WORD&&r->measure!=OM_TEXT&&r->measure!=OM_CHAR))return true;
+    /* A nonempty ASCII whitespace separator cannot be part of a match
+       when the literal contains no ASCII whitespace. Word boundaries
+       also survive the separator; use the same Unicode predicate as QC. */
+    for(const unsigned char *p=(const unsigned char*)r->literal;*p;p++)
+        if(isspace(*p))return true;
+    return rule_test(r,(Span){content,content+strlen(content)},count,supported);
+}
 static bool number_sequence(const FormIndex *i){
     size_t n=0;
     for(size_t j=0;j<i->scope[OS_LINE].n;j++){

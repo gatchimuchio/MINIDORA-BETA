@@ -44,6 +44,9 @@ bool contract_realize(const OutContract *c,const char *content,char **result,boo
 /* Pure measurements shared by a generation planner and final verifier.
  * When word_supported is false, a word count is not certified. */
 bool contract_measure(const char *content,size_t counts[OUT_UNITS],bool *word_supported);
+/* Exact additive literal count; supported is false for scopes or operands
+ * that cannot be decomposed across a whitespace join. */
+bool contract_measure_literal(const OutRule *rule,const char *content,size_t *count,bool *supported);
 bool contract_verify(const OutContract *c,const char *content,bool *satisfied,char **observation);
 /* Ordered meaning units. Each alternative is authorized by the caller as
  * a realization of the same content; the composer never drops a unit. */

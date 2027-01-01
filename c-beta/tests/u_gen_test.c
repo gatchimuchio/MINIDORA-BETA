@@ -324,7 +324,42 @@ int main(int argc,char **argv){
   bool ok=ug_conditions("Generate titles about gardens. Include the word \"gardens\" exactly 2 times and use uppercase; one title per line.",&base,&ctl)&&base&&ctl.out.uppercase&&ctl.line_each;
   check(ok,"composed writing controls");free(base);ug_controls_free(&ctl);
  }
+ /* Independent search over sixteen meaning units, with simultaneous
+  * word, character, case, and literal counts. Final checker is unchanged. */
+ for(size_t chosen=1;chosen<16;chosen++){
+  SurfacePlan p={0};p.n=16;
+  for(size_t i=0;i<p.n;i++){
+   p.units[i].count=2;p.units[i].alt[0]="oak";p.units[i].alt[1]="BIRCH BIRCH";
+   p.units[i].join=i?"\n":"";
+  }
+  OutContract c={0};c.handled=true;
+  c.range[OUT_WORDS]=(OutRange){16+chosen,16+chosen,true};
+  c.range[OUT_CHARACTERS]=(OutRange){63+8*chosen,63+8*chosen,true};
+  c.range[OUT_LETTERS]=(OutRange){48+7*chosen,48+7*chosen,true};
+  c.range[OUT_UPPER_WORDS]=(OutRange){2*chosen,2*chosen,true};
+  c.range[OUT_LOWER_WORDS]=(OutRange){16-chosen,16-chosen,true};
+  c.rules[c.rule_count++]=(OutRule){OS_ALL,OM_WORD,0,"birch",{2*chosen,2*chosen,true}};
+  c.rules[c.rule_count++]=(OutRule){OS_ALL,OM_TEXT,0,"BIR",{2*chosen,2*chosen,true}};
+  c.rules[c.rule_count++]=(OutRule){OS_ALL,OM_CHAR,0,"I",{2*chosen,2*chosen,true}};
+  char*out=NULL,*obs=NULL;bool done=false,verified=false;
+  bool ok=ug_layout_search(&c,&p,"\n",&out,&done)&&done&&out&&
+   contract_verify(&c,out,&verified,&obs)&&verified;
+  check(ok,"sixteen-unit independent additive constraint composition");
+  free(out);free(obs);out=NULL;done=false;
+  c.rules[0].range=(OutRange){2*chosen+1,2*chosen+1,true};
+  ok=ug_layout_search(&c,&p,"\n",&out,&done)&&!done&&!out;
+  check(ok,"sixteen-unit incompatible lexical cardinality");
+  free(out);
+ }
+ {OutRule r={OS_ALL,OM_TEXT,0,"oak BIRCH",{1,1,true}};
+  size_t n=0;bool supported=true;
+  check(contract_measure_literal(&r,"oak BIRCH",&n,&supported)&&!supported,
+   "cross-unit whitespace literal excluded from additive pruning");
+  r=(OutRule){OS_LINE,OM_WORD,0,"oak",{1,1,true}};
+  check(contract_measure_literal(&r,"oak",&n,&supported)&&!supported,
+   "scoped literal excluded from global additive pruning");}
  if(argc==1){
+  ordinary("Generate 14 titles about libraries. Include the word \"libraries\" exactly 14 times and one title per line.",true,"libraries");
   ordinary("Generate 3 titles about libraries. Include the word \"libraries\" exactly 3 times and one title per line.",true,"libraries");
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");
   ordinary("Convert to a JSON array: oak, elm",true,"[\"oak\",\"elm\"]");

@@ -103,3 +103,7 @@
 ## 2027-01-01 — referential coordinate preservation and opposite relation evidence (candidate)
 
 先行CIのC22因果通常入口で181/182、集合照応を名前付き頂点として採用した退行を確認した。名前付き関係グラフの対象境界に集合照応・相対参照を追加し、既存原文照応経路に戻す。独立した第二施工群として英語の明示否定関係を観測し、同一段落・型・方向・両端一致の反証を正の辺と分離する。否定のみから正の経路を生成しない。競合辺の証拠を単一成立として出さず、別段落・異なる対象を混同しない。通常の厳密包含と時間の循環競合を検査する。合成・反例・変形試験252件を追加した。既存C22回帰は保持。新規CI・公式得点は未確認。HDS・評価条件・凍結系統は不変。
+
+## 2027-01-01 — additive global realization axes
+
+Strict line-layout candidate search now intersects whole-output Unicode character counts (including separators), upper/lower word counts, and independently measured word/text/character literal quotas with the existing word/letter/digit axes. Only whitespace-separated authorized variants and additive, supported predicates are used for pruning; scoped or cross-boundary literal rules remain in the unchanged final verifier. The prior candidate search order and 32768-node bound are preserved. Added 32 independent composition and boundary cases and one ordinary entry case. This expands feasible constraint composition, not factual knowledge or unrestricted writing. Native CI and official scores for this candidate are not yet verified.
