@@ -2449,6 +2449,20 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
         if(owned)use_legacy=false;
         evidence_free(&candidate);
     }
+    /* Explicit graph ownership or contradictory source paths must also
+       reach the ordinary answer gate, even when legacy previews resolve. */
+    if(ok&&use_legacy){
+        Evidence candidate={0};bool p=false,owned=false,conflict=false;
+        ok=reading_u_named_graph_status(&c->knowledge,doc->text,index,question,&candidate,&p,&owned,&conflict);
+        if(ok&&owned){
+            if(conflict||candidate.n!=1||!hm_source_valid(doc->text,candidate.e[0].document))use_legacy=false;
+            else {
+                const char*v=p?(chat_equal(candidate.e[0].value,"一致")?tr(chat_is_english(question),"はい","Yes"):tr(chat_is_english(question),"いいえ","No")):candidate.e[0].value;
+                if(!chat_equal(v,legacy_reply.text))use_legacy=false;
+            }
+        }
+        evidence_free(&candidate);
+    }
     if(ok&&use_legacy&&!index->hard_limited&&universal_quant_compound(question)){
         Evidence candidate={0};bool p=false,r=false,conflict=false;
         ok=reading_u_quant_status(&c->knowledge,doc->text,index,question,&candidate,&p,&r,&conflict);
