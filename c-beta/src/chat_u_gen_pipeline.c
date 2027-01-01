@@ -102,16 +102,8 @@ static bool run(UgPipeline *p,char *source,bool prior,UgAnswer *out){
  if(!out->complete){free(out->text);out->text=NULL;}
  ug_items_free(&items);free(source);return ok;
 }
-bool ug_pipeline(const char *input,const char *previous,UgAnswer *out){
- size_t width=0,len=0;const char *z=ug_colon(input,&width);
- bool prior=false;
- if(!z){
-  static const char *const tails[]={" in the previous answer"," of the previous answer"," in your previous response"," of your previous response"," dans la réponse précédente"," de la respuesta anterior"};
-  size_t n=strlen(input);
-  for(size_t i=0;i<sizeof tails/sizeof *tails;i++)if(ug_ends(input,tails[i])){z=input+n-strlen(tails[i]);prior=true;break;}
- }
- if(!z)return true;
- const char *next=boundary(input,z,&len);if(!next)return true;
+static bool pipeline_commands(const char *input,const char *z,const char *body,bool prior,UgAnswer *out){
+ size_t len=0;const char *next=boundary(input,z,&len);if(!next)return true;
  UgPipeline p={0};bool known=false,ok=stage(input,next,&p,&known);
  if(!ok||!known){pipeline_free(&p);return ok;}
  out->recognized=out->exclusive=true;
@@ -122,13 +114,19 @@ bool ug_pipeline(const char *input,const char *previous,UgAnswer *out){
   if(!next)break;
   a=next+len;
  }
- if(ok&&known){
-  const char *body=prior?previous:z+width;
-  char *source=body?ug_operand(body,strlen(body)):NULL;
-  if(!body){pipeline_free(&p);return true;}
+ if(ok&&known&&body){
+  char *source=prior?chat_dup(body):ug_operand(body,strlen(body));
   if(!source)ok=false;
   else if(!*source||strlen(source)>UG_MAX_OUTPUT||!chat_utf8(source))free(source);
   else ok=run(&p,source,prior,out);
  }
  pipeline_free(&p);return ok;
+}
+bool ug_pipeline(const char *input,const char *previous,UgAnswer *out){
+ size_t width=0;const char *z=ug_colon(input,&width);
+ if(z)return pipeline_commands(input,z,z+width,false,out);
+ char *command=NULL;if(!ug_prior_command(input,&command))return false;
+ if(!command)return true;
+ bool ok=pipeline_commands(command,command+strlen(command),previous,true,out);
+ free(command);return ok;
 }

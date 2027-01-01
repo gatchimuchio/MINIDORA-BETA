@@ -51,6 +51,7 @@ bool ug_items_parse(const char *source,UgUnit unit,UgItems *items);
 void ug_items_free(UgItems *items);
 bool ug_items_add(UgItems *items,const char *a,size_t n);
 bool ug_transform_command(const char *head,UgTransform *p);
+bool ug_prior_command(const char *input,char **command);
 bool ug_pipeline(const char *input,const char *previous,UgAnswer *out);
 bool ug_transform_parse(const char *input,const char *previous,UgTransform *p);
 void ug_transform_free(UgTransform *p);

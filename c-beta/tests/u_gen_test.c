@@ -396,7 +396,52 @@ int main(int argc,char **argv){
   r=(OutRule){OS_LINE,OM_WORD,0,"oak",{1,1,true}};
   check(contract_measure_literal(&r,"oak",&n,&supported)&&!supported,
    "scoped literal excluded from global additive pruning");}
+ /* Independent prior-owner transformations in six languages. Each
+  * variation changes data, not only the command. No implicit previous
+  * source may be borrowed by an unqualified command. */
+ static const struct {const char*command,*suffix,*prefix;} prior_cases[]={
+  {"reverse the list"," from the previous answer","using the previous answer, "},
+  {"inversez la liste"," de la réponse précédente","en utilisant la réponse précédente, "},
+  {"invierte la lista"," de la respuesta anterior","usando la respuesta anterior, "},
+  {"inverta a lista"," da resposta anterior","usando a resposta anterior, "},
+  {"inverti la lista"," della risposta precedente","usando la risposta precedente, "},
+  {"переверни список"," из предыдущего ответа","используя предыдущий ответ, "}
+ };
+ for(size_t l=0;l<sizeof prior_cases/sizeof *prior_cases;l++)for(size_t n=1;n<=12;n++){
+  char req[256],body[128],expected[128];
+  snprintf(body,sizeof body,"c%zu, a%zu, b%zu",n,n,n);
+  snprintf(expected,sizeof expected,"b%zu, a%zu, c%zu",n,n,n);
+  snprintf(req,sizeof req,"%s%s.",prior_cases[l].command,prior_cases[l].suffix);
+  check(direct(&k,req,body,true,true,expected,NULL),"prior suffix projection");
+  check(direct(&k,req,NULL,true,false,NULL,NULL),"prior suffix missing");
+  snprintf(req,sizeof req,"%s%s",prior_cases[l].prefix,prior_cases[l].command);
+  check(direct(&k,req,body,true,true,expected,NULL),"prior prefix projection");
+  check(direct(&k,req,NULL,true,false,NULL,NULL),"prior prefix missing");
+ }
+ for(size_t n=1;n<=16;n++){
+  char body[128],expected[128];
+  snprintf(body,sizeof body,"z%zu, a%zu, z%zu, b%zu",n,n,n,n);
+  snprintf(expected,sizeof expected,"[\"a%zu\",\"b%zu\",\"z%zu\"]",n,n,n);
+  check(direct(&k,"Using the previous answer, sort alphabetically then remove duplicates then convert to a JSON array",body,true,true,expected,NULL),"prior pipeline prefix");
+  check(direct(&k,"Sort alphabetically then remove duplicates then convert to a JSON array from your previous response.",body,true,true,expected,NULL),"prior pipeline suffix");
+  check(direct(&k,"Using the previous answer, sort alphabetically then unknown operation",body,true,false,NULL,NULL),"unknown prior pipeline stage");
+  check(direct(&k,"Using the previous answer, count items then reverse the list",body,true,false,NULL,NULL),"invalid prior pipeline type");
+ }
+ check(direct(&k,"Using the previous answer, convert to uppercase","\"oak\"",true,true,"\"OAK\"",NULL),"preserve adopted quote bytes");
+ check(direct(&k,"Using the previous answer, convert to uppercase",NULL,true,false,NULL,NULL),"no prior response");
  if(argc==1){
+  {
+   const MdChatConfig cfg={"data/knowledge.tsv","data/vocabulary.tsv",NULL,false,NULL,MD_WEB_AUTO};
+   MdChat*c=md_chat_open(&cfg);assert(c);MdChatReply x={0};
+   static const char*const q[]={"Reverse the list: amber, cedar, birch","Using the previous answer, sort alphabetically then remove duplicates","Convert to uppercase from the previous answer."};
+   static const char*const expected[]={"birch, cedar, amber","amber, birch, cedar","AMBER, BIRCH, CEDAR"};
+   for(size_t i=0;i<sizeof q/sizeof *q;i++){
+    bool ok=md_chat_turn(c,q[i],&x)&&x.resolved&&x.decision_actions&&x.web_searches==0&&x.text&&!strcmp(x.text,expected[i]);
+    if(!ok)fprintf(stderr,"prior sequence %zu [%s]\n",i,x.text?x.text:"");
+    check(ok,"ordinary three-turn prior response");md_chat_reply_free(&x);
+   }
+   md_chat_close(c);
+  }
   ordinary("Generate 14 titles about libraries. Include the word \"libraries\" exactly 14 times and one title per line.",true,"libraries");
   ordinary("Generate 3 titles about libraries. Include the word \"libraries\" exactly 3 times and one title per line.",true,"libraries");
   ordinary("Sort alphabetically: zebra, apple, pear",true,"apple, pear, zebra");

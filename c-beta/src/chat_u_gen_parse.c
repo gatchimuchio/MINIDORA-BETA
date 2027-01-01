@@ -328,23 +328,72 @@ bool ug_transform_command(const char *head,UgTransform *p){
  p->recognized=true;
  return true;
 }
+/* Resolve a single explicit prior-response coordinate without interpreting
+ * the response itself as instructions. The same ownership grammar is used
+ * for single transforms and compound operation sequences. A bare "it" or
+ * an unqualified command never selects a previous response implicitly. */
+bool ug_prior_command(const char *input,char **command){
+ *command=NULL;
+ static const char *const suffix[]={
+  " in the previous answer"," of the previous answer"," from the previous answer",
+  " in your previous answer"," of your previous answer"," from your previous answer",
+  " in your previous response"," of your previous response"," from your previous response",
+  " in the previous response"," of the previous response"," from the previous response",
+  " dans la réponse précédente"," de la réponse précédente"," dans votre réponse précédente",
+  " de la respuesta anterior"," en la respuesta anterior"," de tu respuesta anterior",
+  " da resposta anterior"," na resposta anterior"," da sua resposta anterior",
+  " della risposta precedente"," nella risposta precedente",
+  " в предыдущем ответе"," из предыдущего ответа",
+  " in der vorherigen Antwort"," aus der vorherigen Antwort",
+  " पिछले उत्तर में"," पिछले उत्तर से","（前の回答）","（直前の回答）","（上一条回答）"
+ };
+ static const char *const prefix[]={
+  "using the previous answer,","using your previous answer,","using your previous response,",
+  "from the previous answer,","from your previous response,","on the previous answer,",
+  "en utilisant la réponse précédente,","à partir de la réponse précédente,",
+  "usando la respuesta anterior,","a partir de la respuesta anterior,",
+  "usando a resposta anterior,","a partir da resposta anterior,",
+  "usando la risposta precedente,","a partire dalla risposta precedente,",
+  "используя предыдущий ответ,","из предыдущего ответа,",
+  "पिछले उत्तर से,","使用上一条回答，","根据上一条回答，",
+  "直前の回答を使って、","前の回答を使って、"
+ };
+ char *clean=ug_clean(input);if(!clean)return false;
+ size_t n=strlen(clean),head=0,tail=0;
+ for(size_t i=0;i<sizeof prefix/sizeof *prefix;i++){
+  size_t w=strlen(prefix[i]);
+  if(n>w&&w>head&&ug_starts(clean,prefix[i]))head=w;
+ }
+ for(size_t i=0;i<sizeof suffix/sizeof *suffix;i++){
+  size_t w=strlen(suffix[i]);
+  if(n>w&&w>tail&&ug_ends(clean,suffix[i]))tail=w;
+ }
+ /* Redundant or competing owner wrappers are not one operation grammar. */
+ if(head&&tail){free(clean);return true;}
+ if(head||tail){
+  char *raw=chat_slice(clean+head,n-head-tail);
+  if(!raw){free(clean);return false;}
+  *command=chat_trim(raw);free(raw);
+  if(!*command){free(clean);return false;}
+  if(!**command){free(*command);*command=NULL;}
+ }
+ free(clean);return true;
+}
 bool ug_transform_parse(const char *input,const char *previous,UgTransform *p){
  memset(p,0,sizeof *p);p->locale=UG_EN;
  size_t width=0;const char *z=ug_colon(input,&width);char *head=NULL;
  if(z){char *r=chat_slice(input,(size_t)(z-input));if(!r)return false;head=ug_clean(r);free(r);}
  else{
-  static const char *const tails[]={" in the previous answer"," of the previous answer"," in your previous response"," of your previous response"," dans la réponse précédente"," de la respuesta anterior"," in der vorherigen Antwort"};
-  size_t n=strlen(input);
-  for(size_t i=0;i<sizeof tails/sizeof *tails;i++)if(ug_ends(input,tails[i])){
-   head=chat_slice(input,n-strlen(tails[i]));p->previous=true;break;
-  }
+  if(!ug_prior_command(input,&head))return false;
+  p->previous=head!=NULL;
  }
  if(!head)return true;
  bool prior=p->previous;bool ok=ug_transform_command(head,p);free(head);p->previous=prior;
  if(!ok||!p->recognized)return ok;
  const char *body=z?z+width:previous;
  if(!body)return true;
- p->source=ug_operand(body,strlen(body));if(!p->source)return false;
+ /* Accepted response bytes are data; do not unquote or trim them. */
+ p->source=prior?chat_dup(body):ug_operand(body,strlen(body));if(!p->source)return false;
  p->valid=(*p->source!=0||p->op==UG_COUNT)&&strlen(p->source)<=UG_MAX_OUTPUT&&chat_utf8(p->source);
  return true;
 }

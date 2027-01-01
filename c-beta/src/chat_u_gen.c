@@ -31,7 +31,7 @@ bool ug_construct(const Knowledge *k,const char *original,const char *previous,c
  if(!original||strlen(original)>UG_MAX_OUTPUT)return true;
  UgTransform t={0};bool ok=ug_transform_parse(original,previous,&t);
  if(ok&&t.recognized){
-  out->recognized=true;ok=ug_transform_render(&t,&out->text,&out->complete);
+  out->recognized=true;out->exclusive=t.previous;ok=ug_transform_render(&t,&out->text,&out->complete);
   if(ok&&out->complete){
    /* The transform grammar consumes the whole directive. Do not reinterpret
     * quoted or colon-owned material as new requirements. Existing independent
