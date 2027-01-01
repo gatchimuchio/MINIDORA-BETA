@@ -566,6 +566,44 @@ int main(void){
  verify(&k,"Amber verursachte Birch.",NULL,"Was verursachte Birch?","Amber",false,false);
  {UdDoc doc={0};bool ok=ud_build(&doc,&k,"Se vende la casa.",NULL);
   total++;if(!ok||doc.n!=1||!doc.v[0].safe){failures++;printf("FAIL nonconditional clitic assertion\n");}ud_free(&doc);}
+ /* Unresolved collective/anaphoric endpoints belong to the existing
+    source-reference providers, not the named graph. */
+ const char*referential[]={"Both events","The former","The latter","Each event","Another event","Such events","The same event","The other event","Ambos","Beide"};
+ for(size_t j=0;j<sizeof referential/sizeof *referential;j++){
+  char body[256];snprintf(body,sizeof body,"Amber stopped. Birch broke. %s caused Cedar.",referential[j]);
+  Evidence e={0};bool polar=false,owned=false,conflict=false;
+  bool ok=reading_u_named_graph_status(&k,body,NULL,"What caused Cedar?",&e,&polar,&owned,&conflict);
+  total++;if(!ok||owned||conflict||e.n||polar){failures++;printf("FAIL unresolved collective coordinate %zu\n",j);}
+  evidence_free(&e);
+ }
+ /* Independent polarity, direction, source scope and noninterference. */
+ const struct{const char*name,*positive,*negative,*reverse,*request;} denial[]={
+  {"causal","%s caused %s.","%s did not cause %s.","%s was not caused by %s.","Did %s cause %s?"},
+  {"temporal","%s occurred before %s.","%s did not occur before %s.","%s did not occur after %s.","Did %s occur before %s?"},
+  {"containment","%s is inside %s.","%s is not inside %s.","%s does not contain %s.","Is %s inside %s?"},
+  {"prerequisite","%s requires %s.","%s does not require %s.","%s is not required by %s.","Does %s require %s?"}
+ };
+ for(size_t f=0;f<sizeof denial/sizeof *denial;f++)for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10];
+  char one[128],two[128],body[512],q[256];
+  snprintf(one,sizeof one,denial[f].positive,a,b);
+  snprintf(q,sizeof q,denial[f].request,a,b);
+  for(size_t mode=0;mode<2;mode++){
+   snprintf(two,sizeof two,mode?denial[f].reverse:denial[f].negative,mode?b:a,mode?a:b);
+   snprintf(body,sizeof body,"%s %s",one,two);
+   verify(&k,body,NULL,q,NULL,false,true);
+   snprintf(body,sizeof body,"%s\n\n%s",one,two);
+   verify(&k,body,NULL,q,"一致",true,false);
+  }
+  snprintf(two,sizeof two,denial[f].negative,a,c);
+  snprintf(body,sizeof body,"%s %s",one,two);
+  verify(&k,body,NULL,q,"一致",true,false);
+  snprintf(two,sizeof two,denial[f].negative,a,b);
+  snprintf(q,sizeof q,"Is there a stated %s chain from %s to %s?",denial[f].name,a,b);
+  verify(&k,two,NULL,q,NULL,false,false);
+ }
+ verify(&k,"Amber is inside Birch. Birch is inside Amber.",NULL,"Is Amber inside Birch?",NULL,false,true);
+ verify(&k,"Amber caused Birch. Birch caused Cedar. Birch did not cause Cedar.",NULL,"Is there a stated causal chain from Amber to Cedar?",NULL,false,true);
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

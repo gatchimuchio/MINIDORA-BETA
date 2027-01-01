@@ -8,7 +8,7 @@
 typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE} NgKind;
 typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
-typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;} NgEdge;
+typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;bool contested;} NgEdge;
 typedef struct{NgEdge edge[NG_CAP];size_t n;bool limited;} NgGraph;
 typedef struct{NgKind kind;NgOp op;NDSpan operands;const char*split;bool ordinary,reverse;} NgQuery;
 typedef struct{NDSpan node[NG_DEPTH+1];size_t edge[NG_DEPTH],n;} NgPath;
@@ -35,6 +35,20 @@ static const NgSurface surfaces[]={
  {" requiere ",NG_REQUIRE,false},{" depende de ",NG_REQUIRE,false},
  {" benötigt ",NG_REQUIRE,false},{" hängt ab von ",NG_REQUIRE,false}
 };
+/* Negative relations are separately observed. No negative edge is ever
+ * inserted into the positive reachability graph. */
+static const NgSurface denied_surfaces[]={
+ {" did not cause ",NG_CAUSE,false},{" does not cause ",NG_CAUSE,false},
+ {" did not result from ",NG_CAUSE,true},{" was not caused by ",NG_CAUSE,true},
+ {" did not result in ",NG_CAUSE,false},{" did not lead to ",NG_CAUSE,false},
+ {" did not occur before ",NG_ORDER,false},{" did not occur after ",NG_ORDER,true},
+ {" did not happen before ",NG_ORDER,false},{" did not happen after ",NG_ORDER,true},
+ {" did not precede ",NG_ORDER,false},{" was not preceded by ",NG_ORDER,true},
+ {" is not inside ",NG_CONTAIN,false},{" is not contained in ",NG_CONTAIN,false},
+ {" is not located within ",NG_CONTAIN,false},{" does not contain ",NG_CONTAIN,true},
+ {" does not require ",NG_REQUIRE,false},{" does not depend on ",NG_REQUIRE,false},
+ {" is not required by ",NG_REQUIRE,true},{" is not a prerequisite for ",NG_REQUIRE,true}
+};
 /* Explicit whole coordinate labels only. Negation, conjunction, modal
  * clauses and unresolved pronouns are not nominal graph endpoints. */
 static bool label(NDSpan s){
@@ -45,6 +59,8 @@ static bool label(NDSpan s){
   if(n==1&&ND_IS(w[j].key,"a","an","the"))return false;
   if(ND_IS(w[j].key,"he","she","it","they","we","you","i","this","that","these","those",
    "not","no","never","neither","nor","and","or","only","unless","except","but",
+   "both","each","either","another","former","latter","same","other","such","aforementioned",
+   "eux","elles","ceux","celles","ambos","ambas","estos","estas","aquellos","aquellas","beide","beiden",
    "is","are","was","were","be","been","has","have","had","will","can","must","should",
    "caused","requires","depends","preceded","contains","occurred","happened","resulted",
    "led","by","then","because","before","after","if","said","says","claimed",
@@ -53,16 +69,16 @@ static bool label(NDSpan s){
  }
  return true;
 }
-static bool parse(const UdUnit*u,size_t unit,NgEdge*out){
+static bool parse_surface(const UdUnit*u,size_t unit,NgEdge*out,const NgSurface*table,size_t count){
  if(!u->safe)return false;
  NDSpan s=u->content;bool found=false;
- for(size_t j=0;j<sizeof surfaces/sizeof *surfaces;j++){
-  const NgSurface*m=surfaces+j;size_t n=strlen(m->surface);
+ for(size_t j=0;j<count;j++){
+  const NgSurface*m=table+j;size_t n=strlen(m->surface);
   for(const char*p=s.a;s.z-p>(ptrdiff_t)n;p++){
    if(!nd_eq((NDSpan){p,p+n},m->surface))continue;
    NDSpan a=nd_trim((NDSpan){s.a,p}),b=nd_trim((NDSpan){p+n,s.z});
    if(!label(a)||!label(b)||ud_exact(a,b))continue;
-   NgEdge e={m->reverse?b:a,m->reverse?a:b,unit,u->paragraph,m->kind};
+   NgEdge e={m->reverse?b:a,m->reverse?a:b,unit,u->paragraph,m->kind,false};
    if(found){
     if(e.kind!=out->kind||!ud_exact(e.from,out->from)||!ud_exact(e.to,out->to))return false;
    }else{*out=e;found=true;}
@@ -73,12 +89,22 @@ static bool parse(const UdUnit*u,size_t unit,NgEdge*out){
 static NgGraph observe(const UdDoc*d,NgKind kind){
  NgGraph g={0};
  for(size_t j=0;j<d->n;j++){
-  NgEdge e={0};if(!parse(d->v+j,j,&e)||e.kind!=kind)continue;
+  NgEdge e={0};if(!parse_surface(d->v+j,j,&e,surfaces,sizeof surfaces/sizeof *surfaces)||e.kind!=kind)continue;
   bool repeat=false;
   for(size_t k=0;k<g.n;k++)if(g.edge[k].paragraph==e.paragraph&&ud_exact(g.edge[k].from,e.from)&&ud_exact(g.edge[k].to,e.to)){repeat=true;break;}
   if(repeat)continue;
   if(g.n==NG_CAP){g.limited=true;break;}
   g.edge[g.n++]=e;
+ }
+ /* Compare full directed coordinates in the same source world only.
+  * A standalone denial is not evidence of a positive relation. */
+ if(!g.limited)for(size_t j=0;j<d->n;j++){
+  NgEdge n={0};
+  if(!parse_surface(d->v+j,j,&n,denied_surfaces,sizeof denied_surfaces/sizeof *denied_surfaces)||n.kind!=kind)continue;
+  for(size_t k=0;k<g.n;k++){
+   NgEdge*e=g.edge+k;
+   if(e->paragraph==n.paragraph&&ud_exact(e->from,n.from)&&ud_exact(e->to,n.to))e->contested=true;
+  }
  }
  return g;
 }
@@ -181,7 +207,11 @@ static bool operands(const NgGraph*g,const NgQuery*q,NDSpan*a,NDSpan*b){
 static bool emit(const UdDoc*d,const NgGraph*g,const NgPath*p,NgOp op,UdResult*r){
  if(!p->n)return true;
  ChatBuf value={0},proof={0};bool used[UD_MAX]={0},ok=true;
- for(size_t j=0;j<p->n;j++)used[g->edge[p->edge[j]].unit]=true;
+ for(size_t j=0;j<p->n;j++){
+  const NgEdge*e=g->edge+p->edge[j];
+  if(e->contested){r->conflict=true;return true;}
+  used[e->unit]=true;
+ }
  for(size_t j=0;j<d->n&&ok;j++)if(used[j])ok=ud_join(&proof,d->v[j].raw);
  if(ok&&(op==NG_REACH||op==NG_EDGE_TEST))ok=cb_add(&value,"一致");
  else if(ok&&(op==NG_DIRECT||op==NG_INVERSE))ok=cb_addn(&value,p->node[p->n].a,(size_t)(p->node[p->n].z-p->node[p->n].a));
@@ -191,13 +221,17 @@ static bool emit(const UdDoc*d,const NgGraph*g,const NgPath*p,NgOp op,UdResult*r
  if(ok)ok=ud_offer(r,d,value.s,proof.s,"明示関係グラフの原文根拠",op==NG_REACH||op==NG_EDGE_TEST);
  free(value.s);free(proof.s);return ok;
 }
+static bool has_contested(const NgGraph*g){
+ for(size_t j=0;j<g->n;j++)if(g->edge[j].contested)return true;
+ return false;
+}
 static bool seen(const NgPath*p,NDSpan s){
  for(size_t j=0;j<=p->n;j++)if(ud_exact(p->node[j],s))return true;
  return false;
 }
 static bool walk(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan goal,size_t paragraph,
                  NgPath*p,size_t*budget,bool*incomplete,UdResult*r){
- if(r->conflict||(q->op==NG_REACH&&r->value))return true;
+ if(r->conflict||(q->op==NG_REACH&&r->value&&!has_contested(g)))return true;
  if(p->n&&ud_exact(p->node[p->n],goal))return emit(d,g,p,q->op,r);
  NDSpan here=p->node[p->n];
  for(size_t j=0;j<g->n&&!r->conflict;j++){
@@ -207,7 +241,7 @@ static bool walk(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan goal,size_
   --*budget;p->edge[p->n]=j;p->node[++p->n]=e->to;
   bool ok=walk(d,g,q,goal,paragraph,p,budget,incomplete,r);p->n--;
   if(!ok)return false;
-  if(q->op==NG_REACH&&r->value)break;
+  if(q->op==NG_REACH&&r->value&&!has_contested(g))break;
  }
  return true;
 }
@@ -221,6 +255,7 @@ static bool neighbors(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan a,UdR
   const NgEdge*e=g->edge+j;
   NDSpan from=inverse?e->to:e->from,to=inverse?e->from:e->to;
   if(!ud_exact(a,from))continue;
+  if(e->contested){r->conflict=true;return true;}
   if(!list){
    NgPath p={.node={from,to},.edge={j},.n=1};
    if(!emit(d,g,&p,q->op,r))return false;
@@ -258,7 +293,7 @@ static bool reach(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan a,NDSpan 
   if(repeat)continue;
   NgPath p={.node={g->edge[j].from},.n=0};
   if(!walk(d,g,q,b,g->edge[j].paragraph,&p,&budget,incomplete,r))return false;
-  if(q->op==NG_REACH&&r->value)break;
+  if(q->op==NG_REACH&&r->value&&!has_contested(g))break;
  }
  return true;
 }
@@ -279,14 +314,14 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
    const NgEdge*e=g.edge+j;
    if(!ud_exact(a,e->from)||!ud_exact(b,e->to))continue;
    NgPath p={.node={e->from,e->to},.edge={j},.n=1};
-   ok=emit(d,&g,&p,q.op,r);break;
+   ok=emit(d,&g,&p,q.op,r);if(!ok||r->conflict||!has_contested(&g))break;
   }
  }else{
   bool incomplete=false;ok=reach(d,&g,&q,a,b,r,&incomplete);
-  if(incomplete&&q.op!=NG_REACH&&!r->conflict)clear_value(r);
-  /* A strict temporal order cannot simultaneously reach both directions.
+  if(incomplete&&(q.op!=NG_REACH||has_contested(&g))&&!r->conflict)clear_value(r);
+  /* Strict temporal order and proper containment cannot reach both directions.
    * An incomplete reverse search is not sufficient to certify the order. */
-  if(ok&&q.ordinary&&q.kind==NG_ORDER&&q.op==NG_REACH&&r->value){
+  if(ok&&q.ordinary&&(q.kind==NG_ORDER||q.kind==NG_CONTAIN)&&q.op==NG_REACH&&r->value){
    UdResult reverse={0};bool limited=false;
    ok=reach(d,&g,&q,b,a,&reverse,&limited);
    if(reverse.value||reverse.conflict){clear_value(r);r->conflict=true;}
