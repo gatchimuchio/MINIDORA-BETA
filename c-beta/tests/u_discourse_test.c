@@ -314,28 +314,28 @@ int main(void){
  }
  /* Truth queries against a derived proposition preserve polarity and
   * tense, and are never answered by affirming the rule itself. */
- const char *subjects[]={"the lamp","the heater","the motor","the fan","the beacon","the pump"};
+ const char *truth_subjects[]={"the lamp","the heater","the motor","the fan","the beacon","the pump"};
  const char *states[]={"ready","active","warm","stable"};
- for(size_t a=0;a<sizeof subjects/sizeof *subjects;a++)for(size_t z=0;z<sizeof states/sizeof *states;z++){
+ for(size_t a=0;a<sizeof truth_subjects/sizeof *truth_subjects;a++)for(size_t z=0;z<sizeof states/sizeof *states;z++){
   char b[1024],q[256],target[128];
-  snprintf(target,sizeof target,"%s is %s",subjects[a],states[z]);
-  snprintf(q,sizeof q,"Is %s %s?",subjects[a],states[z]);
+  snprintf(target,sizeof target,"%s is %s",truth_subjects[a],states[z]);
+  snprintf(q,sizeof q,"Is %s %s?",truth_subjects[a],states[z]);
   snprintf(b,sizeof b,"If the switch is open and the battery is charged, %s. The switch is open. The battery is charged.",target);
   verify(&k,b,NULL,q,"一致",true,false);
   snprintf(q,sizeof q,"Can it be concluded that %s?",target);
   verify(&k,b,NULL,q,"一致",true,false);
-  snprintf(q,sizeof q,"Is %s not %s?",subjects[a],states[z]);
+  snprintf(q,sizeof q,"Is %s not %s?",truth_subjects[a],states[z]);
   verify(&k,b,NULL,q,"矛盾",true,false);
-  snprintf(q,sizeof q,"Is %s %s?",subjects[a],states[z]);
+  snprintf(q,sizeof q,"Is %s %s?",truth_subjects[a],states[z]);
   snprintf(b,sizeof b,"If the switch is open and the battery is charged, %s. The switch is open.",target);
   verify(&k,b,NULL,q,NULL,false,false);
   snprintf(b,sizeof b,"If either the switch is open or the battery is charged, %s. The battery is charged.",target);
   verify(&k,b,NULL,q,"一致",true,false);
-  snprintf(b,sizeof b,"If the switch is open, %s is not %s. The switch is open.",subjects[a],states[z]);
+  snprintf(b,sizeof b,"If the switch is open, %s is not %s. The switch is open.",truth_subjects[a],states[z]);
   verify(&k,b,NULL,q,"矛盾",true,false);
-  snprintf(b,sizeof b,"If the switch is open, %s. If the battery is charged, %s is not %s. The switch is open. The battery is charged.",target,subjects[a],states[z]);
+  snprintf(b,sizeof b,"If the switch is open, %s. If the battery is charged, %s is not %s. The switch is open. The battery is charged.",target,truth_subjects[a],states[z]);
   verify(&k,b,NULL,q,NULL,false,true);
-  snprintf(b,sizeof b,"If the switch is open, %s. The switch is open.\n\n%s is not %s.",target,subjects[a],states[z]);
+  snprintf(b,sizeof b,"If the switch is open, %s. The switch is open.\n\n%s is not %s.",target,truth_subjects[a],states[z]);
   verify(&k,b,NULL,q,NULL,false,true);
  }
  verify(&k,"If the lever is open, the lamp lights. The lever is open.",NULL,"Does the lamp light?","一致",true,false);
@@ -344,6 +344,34 @@ int main(void){
  verify(&k,"If the lever is open, the lamp does not light. The lever is open.",NULL,"Does the lamp light?","矛盾",true,false);
  verify(&k,"If the lever is open, the lamp lit. The lever is open.",NULL,"Did the lamp light?","一致",true,false);
  verify(&k,"If the switch is open, the battery is charged. If the battery is charged, the switch is open.",NULL,"Is the battery charged?",NULL,false,false);
+ /* Independent transformations of implication direction and alternative
+  * coordination. All premises and conclusions are novel synthetic facts. */
+ const char *condition_forms[]={
+  "If %s then %s. %s.",
+  "%s, if %s. %s.",
+  "%s provided that %s. %s.",
+  "%s, providing that %s. %s."
+ };
+ const char *cond_inputs[]={"the hatch is locked","the supply is stable","the vessel is sealed","the sensor is active","the valve is closed","the relay is warm"};
+ const char *cond_outputs[]={"the display is ready","the siren is active","the panel is warm","the motor is stable"};
+ for(size_t a=0;a<sizeof cond_inputs/sizeof *cond_inputs;a++)for(size_t z=0;z<sizeof cond_outputs/sizeof *cond_outputs;z++){
+  char b[1024],q[256];
+  snprintf(q,sizeof q,"Can it be concluded that %s?",cond_outputs[z]);
+  for(size_t j=0;j<sizeof condition_forms/sizeof *condition_forms;j++){
+   snprintf(b,sizeof b,condition_forms[j],j?cond_outputs[z]:cond_inputs[a],j?cond_inputs[a]:cond_outputs[z],cond_inputs[a]);
+   verify(&k,b,NULL,q,"一致",true,false);
+  }
+  snprintf(b,sizeof b,"If both %s and the battery is charged, %s. %s. The battery is charged.",cond_inputs[a],cond_outputs[z],cond_inputs[a]);
+  verify(&k,b,NULL,q,"一致",true,false);
+  snprintf(b,sizeof b,"If both %s and the battery is charged, %s. %s.",cond_inputs[a],cond_outputs[z],cond_inputs[a]);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s or the battery is charged, %s. The battery is charged.",cond_inputs[a],cond_outputs[z]);
+  verify(&k,b,NULL,q,"一致",true,false);
+  snprintf(b,sizeof b,"If %s or the battery is charged, %s. The battery is not charged.",cond_inputs[a],cond_outputs[z]);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(b,sizeof b,"If %s and the battery is charged, %s. %s. The battery is charged. The battery is charged.",cond_inputs[a],cond_outputs[z],cond_inputs[a]);
+  verify(&k,b,NULL,q,"一致",true,false);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

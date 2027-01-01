@@ -12,7 +12,10 @@ static void split_premise(UdRule *r){
  static const char *const conjunctions[]={" and "," y "," et "," und "," e "," и ",NULL};
  for(size_t k=0;conjunctions[k];k++){
   const char *sep=conjunctions[k];size_t n=strlen(sep),count=0;
-  NDSpan part[UDC_PARTS];const char *begin=r->premise.a;
+  NDSpan part[UDC_PARTS],rest={0};
+  const char *begin=r->premise.a;
+  /* "both" introduces the conjunction, not the first subject. */
+  if(k==0&&ud_lead(r->premise,"both",&rest))begin=rest.a;
   for(const char *p=begin;p+n<r->premise.z;p++){
    if(!nd_eq((NDSpan){p,p+n},sep))continue;
    if(count>=UDC_PARTS-1){count=0;break;}
@@ -33,7 +36,7 @@ static void split_premise(UdRule *r){
  * coordinated clause shape and independently safe operands. */
 static bool split_alternatives(UdRule*r){
  NDSpan rest={0};
- if(!ud_lead(r->premise,"either",&rest))return false;
+ if(!ud_lead(r->premise,"either",&rest))rest=r->premise;
  const char *begin=rest.a;size_t n=0;
  for(const char*p=begin;p+4<rest.z;p++){
   if(!nd_eq((NDSpan){p,p+4}," or "))continue;
@@ -54,17 +57,51 @@ static bool condition(NDSpan s,UdRule*rule){
  static const char*const starters[]={"if","provided that","providing that","on the condition that","si","à condition que","wenn","falls",NULL};
  NDSpan tail={0};bool recognized=false;
  for(size_t j=0;starters[j];j++)if(ud_lead(s,starters[j],&tail)&&ud_span(tail)){recognized=true;break;}
- if(!recognized)return false;
- /* One explicit antecedent and one conclusion. Comma inside an argument,
-  * subordinate condition, quotes, or nested premises are not guessed. */
- const char*comma=NULL;for(const char*p=tail.a;p<tail.z;p++)if(*p==','){
-  if(comma)return false;
-  comma=p;
+ /* Keep surface order separate from implication direction. Prefix rules
+  * admit comma or explicit "then"; postfix rules require a comma or
+  * the unambiguous "provided that" connective. Plain embedded "if"
+  * (e.g. asking whether) is not interpreted as a sufficient condition. */
+ NDSpan premise={0},conclusion={0},rest={0};
+ if(recognized){
+  const char*comma=NULL;
+  for(const char*p=tail.a;p<tail.z;p++)if(*p==','){
+   if(comma)return false;
+   comma=p;
+  }
+  if(comma){
+   premise=ud_strip((NDSpan){tail.a,comma});
+   conclusion=ud_strip((NDSpan){comma+1,tail.z});
+  }else{
+   const char*boundary=NULL;
+   for(const char*p=tail.a;tail.z-p>6;p++){
+    if(!nd_eq((NDSpan){p,p+6}," then "))continue;
+    if(boundary)return false;
+    boundary=p;
+   }
+   if(!boundary)return false;
+   premise=ud_strip((NDSpan){tail.a,boundary});
+   conclusion=ud_strip((NDSpan){boundary+6,tail.z});
+  }
+ }else{
+  static const char*const suffix[]={", if ",", provided that ",", providing that "," provided that "," providing that ",NULL};
+  const char*boundary=NULL;size_t length=0;
+  for(size_t j=0;suffix[j]&&!boundary;j++){
+   size_t n=strlen(suffix[j]);
+   for(const char*p=s.a;s.z-p>(ptrdiff_t)n;p++){
+    if(!nd_eq((NDSpan){p,p+n},suffix[j]))continue;
+    if(boundary)return false;
+    boundary=p;length=n;
+   }
+  }
+  if(!boundary)return false;
+  conclusion=ud_strip((NDSpan){s.a,boundary});
+  premise=ud_strip((NDSpan){boundary+length,s.z});
+  /* Do not guess at an additional comma-delimited argument. */
+  for(const char*p=conclusion.a;p<conclusion.z;p++)if(*p==',')return false;
+  for(const char*p=premise.a;p<premise.z;p++)if(*p==',')return false;
  }
- if(!comma)return false;
- NDSpan premise=ud_strip((NDSpan){tail.a,comma}),conclusion=ud_strip((NDSpan){comma+1,tail.z}),rest={0};
  if(ud_lead(conclusion,"then",&rest)&&ud_span(rest))conclusion=rest;
- if(!ud_safe(conclusion)||ud_exact(premise,conclusion))return false;
+ if(!ud_safe(conclusion)||!ud_span(premise)||ud_exact(premise,conclusion))return false;
  /* A merely necessary condition cannot be used in the sufficient
   * direction. No conversion of an embedded 'only if'. */
  if(ud_has(premise,ud_str("only if"))||ud_has(conclusion,ud_str("only if")))return false;
@@ -121,8 +158,9 @@ static bool prove(const UdDoc*d,const UdRules*g,UdSupport*p,NDSpan target,
   const UdUnit*u=d->v+i;
   if(!u->safe||u->paragraph!=p->paragraph||
      (!ud_exact(u->content,target)&&!ud_exact(u->raw,target)))continue;
-  if(hit!=UD_NO)return false;
-  hit=i;
+  /* Repeated identical assertions are not contradictory or ambiguous.
+   * Preserve the first source coordinate; polarity is checked separately. */
+  if(hit==UD_NO)hit=i;
  }
  if(hit!=UD_NO){
   if(!support_has(p,hit)&&!support_add(p,hit))return false;
