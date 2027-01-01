@@ -107,3 +107,7 @@
 ## 2027-01-01 — additive global realization axes
 
 Strict line-layout candidate search now intersects whole-output Unicode character counts (including separators), upper/lower word counts, and independently measured word/text/character literal quotas with the existing word/letter/digit axes. Only whitespace-separated authorized variants and additive, supported predicates are used for pruning; scoped or cross-boundary literal rules remain in the unchanged final verifier. The prior candidate search order and 32768-node bound are preserved. Added 32 independent composition and boundary cases and one ordinary entry case. This expands feasible constraint composition, not factual knowledge or unrestricted writing. Native CI and official scores for this candidate are not yet verified.
+
+## 2027-01-01 — typed strict comparison, explicit denial, and multilingual scoped output contracts (candidate)
+
+大小・長短・新旧（年齢）を別個の厳密な順序型として既存の原文関係グラフに接続する。推移・逆方向表現・原文根拠・段落・循環を保持し、異種の比較を合成しない。明示否定の独立観測を通常の肯否質問へ接続し、欠損を否定とみなさない。同一段落での厳密順序の直接否定と推移根拠の競合は未確定とする。明示的な因果鎖の否定と直接因果の否定を区別する。別施工群として英仏西葡伊露中の明示作用域標識（行・文・段落）を共通の出力数量契約に接続する。同じ作用域・計測単位の上下限を交差し、矛盾を検出する。既存の独立最終検証、通常入口と判断コアの契約は保持する。独立合成・変形・反例および通常入口の試験を追加。公式問題・正答・採点器は参照・変更しない。新候補の実行と公式得点は未確認。

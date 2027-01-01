@@ -7,6 +7,13 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"Quartz did not cause Slate.","Did Quartz cause Slate?","No",false},
+ {"Quartz occurred before Slate. Slate occurred before Granite. Quartz did not occur before Granite.","Did Quartz occur before Granite?",NULL,false},
+ {"Quartz is not inside Slate.","Is Quartz inside Slate?","No",false},
+ {"Quartz does not require Slate.","Does Quartz require Slate?","No",false},
+ {"Quartz is greater than Slate. Granite is less than Slate.","Is Quartz greater than Granite?","Yes",false},
+ {"Quartz is longer than Slate. Slate is longer than Granite.","Is Granite shorter than Quartz?","Yes",false},
+ {"Quartz is older than Slate. Slate is older than Granite. Quartz is not older than Granite.","Is Quartz older than Granite?",NULL,false},
  {"Amber caused Birch.","What caused Birch?","Amber",false},
  {"Amber caused Birch.","What resulted from Amber?","Birch",false},
  {"Amber caused Birch.","Did Amber cause Birch?","Yes",false},

@@ -604,6 +604,37 @@ int main(void){
  }
  verify(&k,"Amber is inside Birch. Birch is inside Amber.",NULL,"Is Amber inside Birch?",NULL,false,true);
  verify(&k,"Amber caused Birch. Birch caused Cedar. Birch did not cause Cedar.",NULL,"Is there a stated causal chain from Amber to Cedar?",NULL,false,true);
+ /* Independent typed order and explicit negative source coordinates. */
+ static const struct{const char*forward,*backward,*query,*reverse,*denial,*chain;} order[]={
+  {"%s is greater than %s.","%s is less than %s.","Is %s greater than %s?","Is %s less than %s?","%s is not greater than %s.","What is the stated magnitude chain from %s to %s?"},
+  {"%s is longer than %s.","%s is shorter than %s.","Is %s longer than %s?","Is %s shorter than %s?","%s is not longer than %s.","What is the stated length chain from %s to %s?"},
+  {"%s is older than %s.","%s is younger than %s.","Is %s older than %s?","Is %s younger than %s?","%s is not older than %s.","What is the stated age chain from %s to %s?"}
+ };
+ for(size_t f=0;f<sizeof order/sizeof *order;f++)for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10];
+  char one[128],two[128],three[128],body[512],q[256],want[128];
+  snprintf(one,sizeof one,order[f].forward,a,b);
+  snprintf(two,sizeof two,order[f].backward,c,b);
+  snprintf(body,sizeof body,"%s %s",one,two);
+  snprintf(q,sizeof q,order[f].query,a,c);verify(&k,body,NULL,q,"一致",true,false);
+  snprintf(q,sizeof q,order[f].reverse,c,a);verify(&k,body,NULL,q,"一致",true,false);
+  snprintf(q,sizeof q,order[f].chain,a,c);snprintf(want,sizeof want,"%s -> %s -> %s",a,b,c);
+  verify(&k,body,NULL,q,want,false,false);
+  snprintf(three,sizeof three,order[f].denial,a,c);
+  snprintf(q,sizeof q,order[f].query,a,c);verify(&k,three,NULL,q,"不一致",true,false);
+  snprintf(body,sizeof body,"%s %s %s",one,two,three);verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(body,sizeof body,"%s\n\n%s",one,two);verify(&k,body,NULL,q,NULL,false,false);
+  snprintf(three,sizeof three,order[f].forward,c,a);snprintf(body,sizeof body,"%s %s %s",one,two,three);
+  verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(two,sizeof two,order[(f+1)%3].forward,b,c);snprintf(body,sizeof body,"%s %s",one,two);
+  verify(&k,body,NULL,q,NULL,false,false);
+ }
+ for(size_t f=0;f<sizeof denial/sizeof *denial;f++)for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10];
+  char body[128],q[128];snprintf(body,sizeof body,denial[f].negative,a,b);
+  snprintf(q,sizeof q,denial[f].request,a,b);verify(&k,body,NULL,q,"不一致",true,false);
+  snprintf(q,sizeof q,denial[f].request,a,c);verify(&k,body,NULL,q,NULL,false,false);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

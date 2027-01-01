@@ -65,15 +65,45 @@ static bool output_count(const char **at,UgLocale locale,size_t *n){
  *at=q;*n=v;return true;
 }
 static bool count_clause(const char *s,UgControls*c,bool *known){
- static const struct {OutScope scope;const char *aliases;} scopes[]={
-  {OS_LINE,"each question must contain|each question should contain|each title must contain|each item must contain|each line must contain|each answer must contain|each must contain|each line should contain|each item should contain"},
-  {OS_SENTENCE,"each sentence must contain|each sentence should contain|every sentence must contain"},
-  {OS_PARAGRAPH,"each paragraph must contain|each paragraph should contain|every paragraph must contain"}
+ /* Scope is independent of language and unit. Each locale maps its
+    explicit quantified subject to the same canonical output scope.
+    Do not treat a per-line condition as a global count. */
+ static const char*const scopes[UG_LOCALES][3]={
+  [UG_EN]={
+   "each question must contain|each question should contain|each title must contain|each item must contain|each line must contain|each answer must contain|each must contain|each line should contain|each item should contain|every line must contain|every line should contain|each line must have|each title must have",
+   "each sentence must contain|each sentence should contain|every sentence must contain|each sentence must have",
+   "each paragraph must contain|each paragraph should contain|every paragraph must contain|each paragraph must have"},
+  [UG_FR]={
+   "chaque ligne doit contenir|chaque titre doit contenir|chaque question doit contenir|chaque élément doit contenir|chaque ligne doit avoir",
+   "chaque phrase doit contenir|chaque phrase doit avoir",
+   "chaque paragraphe doit contenir|chaque paragraphe doit avoir"},
+  [UG_ES]={
+   "cada línea debe contener|cada título debe contener|cada pregunta debe contener|cada elemento debe contener|cada línea debe tener",
+   "cada oración debe contener|cada frase debe contener|cada oración debe tener",
+   "cada párrafo debe contener|cada párrafo debe tener"},
+  [UG_PT]={
+   "cada linha deve conter|cada título deve conter|cada pergunta deve conter|cada item deve conter|cada linha deve ter",
+   "cada frase deve conter|cada frase deve ter",
+   "cada parágrafo deve conter|cada parágrafo deve ter"},
+  [UG_IT]={
+   "ogni riga deve contenere|ogni titolo deve contenere|ogni domanda deve contenere|ogni elemento deve contenere|ogni riga deve avere",
+   "ogni frase deve contenere|ogni frase deve avere",
+   "ogni paragrafo deve contenere|ogni paragrafo deve avere"},
+  [UG_RU]={
+   "каждая строка должна содержать|каждый заголовок должен содержать|каждый вопрос должен содержать|каждый элемент должен содержать",
+   "каждое предложение должно содержать",
+   "каждый абзац должен содержать"},
+  [UG_ZH]={
+   "每行必须包含|每个标题必须包含|每个问题必须包含|每行应包含",
+   "每句话必须包含|每句必须包含|每句应包含",
+   "每段必须包含|每个段落必须包含|每段应包含"}
  };
+ static const OutScope scope_type[]={OS_LINE,OS_SENTENCE,OS_PARAGRAPH};
  for(size_t i=0;i<sizeof count_grammar/sizeof *count_grammar;i++){
   const CountGrammar*g=&count_grammar[i];const char*p=s;OutScope scope=OS_ALL;
-  if(g->locale==UG_EN)for(size_t j=0;j<sizeof scopes/sizeof *scopes;j++){
-   if(ug_take_alias(&p,scopes[j].aliases)){scope=scopes[j].scope;break;}
+  for(size_t j=0;j<sizeof scope_type/sizeof *scope_type;j++){
+   const char*alias=scopes[g->locale][j];
+   if(alias&&ug_take_alias(&p,alias)){scope=scope_type[j];break;}
   }
   if(scope==OS_ALL&&!ug_take_alias(&p,g->command))continue;
   size_t low=0,high=SIZE_MAX,n=0;unsigned mode=0;
@@ -96,8 +126,17 @@ static bool count_clause(const char *s,UgControls*c,bool *known){
   *known=true;c->out.handled=true;
   if(low>high){c->out.contradictory=true;return true;}
   if(scope!=OS_ALL){
-   if(c->out.rule_count>=OUT_RULE_MAX){c->out.contradictory=true;return true;}
-   c->out.rules[c->out.rule_count++]=(OutRule){scope,OM_UNIT,unit,NULL,{low,high,true}};
+   bool combined=false;
+   for(size_t k=0;k<c->out.rule_count;k++){
+    OutRule*r=&c->out.rules[k];
+    if(r->scope!=scope||r->measure!=OM_UNIT||r->unit!=unit||r->literal)continue;
+    if(!apply_range(&r->range,low,high))c->out.contradictory=true;
+    combined=true;break;
+   }
+   if(!combined){
+    if(c->out.rule_count>=OUT_RULE_MAX){c->out.contradictory=true;return true;}
+    c->out.rules[c->out.rule_count++]=(OutRule){scope,OM_UNIT,unit,NULL,{low,high,true}};
+   }
    if(scope==OS_LINE)c->line_each=true;
   }else if(!apply_range(&c->out.range[unit],low,high))c->out.contradictory=true;
   return true;

@@ -300,6 +300,44 @@ int main(int argc,char **argv){
   check(ok,"unconsumed directive cannot become successful control");free(base);ug_controls_free(&ctl);
   base=NULL;ok=ug_conditions("Generate titles about \"rail and road\". Use uppercase and one title per line.",&base,&ctl)&&base&&strstr(base,"rail and road")&&ctl.out.uppercase&&ctl.line_each;
   check(ok,"quoted topic ownership");free(base);ug_controls_free(&ctl);}
+ /* Cross-language scoped constraints share their semantic coordinate.
+  * Independent synthetic variations distinguish line, sentence, paragraph
+  * and global counts, including impossible intersections. */
+ static const struct {const char*base,*line,*sentence,*paragraph,*global;} scoped[]={
+  {"Donne trois titres sur les jardins","Chaque ligne doit contenir au moins %zu mots","Chaque phrase doit contenir au plus %zu mots","Chaque paragraphe doit contenir exactement %zu mots","Utilisez au moins %zu mots"},
+  {"Dame tres títulos sobre parques","Cada línea debe contener al menos %zu palabras","Cada oración debe contener como máximo %zu palabras","Cada párrafo debe contener exactamente %zu palabras","Usa al menos %zu palabras"},
+  {"Crie três títulos sobre parques","Cada linha deve conter pelo menos %zu palavras","Cada frase deve conter no máximo %zu palavras","Cada parágrafo deve conter exatamente %zu palavras","Use pelo menos %zu palavras"},
+  {"Crea tre titoli su parchi","Ogni riga deve contenere almeno %zu parole","Ogni frase deve contenere al massimo %zu parole","Ogni paragrafo deve contenere esattamente %zu parole","Usa almeno %zu parole"},
+  {"Создай три заголовка о парках","Каждая строка должна содержать не менее %zu слов","Каждое предложение должно содержать не более %zu слов","Каждый абзац должен содержать ровно %zu слов","Используй не менее %zu слов"}
+ };
+ for(size_t f=0;f<sizeof scoped/sizeof *scoped;f++)for(size_t i=2;i<=18;i++){
+  char l[256],se[256],pa[256],g[256],q[1500],*base=NULL;UgControls ctl={0};
+  snprintf(l,sizeof l,scoped[f].line,i);
+  snprintf(se,sizeof se,scoped[f].sentence,i+3);
+  snprintf(pa,sizeof pa,scoped[f].paragraph,i+6);
+  snprintf(g,sizeof g,scoped[f].global,i+9);
+  snprintf(q,sizeof q,"%s. %s. %s. %s. %s.",scoped[f].base,l,se,pa,g);
+  bool ok=ug_conditions(q,&base,&ctl)&&base&&ctl.recognized&&ctl.line_each&&
+   !ctl.out.contradictory&&ctl.out.rule_count==3&&
+   ctl.out.rules[0].scope==OS_LINE&&ctl.out.rules[0].unit==OUT_WORDS&&ctl.out.rules[0].range.min==i&&
+   ctl.out.rules[1].scope==OS_SENTENCE&&ctl.out.rules[1].unit==OUT_WORDS&&ctl.out.rules[1].range.max==i+3&&
+   ctl.out.rules[2].scope==OS_PARAGRAPH&&ctl.out.rules[2].unit==OUT_WORDS&&ctl.out.rules[2].range.min==i+6&&ctl.out.rules[2].range.max==i+6&&
+   ctl.out.range[OUT_WORDS].active&&ctl.out.range[OUT_WORDS].min==i+9;
+  check(ok,"multilingual independent scopes");free(base);ug_controls_free(&ctl);base=NULL;
+  snprintf(q,sizeof q,"%s. %s. %s. unknown directive.",scoped[f].base,l,se);
+  ok=ug_conditions(q,&base,&ctl)&&!base&&!ctl.recognized;
+  check(ok,"multilingual incomplete scope sequence");free(base);ug_controls_free(&ctl);
+ }
+ for(size_t i=2;i<=30;i++){
+  char q[512],*base=NULL;UgControls ctl={0};
+  snprintf(q,sizeof q,"Generate titles about gardens. Each line must contain at least %zu words. Each line must contain at most %zu words.",i,i+3);
+  bool ok=ug_conditions(q,&base,&ctl)&&base&&ctl.out.rule_count==1&&
+   ctl.out.rules[0].range.min==i&&ctl.out.rules[0].range.max==i+3&&!ctl.out.contradictory;
+  check(ok,"scoped interval intersection");free(base);ug_controls_free(&ctl);base=NULL;
+  snprintf(q,sizeof q,"Generate titles about gardens. Each line must contain at least %zu words. Each line must contain at most %zu words.",i+3,i);
+  ok=ug_conditions(q,&base,&ctl)&&base&&ctl.out.contradictory;
+  check(ok,"scoped interval contradiction");free(base);ug_controls_free(&ctl);
+ }
  /* Compound literal rules retain the exact operand through failed and
   * successful transactional parse branches. */
  for(size_t i=1;i<=32;i++){
@@ -369,6 +407,8 @@ int main(int argc,char **argv){
   ordinary("生成3个关于城市公园的标题",true,"城市公园");
   ordinary("Generate five titles about city parks. Write in uppercase.",true,"CITY PARKS");
   ordinary("Create a FAQ about Earth",true,"third planet from the Sun");
+  ordinary("Dame tres títulos sobre parques. Cada línea debe contener al menos 1 palabra.",true,"parques");
+  ordinary("Donne trois titres sur les jardins. Chaque ligne doit contenir au moins 1 mot.",true,"jardins");
   ordinary("新人技術者向けの学習計画を作成してください。",true,"対象: 新人技術者");
  }
  kb_close(&k);printf("Universal generation %zu/%zu\n",passed,total);return passed==total?0:1;

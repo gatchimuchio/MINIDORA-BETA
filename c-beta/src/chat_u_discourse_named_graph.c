@@ -5,7 +5,7 @@
 #define NG_BUDGET 8192u
 /* Language-specific surfaces map to typed, directed source relations.
  * A stated chain is not a new direct causal or temporal assertion. */
-typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE} NgKind;
+typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE,NG_GREATER,NG_LONGER,NG_OLDER} NgKind;
 typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
 typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;bool contested;} NgEdge;
@@ -33,7 +33,13 @@ static const NgSurface surfaces[]={
  {" is required by ",NG_REQUIRE,true},{" is a prerequisite for ",NG_REQUIRE,true},
  {" nécessite ",NG_REQUIRE,false},{" dépend de ",NG_REQUIRE,false},
  {" requiere ",NG_REQUIRE,false},{" depende de ",NG_REQUIRE,false},
- {" benötigt ",NG_REQUIRE,false},{" hängt ab von ",NG_REQUIRE,false}
+ {" benötigt ",NG_REQUIRE,false},{" hängt ab von ",NG_REQUIRE,false},
+ {" is greater than ",NG_GREATER,false},{" is less than ",NG_GREATER,true},
+ {" is longer than ",NG_LONGER,false},{" is shorter than ",NG_LONGER,true},
+ {" is older than ",NG_OLDER,false},{" is younger than ",NG_OLDER,true},
+ {" est supérieur à ",NG_GREATER,false},{" est inférieur à ",NG_GREATER,true},
+ {" es mayor que ",NG_GREATER,false},{" es menor que ",NG_GREATER,true},
+ {" ist größer als ",NG_GREATER,false},{" ist kleiner als ",NG_GREATER,true}
 };
 /* Negative relations are separately observed. No negative edge is ever
  * inserted into the positive reachability graph. */
@@ -47,7 +53,10 @@ static const NgSurface denied_surfaces[]={
  {" is not inside ",NG_CONTAIN,false},{" is not contained in ",NG_CONTAIN,false},
  {" is not located within ",NG_CONTAIN,false},{" does not contain ",NG_CONTAIN,true},
  {" does not require ",NG_REQUIRE,false},{" does not depend on ",NG_REQUIRE,false},
- {" is not required by ",NG_REQUIRE,true},{" is not a prerequisite for ",NG_REQUIRE,true}
+ {" is not required by ",NG_REQUIRE,true},{" is not a prerequisite for ",NG_REQUIRE,true},
+ {" is not greater than ",NG_GREATER,false},{" is not less than ",NG_GREATER,true},
+ {" is not longer than ",NG_LONGER,false},{" is not shorter than ",NG_LONGER,true},
+ {" is not older than ",NG_OLDER,false},{" is not younger than ",NG_OLDER,true}
 };
 /* Explicit whole coordinate labels only. Negation, conjunction, modal
  * clauses and unresolved pronouns are not nominal graph endpoints. */
@@ -119,6 +128,9 @@ static const NgRequest requests[]={
  {"is there a stated containment chain from",NG_CONTAIN,NG_REACH," to "},
  {"what is the stated prerequisite chain from",NG_REQUIRE,NG_CHAIN," to "},
  {"is there a stated prerequisite chain from",NG_REQUIRE,NG_REACH," to "},
+ {"what is the stated magnitude chain from",NG_GREATER,NG_CHAIN," to "},
+ {"what is the stated length chain from",NG_LONGER,NG_CHAIN," to "},
+ {"what is the stated age chain from",NG_OLDER,NG_CHAIN," to "},
  {"what is the stated direct cause of",NG_CAUSE,NG_INVERSE,NULL},
  {"what is the stated direct consequence of",NG_CAUSE,NG_DIRECT,NULL},
  {"what is the stated direct successor of",NG_ORDER,NG_DIRECT,NULL},
@@ -154,6 +166,7 @@ static const NgRequest ordinary_requests[]={
  {"did",NG_CAUSE,NG_EDGE_TEST," cause "},{"did",NG_ORDER,NG_REACH," occur before "},
  {"did",NG_ORDER,NG_REACH," happen before "},{"is",NG_CONTAIN,NG_REACH," inside "},
  {"does",NG_REQUIRE,NG_EDGE_TEST," require "},{"does",NG_REQUIRE,NG_EDGE_TEST," depend on "},
+ {"is",NG_GREATER,NG_REACH," greater than "},{"is",NG_LONGER,NG_REACH," longer than "},{"is",NG_OLDER,NG_REACH," older than "},
  {"qu'est-ce qui a causé",NG_CAUSE,NG_INVERSE,NULL},{"qué causó",NG_CAUSE,NG_INVERSE,NULL},
  {"¿qué causó",NG_CAUSE,NG_INVERSE,NULL},{"was verursachte",NG_CAUSE,NG_INVERSE,NULL}
 };
@@ -186,6 +199,13 @@ static NgQuery query(const char*q){
   for(size_t j=0;j<sizeof after/sizeof *after;j++)
    if(split_present(rest,after[j]))
     return (NgQuery){.kind=NG_ORDER,.op=NG_REACH,.operands=rest,.split=after[j],.ordinary=true,.reverse=true};
+ }
+ if(ud_lead(s,"is",&rest)){
+  static const struct {const char*split;NgKind kind;} reverse[]={
+   {" less than ",NG_GREATER},{" shorter than ",NG_LONGER},{" younger than ",NG_OLDER}
+  };
+  for(size_t j=0;j<sizeof reverse/sizeof *reverse;j++)if(split_present(rest,reverse[j].split))
+   return (NgQuery){.kind=reverse[j].kind,.op=NG_REACH,.operands=rest,.split=reverse[j].split,.ordinary=true,.reverse=true};
  }
  return x;
 }
@@ -300,11 +320,59 @@ static bool reach(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan a,NDSpan 
 static void clear_value(UdResult*r){
  free(r->value);free(r->proof);r->value=r->proof=NULL;r->polar=false;
 }
+/* Negative assertions remain observations, not positive graph edges.
+ * A denial of an endpoint relation conflicts with a proved transitive path
+ * in the same paragraph. A denial of a direct causal edge does not negate
+ * a causal chain. Never turn an absent edge into a negative answer. */
+static NgGraph observe_denied(const UdDoc*d,NgKind kind){
+ NgGraph g={0};
+ for(size_t j=0;j<d->n;j++){
+  NgEdge e={0};
+  if(!parse_surface(d->v+j,j,&e,denied_surfaces,sizeof denied_surfaces/sizeof *denied_surfaces)||e.kind!=kind)continue;
+  if(g.n==NG_CAP){g.limited=true;break;}
+  g.edge[g.n++]=e;
+ }
+ return g;
+}
+static bool strict_kind(NgKind k){
+ return k==NG_ORDER||k==NG_CONTAIN||k==NG_GREATER||k==NG_LONGER||k==NG_OLDER;
+}
+static bool negative_projection(const UdDoc*d,const NgGraph*g,const NgGraph*neg,const NgQuery*q,
+ NDSpan a,NDSpan b,UdResult*r){
+ if(!q->ordinary||(q->op!=NG_EDGE_TEST&&q->op!=NG_REACH)||r->conflict)return true;
+ for(size_t j=0;j<neg->n&&!r->conflict;j++){
+  const NgEdge*e=neg->edge+j;
+  if(!ud_exact(a,e->from)||!ud_exact(b,e->to))continue;
+  if(r->value){
+   /* Preserve the existing separate source-paragraph rule. */
+   if(q->op==NG_REACH&&strict_kind(q->kind)){
+    UdResult local={0};NgPath path={.node={e->from},.n=0};size_t budget=NG_BUDGET;bool limited=false;
+    bool ok=walk(d,g,q,b,e->paragraph,&path,&budget,&limited,&local);
+    if(local.value||local.conflict||limited){clear_value(r);r->conflict=true;}
+    free(local.value);free(local.proof);if(!ok)return false;
+   }
+   continue;
+  }
+  char*proof=nd_slice(d->v[e->unit].raw);if(!proof)return false;
+  bool ok=ud_offer(r,d,"不一致",proof,"明示関係の否定根拠",true);
+  free(proof);if(!ok)return false;
+ }
+ return true;
+}
 bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
  NgQuery q=query(question);*owned=q.kind!=NG_NONE&&!q.ordinary;
  if(q.kind==NG_NONE)return true;
  NgGraph g=observe(d,q.kind);NDSpan a={0},b={0};
- if(g.limited||!operands(&g,&q,&a,&b))return true;
+ if(g.limited)return true;
+ bool bound=operands(&g,&q,&a,&b);
+ /* Only a fully bound ordinary polar question may use denial-only proof.
+    Explicit path-existence requests retain their original semantics. */
+ NgGraph neg={0};bool negative_query=q.ordinary&&(q.op==NG_EDGE_TEST||q.op==NG_REACH);
+ if(negative_query)neg=observe_denied(d,q.kind);
+ if(neg.limited)return true;
+ if(!bound){
+  if(!negative_query||!operands(&neg,&q,&a,&b))return true;
+ }
  if(q.reverse){NDSpan tmp=a;a=b;b=tmp;}
  bool ok=true;
  if(q.op==NG_DIRECT||q.op==NG_INVERSE||q.op==NG_LIST||q.op==NG_INVERSE_LIST)
@@ -321,7 +389,7 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
   if(incomplete&&(q.op!=NG_REACH||has_contested(&g))&&!r->conflict)clear_value(r);
   /* Strict temporal order and proper containment cannot reach both directions.
    * An incomplete reverse search is not sufficient to certify the order. */
-  if(ok&&q.ordinary&&(q.kind==NG_ORDER||q.kind==NG_CONTAIN)&&q.op==NG_REACH&&r->value){
+  if(ok&&q.ordinary&&strict_kind(q.kind)&&q.op==NG_REACH&&r->value){
    UdResult reverse={0};bool limited=false;
    ok=reach(d,&g,&q,b,a,&reverse,&limited);
    if(reverse.value||reverse.conflict){clear_value(r);r->conflict=true;}
@@ -329,6 +397,7 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
    free(reverse.value);free(reverse.proof);
   }
  }
+ if(ok&&negative_query)ok=negative_projection(d,&g,&neg,&q,a,b,r);
  if(q.ordinary&&(r->value||r->conflict))*owned=true;
  return ok;
 }
