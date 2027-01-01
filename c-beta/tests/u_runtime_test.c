@@ -7,6 +7,19 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"Amber caused Birch.","What caused Birch?","Amber",false},
+ {"Amber caused Birch.","What resulted from Amber?","Birch",false},
+ {"Amber caused Birch.","Did Amber cause Birch?","Yes",false},
+ {"Amber caused Birch. Amber caused Cedar.","List all stated direct consequences of Amber?","Birch, Cedar",false},
+ {"Amber caused Cedar. Birch caused Cedar.","List all stated direct causes of Cedar?","Amber, Birch",false},
+ {"Amber occurred before Birch. Birch occurred before Cedar.","Did Amber occur before Cedar?","Yes",false},
+ {"Amber occurred before Birch. Birch occurred before Cedar.","Did Cedar happen after Amber?","Yes",false},
+ {"Amber occurred before Birch. Birch occurred before Amber.","Did Amber occur before Birch?",NULL,false},
+ {"Amber is inside Birch. Birch is inside Cedar.","Is Amber inside Cedar?","Yes",false},
+ {"Amber requires Birch. Amber requires Cedar.","What does Amber require?","Birch, Cedar",false},
+ {"Amber requires Birch.","Does Amber require Birch?","Yes",false},
+ {"Amber a causé Birch.","Qu'est-ce qui a causé Birch?","Amber",false},
+ {"Amber caused Birch. Amber caused Cedar.","What resulted from Amber?",NULL,false},
  {"The outage caused the shutdown. The shutdown resulted in the delay.","What is the stated causal chain from the outage to the delay?","The outage -> the shutdown -> the delay",false},
  {"The outage caused the shutdown. The shutdown resulted in the delay.","Is there a stated causal chain from the outage to the delay?","Yes",false},
  {"The outage caused the shutdown. The shutdown resulted in the delay.","What is the stated direct cause of the delay?","The shutdown",false},

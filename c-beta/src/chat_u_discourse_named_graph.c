@@ -6,11 +6,11 @@
 /* Language-specific surfaces map to typed, directed source relations.
  * A stated chain is not a new direct causal or temporal assertion. */
 typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE} NgKind;
-typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE} NgOp;
+typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
 typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;} NgEdge;
 typedef struct{NgEdge edge[NG_CAP];size_t n;bool limited;} NgGraph;
-typedef struct{NgKind kind;NgOp op;NDSpan operands;const char*split;} NgQuery;
+typedef struct{NgKind kind;NgOp op;NDSpan operands;const char*split;bool ordinary,reverse;} NgQuery;
 typedef struct{NDSpan node[NG_DEPTH+1];size_t edge[NG_DEPTH],n;} NgPath;
 static const NgSurface surfaces[]={
  {" was caused by ",NG_CAUSE,true},{" is caused by ",NG_CAUSE,true},{" resulted from ",NG_CAUSE,true},
@@ -101,17 +101,65 @@ static const NgRequest requests[]={
  {"what is the stated direct content of",NG_CONTAIN,NG_INVERSE,NULL},
  {"what is the stated direct prerequisite of",NG_REQUIRE,NG_DIRECT,NULL},
  {"what is the stated direct dependent of",NG_REQUIRE,NG_INVERSE,NULL},
+ {"list all stated direct causes of",NG_CAUSE,NG_INVERSE_LIST,NULL},
+ {"list all stated direct consequences of",NG_CAUSE,NG_LIST,NULL},
+ {"list all stated direct predecessors of",NG_ORDER,NG_INVERSE_LIST,NULL},
+ {"list all stated direct successors of",NG_ORDER,NG_LIST,NULL},
+ {"list all stated direct contents of",NG_CONTAIN,NG_INVERSE_LIST,NULL},
+ {"list all stated direct containers of",NG_CONTAIN,NG_LIST,NULL},
+ {"list all stated direct prerequisites of",NG_REQUIRE,NG_LIST,NULL},
+ {"list all stated direct dependents of",NG_REQUIRE,NG_INVERSE_LIST,NULL},
  {"quelle est la chaîne causale de",NG_CAUSE,NG_CHAIN," à "},
  {"quelle est la chaîne temporelle de",NG_ORDER,NG_CHAIN," à "},
  {"cuál es la cadena causal de",NG_CAUSE,NG_CHAIN," a "},
  {"¿cuál es la cadena causal de",NG_CAUSE,NG_CHAIN," a "},
  {"welche kausalkette führt von",NG_CAUSE,NG_CHAIN," zu "}
 };
+/* Ordinary questions are not an exclusive syntax. Only a bound proof or
+ * conflict claims their coordinate; otherwise the established providers
+ * retain their chance to interpret the request. */
+static const NgRequest ordinary_requests[]={
+ {"what caused",NG_CAUSE,NG_INVERSE,NULL},{"what was the cause of",NG_CAUSE,NG_INVERSE,NULL},
+ {"what resulted from",NG_CAUSE,NG_DIRECT,NULL},{"what was the result of",NG_CAUSE,NG_DIRECT,NULL},
+ {"what happened before",NG_ORDER,NG_INVERSE,NULL},{"what occurred before",NG_ORDER,NG_INVERSE,NULL},
+ {"what happened after",NG_ORDER,NG_DIRECT,NULL},{"what occurred after",NG_ORDER,NG_DIRECT,NULL},
+ {"what contains",NG_CONTAIN,NG_DIRECT,NULL},{"what is inside",NG_CONTAIN,NG_INVERSE,NULL},
+ {"what is required by",NG_REQUIRE,NG_LIST,NULL},{"what depends on",NG_REQUIRE,NG_INVERSE,NULL},
+ {"did",NG_CAUSE,NG_EDGE_TEST," cause "},{"did",NG_ORDER,NG_REACH," occur before "},
+ {"did",NG_ORDER,NG_REACH," happen before "},{"is",NG_CONTAIN,NG_REACH," inside "},
+ {"does",NG_REQUIRE,NG_EDGE_TEST," require "},{"does",NG_REQUIRE,NG_EDGE_TEST," depend on "},
+ {"qu'est-ce qui a causé",NG_CAUSE,NG_INVERSE,NULL},{"qué causó",NG_CAUSE,NG_INVERSE,NULL},
+ {"¿qué causó",NG_CAUSE,NG_INVERSE,NULL},{"was verursachte",NG_CAUSE,NG_INVERSE,NULL}
+};
+static bool split_present(NDSpan s,const char*split){
+ if(!split)return true;
+ size_t n=strlen(split);
+ for(const char*p=s.a;s.z-p>(ptrdiff_t)n;p++)
+  if(nd_eq((NDSpan){p,p+n},split))return true;
+ return false;
+}
 static NgQuery query(const char*q){
  NgQuery x={0};NDSpan s=ud_str(q),rest={0};
  for(size_t j=0;j<sizeof requests/sizeof *requests;j++){
   const NgRequest*p=requests+j;
-  if(ud_lead(s,p->text,&rest)&&ud_span(rest)){x=(NgQuery){p->kind,p->op,rest,p->split};break;}
+  if(ud_lead(s,p->text,&rest)&&ud_span(rest))
+   return (NgQuery){.kind=p->kind,.op=p->op,.operands=rest,.split=p->split};
+ }
+ for(size_t j=0;j<sizeof ordinary_requests/sizeof *ordinary_requests;j++){
+  const NgRequest*p=ordinary_requests+j;
+  if(ud_lead(s,p->text,&rest)&&ud_span(rest)&&split_present(rest,p->split))
+   return (NgQuery){.kind=p->kind,.op=p->op,.operands=rest,.split=p->split,.ordinary=true};
+ }
+ if(ud_lead(s,"what does",&rest)){
+  NDSpan a={0};
+  if(ud_trail(rest,"depend on",&a)||ud_trail(rest,"require",&a))
+   return (NgQuery){.kind=NG_REQUIRE,.op=NG_LIST,.operands=a,.ordinary=true};
+ }
+ if(ud_lead(s,"did",&rest)){
+  const char*after[]={" occur after "," happen after "};
+  for(size_t j=0;j<sizeof after/sizeof *after;j++)
+   if(split_present(rest,after[j]))
+    return (NgQuery){.kind=NG_ORDER,.op=NG_REACH,.operands=rest,.split=after[j],.ordinary=true,.reverse=true};
  }
  return x;
 }
@@ -135,12 +183,12 @@ static bool emit(const UdDoc*d,const NgGraph*g,const NgPath*p,NgOp op,UdResult*r
  ChatBuf value={0},proof={0};bool used[UD_MAX]={0},ok=true;
  for(size_t j=0;j<p->n;j++)used[g->edge[p->edge[j]].unit]=true;
  for(size_t j=0;j<d->n&&ok;j++)if(used[j])ok=ud_join(&proof,d->v[j].raw);
- if(ok&&op==NG_REACH)ok=cb_add(&value,"一致");
+ if(ok&&(op==NG_REACH||op==NG_EDGE_TEST))ok=cb_add(&value,"一致");
  else if(ok&&(op==NG_DIRECT||op==NG_INVERSE))ok=cb_addn(&value,p->node[p->n].a,(size_t)(p->node[p->n].z-p->node[p->n].a));
  else if(ok)for(size_t j=0;j<=p->n&&ok;j++){
   NDSpan s=p->node[j];ok=(!j||cb_add(&value," -> "))&&cb_addn(&value,s.a,(size_t)(s.z-s.a));
  }
- if(ok)ok=ud_offer(r,d,value.s,proof.s,"明示関係グラフの原文根拠",op==NG_REACH);
+ if(ok)ok=ud_offer(r,d,value.s,proof.s,"明示関係グラフの原文根拠",op==NG_REACH||op==NG_EDGE_TEST);
  free(value.s);free(proof.s);return ok;
 }
 static bool seen(const NgPath*p,NDSpan s){
@@ -163,43 +211,99 @@ static bool walk(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan goal,size_
  }
  return true;
 }
-bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
- NgQuery q=query(question);*owned=q.kind!=NG_NONE;if(!*owned)return true;
- NgGraph g=observe(d,q.kind);NDSpan a={0},b={0};
- if(g.limited||!operands(&g,&q,&a,&b))return true;
- if(q.op==NG_DIRECT||q.op==NG_INVERSE){
-  for(size_t j=0;j<g.n&&!r->conflict;j++){
-   const NgEdge*e=g.edge+j;bool inverse=q.op==NG_INVERSE;
-   NDSpan from=inverse?e->to:e->from,to=inverse?e->from:e->to;
-   if(!ud_exact(a,from))continue;
+/* Collect all distinct stated immediate neighbors; paragraph identity is
+ * retained, and repeated evidence cannot duplicate an output item. */
+static bool neighbors(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan a,UdResult*r){
+ bool inverse=q->op==NG_INVERSE||q->op==NG_INVERSE_LIST;
+ bool list=q->op==NG_LIST||q->op==NG_INVERSE_LIST;
+ size_t indices[NG_CAP],n=0,scope=0;
+ for(size_t j=0;j<g->n;j++){
+  const NgEdge*e=g->edge+j;
+  NDSpan from=inverse?e->to:e->from,to=inverse?e->from:e->to;
+  if(!ud_exact(a,from))continue;
+  if(!list){
    NgPath p={.node={from,to},.edge={j},.n=1};
-   if(!emit(d,&g,&p,q.op,r))return false;
+   if(!emit(d,g,&p,q->op,r))return false;
+   if(r->conflict)break;
+   continue;
   }
-  return true;
- }
- bool incomplete=false;size_t budget=NG_BUDGET;
- /* Scope is paragraph-local. Same spelling in a different paragraph is
-  * not enough to compose its relation into the current proof. */
- for(size_t j=0;j<g.n&&!r->conflict;j++){
-  if(!ud_exact(g.edge[j].from,a))continue;
+  if(!n)scope=e->paragraph;
+  else if(scope!=e->paragraph){r->conflict=true;return true;}
   bool repeat=false;
-  for(size_t k=0;k<j;k++)if(g.edge[k].paragraph==g.edge[j].paragraph&&ud_exact(g.edge[k].from,a)){repeat=true;break;}
-  if(repeat)continue;
-  NgPath p={.node={g.edge[j].from},.n=0};
-  if(!walk(d,&g,&q,b,g.edge[j].paragraph,&p,&budget,&incomplete,r))return false;
-  if(q.op==NG_REACH&&r->value)break;
+  for(size_t k=0;k<n;k++){
+   const NgEdge*old=g->edge+indices[k];
+   if(ud_exact(to,inverse?old->from:old->to)){repeat=true;break;}
+  }
+  if(!repeat)indices[n++]=j;
  }
- if(incomplete&&q.op!=NG_REACH&&!r->conflict){
-  free(r->value);free(r->proof);r->value=r->proof=NULL;r->polar=false;
+ if(!list||!n)return true;
+ ChatBuf value={0},proof={0};bool ok=true;
+ for(size_t j=0;j<n&&ok;j++){
+  const NgEdge*e=g->edge+indices[j];NDSpan to=inverse?e->from:e->to;
+  NDSpan raw=d->v[e->unit].raw;
+  if(value.n+(size_t)(to.z-to.a)+2>UD_PROOF||proof.n+(size_t)(raw.z-raw.a)+1>UD_PROOF){
+   free(value.s);free(proof.s);return true;
+  }
+  ok=(!j||cb_add(&value,", "))&&cb_addn(&value,to.a,(size_t)(to.z-to.a))&&ud_join(&proof,raw);
+ }
+ if(ok)ok=ud_offer(r,d,value.s,proof.s,"明示関係の直接対象集合",false);
+ free(value.s);free(proof.s);return ok;
+}
+static bool reach(const UdDoc*d,const NgGraph*g,const NgQuery*q,NDSpan a,NDSpan b,UdResult*r,bool*incomplete){
+ size_t budget=NG_BUDGET;
+ for(size_t j=0;j<g->n&&!r->conflict;j++){
+  if(!ud_exact(g->edge[j].from,a))continue;
+  bool repeat=false;
+  for(size_t k=0;k<j;k++)if(g->edge[k].paragraph==g->edge[j].paragraph&&ud_exact(g->edge[k].from,a)){repeat=true;break;}
+  if(repeat)continue;
+  NgPath p={.node={g->edge[j].from},.n=0};
+  if(!walk(d,g,q,b,g->edge[j].paragraph,&p,&budget,incomplete,r))return false;
+  if(q->op==NG_REACH&&r->value)break;
  }
  return true;
+}
+static void clear_value(UdResult*r){
+ free(r->value);free(r->proof);r->value=r->proof=NULL;r->polar=false;
+}
+bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
+ NgQuery q=query(question);*owned=q.kind!=NG_NONE&&!q.ordinary;
+ if(q.kind==NG_NONE)return true;
+ NgGraph g=observe(d,q.kind);NDSpan a={0},b={0};
+ if(g.limited||!operands(&g,&q,&a,&b))return true;
+ if(q.reverse){NDSpan tmp=a;a=b;b=tmp;}
+ bool ok=true;
+ if(q.op==NG_DIRECT||q.op==NG_INVERSE||q.op==NG_LIST||q.op==NG_INVERSE_LIST)
+  ok=neighbors(d,&g,&q,a,r);
+ else if(q.op==NG_EDGE_TEST){
+  for(size_t j=0;j<g.n;j++){
+   const NgEdge*e=g.edge+j;
+   if(!ud_exact(a,e->from)||!ud_exact(b,e->to))continue;
+   NgPath p={.node={e->from,e->to},.edge={j},.n=1};
+   ok=emit(d,&g,&p,q.op,r);break;
+  }
+ }else{
+  bool incomplete=false;ok=reach(d,&g,&q,a,b,r,&incomplete);
+  if(incomplete&&q.op!=NG_REACH&&!r->conflict)clear_value(r);
+  /* A strict temporal order cannot simultaneously reach both directions.
+   * An incomplete reverse search is not sufficient to certify the order. */
+  if(ok&&q.ordinary&&q.kind==NG_ORDER&&q.op==NG_REACH&&r->value){
+   UdResult reverse={0};bool limited=false;
+   ok=reach(d,&g,&q,b,a,&reverse,&limited);
+   if(reverse.value||reverse.conflict){clear_value(r);r->conflict=true;}
+   else if(limited)clear_value(r);
+   free(reverse.value);free(reverse.proof);
+  }
+ }
+ if(q.ordinary&&(r->value||r->conflict))*owned=true;
+ return ok;
 }
 bool reading_u_named_graph_status(const Knowledge*k,const char*b,const ReadIndex*i,const char*q,
  Evidence*e,bool*polar,bool*owned,bool*conflict){
  if(!k||!b||!q||!e||e->n||!polar||!owned||!conflict)return false;
  *polar=*owned=*conflict=false;
- if(strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q)||query(q).kind==NG_NONE)return true;
- *owned=true;if(i&&i->hard_limited)return true;
+ if(strlen(q)>CHAT_QUERY_MAX||!chat_utf8(q))return true;
+ NgQuery request=query(q);if(request.kind==NG_NONE)return true;
+ *owned=!request.ordinary;if(i&&i->hard_limited)return true;
  UdDoc doc={0};UdResult r={0};bool ok=ud_build(&doc,k,b,i);
  if(ok)ok=ud_named_graph(&doc,q,&r,owned);
  if(ok){

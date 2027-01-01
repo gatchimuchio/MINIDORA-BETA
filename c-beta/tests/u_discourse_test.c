@@ -516,6 +516,54 @@ int main(void){
  verify(&k,"Amber did not cause Birch. Birch caused Cedar.",NULL,"What is the stated causal chain from Amber to Cedar?",NULL,false,false);
  verify(&k,"If Amber caused Birch, Cedar was warm. Birch caused Dune.",NULL,"What is the stated causal chain from Amber to Dune?",NULL,false,false);
  verify(&k,"Amber caused Birch. Birch caused Amber. Birch caused Cedar.",NULL,"What is the stated causal chain from Amber to Cedar?","Amber -> Birch -> Cedar",false,false);
+
+ /* Ordinary relation operations use the same typed graph and proof.
+    Vary entities independently of both query and source surface. */
+ const struct{const char*fwd,*rev,*first,*second,*list,*polar;} oq[]={
+  {"%s caused %s.","%s was caused by %s.","What resulted from %s?","What caused %s?","List all stated direct consequences of %s?","Did %s cause %s?"},
+  {"%s occurred before %s.","%s occurred after %s.","What happened after %s?","What happened before %s?","List all stated direct successors of %s?","Did %s occur before %s?"},
+  {"%s is inside %s.","%s contains %s.","What contains %s?","What is inside %s?","List all stated direct containers of %s?","Is %s inside %s?"},
+  {"%s requires %s.","%s is required by %s.","What does %s require?","What depends on %s?","List all stated direct prerequisites of %s?","Does %s require %s?"}
+ };
+ const char*names[]={"Amber","Birch","Cedar","Dune","Elm","Fir","Grove","Hazel","Iris","Juniper"};
+ for(size_t f=0;f<sizeof oq/sizeof *oq;f++)for(size_t n=0;n<sizeof names/sizeof *names;n++){
+  const char*a=names[n],*b=names[(n+1)%10],*c=names[(n+2)%10];
+  char one[128],two[128],body[512],question[256],expected[256];
+  for(size_t orientation=0;orientation<2;orientation++){
+   if(orientation)snprintf(one,sizeof one,oq[f].rev,b,a);
+   else snprintf(one,sizeof one,oq[f].fwd,a,b);
+   snprintf(body,sizeof body,"%s",one);
+   snprintf(question,sizeof question,oq[f].first,a);
+   verify(&k,body,NULL,question,b,false,false);
+   snprintf(question,sizeof question,oq[f].second,b);
+   verify(&k,body,NULL,question,a,false,false);
+   snprintf(question,sizeof question,oq[f].polar,a,b);
+   verify(&k,body,NULL,question,"一致",true,false);
+   snprintf(two,sizeof two,oq[f].fwd,a,c);
+   snprintf(body,sizeof body,"%s %s %s",one,two,one);
+   snprintf(question,sizeof question,oq[f].list,a);
+   snprintf(expected,sizeof expected,"%s, %s",b,c);
+   verify(&k,body,NULL,question,expected,false,false);
+   snprintf(body,sizeof body,"%s\n\n%s",one,two);
+   verify(&k,body,NULL,question,NULL,false,true);
+   /* Independent provider ownership: an unproved ordinary query must not
+      monopolize a competing reading route. */
+   snprintf(question,sizeof question,oq[f].polar,b,c);
+   Evidence e={0};bool polar=false,owned=false,conflict=false;
+   bool ok=reading_u_named_graph_status(&k,one,NULL,question,&e,&polar,&owned,&conflict);
+   total++;if(!ok||owned||e.n||conflict||polar){failures++;printf("FAIL unbound ordinary graph %s\n",question);}
+   evidence_free(&e);
+  }
+ }
+ verify(&k,"Amber occurred before Birch. Birch occurred before Cedar.",NULL,"Did Amber occur before Cedar?","一致",true,false);
+ verify(&k,"Amber occurred before Birch. Birch occurred before Cedar.",NULL,"Did Cedar happen after Amber?","一致",true,false);
+ verify(&k,"Amber occurred before Birch. Birch occurred before Amber.",NULL,"Did Amber occur before Birch?",NULL,false,true);
+ verify(&k,"Amber is inside Birch. Birch is inside Cedar.",NULL,"Is Amber inside Cedar?","一致",true,false);
+ verify(&k,"Amber caused Birch. Birch caused Cedar.",NULL,"List all stated direct causes of Cedar?","Birch",false,false);
+ verify(&k,"Amber caused Cedar. Birch caused Cedar.",NULL,"List all stated direct causes of Cedar?","Amber, Birch",false,false);
+ verify(&k,"Amber a causé Birch.",NULL,"Qu'est-ce qui a causé Birch?","Amber",false,false);
+ verify(&k,"Amber causó Birch.",NULL,"¿Qué causó Birch?","Amber",false,false);
+ verify(&k,"Amber verursachte Birch.",NULL,"Was verursachte Birch?","Amber",false,false);
  {UdDoc doc={0};bool ok=ud_build(&doc,&k,"Se vende la casa.",NULL);
   total++;if(!ok||doc.n!=1||!doc.v[0].safe){failures++;printf("FAIL nonconditional clitic assertion\n");}ud_free(&doc);}
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
