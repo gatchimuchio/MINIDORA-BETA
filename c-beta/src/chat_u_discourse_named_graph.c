@@ -6,7 +6,7 @@
 /* Language-specific surfaces map to typed, directed source relations.
  * A stated chain is not a new direct causal or temporal assertion. */
 typedef enum{NG_NONE,NG_CAUSE,NG_ORDER,NG_CONTAIN,NG_REQUIRE,NG_GREATER,NG_LONGER,NG_OLDER} NgKind;
-typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST} NgOp;
+typedef enum{NG_CHAIN,NG_REACH,NG_DIRECT,NG_INVERSE,NG_EDGE_TEST,NG_LIST,NG_INVERSE_LIST,NG_CHOICE_HIGH,NG_CHOICE_LOW} NgOp;
 typedef struct{const char*surface;NgKind kind;bool reverse;} NgSurface;
 typedef struct{NDSpan from,to;size_t unit,paragraph;NgKind kind;bool contested;} NgEdge;
 typedef struct{NgEdge edge[NG_CAP];size_t n;bool limited;} NgGraph;
@@ -189,6 +189,26 @@ static NgQuery query(const char*q){
   if(ud_lead(s,p->text,&rest)&&ud_span(rest)&&split_present(rest,p->split))
    return (NgQuery){.kind=p->kind,.op=p->op,.operands=rest,.split=p->split,.ordinary=true};
  }
+ /* Comparison is an operation on an explicitly named finite set, not
+  * the first recognized pair or the greatest numeric token in the text. */
+ if(ud_lead(s,"which of",&rest)){
+  static const struct{const char*tail;NgKind kind;NgOp op;} choices[]={
+   {"is greater",NG_GREATER,NG_CHOICE_HIGH},{"is greatest",NG_GREATER,NG_CHOICE_HIGH},
+   {"is the greatest",NG_GREATER,NG_CHOICE_HIGH},{"is less",NG_GREATER,NG_CHOICE_LOW},
+   {"is smallest",NG_GREATER,NG_CHOICE_LOW},{"is the smallest",NG_GREATER,NG_CHOICE_LOW},
+   {"is longer",NG_LONGER,NG_CHOICE_HIGH},{"is longest",NG_LONGER,NG_CHOICE_HIGH},
+   {"is the longest",NG_LONGER,NG_CHOICE_HIGH},{"is shorter",NG_LONGER,NG_CHOICE_LOW},
+   {"is shortest",NG_LONGER,NG_CHOICE_LOW},{"is the shortest",NG_LONGER,NG_CHOICE_LOW},
+   {"is older",NG_OLDER,NG_CHOICE_HIGH},{"is oldest",NG_OLDER,NG_CHOICE_HIGH},
+   {"is the oldest",NG_OLDER,NG_CHOICE_HIGH},{"is younger",NG_OLDER,NG_CHOICE_LOW},
+   {"is youngest",NG_OLDER,NG_CHOICE_LOW},{"is the youngest",NG_OLDER,NG_CHOICE_LOW}
+  };
+  for(size_t j=0;j<sizeof choices/sizeof *choices;j++){
+   NDSpan a={0};
+   if(ud_trail(rest,choices[j].tail,&a)&&ud_span(a))
+    return (NgQuery){.kind=choices[j].kind,.op=choices[j].op,.operands=a,.ordinary=true};
+  }
+ }
  if(ud_lead(s,"what does",&rest)){
   NDSpan a={0};
   if(ud_trail(rest,"depend on",&a)||ud_trail(rest,"require",&a))
@@ -359,11 +379,116 @@ static bool negative_projection(const UdDoc*d,const NgGraph*g,const NgGraph*neg,
  }
  return true;
 }
+
+/* Finite choice projection on a typed strict partial order. Each
+ * candidate must dominate all other named alternatives in ONE source
+ * paragraph. A comparison to an unlisted object cannot replace a missing
+ * comparison, but intermediate nodes may support a transitive proof. */
+#define NG_CHOICE_CAP 16u
+static bool choice_coordinates(const NgGraph*g,NDSpan span,NDSpan*v,size_t*n){
+ const char*a=span.a,*p=a;
+ *n=0;
+ while(p<span.z){
+  size_t width=0;
+  if(*p==',')width=1;
+  else if(span.z-p>=5&&nd_eq((NDSpan){p,p+5}," and "))width=5;
+  else if(span.z-p>=4&&nd_eq((NDSpan){p,p+4}," or "))width=4;
+  if(!width){p++;continue;}
+  NDSpan item=ud_strip((NDSpan){a,p});
+  if(!label(item)||!has(g,item)||*n==NG_CHOICE_CAP)return false;
+  for(size_t j=0;j<*n;j++)if(ud_exact(v[j],item))return false;
+  v[(*n)++]=item;
+  p+=width;
+  while(p<span.z&&isspace((unsigned char)*p))p++;
+  /* Oxford comma is part of the separator, never a new empty choice. */
+  if(width==1){
+   if(span.z-p>=4&&nd_eq((NDSpan){p,p+4},"and "))p+=4;
+   else if(span.z-p>=3&&nd_eq((NDSpan){p,p+3},"or "))p+=3;
+  }
+  a=p;
+ }
+ NDSpan item=ud_strip((NDSpan){a,span.z});
+ if(!label(item)||!has(g,item)||*n==NG_CHOICE_CAP)return false;
+ for(size_t j=0;j<*n;j++)if(ud_exact(v[j],item))return false;
+ v[(*n)++]=item;
+ return *n>=2;
+}
+static bool denies_pair(const NgGraph*neg,NDSpan a,NDSpan b,size_t paragraph){
+ for(size_t j=0;j<neg->n;j++){
+  const NgEdge*e=neg->edge+j;
+  if(e->paragraph==paragraph&&ud_exact(e->from,a)&&ud_exact(e->to,b))return true;
+ }
+ return false;
+}
+static NDSpan choice_source(const NgGraph*g,NDSpan a,size_t paragraph){
+ for(size_t j=0;j<g->n;j++){
+  const NgEdge*e=g->edge+j;
+  if(e->paragraph!=paragraph)continue;
+  if(ud_exact(e->from,a))return e->from;
+  if(ud_exact(e->to,a))return e->to;
+ }
+ return (NDSpan){0};
+}
+static bool choice_extreme(const UdDoc*d,const NgGraph*g,const NgGraph*neg,const NgQuery*q,UdResult*r){
+ NDSpan v[NG_CHOICE_CAP];size_t n=0;
+ if(!choice_coordinates(g,q->operands,v,&n))return true;
+ size_t budget=NG_BUDGET;bool incomplete=false;
+ NgQuery reach_query={.kind=q->kind,.op=NG_REACH};
+ for(size_t scope=0;scope<g->n&&!r->conflict;scope++){
+  size_t paragraph=g->edge[scope].paragraph;
+  bool seen_scope=false;
+  for(size_t j=0;j<scope;j++)if(g->edge[j].paragraph==paragraph){seen_scope=true;break;}
+  if(seen_scope)continue;
+  /* Do not combine partial proof from separate source worlds. */
+  bool all_present=true;
+  for(size_t j=0;j<n;j++)if(!ud_span(choice_source(g,v[j],paragraph))){all_present=false;break;}
+  if(!all_present)continue;
+  for(size_t candidate=0;candidate<n&&!r->conflict;candidate++){
+   ChatBuf proof={0};bool complete=true,ok=true;
+   for(size_t other=0;other<n&&complete;other++){
+    if(other==candidate)continue;
+    NDSpan a=q->op==NG_CHOICE_HIGH?v[candidate]:v[other];
+    NDSpan b=q->op==NG_CHOICE_HIGH?v[other]:v[candidate];
+    UdResult pos={0},rev={0};
+    NgPath p={.node={a},.n=0},back={.node={b},.n=0};
+    bool limited=false;
+    ok=walk(d,g,&reach_query,b,paragraph,&p,&budget,&limited,&pos);
+    if(ok&&pos.value&&!pos.conflict)
+     ok=walk(d,g,&reach_query,a,paragraph,&back,&budget,&limited,&rev);
+    if(pos.conflict||(pos.value&&(rev.value||rev.conflict||denies_pair(neg,a,b,paragraph)))){
+     clear_value(r);r->conflict=true;
+    }
+    if(limited){incomplete=true;complete=false;}
+    else if(!ok||r->conflict||!pos.value)complete=false;
+    else if(!pos.proof||proof.n+strlen(pos.proof)+1>UD_PROOF){incomplete=true;complete=false;}
+    else ok=ud_join(&proof,ud_str(pos.proof));
+    free(pos.value);free(pos.proof);free(rev.value);free(rev.proof);
+    if(!ok){free(proof.s);return false;}
+   }
+   if(complete&&!r->conflict){
+    NDSpan source=choice_source(g,v[candidate],paragraph);
+    char*value=nd_slice(source);
+    ok=value&&ud_offer(r,d,value,proof.s,"明示厳密順序の全候補比較",false);
+    free(value);
+   }
+   free(proof.s);if(!ok)return false;
+  }
+ }
+ if(incomplete&&!r->conflict)clear_value(r);
+ return true;
+}
 bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
  NgQuery q=query(question);*owned=q.kind!=NG_NONE&&!q.ordinary;
  if(q.kind==NG_NONE)return true;
  NgGraph g=observe(d,q.kind);NDSpan a={0},b={0};
  if(g.limited)return true;
+ if(q.op==NG_CHOICE_HIGH||q.op==NG_CHOICE_LOW){
+  NgGraph denied=observe_denied(d,q.kind);
+  if(denied.limited)return true;
+  bool ok=choice_extreme(d,&g,&denied,&q,r);
+  if(ok&&(r->value||r->conflict))*owned=true;
+  return ok;
+ }
  bool bound=operands(&g,&q,&a,&b);
  /* Only a fully bound ordinary polar question may use denial-only proof.
     Explicit path-existence requests retain their original semantics. */
@@ -389,11 +514,18 @@ bool ud_named_graph(const UdDoc*d,const char*question,UdResult*r,bool*owned){
   if(incomplete&&(q.op!=NG_REACH||has_contested(&g))&&!r->conflict)clear_value(r);
   /* Strict temporal order and proper containment cannot reach both directions.
    * An incomplete reverse search is not sufficient to certify the order. */
-  if(ok&&q.ordinary&&strict_kind(q.kind)&&q.op==NG_REACH&&r->value){
+  if(ok&&q.ordinary&&strict_kind(q.kind)&&q.op==NG_REACH&&!r->conflict){
    UdResult reverse={0};bool limited=false;
    ok=reach(d,&g,&q,b,a,&reverse,&limited);
-   if(reverse.value||reverse.conflict){clear_value(r);r->conflict=true;}
+   if(ok&&reverse.value)ok=negative_projection(d,&g,&neg,&q,b,a,&reverse);
+   if(reverse.conflict||(r->value&&reverse.value)){clear_value(r);r->conflict=true;}
    else if(limited)clear_value(r);
+   /* Strict order has an asymmetric proof. Only an established reverse
+    * comparison, not a missing forward edge, warrants a negative answer.
+    * Proper containment has distinct ordinary reading contracts; keep its
+    * earlier reverse-conflict behavior rather than infer a negative here. */
+   else if(ok&&!incomplete&&!r->value&&reverse.value&&q.kind!=NG_CONTAIN)
+    ok=ud_offer(r,d,"不一致",reverse.proof,"明示厳密順序の逆方向根拠",true);
    free(reverse.value);free(reverse.proof);
   }
  }

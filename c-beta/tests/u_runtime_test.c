@@ -7,6 +7,11 @@
  * test is an official benchmark. */
 typedef struct{const char*body,*question,*answer;bool contains;} Case;
 static const Case cases[]={
+ {"Quartz is greater than Slate. Slate is greater than Granite.","Which of Slate, Granite and Quartz is the greatest?","Quartz",false},
+ {"Quartz is older than Slate. Slate is older than Granite.","Which of Quartz, Slate and Granite is the youngest?","Granite",false},
+ {"Quartz is longer than Slate. Slate is longer than Granite.","Is Granite longer than Quartz?","No",false},
+ {"Quartz is longer than Slate. Slate is longer than Granite. Quartz is not longer than Granite.","Which of Quartz, Slate and Granite is the longest?",NULL,false},
+ {"Quartz is older than Slate. Slate is older than Granite. Granite is older than Quartz.","Which of Quartz, Slate and Granite is the oldest?",NULL,false},
  {"Quartz did not cause Slate.","Did Quartz cause Slate?","No",false},
  {"Quartz occurred before Slate. Slate occurred before Granite. Quartz did not occur before Granite.","Did Quartz occur before Granite?",NULL,false},
  {"Quartz is not inside Slate.","Is Quartz inside Slate?","No",false},

@@ -635,6 +635,41 @@ int main(void){
   snprintf(q,sizeof q,denial[f].request,a,b);verify(&k,body,NULL,q,"不一致",true,false);
   snprintf(q,sizeof q,denial[f].request,a,c);verify(&k,body,NULL,q,NULL,false,false);
  }
+ /* A finite set comparison needs a proof against every alternative.
+  * Explicit reverse order is a negative proof, not closed-world guessing. */
+ static const struct {const char*edge,*inverse,*high,*low,*deny;} extrema[]={
+  {"%s is greater than %s.","Is %s greater than %s?","is the greatest","is the smallest","%s is not greater than %s."},
+  {"%s is longer than %s.","Is %s longer than %s?","is the longest","is the shortest","%s is not longer than %s."},
+  {"%s is older than %s.","Is %s older than %s?","is the oldest","is the youngest","%s is not older than %s."}
+ };
+ for(size_t f=0;f<sizeof extrema/sizeof *extrema;f++)for(size_t j=0;j<sizeof names/sizeof *names;j++){
+  const char*a=names[j],*b=names[(j+1)%10],*c=names[(j+2)%10],*d=names[(j+3)%10];
+  char x[128],y[128],z[128],t[128],body[600],q[256];
+  snprintf(x,sizeof x,extrema[f].edge,a,b);
+  snprintf(y,sizeof y,extrema[f].edge,b,c);
+  snprintf(z,sizeof z,extrema[f].edge,c,d);
+  snprintf(body,sizeof body,"%s %s %s",x,y,z);
+  snprintf(q,sizeof q,"Which of %s, %s, and %s %s?",c,a,b,extrema[f].high);
+  verify(&k,body,NULL,q,a,false,false);
+  snprintf(q,sizeof q,"Which of %s, %s and %s %s?",a,c,b,extrema[f].low);
+  verify(&k,body,NULL,q,c,false,false);
+  snprintf(q,sizeof q,"Which of %s or %s %s?",d,a,extrema[f].high);
+  verify(&k,body,NULL,q,a,false,false);
+  snprintf(q,sizeof q,extrema[f].inverse,c,a);
+  verify(&k,body,NULL,q,"不一致",true,false);
+  snprintf(body,sizeof body,"%s\n\n%s %s",x,y,z);
+  snprintf(q,sizeof q,"Which of %s, %s and %s %s?",a,b,c,extrema[f].high);
+  verify(&k,body,NULL,q,NULL,false,false);
+  snprintf(t,sizeof t,extrema[f].deny,a,c);
+  snprintf(body,sizeof body,"%s %s %s",x,y,t);
+  verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(t,sizeof t,extrema[f].edge,c,a);
+  snprintf(body,sizeof body,"%s %s %s",x,y,t);
+  verify(&k,body,NULL,q,NULL,false,true);
+  snprintf(body,sizeof body,"%s %s",x,y);
+  snprintf(q,sizeof q,"Which of %s, %s and %s %s?",a,b,d,extrema[f].high);
+  verify(&k,body,NULL,q,NULL,false,false);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }
