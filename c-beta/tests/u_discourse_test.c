@@ -406,6 +406,65 @@ int main(void){
   }
   ud_free(&doc);
  }
+ /* Conditional markers and repeated assertions: case, language, source
+  * direction and paragraph scope are independent of the underlying rule. */
+ const char *localized_forms[]={
+  "À condition que %s, %s. %s.",
+  "À CONDITION QUE %s, %s. %s.",
+  "A condición de que %s, %s. %s.",
+  "Wenn %s, %s. %s.",
+  "Se %s, %s. %s.",
+  "Если %s, %s. %s.",
+  "%s, si %s. %s.",
+  "%s à condition que %s. %s."
+ };
+ for(size_t a=0;a<sizeof cond_inputs/sizeof *cond_inputs;a++)for(size_t z=0;z<sizeof cond_outputs/sizeof *cond_outputs;z++){
+  for(size_t j=0;j<sizeof localized_forms/sizeof *localized_forms;j++){
+   char b[1024],q[256];bool post=j>=6;
+   snprintf(b,sizeof b,localized_forms[j],post?cond_outputs[z]:cond_inputs[a],post?cond_inputs[a]:cond_outputs[z],cond_inputs[a]);
+   snprintf(q,sizeof q,"What follows from %s?",cond_inputs[a]);
+   verify(&k,b,NULL,q,cond_outputs[z],false,false);
+   snprintf(q,sizeof q,"What condition is sufficient for %s?",cond_outputs[z]);
+   verify(&k,b,NULL,q,cond_inputs[a],false,false);
+  }
+  char b[1024],q[256];snprintf(q,sizeof q,"What follows from %s?",cond_inputs[a]);
+  snprintf(b,sizeof b,"If %s, %s. %s. %s.",cond_inputs[a],cond_outputs[z],cond_inputs[a],cond_inputs[a]);
+  verify(&k,b,NULL,q,cond_outputs[z],false,false);
+  snprintf(b,sizeof b,"If %s, %s. %s.\n\n%s.",cond_inputs[a],cond_outputs[z],cond_inputs[a],cond_inputs[a]);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(q,sizeof q,"What condition is sufficient for %s?",cond_outputs[z]);
+  snprintf(b,sizeof b,"If %s and the battery is charged, %s. The room is empty.",cond_inputs[a],cond_outputs[z]);
+  char expected[256];snprintf(expected,sizeof expected,"%s and the battery is charged",cond_inputs[a]);
+  verify(&k,b,NULL,q,expected,false,false);
+  snprintf(b,sizeof b,"If %s or the battery is charged, %s. The room is empty.",cond_inputs[a],cond_outputs[z]);
+  snprintf(expected,sizeof expected,"%s or the battery is charged",cond_inputs[a]);
+  verify(&k,b,NULL,q,expected,false,false);
+  snprintf(b,sizeof b,"If %s, %s. If the battery is charged, %s.",cond_inputs[a],cond_outputs[z],cond_outputs[z]);
+  verify(&k,b,NULL,q,NULL,false,false);
+  snprintf(q,sizeof q,"Which conditions are sufficient for %s?",cond_outputs[z]);
+  snprintf(expected,sizeof expected,"%s\nthe battery is charged",cond_inputs[a]);
+  verify(&k,b,NULL,q,expected,false,false);
+  snprintf(b,sizeof b,"If %s, %s. If %s, %s.",cond_inputs[a],cond_outputs[z],cond_inputs[a],cond_outputs[z]);
+  verify(&k,b,NULL,q,cond_inputs[a],false,false);
+ }
+ verify(&k,"À condition que le moteur fonctionne, le ventilateur tourne. Le moteur fonctionne.",NULL,
+  "Que peut-on conclure de le moteur fonctionne?","le ventilateur tourne",false,false);
+ verify(&k,"Si el motor funciona, el ventilador gira. El motor funciona.",NULL,
+  "¿Qué se deduce de el motor funciona?","el ventilador gira",false,false);
+ verify(&k,"If the gate is shut, the panel is ready. The panel is ready.",NULL,
+  "What condition is sufficient for the gate is shut?",NULL,false,false);
+ verify(&k,"If the gate is shut, the panel is ready. The gate is open.",NULL,
+  "What condition is sufficient for the panel is ready?","the gate is shut",false,false);
+ const char*unsupported_rules[]={
+  "À condition que la porte soit fermée, la lampe brille, le voyant clignote.",
+  "Wenn die Tür geschlossen ist, die Lampe leuchtet, der Motor läuft.",
+  "Se il motore funziona, la ventola gira, la luce brilla."
+ };
+ for(size_t j=0;j<sizeof unsupported_rules/sizeof *unsupported_rules;j++){
+  UdDoc doc={0};bool ok=ud_build(&doc,&k,unsupported_rules[j],NULL);
+  total++;if(!ok||doc.n!=1||doc.v[0].safe){failures++;printf("FAIL unsupported rule assertion scope %zu\n",j);}
+  ud_free(&doc);
+ }
  kb_close(&k);printf("%zu/%zu universal cross-sentence discourse checks passed\n",total-failures,total);
  return failures?1:0;
 }

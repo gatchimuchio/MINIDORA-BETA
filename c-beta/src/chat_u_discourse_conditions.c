@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_u_discourse_private.h"
+#include "chat_unicode.h"
 #define UDC_CAP 128u
 #define UDC_PARTS 4u
 typedef struct {NDSpan premise,conclusion,part[UDC_PARTS];size_t unit,parts;bool any;} UdRule;
@@ -53,10 +54,59 @@ static bool split_alternatives(UdRule*r){
  }
  r->parts=n;r->any=true;return true;
 }
+/* Match a surface marker without losing source byte coordinates.
+ * The common Unicode case mapping already belongs to the C runtime.
+ * Only marker comparison uses folding; evidence is never rewritten. */
+static bool condition_lead(NDSpan s,const char*marker,NDSpan*rest){
+ if(!ud_span(s))return false;
+ if(ud_lead(s,marker,rest))return true;
+ s=nd_trim(s);
+ size_t n=strlen(marker);
+ bool nonascii=false;
+ for(size_t j=0;j<n;j++)if((unsigned char)marker[j]>=128){nonascii=true;break;}
+ if(!nonascii)return false;
+ const char *m=marker,*end=marker+n,*p=s.a;
+ while(m<end&&p<s.z){chat_uc_next(&m,end);chat_uc_next(&p,s.z);}
+ if(m!=end)return false;
+ if(p<s.z&&nd_char((unsigned char)*p))return false;
+ char *a=chat_uc_map(s.a,(size_t)(p-s.a),UC_TO_FOLD);
+ char *b=chat_uc_map(marker,n,UC_TO_FOLD);
+ bool equal=a&&b&&!strcmp(a,b);free(a);free(b);
+ if(equal)*rest=ud_strip((NDSpan){p,s.z});
+ return equal;
+}
+static const char*const condition_starters[]={
+ "if","provided that","providing that","on the condition that","si",
+ "à condition que","a condición de que","wenn","falls","se",
+ "a condizione che","desde que","при условии что","если",NULL
+};
+static const char*const condition_suffixes[]={
+ ", if ",", provided that ",", providing that "," provided that "," providing that ",
+ ", si ",", wenn ",", falls ",", se "," à condition que "," a condición de que ",
+ " a condizione che "," desde que ",", если "," при условии что ",NULL
+};
+static bool condition_prefix(NDSpan s,NDSpan*tail){
+ for(size_t j=0;condition_starters[j];j++)
+  if(condition_lead(s,condition_starters[j],tail)&&ud_span(*tail))return true;
+ return false;
+}
+/* Report scope independently from proof suitability. An unsupported
+ * conditional expression is still not an unconditional assertion. */
+static bool condition_suffix(NDSpan s,const char**at,size_t*length,bool*multiple){
+ *at=NULL;*length=0;*multiple=false;
+ if(!ud_span(s))return false;
+ for(const char*p=s.a;p<s.z;p++){
+  for(size_t j=0;condition_suffixes[j];j++){
+   size_t n=strlen(condition_suffixes[j]);
+   if(p==s.a||s.z-p<=(ptrdiff_t)n||!nd_eq((NDSpan){p,p+n},condition_suffixes[j]))continue;
+   if(*at){*multiple=true;return true;}
+   *at=p;*length=n;p+=n-1;break;
+  }
+ }
+ return *at!=NULL;
+}
 static bool condition(NDSpan s,UdRule*rule){
- static const char*const starters[]={"if","provided that","providing that","on the condition that","si","à condition que","wenn","falls",NULL};
- NDSpan tail={0};bool recognized=false;
- for(size_t j=0;starters[j];j++)if(ud_lead(s,starters[j],&tail)&&ud_span(tail)){recognized=true;break;}
+ NDSpan tail={0};bool recognized=condition_prefix(s,&tail);
  /* Keep surface order separate from implication direction. Prefix rules
   * admit comma or explicit "then"; postfix rules require a comma or
   * the unambiguous "provided that" connective. Plain embedded "if"
@@ -83,17 +133,8 @@ static bool condition(NDSpan s,UdRule*rule){
    conclusion=ud_strip((NDSpan){boundary+6,tail.z});
   }
  }else{
-  static const char*const suffix[]={", if ",", provided that ",", providing that "," provided that "," providing that ",NULL};
-  const char*boundary=NULL;size_t length=0;
-  for(size_t j=0;suffix[j]&&!boundary;j++){
-   size_t n=strlen(suffix[j]);
-   for(const char*p=s.a;s.z-p>(ptrdiff_t)n;p++){
-    if(!nd_eq((NDSpan){p,p+n},suffix[j]))continue;
-    if(boundary)return false;
-    boundary=p;length=n;
-   }
-  }
-  if(!boundary)return false;
+  const char*boundary=NULL;size_t length=0;bool multiple=false;
+  if(!condition_suffix(s,&boundary,&length,&multiple)||multiple)return false;
   conclusion=ud_strip((NDSpan){s.a,boundary});
   premise=ud_strip((NDSpan){boundary+length,s.z});
   /* Do not guess at an additional comma-delimited argument. */
@@ -113,7 +154,8 @@ static bool condition(NDSpan s,UdRule*rule){
  * of its conclusion. Export the same parser to the document builder
  * instead of maintaining a second list of language-specific markers. */
 bool ud_conditional_statement(NDSpan s){
- UdRule rule={0};return condition(s,&rule);
+ NDSpan tail={0};const char*at=NULL;size_t length=0;bool multiple=false;
+ return condition_prefix(s,&tail)||condition_suffix(s,&at,&length,&multiple);
 }
 /* Explicit copular and do-support negation. All other tokens and the
  * lexical verb are preserved; no closed-world denial. */
@@ -263,9 +305,10 @@ static bool condition_question(const char*q,NDSpan*anchor,bool*terminal){
  NDSpan s=ud_str(q);*anchor=(NDSpan){0};*terminal=false;
  static const char*const chain[]={"what ultimately follows from","what can finally be concluded from","what is the final conclusion from",NULL};
  static const char*const direct[]={"what follows from","what can be concluded from","what does this imply","what does that imply",
- "what follows if","what can be concluded if","qué se deduce de","que peut-on conclure de",NULL};
- for(size_t j=0;chain[j];j++)if(ud_lead(s,chain[j],anchor)){*terminal=true;return true;}
- for(size_t j=0;direct[j];j++)if(ud_lead(s,direct[j],anchor))return true;
+ "what follows if","what can be concluded if","qué se deduce de","¿qué se deduce de",
+ "que peut-on conclure de","was folgt aus","o que decorre de","cosa segue da","что следует из",NULL};
+ for(size_t j=0;chain[j];j++)if(condition_lead(s,chain[j],anchor)){*terminal=true;return true;}
+ for(size_t j=0;direct[j];j++)if(condition_lead(s,direct[j],anchor))return true;
  return false;
 }
 static UdTruthQuery truth_query(const char*q){
@@ -278,9 +321,62 @@ static UdTruthQuery truth_query(const char*q){
  r.polar=nd_polar(q)&&!nd_reference(q);
  r.proposition=ud_strip(s);return r;
 }
+/* A request for the stated sufficient condition is a projection of
+ * the rule relation, not converse inference and not a claim of necessity. */
+static bool condition_projection_question(const char*q,NDSpan*target,bool*plural){
+ NDSpan s=ud_str(q);*target=(NDSpan){0};*plural=false;
+ static const char*const one[]={
+  "what condition is sufficient for","which condition is sufficient for",
+  "what is a sufficient condition for","under what stated condition would",
+  "quelle condition suffit pour","welche bedingung genügt für",
+  "qué condición es suficiente para","¿qué condición es suficiente para",NULL
+ };
+ static const char*const many[]={
+  "what conditions are sufficient for","which conditions are sufficient for",
+  "list the stated sufficient conditions for","quelles conditions suffisent pour",
+  "welche bedingungen genügen für","qué condiciones son suficientes para",
+  "¿qué condiciones son suficientes para",NULL
+ };
+ for(size_t j=0;one[j];j++)if(condition_lead(s,one[j],target)&&ud_span(*target))return true;
+ for(size_t j=0;many[j];j++)if(condition_lead(s,many[j],target)&&ud_span(*target)){*plural=true;return true;}
+ return false;
+}
 bool ud_condition_request(const char*q){
  NDSpan anchor={0};bool terminal=false;
- return condition_question(q,&anchor,&terminal)||truth_query(q).polar;
+ return condition_projection_question(q,&anchor,&terminal)||
+        condition_question(q,&anchor,&terminal)||truth_query(q).polar;
+}
+/* Each returned operand is the full original antecedent, including
+ * conjunction or disjunction. Separate rules remain separate. Repeated
+ * identical rules do not create fictitious extra alternatives. */
+static bool condition_projection(const UdDoc*d,NDSpan target,bool plural,UdResult*r){
+ NDSpan seen[UDC_CAP];size_t n=0;ChatBuf value={0},proof={0};bool ok=true,complete=true;
+ for(size_t j=0;j<d->n&&ok;j++){
+  UdRule x={0};
+  if(!condition(d->v[j].raw,&x)||!ud_exact(x.conclusion,target))continue;
+  bool duplicate=false;
+  for(size_t a=0;a<n;a++)if(ud_exact(seen[a],x.premise)){duplicate=true;break;}
+  if(duplicate)continue;
+  if(n==UDC_CAP){complete=false;break;}
+  if(!plural&&n){complete=false;break;}
+  seen[n++]=x.premise;
+  ok=(!value.n||cb_add(&value,"\n"))&&cb_addn(&value,x.premise.a,(size_t)(x.premise.z-x.premise.a))&&
+     ud_join(&proof,d->v[j].raw);
+ }
+ if(ok&&complete&&n)ok=ud_offer(r,d,value.s,proof.s,"明示十分条件の原文射影",false);
+ free(value.s);free(proof.s);return ok;
+}
+/* Repeated assertions can support the same rule in the same scope.
+ * Distinct paragraph scopes still cannot be silently collapsed. */
+static size_t condition_anchor(const UdDoc*d,NDSpan anchor){
+ size_t hit=UD_NO;
+ for(size_t j=0;j<d->n;j++){
+  const UdUnit*u=d->v+j;
+  if(!u->safe||(!ud_exact(u->raw,anchor)&&!ud_exact(u->content,anchor)))continue;
+  if(hit!=UD_NO&&d->v[hit].paragraph!=u->paragraph)return UD_NO;
+  if(hit==UD_NO)hit=j;
+ }
+ return hit;
 }
 static bool equal_words(const NDWord*a,size_t n,const NDWord*b,size_t m){
  return n==m&&(!n||nd_words_equal(a,n,b,m));
@@ -377,12 +473,15 @@ static bool truth_owned(const UdDoc*d,const UdTruthQuery*q,UdResult*r,bool*scope
 bool ud_conditions_owned(const UdDoc*d,const char*q,UdResult*r,bool *scope){
  *scope=false;
  NDSpan anchor={0};bool terminal=false;
+ if(condition_projection_question(q,&anchor,&terminal)){
+  *scope=true;return condition_projection(d,anchor,terminal,r);
+ }
  if(!condition_question(q,&anchor,&terminal)){
   UdTruthQuery truth=truth_query(q);return truth_owned(d,&truth,r,scope);
  }
  size_t at=UD_NO;
  if(!ud_span(anchor)||ud_exact(anchor,ud_str("this"))||ud_exact(anchor,ud_str("that")))at=ud_history_anchor(d);
- else at=ud_unique(d,anchor);
+ else at=condition_anchor(d,anchor);
  NDSpan requested=at!=UD_NO?d->v[at].content:anchor;
  UdRules rules={0};
  for(size_t j=0;j<d->n;j++){
