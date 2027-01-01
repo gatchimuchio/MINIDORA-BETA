@@ -191,5 +191,42 @@ int main(void){
  C("Nora bought a compass.","Did she buy a compass?",NULL);
  C("Nora gave a compass to him.","Did Nora give a compass to him?",NULL);
  P("Nora bought a compass.","Did Nora buy a compass?","一致");
+ /* Independent generated transformations: each distinct finite event
+  * remains queryable, with its actor and object, across three or four
+  * coordinated clauses. No official data used. */
+ for(size_t j=0;j<20;j++){
+  const struct Pair*p=pairs+j;
+  char body[700],q[256];
+  snprintf(body,sizeof body,"Mira repaired the clock and Nora %s %s and Lina wrote a report.",p->past,p->obj);
+  snprintf(q,sizeof q,"What did Nora %s?",p->question);C(body,q,p->obj);
+  snprintf(q,sizeof q,"Who %s %s?",p->past,p->obj);C(body,q,"Nora");
+  C(body,"What did Lina write?","a report");
+  P(body,"Did Mira repair the clock?","一致");
+  snprintf(body,sizeof body,"Nora inspected a valve and %s %s and wrote a report.",p->past,p->obj);
+  snprintf(q,sizeof q,"What did Nora %s?",p->question);
+  if(strcmp(p->question,"write")){C(body,q,p->obj);C(body,"What did Nora write?","a report");}
+ }
+ C("Mira inspected the valve and Nora repaired the clock and Lina closed the door and Olin wrote a report.","What did Olin write?","a report");
+ C("Mira inspected the valve and repaired the clock and closed the door.","What did Mira close?","the door");
+ C("Mira did not inspect the valve and Nora repaired the clock and Lina wrote a report.","What did Mira inspect?",NULL);
+ P("Mira did not inspect the valve and Nora repaired the clock and Lina wrote a report.","Did Mira inspect the valve?","反証");
+ C("Mira inspected the valve and Nora repaired the clock or Lina wrote a report.","What did Lina write?",NULL);
+ static const struct{const char*words,*value;} nums[]={
+  {"zero","0"},{"nine","9"},{"nineteen","19"},{"twenty-one","21"},{"thirty five","35"},
+  {"ninety-nine","99"},{"one hundred","100"},{"two hundred and six","206"},
+  {"three hundred forty two","342"},{"one thousand","1000"},{"one thousand and seven","1007"},
+  {"twelve thousand five hundred","12500"},{"one million two thousand three","1002003"},
+  {"one two",NULL},{"twenty hundred",NULL},{"one thousand two million",NULL},
+  {"one hundred and",NULL},{"about five",NULL},{"three or four",NULL}
+ };
+ for(size_t j=0;j<sizeof nums/sizeof *nums;j++){
+  char b[300];
+  snprintf(b,sizeof b,"Mira purchased %s notebooks.",nums[j].words);
+  C(b,"How many notebooks did Mira buy?",nums[j].value);
+  snprintf(b,sizeof b,"Mira purchased %s red notebooks.",nums[j].words);
+  C(b,"How many red notebooks did Mira buy?",nums[j].value);
+  C(b,"How many blue notebooks did Mira buy?",NULL);
+  C(b,"How many red notebooks did Nora buy?",NULL);
+ }
  printf("u_event %u/%u 独立根拠射影・正否・不成立 (predicate adapters %zu)\n",passed,total,ue_lexicon_count);return passed==total?0:1;
 }

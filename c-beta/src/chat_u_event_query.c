@@ -16,7 +16,18 @@ bool ue_query(const UETokens*t,UEQuery*out){if(t->bad||t->quotation||t->n<2||ue_
  if(p>=t->n)return false;
  if(wh(t->w[p].k)&&!aux(t->w[p].k)){q.requires_person=person(t->w[p].k);q.ask=role_of(t->w[p].k);q.spatial=q.ask==UE_PLACE;bool typed=ue_at(t,p,"which|what");front=true;p++;
  if(ue_at(t,p,"long")){q.ask=UE_TIME;p++;}
- else if(ue_at(t,p,"many|much")){q.count=true;q.ask=UE_AMOUNT;p++;if(p<t->n&&!aux(t->w[p].k)){q.qualifier=t->w[p].k;p++;}}
+ else if(ue_at(t,p,"many|much")){
+ q.count=true;q.ask=UE_AMOUNT;p++;
+ if(p<t->n&&!aux(t->w[p].k)){
+  size_t start=p,z=p;
+  /* A multiword counted class is a bounded argument, not an arbitrary
+   * keyword. Only a complete explicit auxiliary boundary licenses it. */
+  while(z<t->n&&!aux(t->w[z].k)&&z-start<8)z++;
+  if(z<t->n&&aux(t->w[z].k)&&ue_np(t,(UESpan){start,z})){
+   q.type=(UESpan){start,z};q.qualifier=t->w[z-1].k;p=z;
+  }else{q.qualifier=t->w[p].k;p++;}
+ }
+}
  else if(typed&&p<t->n&&!aux(t->w[p].k)){bool which=ue_at(t,p-1,"which");UEVerb first={0};bool finite=ue_verb(t,p,&first);if(which||!finite){size_t z=p+1;for(;z<t->n;z++){UEVerb v={0};if(aux(t->w[z].k)||ue_verb(t,z,&v))break;}if(z==t->n||!ue_np(t,(UESpan){p,z}))return false;q.type=(UESpan){p,z};q.qualifier=t->w[z-1].k;q.typed_role=kind(q.qualifier);if(q.typed_role==UE_PLACE)q.spatial=true;if(q.typed_role==UE_SUBJECT)q.requires_person=true;p=z;}}
  if(forced>=0)q.ask=(q.typed_role==UE_TIME&&forced==UE_PLACE)?UE_TIME:forced;
  }else q.polar=true;

@@ -33,9 +33,72 @@ bool ue_observe_clause(const UETokens*t,UESpan s,UEFrame*out){if(!ue_span(s)||s.
  if(ue_span(f.slot[UE_SUBJECT])&&ue_span(f.slot[UE_OBJECT])&&ue_term(t,f.slot[UE_SUBJECT],t,f.slot[UE_OBJECT]))continue;
  *out=f;return true;}
  return false;}
+/* 連鎖的な連言: complete, independently asserted event coordinates.
+ * A shared actor is carried only from an affirmative, active finite
+ * clause. It is not a license to propagate negation, modality, an object,
+ * or an adjunct. The inherited actor remains at its original byte span.
+ * Search is bounded and only an entirely parsed chain may be published. */
+#define UE_COORD_BUDGET 4096u
+static bool coord_piece(const UETokens*t,size_t a,size_t z,const UEFrame*prior,UEFrame*out){
+ if(z<=a)return false;
+ UEFrame f={0};
+ if(ue_observe_clause(t,(UESpan){a,z},&f)){
+  UESpan subject=f.slot[f.passive?UE_OBJECT:UE_SUBJECT];
+  for(size_t j=subject.a;j<subject.z;j++){
+   if(ue_at(t,j,"and|but"))return false;
+  }
+  *out=f;return true;
+ }
+ if(!prior||prior->negative||prior->passive||!ue_span(prior->slot[UE_SUBJECT]))return false;
+ f=(UEFrame){.proof={prior->proof.a,z}};
+ size_t end=0;
+ if(!aux_verb(t,a,z,&f,&end)||f.passive||f.negative)return false;
+ if(f.tense!=prior->tense&&f.tense!=UE_ANY&&prior->tense!=UE_ANY)return false;
+ f.slot[UE_SUBJECT]=prior->slot[UE_SUBJECT];
+ if(f.particle){
+  if(!ue_arguments(t,&f,end,f.particle,false,NULL)||!ue_arguments(t,&f,f.particle+1,z,false,NULL))return false;
+ }else if(!ue_arguments(t,&f,end,z,false,NULL))return false;
+ if(f.limited)return false;
+ *out=f;return true;
+}
+static bool coord_chain(const UETokens*t,size_t a,UEFrame*frames,size_t depth,size_t cap,
+                        size_t*budget,size_t*count){
+ if(depth==cap||!*budget||a>=t->n)return false;
+ (*budget)--;
+ /* Try the first possible boundary first. Later boundaries remain
+  * available, so an NP-internal conjunction need not split a clause. */
+ for(size_t z=a+1;z<=t->n&&*budget;z++){
+  if(z<t->n&&!ue_at(t,z,"and|but"))continue;
+  if(z<t->n&&z+1==t->n)continue;
+  if(z==t->n&&depth<2)continue;
+  UEFrame f={0};
+  (*budget)--;
+  if(!coord_piece(t,a,z,depth?frames+depth-1:NULL,&f))continue;
+  frames[depth]=f;
+  if(z==t->n){*count=depth+1;return true;}
+  if(coord_chain(t,z+1,frames,depth+1,cap,budget,count))return true;
+ }
+ return false;
+}
+static size_t coord_observe(const UETokens*t,UEFrame*out,size_t cap){
+ size_t joints=0;
+ for(size_t i=0;i<t->n;i++){
+  if(ue_at(t,i,"and|but"))joints++;
+  /* These markers introduce alternative, embedded or conditional scope.
+   * Leave their analysis to the already existing dedicated providers. */
+  if(ue_at(t,i,"or|nor|either|neither|because|due|although|while|who|which|that"))return 0;
+ }
+ if(joints<2||cap<3)return 0;
+ size_t budget=UE_COORD_BUDGET,n=0;
+ UEFrame frames[UE_MAX_FRAMES];
+ if(cap>UE_MAX_FRAMES)cap=UE_MAX_FRAMES;
+ if(!coord_chain(t,0,frames,0,cap,&budget,&n))return 0;
+ memcpy(out,frames,n*sizeof *out);return n;
+}
 size_t ue_observe(const UETokens*t,UEFrame*out,size_t cap){if(t->bad||t->quotation||t->question||t->n<2||!cap)return 0;size_t n=0;UESpan all={0,t->n};
  if(ue_unasserted(t,all))return 0;
  n=ue_observe_relative(t,out,cap);if(n)return n;
+ n=coord_observe(t,out,cap);if(n)return n;
  /* Explicit independently asserted coordination. Do not split noun lists,
   * disjunction, conditional clauses, or quote subclauses. */size_t start=0;
  for(size_t j=1;j<t->n&&n<cap;j++){if(!ue_at(t,j,"and|but"))continue;size_t b=j+1;if(b>=t->n)continue;UEFrame left={0},right={0};if(!ue_observe_clause(t,(UESpan){start,j},&left))continue;

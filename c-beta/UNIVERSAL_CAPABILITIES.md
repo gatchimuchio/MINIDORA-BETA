@@ -138,3 +138,8 @@ Strict line-layout candidate search now intersects whole-output Unicode characte
 ## 2027-01-02 — independent pipeline contract and paired operation integration (verification candidate)
 
 直近mainと先行検証済み候補の非重複blobを照合して統合し、単一変換と複合操作列の独立出力条件照合を共有する。数値・集合・JSON・文字列の原文所有と中間型を保持し、制約不適合時は候補を採用しない。独立変形・反例141件、通常入口1件を追加。別の検証ブランチで既存CIを実行する。現統合版の実行結果・公式得点は未確認。main、判断コア、凍結系統、公式評価条件は変更しない。
+
+
+## 2027-01-02 — coordinated event chains and exact counted classes (candidate)
+
+三つ以上の明示連言を完全な事象列に分解し、主体・作用・対象・極性・時制・原文範囲を別々に保持する。共有主体は肯定・能動の有限節からのみ継承し、目的語や時空間・否定を継承しない。最大24事象・4096探索の範囲で完全な解析のみ採用。別施工群として英語数詞の正準整数への変換と複数語の個数対象束縛を拡張し、桁順序・近似・選言・対象不一致を区別する。通常入口と独立変形・反例試験を追加。公式評価・判断コア・凍結系統は保持。実行・公式得点は未確認。

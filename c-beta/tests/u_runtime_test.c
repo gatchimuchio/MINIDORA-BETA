@@ -181,7 +181,11 @@ static const Case cases[]={
  {NULL,"Calculate the elementwise product then sum the numbers: 2, 3 | 4, 5","23",false},
  {NULL,"Calculate the euclidean distance: 0, 0 | 3, 4","5",false},
  {NULL,"Calculate the elementwise quotient: 1, 2 | 3, 0",NULL,false},
- {NULL,"Calculate the sample covariance: 1, 3 | 2, 6","4",false}
+ {NULL,"Calculate the sample covariance: 1, 3 | 2, 6","4",false},
+ {"Mira repaired the clock and Nora bought the notebook and Lina wrote a report.","What did Lina write?","a report",true},
+ {"Mira inspected the valve and repaired the clock and closed the door.","What did Mira close?","the door",true},
+ {"Mira purchased twenty-one notebooks.","How many notebooks did Mira buy?","21",true},
+ {"Mira purchased two hundred and six red notebooks.","How many red notebooks did Mira buy?","206",true}
 
 };
 int main(int argc,char **argv){
