@@ -20,7 +20,14 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "promote_timeout_recovery_ff",
+      "target_ref": "main",
+      "expected_head": "507221d1fd3e755357841ccd87d0f11a52a32662",
+      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
+      "measurement_run_id": 53266578194,
+      "expected_workflow_id": 465135866
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -41,7 +48,7 @@
     }
   },
   "last_transition": {
-    "kind": "acquire_lease_timeout_recovery_ci_pass",
+    "kind": "record_timeout_recovery_main_ff_intent",
     "utc": "2027-01-02T09:00:06Z"
   }
 }
