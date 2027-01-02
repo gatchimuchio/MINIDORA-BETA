@@ -3,32 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 10,
-  "lease": {
-    "owner": "30/2027-01-02T08:30:10Z",
-    "token": "30-20270102T083010Z-g10-5ca2968c",
-    "expires_at_utc": "2027-01-02T08:50:10Z"
-  },
+  "lease": null,
   "cycle": {
-    "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
-    "measurement_run_id": 53260555456,
-    "stage": "measurement_running",
+    "baseline_main": "507221d1fd3e755357841ccd87d0f11a52a32662",
+    "measurement_run_id": 53266578194,
+    "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-assertion-coordinates-53260555456",
-    "candidate_sha": "507221d1fd3e755357841ccd87d0f11a52a32662",
+    "candidate_sha": "7104408e87e011915be45e151319fe22346fc245",
     "candidate_ci_run_ids": [
-      53264498472,
-      53264498430
+      53272776310,
+      53272776321
     ],
-    "promoted_main": "507221d1fd3e755357841ccd87d0f11a52a32662",
-    "next_measurement_run_id": 53266578194,
-    "pending_action": {
-      "kind": "recover_oracle_timeout_candidate_ff",
-      "target_ref": "cbeta-assertion-coordinates-53260555456",
-      "expected_head": "507221d1fd3e755357841ccd87d0f11a52a32662",
-      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
-      "measurement_run_id": 53266578194,
-      "failed_job_id": 164957319289,
-      "reason": "35-minute job limit exceeded during fixed baseline comparison; timeout-only recovery, product and oracle unchanged"
-    },
+    "promoted_main": null,
+    "next_measurement_run_id": null,
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -36,10 +24,20 @@
       "collie_pass": 2080,
       "collie_total": 2080,
       "collie_percent": 100
+    },
+    "recovery": {
+      "kind": "oracle_timeout_only",
+      "failed_main": "507221d1fd3e755357841ccd87d0f11a52a32662",
+      "failed_measurement_run_id": 53266578194,
+      "failed_job_id": 164957319289,
+      "required_ci_jobs": 6,
+      "reason": "35 minute timeout in fixed baseline comparison; no new capability increment; after all six CI jobs succeed FF from failed_main to candidate_sha and record auto-started fixed oracle run",
+      "old_timeout_minutes": 35,
+      "new_timeout_minutes": 120
     }
   },
   "last_transition": {
-    "kind": "record_timeout_recovery_candidate_intent",
+    "kind": "oracle_timeout_recovery_candidate_pushed_ci_wait_lease_released",
     "utc": "2027-01-02T08:30:10Z"
   }
 }
