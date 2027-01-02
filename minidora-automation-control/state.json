@@ -3,27 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 12,
-  "lease": {
-    "owner": "30/2027-01-02T09:30:06Z",
-    "token": "30-20270102T093006Z-g12-7e3e8cdd",
-    "expires_at_utc": "2027-01-02T10:03:55.960Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
     "measurement_run_id": 53275647579,
-    "stage": "candidate_prepared",
+    "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-clausegraph-53275647579",
     "candidate_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-    "candidate_ci_run_ids": [],
+    "candidate_ci_run_ids": [
+      53280151334,
+      53280151234
+    ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "candidate_ff",
-      "target_ref": "cbeta-clausegraph-53275647579",
-      "expected_head": "7104408e87e011915be45e151319fe22346fc245",
-      "planned_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-      "measurement_run_id": 53275647579
-    },
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -34,7 +27,15 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_base_confirmed_record_ff_intent",
-    "utc": "2027-01-02T09:44:22.063Z"
+    "kind": "clausegraph_candidate_published_ci_confirmed_lease_released",
+    "utc": "2027-01-02T09:45:14.111Z",
+    "implementation": {
+      "changed_files": 6,
+      "additions": 524,
+      "deletions": 2,
+      "synthetic_provider_cases": 158,
+      "ordinary_entry_cases": 9
+    },
+    "baseline_measurement_confirmed": 53275647579
   }
 }
