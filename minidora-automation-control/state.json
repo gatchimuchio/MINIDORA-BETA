@@ -4,28 +4,23 @@
   "scope": "c-beta",
   "generation": 2,
   "lease": {
-    "owner": "slot-30",
-    "token": "slot30-20270102T033006Z-g2",
-    "expires_at_utc": "2027-01-02T03:50:06Z"
+    "owner": null,
+    "token": null,
+    "expires_at_utc": null
   },
   "cycle": {
     "baseline_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
     "measurement_run_id": 53236945178,
-    "stage": "candidate_publish_pending",
+    "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-cardinal-ranges-53236945178",
     "candidate_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
-    "candidate_ci_run_ids": [],
+    "candidate_ci_run_ids": [
+      53243265700,
+      53243265711
+    ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "create_candidate_branch",
-      "owner": "slot-30",
-      "token": "slot30-20270102T033006Z-g2",
-      "measurement_run_id": 53236945178,
-      "target_ref": "refs/heads/cbeta-cardinal-ranges-53236945178",
-      "expected_sha": null,
-      "intended_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c"
-    },
+    "pending_action": null,
     "previous_main_ci_run_ids": [
       53236945163,
       53236945181
@@ -40,7 +35,7 @@
     }
   },
   "last_transition": {
-    "kind": "record_candidate_publish_intent",
-    "utc": "2027-01-02T03:36:56Z"
+    "kind": "candidate_published_ci_recorded_release",
+    "utc": "2027-01-02T03:39:25Z"
   }
 }
