@@ -60,7 +60,9 @@ size_t ue_observe_relative(const UETokens*,UEFrame*,size_t);
 size_t ue_observe(const UETokens *t, UEFrame *out,size_t cap);
 bool ue_query(const UETokens *t,UEQuery *q);
 bool ue_project(const UETokens *src,const UEFrame *f,const UETokens *ask,const UEQuery *q,char **answer);
+/* composition is true only for a resolved multi-token or hyphenated cardinal. */
+bool ue_project_detail(const UETokens *src,const UEFrame *f,const UETokens *ask,const UEQuery *q,char **answer,bool *composed_count);
 bool reading_u_event_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
-/* 完全な連言節または型付き正準個数の射影を独立観測する。 */
+/* 完全な連言節または型付き合成個数の射影を独立観測する。 */
 bool reading_u_event_complete_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
 #endif

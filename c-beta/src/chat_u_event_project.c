@@ -90,7 +90,7 @@ static bool counted_class(const UETokens*s,UESpan span,const UETokens*q,const UE
  if(ue_span(r->type))return ue_term(s,span,q,r->type);
  return span.z-span.a==1&&!strcmp(s->w[span.a].k,r->qualifier);
 }
-static bool count_matches(const UETokens*t,UESpan s,const UETokens*q,const UEQuery*r,char**out){
+static bool count_matches(const UETokens*t,UESpan s,const UETokens*q,const UEQuery*r,char**out,bool*composed_count){
  /* "a hundred" の a は数量の一部。単なる不定冠詞除去で
   * 正準数量を壊さない。他の限定詞も勝手に取り除かない。 */
  if(!ue_at(t,s.a,"a"))s=ue_trim(t,s);
@@ -102,13 +102,19 @@ static bool count_matches(const UETokens*t,UESpan s,const UETokens*q,const UEQue
   if(!counted_class(t,(UESpan){split,s.z},q,r))continue;
   char digits[64];
   if(grouped_digits(t,s.a,split,digits,sizeof digits)){
-   *out=chat_dup(digits);return *out!=NULL;
+   *out=chat_dup(digits);
+   if(*out&&composed_count)*composed_count=split-s.a>1;
+   return *out!=NULL;
   }
   unsigned long long n=0;
   if(!word_integer(t,s.a,split,&n))continue;
   char value[32];int len=snprintf(value,sizeof value,"%llu",n);
   if(len<0||(size_t)len>=sizeof value)return false;
-  *out=chat_dup(value);return *out!=NULL;
+  *out=chat_dup(value);
+  /* 正準値とその生成根拠を分離する。単一数詞の原文表現を
+   * 変更する優先根拠にはしない。成立した合成数詞だけを識別する。 */
+  if(*out&&composed_count)*composed_count=split-s.a>1||strchr(t->w[s.a].k,'-')!=NULL;
+  return *out!=NULL;
  }
  return false;
 }
@@ -125,7 +131,8 @@ static bool class_observed(const UETokens*s,UESpan a,const UETokens*q,const UEQu
  if(ue_one(k,"reason|cause")&&r->ask==UE_CAUSE)return true;
  if(ue_one(k,"means|method|way")&&(r->ask==UE_MANNER||r->ask==UE_INSTRUMENT))return true;
  return false;}
-bool ue_project(const UETokens*s,const UEFrame*f,const UETokens*q,const UEQuery*r,char**out){*out=NULL;
+bool ue_project_detail(const UETokens*s,const UEFrame*f,const UETokens*q,const UEQuery*r,char**out,bool*composed_count){*out=NULL;
+ if(composed_count)*composed_count=false;
  if(f->limited||f->hypothetical||!time_equal(f->tense,r->f.tense)||(!r->open&&!ue_verb_compatible(f->lex,r->f.lex))||!roles_match(s,f,q,r))return true;
  /* 進行相は事象の達成・終点を保証しない。完遂形の要求に
   * 進行中の観測（肯定も否定も）を流用しない。 */
@@ -139,10 +146,16 @@ bool ue_project(const UETokens*s,const UEFrame*f,const UETokens*q,const UEQuery*
  UESpan x=ue_effective_role(s,f,(UERole)r->ask);
   if(r->ask==UE_MANNER&&!ue_span(x))x=f->slot[UE_INSTRUMENT];
  if(r->ask==UE_CAUSE&&!ue_span(x))x=f->slot[UE_PURPOSE];
- if(r->ask==UE_AMOUNT&&r->count){if(!ue_span(x))x=f->slot[UE_OBJECT];(void)count_matches(s,x,q,r,out);return true;}
+ if(r->ask==UE_AMOUNT&&r->count){if(!ue_span(x))x=f->slot[UE_OBJECT];(void)count_matches(s,x,q,r,out,composed_count);return true;}
  if(!ue_span(x))return true;
  if(r->spatial&&(r->ask==UE_PLACE||r->ask==UE_DESTINATION||r->ask==UE_ORIGIN)&&!ue_location_explicit(s,x))return true;
  if(r->requires_person&&!ue_person_role(s,x))return true;
  if(ue_span(r->type)&&!class_observed(s,x,q,r)){if(r->ask!=UE_SUBJECT||!class_observed(s,f->subject_alias,q,r))return true;}
  if(r->ask!=UE_CAUSE&&r->ask!=UE_PURPOSE&&ue_at(s,x.a,"he|she|it|they|him|her|them|this|that|these|those|there|here|his|hers|ours|theirs"))return true;
  *out=ue_copy(s,x);return *out!=NULL;}
+
+/* Compatibility: the independent coordinate provider still returns the
+ * canonical value, while ordinary routing can inspect its composition. */
+bool ue_project(const UETokens*s,const UEFrame*f,const UETokens*q,const UEQuery*r,char**out){
+ return ue_project_detail(s,f,q,r,out,NULL);
+}

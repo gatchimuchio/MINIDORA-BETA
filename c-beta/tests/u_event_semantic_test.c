@@ -2,8 +2,10 @@
 #include "../src/chat_u_event.h"
 #include <stdio.h>
 static unsigned total,passed;
-static bool check(const char *body,const char *q,const char *want,bool polar,bool conflict,const ReadIndex*i){Evidence e={0};Knowledge k={0};bool p=false,r=false,c=false;bool ok=reading_u_event_status(&k,body,i,q,&e,&p,&r,&c);bool pass=ok&&(want?(r&&e.n>0&&p==polar&&c==conflict&&!strcmp(e.e[0].value,want)&&e.e[0].document&&strstr(body,e.e[0].document)):!r&&!e.n);if(!pass)fprintf(stderr,"FAIL %s / %s => %s (want %s; n=%zu p=%d r=%d c=%d)\n",body,q,e.n?e.e[0].value:"none",want?want:"none",e.n,p,r,c);passed+=pass;total++;evidence_free(&e);return pass;}
+static bool check_mode(const char *body,const char *q,const char *want,bool polar,bool conflict,const ReadIndex*i,bool complete_only){Evidence e={0};Knowledge k={0};bool p=false,r=false,c=false;bool ok=complete_only?reading_u_event_complete_status(&k,body,i,q,&e,&p,&r,&c):reading_u_event_status(&k,body,i,q,&e,&p,&r,&c);bool pass=ok&&(want?(r&&e.n>0&&p==polar&&c==conflict&&!strcmp(e.e[0].value,want)&&e.e[0].document&&strstr(body,e.e[0].document)):!r&&!e.n);if(!pass)fprintf(stderr,"FAIL %s / %s => %s (want %s; n=%zu p=%d r=%d c=%d)\n",body,q,e.n?e.e[0].value:"none",want?want:"none",e.n,p,r,c);passed+=pass;total++;evidence_free(&e);return pass;}
+static bool check(const char *body,const char *q,const char *want,bool polar,bool conflict,const ReadIndex*i){return check_mode(body,q,want,polar,conflict,i,false);}
 #define C(s,q,a) check(s,q,a,false,false,NULL)
+#define G(s,q,a) check_mode(s,q,a,false,false,NULL,true)
 #define P(s,q,a) check(s,q,a,true,false,NULL)
 int main(void){
  struct Pair{const char *past,*question,*obj;} pairs[]={
@@ -255,5 +257,35 @@ int main(void){
   C(b,"How many blue notebooks did Mira buy?",NULL);
   C(b,"How many red notebooks did Nora buy?",NULL);
  }
+ /* 独立射影の正準値と通常入口の優先根拠は別の契約。
+  * 単純な数詞・数字は正準化できても合成値の優先資格を持たない。 */
+ static const struct{const char*words,*canonical,*priority;} ownership[]={
+  {"zero","0",NULL},{"one","1",NULL},{"two","2",NULL},{"three","3",NULL},
+  {"four","4",NULL},{"five","5",NULL},{"six","6",NULL},{"seven","7",NULL},
+  {"eight","8",NULL},{"nine","9",NULL},{"ten","10",NULL},{"eleven","11",NULL},
+  {"twelve","12",NULL},{"thirteen","13",NULL},{"fourteen","14",NULL},
+  {"fifteen","15",NULL},{"sixteen","16",NULL},{"seventeen","17",NULL},
+  {"eighteen","18",NULL},{"nineteen","19",NULL},{"twenty","20",NULL},
+  {"thirty","30",NULL},{"forty","40",NULL},{"fifty","50",NULL},
+  {"sixty","60",NULL},{"seventy","70",NULL},{"eighty","80",NULL},{"ninety","90",NULL},
+  {"0","0",NULL},{"8","8",NULL},{"206","206",NULL},{"12345","12345",NULL},
+  {"twenty-one","21","21"},{"thirty five","35","35"},{"ninety-nine","99","99"},
+  {"two hundred and six","206","206"},{"a hundred","100","100"},
+  {"twelve thousand five hundred","12500","12500"},{"one million two thousand three","1002003","1002003"},
+  {"1,234","1234","1234"},{"12,345,678","12345678","12345678"},
+  {"1,23",NULL,NULL},{"12 345",NULL,NULL},{"one two",NULL,NULL},
+  {"three or four",NULL,NULL},{"about five",NULL,NULL}
+ };
+ for(size_t j=0;j<sizeof ownership/sizeof *ownership;j++){
+  char b[300];snprintf(b,sizeof b,"Mira purchased %s red notebooks.",ownership[j].words);
+  C(b,"How many red notebooks did Mira buy?",ownership[j].canonical);
+  G(b,"How many red notebooks did Mira buy?",ownership[j].priority);
+  G(b,"How many blue notebooks did Mira buy?",NULL);
+  G(b,"How many red notebooks did Nora buy?",NULL);
+ }
+ G("Mira purchased a hundred notebooks. Mira purchased 100 notebooks.","How many notebooks did Mira buy?","100");
+ G("Mira purchased 100 notebooks. Mira purchased a hundred notebooks.","How many notebooks did Mira buy?","100");
+ check_mode("Mira purchased a hundred notebooks. Mira purchased 101 notebooks.","How many notebooks did Mira buy?","100",false,true,NULL,true);
+ G("Mira inspected a valve and repaired a clock and wrote a report.","What did Mira write?","a report");
  printf("u_event %u/%u 独立根拠射影・正否・不成立 (predicate adapters %zu)\n",passed,total,ue_lexicon_count);return passed==total?0:1;
 }

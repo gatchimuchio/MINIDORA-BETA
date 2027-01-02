@@ -8,7 +8,7 @@ static bool bound_fragment(const ReadIndex*i,const UETokens*ask, UETokens *bound
  *bound=ue_tokenize(i->recent_question,i->recent_question+strlen(i->recent_question));if(!ue_query(bound,q)||q->polar||q->open||q->ask==role||q->ask<0||q->ask>=UE_ROLES||ue_span(q->f.slot[role]))return false;
  UETokens prior=ue_tokenize(i->recent_answer,i->recent_answer+strlen(i->recent_answer));if(prior.bad||prior.quotation||!prior.n||prior.n+bound->n>UE_MAX_TOKENS||!ue_np(&prior,(UESpan){0,prior.n}))return false;
  size_t a=bound->n;for(size_t j=0;j<prior.n;j++)bound->w[bound->n++]=prior.w[j];q->f.slot[q->ask]=(UESpan){a,bound->n};q->ask=role;q->spatial=role==UE_PLACE||role==UE_ORIGIN||role==UE_DESTINATION;q->requires_person=false;q->count=false;q->qualifier=NULL;q->type=(UESpan){0,0};q->typed_role=-1;q->fragment=true;return true;}
-/* 正準個数は原文の単一語抽出とは異なる。単位付き量や近似はここで所有しない。 */
+/* 正準表現だけでは優先根拠にならない。合成元の射影結果が別途必要。 */
 static bool exact_count_surface(const char*s){if(!s||!*s)return false;for(;*s;s++)if(!isdigit((unsigned char)*s))return false;return true;}
 static bool event_status(const Knowledge*k,const char*body,const ReadIndex*i,const char*question,Evidence*out,bool*polar,bool*recognized,bool*conflict,bool complete_only){(void)k;if(!body||!question||!out||!polar||!recognized||!conflict||out->n)return false;*polar=*recognized=*conflict=false;
  if(strlen(body)>CHAT_DOCUMENT_MAX||strlen(question)>CHAT_QUERY_MAX)return true;
@@ -16,10 +16,10 @@ static bool event_status(const Knowledge*k,const char*body,const ReadIndex*i,con
  if(complete_only&&(!eventq||q.fragment||q.open||q.polar||q.ask<0||q.ask>=UE_ROLES))return true;
  Evidence e={0};const char*cursor=body,*end=body+strlen(body);size_t ns=0;bool ok=true,inside=false,complete=false;
  while(cursor<end&&ns++<CHAT_DOCUMENT_SEGMENTS&&ok){UETokens t={0};const char*start=cursor;if(!ue_sentence(&cursor,end,&t))break;if(quote_scope(start,cursor,&inside)||t.bad||t.quotation||t.question)continue;UEFrame events[UE_MAX_FRAMES];size_t n=eventq?ue_observe(&t,events,UE_MAX_FRAMES):0;
- for(size_t j=0;j<=n&&ok;j++){char*answer=NULL;if(j<n)ok=ue_project(&t,events+j,&ask,&q,&answer);else if(!complete_only&&(!eventq||!q.polar))ok=ue_attr_project(&t,&ask,&answer);if(!ok){free(answer);break;}if(!answer)continue;
+ for(size_t j=0;j<=n&&ok;j++){char*answer=NULL;bool composed_count=false;if(j<n)ok=ue_project_detail(&t,events+j,&ask,&q,&answer,&composed_count);else if(!complete_only&&(!eventq||!q.polar))ok=ue_attr_project(&t,&ask,&answer);if(!ok){free(answer);break;}if(!answer)continue;
  /* 一件の完全証拠があっても、同じ要求に対する別の観測を捨てない。 */
  bool chain=j<n&&events[j].complete_chain;
- if(chain||(j<n&&q.count&&q.qualifier&&exact_count_surface(answer)))complete=true;
+ if(chain||(j<n&&q.count&&q.qualifier&&composed_count&&exact_count_surface(answer)))complete=true;
  bool duplicate=false;for(size_t h=0;h<e.n;h++){if(!strcmp(e.e[h].value,answer)){duplicate=true;break;}UETokens old=ue_tokenize(e.e[h].value,e.e[h].value+strlen(e.e[h].value)),fresh=ue_tokenize(answer,answer+strlen(answer));if(!old.bad&&!fresh.bad&&ue_term(&old,(UESpan){0,old.n},&fresh,(UESpan){0,fresh.n})){duplicate=true;break;}}
  if(!duplicate){if(e.n==CHAT_EVIDENCE_MAX){*conflict=true;free(answer);break;}char*proof=ue_copy(&t,j<n&&!(complete_only&&chain)?events[j].proof:(UESpan){0,t.n});if(proof&&strstr(body,proof))ok=evidence_add(&e,answer,"提示資料（事象・意味格座標）",proof,"u-event-semantic-coordinates-v1");free(proof);}free(answer);
  }

@@ -152,3 +152,8 @@ Strict line-layout candidate search now intersects whole-output Unicode characte
 ## 2027-01-02 — continuation of measurement-gated candidate (run 53193514487)
 
 対タスク最終実行は終了、main 7b731cec6df71a477f400f3165503cef79ad57f8、同一測定の未合格候補 3c0e4130a930a9f0a87bf7abc8c99f4ed29a1654 を確認。CI 53213703436 では独立事象射影1103/1103に対し通常入口178/182。部分語の旧経路が正準個数と完全節列の射影に先行する経路を是正する。完全節列の由来を保持し、型付き個数の正準値と原文根拠を同じHDS採否へ提出する。別の事象観測を除外せず競合を停止。旧経路と通常入口の両方に接続する。独立合成例6件を追加し既存不適合試験は維持。参考: [Cambridge Number](https://dictionary.cambridge.org/grammar/british-grammar/number), [Coordinations](https://doi.org/10.1017/9781009085748)。固定評価・判断コア・凍結系統は変更しない。候補の継続施工であり、main反映と次回正規測定は全CI合格まで禁止。状態: 候補修正・CI未確定。
+
+
+## 2027-01-02 — separate canonical cardinal representation from route precedence (run 53193514487)
+
+候補7a7458b1bf356d09516687b6a23832de8d44821cのC17/WebRun回帰で、単一数詞の原文表記契約に対して正準整数の早期経路が優先されたことを確認。数詞構成の観測結果を正準値とは独立した射影メタデータとして渡し、成立済みの複合語数詞・複数語数詞・桁区切り数字にのみ合成個数の優先根拠を与える。独立射影の正準整数契約は維持し、単一数詞・数字は従来の通常入口を保持する。異なる主体・型・不成立数詞、複合個数の同値・競合を含む独立合成回帰を追加。前候補と同一測定に属する継続是正。判断コア・凍結系統・評価条件は変更しない。全CI合格およびmain反映まで新規正規測定は開始しない。施工状態: 候補検証待ち。
