@@ -2,8 +2,13 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 15,
-  "lease": null,
+  "generation": 16,
+  "lease": {
+    "owner": "00",
+    "generation": 16,
+    "token": "00-20270102T1100Z-ci-record-g16",
+    "expires_at": "2027-01-02T11:20:07Z"
+  },
   "cycle": {
     "baseline_main": "4427684d0331e717704882a0b78b360794576146",
     "measurement_run_id": 53285063016,
