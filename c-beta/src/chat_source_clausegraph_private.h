@@ -103,11 +103,22 @@ static bool scg_guard(const Knowledge*k,const NrxTokens*t){
                proposition or attribution is not direct evidence. */
             if(!SP_IS(w,"write","writes","wrote","written"))return false;
             if(i+1>=t->n)return false;
+            /* A following adjunct is not the content of a writing
+               event with an observed nominal object. Bound the report
+               complement before inspecting it for finite propositions.
+               Without such an object, retain the conservative scope. */
+            size_t end=t->n;
             for(size_t j=i+1;j<t->n;j++){
+                const char*v=t->w[j].k;
+                if(scg_join(v)||
+                   (scg_subordinator(v)&&sp_np(t,(SpSpan){i+1,j}))){
+                    end=j;break;
+                }
+            }
+            for(size_t j=i+1;j<end;j++){
                 if(sp_eq(t->w[j].k,"that"))return false;
-                if(scg_join(t->w[j].k))break;
                 ScgFrame embedded={0};
-                if(scg_frame(k,t,j,t->n,NULL,&embedded))return false;
+                if(scg_frame(k,t,j,end,NULL,&embedded))return false;
             }
         }
         if((sp_uncertain(w)&&!sp_modal(w))||

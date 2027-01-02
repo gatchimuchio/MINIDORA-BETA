@@ -596,6 +596,12 @@ static void graph_matrix(const Knowledge*k,size_t*pass,size_t*total){
       {"Mira repaired the valve, and Nora wrote that Mira opened the gate.","Did Mira open the gate?",NULL},
       {"Mira repaired the valve, and Nora wrote a letter.","Did Nora write a letter?","一致"},
       {"Mira repaired the valve, and Nora wrote a letter.","Did Mira write a letter?",NULL},
+      {"The teacher wrote the letter because the driver opened the gate.","Did the driver open the gate?","一致"},
+      {"The teacher wrote the letter although the mechanic repaired the lift.","Did the mechanic repair the lift?","一致"},
+      {"After the driver opened the gate, the teacher wrote the letter.","Did the driver open the gate?","一致"},
+      {"The teacher wrote the driver opened the gate because the mechanic repaired the lift.","Did the driver open the gate?",NULL},
+      {"The teacher wrote that the driver opened the gate because the mechanic repaired the lift.","Did the mechanic repair the lift?",NULL},
+      {"The teacher wrote the letter because the driver opened the gate.","Did the teacher open the gate?",NULL},
     };
     for(size_t j=0;j<sizeof cases/sizeof *cases;j++){
         const Case*x=&cases[j];bool p=x->want&&
