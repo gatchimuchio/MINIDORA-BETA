@@ -18,11 +18,10 @@
     "promoted_main": null,
     "next_measurement_run_id": null,
     "pending_action": {
-      "kind": "create_candidate_branch_at_confirmed_base",
+      "kind": "candidate_ff",
       "target_ref": "cbeta-clausegraph-53275647579",
-      "expected_head": null,
-      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
-      "prepared_candidate_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+      "expected_head": "7104408e87e011915be45e151319fe22346fc245",
+      "planned_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
       "measurement_run_id": 53275647579
     },
     "scores": {
@@ -35,7 +34,7 @@
     }
   },
   "last_transition": {
-    "kind": "record_candidate_creation_intent_renew_lease",
-    "utc": "2027-01-02T09:43:55.960Z"
+    "kind": "candidate_base_confirmed_record_ff_intent",
+    "utc": "2027-01-02T09:44:22.063Z"
   }
 }
