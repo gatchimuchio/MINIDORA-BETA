@@ -2,20 +2,22 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 14,
-  "lease": null,
+  "generation": 15,
+  "lease": {
+    "owner": "00",
+    "generation": 15,
+    "token": "00-20270102T1100Z-run53285063016-g15",
+    "expires_at": "2027-01-02T11:20:07Z"
+  },
   "cycle": {
-    "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
-    "measurement_run_id": 53275647579,
-    "stage": "measurement_running",
-    "candidate_branch": "cbeta-clausegraph-53275647579",
-    "candidate_sha": "4427684d0331e717704882a0b78b360794576146",
-    "candidate_ci_run_ids": [
-      53282067693,
-      53282067680
-    ],
-    "promoted_main": "4427684d0331e717704882a0b78b360794576146",
-    "next_measurement_run_id": 53285063016,
+    "baseline_main": "4427684d0331e717704882a0b78b360794576146",
+    "measurement_run_id": 53285063016,
+    "stage": "measurement_result_ready",
+    "candidate_branch": null,
+    "candidate_sha": null,
+    "candidate_ci_run_ids": [],
+    "promoted_main": null,
+    "next_measurement_run_id": null,
     "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
@@ -27,49 +29,58 @@
     }
   },
   "last_transition": {
-    "kind": "clausegraph_promoted_measurement_running_lease_released",
-    "utc": "2027-01-02T10:30:05Z",
-    "candidate_ci": {
+    "kind": "measurement_result_ready_lease_acquired",
+    "utc": "2027-01-02T11:00:07Z",
+    "main_ci": {
       "passed": 6,
-      "failed": 0,
-      "run_ids": [
-        53282067693,
-        53282067680
-      ]
+      "failed": 0
     },
-    "main_ci_run_ids": [
-      53285063007,
-      53285062944
-    ],
     "measurement_run_id": 53285063016,
-    "measurement_status": "in_progress",
-    "implementation": {
-      "changed_files": 6,
-      "additions": 543,
-      "deletions": 2,
-      "synthetic_provider_cases": 164,
-      "ordinary_entry_cases": 9
-    },
     "previous": {
-      "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
-      "utc": "2027-01-02T10:00:05Z",
-      "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-      "previous_ci": {
-        "passed": 2,
-        "failed": 4
+      "kind": "clausegraph_promoted_measurement_running_lease_released",
+      "utc": "2027-01-02T10:30:05Z",
+      "candidate_ci": {
+        "passed": 6,
+        "failed": 0,
+        "run_ids": [
+          53282067693,
+          53282067680
+        ]
       },
-      "repair": {
-        "changed_files": 3,
-        "additions": 21,
-        "deletions": 2,
-        "synthetic_cases": 6
-      },
+      "main_ci_run_ids": [
+        53285063007,
+        53285062944
+      ],
+      "measurement_run_id": 53285063016,
+      "measurement_status": "in_progress",
       "implementation": {
         "changed_files": 6,
-        "additions": 524,
+        "additions": 543,
         "deletions": 2,
-        "synthetic_provider_cases": 158,
+        "synthetic_provider_cases": 164,
         "ordinary_entry_cases": 9
+      },
+      "previous": {
+        "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
+        "utc": "2027-01-02T10:00:05Z",
+        "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+        "previous_ci": {
+          "passed": 2,
+          "failed": 4
+        },
+        "repair": {
+          "changed_files": 3,
+          "additions": 21,
+          "deletions": 2,
+          "synthetic_cases": 6
+        },
+        "implementation": {
+          "changed_files": 6,
+          "additions": 524,
+          "deletions": 2,
+          "synthetic_provider_cases": 158,
+          "ordinary_entry_cases": 9
+        }
       }
     }
   }
