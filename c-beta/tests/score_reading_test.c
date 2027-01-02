@@ -502,6 +502,109 @@ static const Case assertion_fixture[]={
     {"The chamber is cold. The chamber is not dry. The chamber is dry.","Is the chamber both cold and dry?",NULL},
 };
 
+
+/* Independent synthetic grammar/scope validation. The same operations
+ * are crossed with unrelated occupations, objects and domains. */
+bool reading_source_clausegraph(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*);
+typedef struct {const char*actor,*other,*past,*base,*object,*past2,*base2,*object2;} GraphDomain;
+static const GraphDomain graph_domains[]={
+ {"Mira","Nora","repaired","repair","the valve","opened","open","the gate"},
+ {"Kera","Toma","painted","paint","the door","cleaned","clean","the window"},
+ {"The gardener","The baker","planted","plant","the tree","baked","bake","the cake"},
+ {"The driver","The mechanic","parked","park","the truck","checked","check","the engine"},
+ {"The artist","The teacher","drew","draw","the picture","wrote","write","the letter"},
+ {"The nurse","The doctor","carried","carry","the bag","examined","examine","the patient"},
+ {"The carpenter","The engineer","cut","cut","the board","tested","test","the motor"},
+ {"The musician","The singer","played","play","the violin","recorded","record","the song"},
+};
+static bool graph_check(const Knowledge*k,const char*b,const char*q,const char*v,bool expect_polar){
+    Evidence out={0};ReadIndex index={0};bool polar=false;
+    bool ok=reading_source_clausegraph(k,b,&index,q,&out,&polar);
+    const char*got=out.n?out.e[0].value:NULL;
+    bool match=ok&&((!v&&!got)||(v&&got&&polar==expect_polar&&
+                chat_equal(v,got)&&reading_raw_proof_valid(b,&out)));
+    if(!match)fprintf(stderr,"FAIL graph %s / %s => %s wanted %s\n",b,q,got?got:"",v?v:"");
+    evidence_free(&out);return match;
+}
+static void graph_matrix(const Knowledge*k,size_t*pass,size_t*total){
+    char b[512],q[256];
+#define GC(V,P) do{(*total)++;*pass+=graph_check(k,b,q,V,P);}while(0)
+    for(size_t i=0;i<sizeof graph_domains/sizeof *graph_domains;i++){
+        const GraphDomain*d=&graph_domains[i];
+        snprintf(b,sizeof b,"%s %s %s, and %s %s %s.",d->actor,d->past,d->object,d->other,d->past2,d->object2);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC("一致",true);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->other,d->base2,d->object2);GC("一致",true);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base2,d->object2);GC(NULL,true);
+        snprintf(q,sizeof q,"Did %s not %s %s?",d->other,d->base2,d->object2);GC("反証",true);
+        snprintf(b,sizeof b,"%s %s %s, but %s did not %s %s.",d->actor,d->past,d->object,d->other,d->base2,d->object2);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->other,d->base2,d->object2);GC("反証",true);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC("一致",true);
+        snprintf(b,sizeof b,"Because %s %s %s, %s %s %s.",d->actor,d->past,d->object,d->other,d->past2,d->object2);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC("一致",true);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->other,d->base2,d->object2);GC("一致",true);
+        snprintf(b,sizeof b,"%s %s %s because %s %s %s.",d->other,d->past2,d->object2,d->actor,d->past,d->object);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC("一致",true);
+        snprintf(b,sizeof b,"If %s %s %s, %s %s %s.",d->actor,d->past,d->object,d->other,d->past2,d->object2);
+        GC(NULL,true);
+        snprintf(b,sizeof b,"%s said that %s %s %s.",d->other,d->actor,d->past,d->object);GC(NULL,true);
+        snprintf(b,sizeof b,"%s can %s %s.",d->actor,d->base,d->object);
+        snprintf(q,sizeof q,"Can %s %s %s?",d->actor,d->base,d->object);GC("一致",true);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC(NULL,true);
+        /* The normalized contractions supported by this source tokenizer
+           are explicitly exercised with can't rather than an invented token. */
+        snprintf(b,sizeof b,"%s can't %s %s.",d->actor,d->base,d->object);
+        snprintf(q,sizeof q,"Can %s %s %s?",d->actor,d->base,d->object);GC("反証",true);
+        snprintf(b,sizeof b,"%s %s %s, and %s %s %s. %s did not %s %s.",d->actor,d->past,d->object,d->other,d->past2,d->object2,d->actor,d->base,d->object);
+        snprintf(q,sizeof q,"Did %s %s %s?",d->actor,d->base,d->object);GC(NULL,true);
+    }
+    const Case cases[]={
+      {"Mira repaired the valve and opened the gate.","Did Mira open the gate?","一致"},
+      {"Mira repaired the valve but did not open the gate.","Did Mira open the gate?","反証"},
+      {"Mira did not repair the valve and open the gate.","Did Mira open the gate?",NULL},
+      {"Mira repaired the valve or opened the gate.","Did Mira open the gate?",NULL},
+      {"Mira repaired the valve and opened the gate.","Did Nora open the gate?",NULL},
+      {"Mira repaired the valve and opened the gate.","Does Mira open the gate?",NULL},
+      {"Mira repaired the valve and opened the gate.","Did Mira open the window?",NULL},
+      {"Mira repaired the valve and opened the gate.","What did Mira open?","gate"},
+      {"The gardener planted a tree, and the baker baked a cake.","What did the baker bake?","cake"},
+      {"Because the gardener planted a tree, the baker baked a cake.","What did the gardener plant?","tree"},
+      {"Because the gardener planted a tree, the baker baked a cake.","What did the baker bake?","cake"},
+      {"Mira repaired the valve and opened the gate on Monday.","Did Mira open the gate?","一致"},
+      {"Mira repaired the valve and opened the gate on Monday.","Did Mira open the gate on Tuesday?",NULL},
+      {"Mira repaired the valve and opened the gate on Monday.","When did Mira open the gate?","Monday"},
+      {"Mira was painting the door, and Nora opened the gate.","Was Mira painting the door?","一致"},
+      {"Mira was painting the door, and Nora opened the gate.","Did Mira paint the door?",NULL},
+      {"Mira has painted the door, and Nora has opened the gate.","Has Nora opened the gate?","一致"},
+      {"Mira has painted the door, and Nora has opened the gate.","Did Nora open the gate?",NULL},
+      {"The door was painted by Mira, and the gate was opened by Nora.","Was the gate opened by Nora?","一致"},
+      {"The door was painted by Mira, and the gate was opened by Nora.","Was the gate opened by Mira?",NULL},
+      {"After Mira repaired the valve, Nora opened the gate.","Did Mira repair the valve?","一致"},
+      {"Before Mira repaired the valve, Nora left.","Did Mira repair the valve?",NULL},
+      {"Mira died before Nora opened the gate.","Did Nora open the gate?",NULL},
+      {"Although Mira repaired the valve, Nora opened the gate.","Did Nora open the gate?","一致"},
+      {"Mira did not leave because Nora opened the gate.","Did Nora open the gate?",NULL},
+      {"Nora said, \"Mira repaired the valve and opened the gate.\"","Did Mira open the gate?",NULL},
+      {"Mira repaired the valve and opened the gate?","Did Mira open the gate?",NULL},
+      {"Mira repaired the valve and opened the gate. Mira opened the door.","What did Mira open?",NULL},
+      {"Mira might repair the valve.","Might Mira repair the valve?","一致"},
+      {"Mira might repair the valve.","Did Mira repair the valve?",NULL},
+      {"Mira might repair the valve.","Must Mira repair the valve?",NULL},
+      {"Mira repaired the valve, cleaned the window, and opened the gate.","Did Mira clean the window?","一致"},
+      {"Mira repaired the valve, cleaned the window, and opened the gate.","What did Mira clean?","window"},
+      {"Mira repaired the valve, cleaned the window, and opened the gate.","Did Mira open the gate?","一致"},
+      {"Mira repaired the valve, cleaned the window, and opened the gate.","Did Mira clean the door?",NULL},
+      {"Mira repaired the valve, and Nora wrote that Mira opened the gate.","Did Mira open the gate?",NULL},
+      {"Mira repaired the valve, and Nora wrote a letter.","Did Nora write a letter?","一致"},
+      {"Mira repaired the valve, and Nora wrote a letter.","Did Mira write a letter?",NULL},
+    };
+    for(size_t j=0;j<sizeof cases/sizeof *cases;j++){
+        const Case*x=&cases[j];bool p=x->want&&
+          (chat_equal(x->want,"一致")||chat_equal(x->want,"反証"));
+        (*total)++;*pass+=graph_check(k,x->body,x->q,x->want,p);
+    }
+#undef GC
+}
+
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
     size_t pass=0;
@@ -530,6 +633,7 @@ int main(void){
         pass+=matched;evidence_free(&out);
     }
     size_t total=sizeof fixture/sizeof *fixture+sizeof view_fixture/sizeof *view_fixture+sizeof assertion_fixture/sizeof *assertion_fixture;
+    graph_matrix(&k,&pass,&total);
     printf("%zu/%zu\n",pass,total);
     kb_close(&k);return pass==total?0:1;
 }

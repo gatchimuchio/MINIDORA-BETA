@@ -196,7 +196,17 @@ static const Case cases[]={
  {"Lina bought 12,345 pencils.","How many pencils did Lina buy?","12345",false},
  {"Nora inspected a valve and repaired a clock and wrote a report.","What did Nora repair?","a clock",false},
  {"Lina inspected the valve and repaired the clock and closed the door.","What did Lina close?","the door",false},
- {"Nora purchased a hundred blue notebooks. Nora purchased two hundred blue notebooks.","How many blue notebooks did Nora buy?",NULL,false}
+ {"Nora purchased a hundred blue notebooks. Nora purchased two hundred blue notebooks.","How many blue notebooks did Nora buy?",NULL,false},
+ /* Independent ordinary-entry scope cases: new grammar, fresh passages. */
+ {"The electrician checked the cable, and the mason repaired the wall.","Did the mason repair the wall?","Yes",false},
+ {"Because the wind broke the sign, the caretaker closed the gate.","Did the wind break the sign?","Yes",false},
+ {"After the driver parked the van, the clerk locked the office.","Did the clerk lock the office?","Yes",false},
+ {"The gardener watered the flowers and trimmed the hedge.","Did the gardener trim the hedge?","Yes",false},
+ {"The curator moved the vase, cleaned the shelf, and opened the cabinet.","What did the curator clean?","shelf",true},
+ {"The baker prepared the dough, but the cook did not light the stove.","Did the cook light the stove?","No",false},
+ {"The nurse checked the monitor, and the technician replaced the cable.","Did the nurse replace the cable?",NULL,false},
+ {"The surgeon might examine the patient.","Did the surgeon examine the patient?",NULL,false},
+ {"If the porter opened the gate, the visitor entered the yard.","Did the porter open the gate?",NULL,false}
 
 };
 int main(int argc,char **argv){

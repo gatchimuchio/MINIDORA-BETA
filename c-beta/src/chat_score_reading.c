@@ -1335,6 +1335,7 @@ static void sp_state_profile(const Knowledge*k,const char*body,const char*questi
 
 #include "chat_source_views_private.h"
 #include "chat_source_assertions_private.h"
+#include "chat_source_clausegraph_private.h"
 
 bool reading_score_profile(const Knowledge*k,const char*body,const ReadIndex*index,const char*question,Evidence*out,bool*polar){
     if(!k||!body||!index||!question||!out||!polar||out->n||index->hard_limited||
@@ -1358,6 +1359,8 @@ bool reading_score_profile(const Knowledge*k,const char*body,const ReadIndex*ind
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_source_views_profile(k,body,question,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict)sp_assertion_profile(k,body,resolved,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_assertion_profile(k,body,question,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict)sp_clausegraph_profile(k,body,index,resolved,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_clausegraph_profile(k,body,index,question,&pick);
     free(resolved);
     /* A true and contradicted identical request may not be decided by
        encounter order or by a weak profile. */

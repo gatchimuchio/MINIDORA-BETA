@@ -536,4 +536,4 @@ test-universal-capabilities: build/u_discourse_runtime_test build/u_discourse_te
 	./build/u_runtime_test
 
 # Private source-coordinate providers share the reading translation unit.
-build/chat_score_reading.o: src/chat_source_views_private.h src/chat_source_assertions_private.h
+build/chat_score_reading.o: src/chat_source_views_private.h src/chat_source_assertions_private.h src/chat_source_clausegraph_private.h
