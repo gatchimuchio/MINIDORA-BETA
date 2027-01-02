@@ -11,7 +11,7 @@
   "cycle": {
     "baseline_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
     "measurement_run_id": 53236945178,
-    "stage": "candidate_ci_running",
+    "stage": "candidate_ci_passed",
     "candidate_branch": "cbeta-cardinal-ranges-53236945178",
     "candidate_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
     "candidate_ci_run_ids": [
@@ -20,7 +20,15 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "promote_main",
+      "expected_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
+      "target_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
+      "measurement_run_id": 53236945178,
+      "owner": "00",
+      "token": "00-20270102T040004Z-g3-0d28fd2",
+      "generation": 3
+    },
     "previous_main_ci_run_ids": [
       53236945163,
       53236945181
@@ -35,7 +43,7 @@
     }
   },
   "last_transition": {
-    "kind": "acquire",
+    "kind": "promote_intent",
     "utc": "2027-01-02T04:00:04Z"
   }
 }
