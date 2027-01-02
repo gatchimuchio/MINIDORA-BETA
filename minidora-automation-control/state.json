@@ -3,28 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 8,
-  "lease": {
-    "owner": "00/2027-01-02T07:01:00Z",
-    "token": "00-20270102T070100Z-g8-2e627533",
-    "expires_at_utc": "2027-01-02T07:21:00Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
     "measurement_run_id": 53260555456,
-    "stage": "measurement_result_ready",
-    "candidate_branch": null,
-    "candidate_sha": null,
-    "candidate_ci_run_ids": [],
+    "stage": "candidate_ci_running",
+    "candidate_branch": "cbeta-assertion-coordinates-53260555456",
+    "candidate_sha": "507221d1fd3e755357841ccd87d0f11a52a32662",
+    "candidate_ci_run_ids": [
+      53264498472,
+      53264498430
+    ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "candidate_branch_create",
-      "target_ref": "cbeta-assertion-coordinates-53260555456",
-      "expected_head": null,
-      "planned_sha": "507221d1fd3e755357841ccd87d0f11a52a32662",
-      "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
-      "measurement_run_id": 53260555456
-    },
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -35,7 +27,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_create_intent",
-    "utc": "2027-01-02T07:10:43.856Z"
+    "kind": "candidate_created_ci_running_lease_released",
+    "utc": "2027-01-02T07:11:10.072Z"
   }
 }
