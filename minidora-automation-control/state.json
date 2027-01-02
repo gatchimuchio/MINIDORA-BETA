@@ -3,32 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 14,
-  "lease": {
-    "owner": "30/2027-01-02T10:30:05Z",
-    "token": "cbeta-30-g14-20270102T103005Z",
-    "generation": 14,
-    "expires_at": "2027-01-02T10:50:05Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
     "measurement_run_id": 53275647579,
-    "stage": "candidate_ci_running",
+    "stage": "measurement_running",
     "candidate_branch": "cbeta-clausegraph-53275647579",
     "candidate_sha": "4427684d0331e717704882a0b78b360794576146",
     "candidate_ci_run_ids": [
       53282067693,
       53282067680
     ],
-    "promoted_main": null,
-    "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "main_promotion_ff",
-      "ref": "main",
-      "expected_head": "7104408e87e011915be45e151319fe22346fc245",
-      "planned_sha": "4427684d0331e717704882a0b78b360794576146",
-      "measurement_run_id": 53275647579,
-      "token": "cbeta-30-g14-20270102T103005Z"
-    },
+    "promoted_main": "4427684d0331e717704882a0b78b360794576146",
+    "next_measurement_run_id": 53285063016,
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -39,7 +27,7 @@
     }
   },
   "last_transition": {
-    "kind": "clausegraph_main_promotion_intent",
+    "kind": "clausegraph_promoted_measurement_running_lease_released",
     "utc": "2027-01-02T10:30:05Z",
     "candidate_ci": {
       "passed": 6,
@@ -48,6 +36,19 @@
         53282067693,
         53282067680
       ]
+    },
+    "main_ci_run_ids": [
+      53285063007,
+      53285062944
+    ],
+    "measurement_run_id": 53285063016,
+    "measurement_status": "in_progress",
+    "implementation": {
+      "changed_files": 6,
+      "additions": 543,
+      "deletions": 2,
+      "synthetic_provider_cases": 164,
+      "ordinary_entry_cases": 9
     },
     "previous": {
       "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
