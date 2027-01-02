@@ -3,30 +3,17 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 15,
-  "lease": {
-    "owner": "00",
-    "generation": 15,
-    "token": "00-20270102T1100Z-run53285063016-g15",
-    "expires_at": "2027-01-02T11:20:07Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "4427684d0331e717704882a0b78b360794576146",
     "measurement_run_id": 53285063016,
-    "stage": "candidate_publication_pending",
+    "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-output-grammar-53285063016",
     "candidate_sha": "57df81e7f0b66f5ff11697cd5dce6a281603ad2d",
     "candidate_ci_run_ids": [],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "candidate_publish",
-      "target_ref": "cbeta-output-grammar-53285063016",
-      "expected_head": "4427684d0331e717704882a0b78b360794576146",
-      "planned_sha": "57df81e7f0b66f5ff11697cd5dce6a281603ad2d",
-      "measurement_run_id": 53285063016,
-      "token": "00-20270102T1100Z-run53285063016-g15",
-      "generation": 15
-    },
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -37,60 +24,71 @@
     }
   },
   "last_transition": {
-    "kind": "output_grammar_candidate_prepared",
+    "kind": "output_grammar_candidate_published_ci_wait",
     "utc": "2027-01-02T11:00:07Z",
+    "implementation": {
+      "changed_files": 4,
+      "additions": 290,
+      "deletions": 1,
+      "synthetic_cases": 103
+    },
+    "candidate_ci_run_ids": [],
     "previous": {
-      "kind": "measurement_result_ready_lease_acquired",
+      "kind": "output_grammar_candidate_prepared",
       "utc": "2027-01-02T11:00:07Z",
-      "main_ci": {
-        "passed": 6,
-        "failed": 0
-      },
-      "measurement_run_id": 53285063016,
       "previous": {
-        "kind": "clausegraph_promoted_measurement_running_lease_released",
-        "utc": "2027-01-02T10:30:05Z",
-        "candidate_ci": {
+        "kind": "measurement_result_ready_lease_acquired",
+        "utc": "2027-01-02T11:00:07Z",
+        "main_ci": {
           "passed": 6,
-          "failed": 0,
-          "run_ids": [
-            53282067693,
-            53282067680
-          ]
+          "failed": 0
         },
-        "main_ci_run_ids": [
-          53285063007,
-          53285062944
-        ],
         "measurement_run_id": 53285063016,
-        "measurement_status": "in_progress",
-        "implementation": {
-          "changed_files": 6,
-          "additions": 543,
-          "deletions": 2,
-          "synthetic_provider_cases": 164,
-          "ordinary_entry_cases": 9
-        },
         "previous": {
-          "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
-          "utc": "2027-01-02T10:00:05Z",
-          "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-          "previous_ci": {
-            "passed": 2,
-            "failed": 4
+          "kind": "clausegraph_promoted_measurement_running_lease_released",
+          "utc": "2027-01-02T10:30:05Z",
+          "candidate_ci": {
+            "passed": 6,
+            "failed": 0,
+            "run_ids": [
+              53282067693,
+              53282067680
+            ]
           },
-          "repair": {
-            "changed_files": 3,
-            "additions": 21,
-            "deletions": 2,
-            "synthetic_cases": 6
-          },
+          "main_ci_run_ids": [
+            53285063007,
+            53285062944
+          ],
+          "measurement_run_id": 53285063016,
+          "measurement_status": "in_progress",
           "implementation": {
             "changed_files": 6,
-            "additions": 524,
+            "additions": 543,
             "deletions": 2,
-            "synthetic_provider_cases": 158,
+            "synthetic_provider_cases": 164,
             "ordinary_entry_cases": 9
+          },
+          "previous": {
+            "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
+            "utc": "2027-01-02T10:00:05Z",
+            "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+            "previous_ci": {
+              "passed": 2,
+              "failed": 4
+            },
+            "repair": {
+              "changed_files": 3,
+              "additions": 21,
+              "deletions": 2,
+              "synthetic_cases": 6
+            },
+            "implementation": {
+              "changed_files": 6,
+              "additions": 524,
+              "deletions": 2,
+              "synthetic_provider_cases": 158,
+              "ordinary_entry_cases": 9
+            }
           }
         }
       }
