@@ -20,7 +20,13 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "candidate_ci_repair_push",
+      "target_branch": "cbeta-source-views-53245448279",
+      "expected_sha": "4522d2b3ae3f88196e0aaad3b4d63e765c44c70f",
+      "planned_sha": "9e399143241fb1c4aded05f7d4de63d4a9f07a81",
+      "measurement_run_id": 53245448279
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -31,7 +37,7 @@
     }
   },
   "last_transition": {
-    "kind": "acquire_candidate_ci_repair",
-    "utc": "2027-01-02T05:32:03.916Z"
+    "kind": "candidate_ci_repair_intent",
+    "utc": "2027-01-02T05:33:36.197Z"
   }
 }
