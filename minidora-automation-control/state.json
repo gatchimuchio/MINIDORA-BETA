@@ -13,20 +13,19 @@
     "measurement_run_id": 53245448279,
     "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-source-views-53245448279",
-    "candidate_sha": "9e399143241fb1c4aded05f7d4de63d4a9f07a81",
+    "candidate_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
     "candidate_ci_run_ids": [
-      53254777423,
-      53254777370
+      53257663437
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
     "pending_action": {
-      "kind": "candidate_ci_timeout_repair_push",
+      "kind": "candidate_ci_full_reverification_push",
       "target_branch": "cbeta-source-views-53245448279",
-      "expected_sha": "9e399143241fb1c4aded05f7d4de63d4a9f07a81",
-      "planned_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
+      "expected_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
+      "planned_sha": "22ce051f3a001c0fa355e094099486b2561901f1",
       "measurement_run_id": 53245448279,
-      "reason": "sanitizer timed out at configured 20 minutes; preserve all instrumentation, tests and leak probe"
+      "reason": "both dedicated workflows must run on identical candidate SHA; document timeout recovery within c-beta"
     },
     "scores": {
       "coqa_em": 7.346862081924089,
@@ -38,7 +37,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_ci_timeout_repair_intent",
-    "utc": "2027-01-02T06:02:55.927Z"
+    "kind": "candidate_ci_full_reverification_intent",
+    "utc": "2027-01-02T06:04:03.797Z"
   }
 }
