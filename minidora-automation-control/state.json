@@ -6,18 +6,25 @@
   "lease": {
     "owner": "30/2027-01-02T09:30:06Z",
     "token": "30-20270102T093006Z-g12-7e3e8cdd",
-    "expires_at_utc": "2027-01-02T09:50:06Z"
+    "expires_at_utc": "2027-01-02T10:03:55.960Z"
   },
   "cycle": {
     "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
     "measurement_run_id": 53275647579,
-    "stage": "measurement_result_ready",
-    "candidate_branch": null,
-    "candidate_sha": null,
+    "stage": "candidate_prepared",
+    "candidate_branch": "cbeta-clausegraph-53275647579",
+    "candidate_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
     "candidate_ci_run_ids": [],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "create_candidate_branch_at_confirmed_base",
+      "target_ref": "cbeta-clausegraph-53275647579",
+      "expected_head": null,
+      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
+      "prepared_candidate_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+      "measurement_run_id": 53275647579
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -28,7 +35,7 @@
     }
   },
   "last_transition": {
-    "kind": "recovered_fixed_oracle_completed_acquire_lease",
-    "utc": "2027-01-02T09:30:06Z"
+    "kind": "record_candidate_creation_intent_renew_lease",
+    "utc": "2027-01-02T09:43:55.960Z"
   }
 }
