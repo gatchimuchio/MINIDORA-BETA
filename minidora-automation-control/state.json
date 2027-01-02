@@ -3,31 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 11,
-  "lease": {
-    "owner": "00/2027-01-02T09:00:06Z",
-    "token": "00-20270102T090006Z-g11-d4a1f6a1",
-    "expires_at_utc": "2027-01-02T09:20:06Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "507221d1fd3e755357841ccd87d0f11a52a32662",
     "measurement_run_id": 53266578194,
-    "stage": "candidate_ci_running",
+    "stage": "measurement_running",
     "candidate_branch": "cbeta-assertion-coordinates-53260555456",
     "candidate_sha": "7104408e87e011915be45e151319fe22346fc245",
     "candidate_ci_run_ids": [
       53272776310,
       53272776321
     ],
-    "promoted_main": null,
-    "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "promote_timeout_recovery_ff",
-      "target_ref": "main",
-      "expected_head": "507221d1fd3e755357841ccd87d0f11a52a32662",
-      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
-      "measurement_run_id": 53266578194,
-      "expected_workflow_id": 465135866
-    },
+    "promoted_main": "7104408e87e011915be45e151319fe22346fc245",
+    "next_measurement_run_id": 53275647579,
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -44,11 +33,17 @@
       "required_ci_jobs": 6,
       "reason": "35 minute timeout in fixed baseline comparison; no new capability increment; after all six CI jobs succeed FF from failed_main to candidate_sha and record auto-started fixed oracle run",
       "old_timeout_minutes": 35,
-      "new_timeout_minutes": 120
+      "new_timeout_minutes": 120,
+      "promoted_main": "7104408e87e011915be45e151319fe22346fc245",
+      "recovery_measurement_run_id": 53275647579,
+      "main_ci_run_ids": [
+        53275647647,
+        53275647609
+      ]
     }
   },
   "last_transition": {
-    "kind": "record_timeout_recovery_main_ff_intent",
+    "kind": "timeout_recovery_promoted_auto_measurement_confirmed_lease_released",
     "utc": "2027-01-02T09:00:06Z"
   }
 }
