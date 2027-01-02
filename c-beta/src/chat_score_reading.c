@@ -1333,6 +1333,8 @@ static void sp_state_profile(const Knowledge*k,const char*body,const char*questi
     SpQuery q;if(sp_question(k,question,&q))sp_state_run(k,body,&q,p);
 }
 
+#include "chat_source_views_private.h"
+
 bool reading_score_profile(const Knowledge*k,const char*body,const ReadIndex*index,const char*question,Evidence*out,bool*polar){
     if(!k||!body||!index||!question||!out||!polar||out->n||index->hard_limited||
         strlen(body)>CHAT_DOCUMENT_MAX||strlen(question)>CHAT_TEXT_MAX)return true;
@@ -1351,6 +1353,8 @@ bool reading_score_profile(const Knowledge*k,const char*body,const ReadIndex*ind
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_source_nominal_question(k,body,question,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict)sp_open_profile(k,body,resolved,&pick);
     if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_open_profile(k,body,question,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict)sp_source_views_profile(k,body,resolved,&pick);
+    if(!pick.found&&!pick.failed&&!pick.conflict&&!chat_equal(resolved,question))sp_source_views_profile(k,body,question,&pick);
     free(resolved);
     /* A true and contradicted identical request may not be decided by
        encounter order or by a weak profile. */

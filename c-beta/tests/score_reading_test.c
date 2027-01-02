@@ -232,6 +232,85 @@ static const Case fixture[]={
  {"Talia looked tired.","How did Mira look?",NULL},
  {"Mira felt happy and calm.","How did Mira feel?","happy and calm"}
 };
+bool reading_source_views(const Knowledge*,const char*,const char*,Evidence*,bool*);
+static const Case view_fixture[]={
+    {"It was Mira who repaired the valve.","What did Mira repair?","valve"},
+    {"It was Mira who repaired the valve.","Who repaired the valve?","Mira"},
+    {"It was Mira who repaired the valve.","Did Mira repair the valve?","一致"},
+    {"It was the engineer who repaired the valve.","What did the engineer repair?","valve"},
+    {"It was Nora who painted the door.","What did Nora paint?","door"},
+    {"It was Omar who opened the window.","Who opened the window?","Omar"},
+    {"It was the mechanic who cleaned the filter.","Did the mechanic clean the filter?","一致"},
+    {"It was on Monday that Mira repaired the valve.","When did Mira repair the valve?","Monday"},
+    {"It was in April that Mira repaired the valve.","When did Mira repair the valve?","April"},
+    {"It was in the library that Mira found the book.","Where did Mira find the book?","library"},
+    {"It was near the station that Nora opened the shop.","Where did Nora open the shop?","station"},
+    {"On Monday, Mira repaired the valve.","When did Mira repair the valve?","Monday"},
+    {"In April, Nora painted the door.","When did Nora paint the door?","April"},
+    {"In the library, Mira found the book.","Where did Mira find the book?","library"},
+    {"At the station, Omar opened the shop.","Where did Omar open the shop?","station"},
+    {"Mira, an engineer, repaired the valve.","What did Mira repair?","valve"},
+    {"Mira (an engineer) repaired the valve.","What did Mira repair?","valve"},
+    {"Nora, the technician, cleaned the filter.","Did Nora clean the filter?","一致"},
+    {"Omar (a mechanic) opened the window.","Who opened the window?","Omar"},
+    {"Mira, who repaired the valve, painted the door.","What did Mira repair?","valve"},
+    {"Mira, who repaired the valve, painted the door.","What did Mira paint?","door"},
+    {"Mira (who repaired the valve) painted the door.","Did Mira repair the valve?","一致"},
+    {"The valve was repaired by Mira.","What did Mira repair?","valve"},
+    {"The valve was repaired by Mira.","Who repaired the valve?","Mira"},
+    {"The door was painted by Nora.","Did Nora paint the door?","一致"},
+    {"The filter was cleaned by the engineer.","What did the engineer clean?","filter"},
+    {"The window was opened by Omar.","Who opened the window?","Omar"},
+    {"It was Mira who repaired the valve.","Did Nora repair the valve?",NULL},
+    {"It was Mira who repaired the valve.","Did Mira repair the door?",NULL},
+    {"It was Mira who repaired the valve.","Does Mira repair the valve?",NULL},
+    {"It was not Mira who repaired the valve.","Did Mira repair the valve?",NULL},
+    {"It might be Mira who repaired the valve.","Did Mira repair the valve?",NULL},
+    {"Nora said it was Mira who repaired the valve.","Did Mira repair the valve?",NULL},
+    {"\"It was Mira who repaired the valve,\" Nora said.","Did Mira repair the valve?",NULL},
+    {"It was Mira who repaired the valve or painted the door.","Did Mira repair the valve?",NULL},
+    {"It was Mira who repaired the valve. It was Nora who repaired the valve.","Who repaired the valve?",NULL},
+    {"It was on Monday that Mira repaired the valve. It was on Friday that Mira repaired the valve.","When did Mira repair the valve?",NULL},
+    {"On Monday, Mira might repair the valve.","Did Mira repair the valve?",NULL},
+    {"On Monday, Mira repaired the valve. On Friday, Mira repaired the valve.","When did Mira repair the valve?",NULL},
+    {"Mira, an engineer, did not repair the valve.","Did Mira repair the valve?",NULL},
+    {"Mira, an engineer, repaired the valve. Mira did not repair the valve.","Did Mira repair the valve?",NULL},
+    {"Mira, an engineer repaired the valve.","Did Mira repair the valve?",NULL},
+    {"Mira (an engineer, repaired the valve.","Did Mira repair the valve?",NULL},
+    {"Mira who repaired the valve painted the door.","Did Mira repair the valve?",NULL},
+    {"Mira, who repaired the valve, painted the door.","Did Nora repair the valve?",NULL},
+    {"Mira, who repaired the valve, painted the door.","Did Mira paint the valve?",NULL},
+    {"The valve was repaired by Monday.","Who repaired the valve?",NULL},
+    {"The valve was repaired.","Who repaired the valve?",NULL},
+    {"The valve might be repaired by Mira.","Did Mira repair the valve?",NULL},
+    {"The valve was repaired by Mira.","Did Mira repair the door?",NULL},
+    {"The valve was repaired by Mira.","Does Mira repair the valve?",NULL},
+    {"The valve was repaired by Mira. The valve was repaired by Nora.","Who repaired the valve?",NULL},
+    {"The valve was repaired by Mira. Nora claimed that Mira repaired the valve.","Did Mira repair the valve?",NULL},
+    {"It was the valve that Mira repaired.","What did Mira repair?","valve"},
+    {"It was the valve that Mira repaired.","Who repaired the valve?","Mira"},
+    {"It was the door that Nora painted.","Did Nora paint the door?","一致"},
+    {"It was the window which Omar opened.","What did Omar open?","window"},
+    {"What Mira repaired was the valve.","What did Mira repair?","valve"},
+    {"What Mira repaired was the valve.","Who repaired the valve?","Mira"},
+    {"What Nora painted was the door.","Did Nora paint the door?","一致"},
+    {"What Omar opened was the window.","What did Omar open?","window"},
+    {"The valve, which Mira repaired, broke.","What did Mira repair?","valve"},
+    {"The door (which Nora painted) closed.","Who painted the door?","Nora"},
+    {"The filter, which the engineer cleaned, broke.","Did the engineer clean the filter?","一致"},
+    {"The library, in which Mira found the book, closed.","Where did Mira find the book?","library"},
+    {"The station (at which Omar opened the shop) closed.","Where did Omar open the shop?","station"},
+    {"The library, in which Mira found the book, closed.","What did Mira find?","book"},
+    {"It was the valve that Mira repaired.","Did Nora repair the valve?",NULL},
+    {"It was the valve that Mira repaired.","Did Mira repair the door?",NULL},
+    {"What Mira might repair was the valve.","Did Mira repair the valve?",NULL},
+    {"What Mira repaired was the valve. What Mira repaired was the door.","What did Mira repair?",NULL},
+    {"The valve which Mira repaired broke.","Did Mira repair the valve?",NULL},
+    {"The valve, which Mira might repair, broke.","Did Mira repair the valve?",NULL},
+    {"The library, in which Mira found the book, closed.","Where did Nora find the book?",NULL},
+    {"The library, in which Mira found the book, closed.","Where did Mira find the valve?",NULL},
+};
+
 int main(void){
     Knowledge k={0};if(!kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL))return 2;
     size_t pass=0;
@@ -243,7 +322,16 @@ int main(void){
         printf("%s %zu %s => [%s] wanted [%s]\n",matched?"OK":"FAIL",j+1,c->q,v?v:"",c->want?c->want:"");
         pass+=matched;evidence_free(&out);
     }
-    printf("%zu/%zu\n",pass,sizeof fixture/sizeof *fixture);
-    kb_close(&k);return pass==sizeof fixture/sizeof *fixture?0:1;
+    for(size_t j=0;j<sizeof view_fixture/sizeof *view_fixture;j++){
+        Evidence out={0};bool polar=false;const Case*c=view_fixture+j;
+        bool ok=reading_source_views(&k,c->body,c->q,&out,&polar);
+        const char*v=out.n?out.e[0].value:NULL;
+        bool matched=ok&&((!c->want&&!v)||(c->want&&v&&chat_equal(c->want,v)&&reading_raw_proof_valid(c->body,&out)));
+        printf("%s view %zu %s => [%s] wanted [%s]\n",matched?"OK":"FAIL",j+1,c->q,v?v:"",c->want?c->want:"");
+        pass+=matched;evidence_free(&out);
+    }
+    size_t total=sizeof fixture/sizeof *fixture+sizeof view_fixture/sizeof *view_fixture;
+    printf("%zu/%zu\n",pass,total);
+    kb_close(&k);return pass==total?0:1;
 }
 
