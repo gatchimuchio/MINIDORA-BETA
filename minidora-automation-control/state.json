@@ -11,7 +11,7 @@
   "cycle": {
     "baseline_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
     "measurement_run_id": 53193514487,
-    "stage": "candidate_ci_passed",
+    "stage": "promotion_pending",
     "candidate_branch": "cbeta-event-chain-count-20270102-0514",
     "candidate_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
     "candidate_ci_run_ids": [
@@ -20,10 +20,19 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null
+    "pending_action": {
+      "kind": "promote_main",
+      "base_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
+      "target_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
+      "measurement_run_id": 53193514487,
+      "expect_ci_run_ids": [
+        53227998976,
+        53227999021
+      ]
+    }
   },
   "last_transition": {
-    "kind": "acquire",
-    "utc": "2027-01-02T02:36:28.152Z"
+    "kind": "record_promotion_intent",
+    "utc": "2027-01-02T02:38:10.032Z"
   }
 }
