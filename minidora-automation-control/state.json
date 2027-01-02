@@ -21,7 +21,14 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "candidate_repair_ff",
+      "ref": "cbeta-clausegraph-53275647579",
+      "expected_head": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+      "planned_sha": "4427684d0331e717704882a0b78b360794576146",
+      "measurement_run_id": 53275647579,
+      "token": "cbeta-00-g13-20270102T100005Z"
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -32,11 +39,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_ci_failure_repair_lease_acquired",
-    "utc": "2027-01-02T10:00:05Z",
-    "failed_runs": [
-      53280151234,
-      53280151334
-    ]
+    "kind": "candidate_repair_intent",
+    "utc": "2027-01-02T10:00:05Z"
   }
 }
