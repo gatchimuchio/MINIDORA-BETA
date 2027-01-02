@@ -20,7 +20,14 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "candidate_ci_timeout_repair_push",
+      "target_branch": "cbeta-source-views-53245448279",
+      "expected_sha": "9e399143241fb1c4aded05f7d4de63d4a9f07a81",
+      "planned_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
+      "measurement_run_id": 53245448279,
+      "reason": "sanitizer timed out at configured 20 minutes; preserve all instrumentation, tests and leak probe"
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -31,7 +38,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_ci_cancelled_recovery_lease",
-    "utc": "2027-01-02T06:00:06Z"
+    "kind": "candidate_ci_timeout_repair_intent",
+    "utc": "2027-01-02T06:02:55.927Z"
   }
 }
