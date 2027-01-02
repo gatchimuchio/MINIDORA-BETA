@@ -4,33 +4,23 @@
   "scope": "c-beta",
   "generation": 7,
   "lease": {
-    "owner": "30",
-    "token": "30-2027-01-02T06:30:06Z-g7",
-    "expires_at_utc": "2027-01-02T06:50:06Z"
+    "owner": null,
+    "token": null,
+    "expires_at_utc": null
   },
   "cycle": {
     "baseline_main": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
     "measurement_run_id": 53245448279,
-    "stage": "candidate_ci_running",
+    "stage": "measurement_running",
     "candidate_branch": "cbeta-source-views-53245448279",
     "candidate_sha": "22ce051f3a001c0fa355e094099486b2561901f1",
     "candidate_ci_run_ids": [
       53257769442,
       53257769410
     ],
-    "promoted_main": null,
-    "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "promote_candidate_main_ff",
-      "target_branch": "main",
-      "expected_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
-      "planned_sha": "22ce051f3a001c0fa355e094099486b2561901f1",
-      "measurement_run_id": 53245448279,
-      "verified_ci_run_ids": [
-        53257769442,
-        53257769410
-      ]
-    },
+    "promoted_main": "22ce051f3a001c0fa355e094099486b2561901f1",
+    "next_measurement_run_id": 53260555456,
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -41,7 +31,7 @@
     }
   },
   "last_transition": {
-    "kind": "main_ff_intent_recorded",
+    "kind": "main_ff_verified_auto_measurement_recorded_release",
     "utc": "2027-01-02T06:30:06Z"
   }
 }
