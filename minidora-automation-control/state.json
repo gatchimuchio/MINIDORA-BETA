@@ -2,32 +2,34 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 1,
+  "generation": 2,
   "lease": {
-    "owner": null,
-    "token": null,
-    "expires_at_utc": null
+    "owner": "slot-30",
+    "token": "slot30-20270102T033006Z-g2",
+    "expires_at_utc": "2027-01-02T03:50:06Z"
   },
   "cycle": {
-    "baseline_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
-    "measurement_run_id": 53193514487,
-    "stage": "measurement_running",
-    "candidate_branch": "cbeta-event-chain-count-20270102-0514",
-    "candidate_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
-    "candidate_ci_run_ids": [
-      53227998976,
-      53227999021
-    ],
-    "promoted_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
-    "next_measurement_run_id": 53236945178,
+    "baseline_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
+    "measurement_run_id": 53236945178,
+    "stage": "measurement_result_ready",
+    "candidate_branch": null,
+    "candidate_sha": null,
+    "candidate_ci_run_ids": [],
+    "promoted_main": null,
+    "next_measurement_run_id": null,
     "pending_action": null,
-    "main_ci_run_ids": [
+    "previous_main_ci_run_ids": [
       53236945163,
       53236945181
-    ]
+    ],
+    "scores": {
+      "coqa_em": 7.346862081924089,
+      "coqa_f1": 10.288958083041836,
+      "multi_if_overall": 28.3825157835347
+    }
   },
   "last_transition": {
-    "kind": "promote_and_observe_measurement_release",
-    "utc": "2027-01-02T02:38:52.028Z"
+    "kind": "acquire_and_accept_measurement",
+    "utc": "2027-01-02T03:30:06Z"
   }
 }
