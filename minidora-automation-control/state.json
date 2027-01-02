@@ -2,8 +2,13 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 13,
-  "lease": null,
+  "generation": 14,
+  "lease": {
+    "owner": "30/2027-01-02T10:30:05Z",
+    "token": "cbeta-30-g14-20270102T103005Z",
+    "generation": 14,
+    "expires_at": "2027-01-02T10:50:05Z"
+  },
   "cycle": {
     "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
     "measurement_run_id": 53275647579,
@@ -27,25 +32,29 @@
     }
   },
   "last_transition": {
-    "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
-    "utc": "2027-01-02T10:00:05Z",
-    "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-    "previous_ci": {
-      "passed": 2,
-      "failed": 4
-    },
-    "repair": {
-      "changed_files": 3,
-      "additions": 21,
-      "deletions": 2,
-      "synthetic_cases": 6
-    },
-    "implementation": {
-      "changed_files": 6,
-      "additions": 524,
-      "deletions": 2,
-      "synthetic_provider_cases": 158,
-      "ordinary_entry_cases": 9
+    "kind": "lease_acquired_for_clausegraph_promotion",
+    "utc": "2027-01-02T10:30:05Z",
+    "previous": {
+      "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
+      "utc": "2027-01-02T10:00:05Z",
+      "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+      "previous_ci": {
+        "passed": 2,
+        "failed": 4
+      },
+      "repair": {
+        "changed_files": 3,
+        "additions": 21,
+        "deletions": 2,
+        "synthetic_cases": 6
+      },
+      "implementation": {
+        "changed_files": 6,
+        "additions": 524,
+        "deletions": 2,
+        "synthetic_provider_cases": 158,
+        "ordinary_entry_cases": 9
+      }
     }
   }
 }
