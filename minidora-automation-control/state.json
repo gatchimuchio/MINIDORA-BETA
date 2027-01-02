@@ -20,7 +20,18 @@
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "promote_main_ff",
+      "target_ref": "main",
+      "expected_head": "22ce051f3a001c0fa355e094099486b2561901f1",
+      "planned_sha": "507221d1fd3e755357841ccd87d0f11a52a32662",
+      "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
+      "measurement_run_id": 53260555456,
+      "candidate_ci_run_ids": [
+        53264498472,
+        53264498430
+      ]
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -31,7 +42,7 @@
     }
   },
   "last_transition": {
-    "kind": "lease_acquired_candidate_ci_verified",
-    "utc": "2027-01-02T07:30:06Z"
+    "kind": "main_ff_intent",
+    "utc": "2027-01-02T07:31:24.005Z"
   }
 }
