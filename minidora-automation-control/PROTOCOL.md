@@ -17,3 +17,6 @@
 - 候補の同一SHAに対するC17、WebRun全6ジョブ成功、およびmainへの非強制fast-forwardを確認して反映。mainのコード変更pushで正規測定workflow 465135866が自動起動するため、対象main SHAのrunを確認し、同じ版の測定を重複起動しない。
 - 目標満点（理論上限が別に定義される場合はその上限）まで、測定→結果確定→大規模汎用能力増築→回帰試験/CI→main反映→正規全問再測定を反復。点数・測定ID・施工規模・コミットを証跡に記録。
 - 実装担当はチャッピー自身。既存契約・判断コア・凍結系統を保全し、正答埋込み・設問別最適化・採点器改変を禁止。
+
+## 次工程への受渡し
+`measurement_running` の `promoted_main` と `next_measurement_run_id` が同一SHAで正規採点完了したとき、取得したリースのもとで `baseline_main=promoted_main`、`measurement_run_id=next_measurement_run_id` に更新し、前サイクル候補・次run欄をリセットして `measurement_result_ready` へ遷移する。旧サイクルは管理コミット履歴で保持する。新候補の状態は候補ブランチ実HEAD・施工台帳・Actions run IDと結び付ける。mainの同一SHA再検証CIに不合格が出た場合は、その不適合も原因究明して是正し、正常な測定そのものは中断しない。

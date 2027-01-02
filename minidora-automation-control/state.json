@@ -4,35 +4,30 @@
   "scope": "c-beta",
   "generation": 1,
   "lease": {
-    "owner": "manual-repair",
-    "token": "manual-2027-01-02T02:36:28.152Z-g1",
-    "expires_at_utc": "2027-01-02T02:56:28.152Z"
+    "owner": null,
+    "token": null,
+    "expires_at_utc": null
   },
   "cycle": {
     "baseline_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
     "measurement_run_id": 53193514487,
-    "stage": "promotion_pending",
+    "stage": "measurement_running",
     "candidate_branch": "cbeta-event-chain-count-20270102-0514",
     "candidate_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
     "candidate_ci_run_ids": [
       53227998976,
       53227999021
     ],
-    "promoted_main": null,
-    "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "promote_main",
-      "base_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
-      "target_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
-      "measurement_run_id": 53193514487,
-      "expect_ci_run_ids": [
-        53227998976,
-        53227999021
-      ]
-    }
+    "promoted_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
+    "next_measurement_run_id": 53236945178,
+    "pending_action": null,
+    "main_ci_run_ids": [
+      53236945163,
+      53236945181
+    ]
   },
   "last_transition": {
-    "kind": "record_promotion_intent",
-    "utc": "2027-01-02T02:38:10.032Z"
+    "kind": "promote_and_observe_measurement_release",
+    "utc": "2027-01-02T02:38:52.028Z"
   }
 }
