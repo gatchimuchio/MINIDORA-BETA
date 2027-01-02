@@ -2,8 +2,12 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 9,
-  "lease": null,
+  "generation": 10,
+  "lease": {
+    "owner": "30/2027-01-02T08:30:10Z",
+    "token": "30-20270102T083010Z-g10-5ca2968c",
+    "expires_at_utc": "2027-01-02T08:50:10Z"
+  },
   "cycle": {
     "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
     "measurement_run_id": 53260555456,
@@ -27,7 +31,7 @@
     }
   },
   "last_transition": {
-    "kind": "main_ff_verified_measurement_auto_started_lease_released",
-    "utc": "2027-01-02T07:31:54.004Z"
+    "kind": "acquire_lease_for_cancelled_oracle_timeout_recovery",
+    "utc": "2027-01-02T08:30:10Z"
   }
 }
