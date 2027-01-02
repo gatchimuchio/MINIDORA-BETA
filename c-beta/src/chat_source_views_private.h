@@ -233,6 +233,33 @@ static void sv_parenthetic(SvContext*s,char open,char close){
  * an agent: time, instruments, omitted actors and ambiguous phrases
  * are not converted. Past do-support preserves the original tense
  * without inventing an inflected form. */
+/* The passive syntax already supplies an explicit agent coordinate.
+ * Do not require the noun's entire dictionary inventory to share one
+ * category synset when all its attested noun senses denote persons.
+ * A partially human noun is admissible only if the request explicitly
+ * names that same nominal and the alternative is not a tool/location.
+ * No lexical class assertion is emitted from this local disambiguation. */
+static bool sv_passive_agent(const Knowledge*k,const SpQuery*q,const NrxTokens*t,SpSpan agent){
+    if(sp_person_span(k,t,agent))return true;
+    if(!k->lexicon)return false;
+    SpSpan noun=sp_strip(t,agent);
+    if(sp_empty(noun))return false;
+    const char*head=t->w[noun.z-1].k;
+    LexSenses all={0},human={0};
+    if(!lexicon_nominal_senses(k->lexicon,head,LEX_EN,&all)||
+       !lexicon_narrow(k->lexicon,head,"person",&human)||
+       !all.n||!human.n||all.limited||human.limited)return false;
+    if(human.n==all.n)return true;
+    SpSpan asked=sp_strip(&q->t,q->subject);
+    if(sp_empty(asked)||sp_len(asked)!=sp_len(noun))return false;
+    for(size_t j=0;j<sp_len(noun);j++)
+        if(!sp_eq(q->t.w[asked.a+j].k,t->w[noun.a+j].k))return false;
+    LexSenses tools={0},places={0};
+    if(!lexicon_narrow(k->lexicon,head,"instrumentality",&tools)||
+       !lexicon_narrow(k->lexicon,head,"location",&places)||
+       tools.limited||places.limited||tools.n||places.n)return false;
+    return true;
+}
 static void sv_passive(SvContext*s){
     const NrxTokens*t=&s->original->t;const SpQuery*q=s->q;
     if(q->cop||q->passive||q->progressive||q->modal||q->tense==SP_TENSE_PRESENT||
@@ -250,12 +277,15 @@ static void sv_passive(SvContext*s){
     }
     if(cop==SP_ABSENT||by==SP_ABSENT||by!=cop+2||by+1>=t->n)return;
     SpSpan patient={0,cop},agent={by+1,t->n};
-    if(!sv_nominal(t,patient)||!sv_nominal(t,agent)||sp_time_span(t,agent)||!sp_person_span(s->k,t,agent)||
-       !sp_query_verb(s->k,t,cop+1,LX_PART))return;
-    char lemma[80]={0};
-    if(!nrx_lemma(s->k,t,cop+1,LX_PART,lemma)||!sp_eq(q->lemma,lemma))return;
+    if(!sv_nominal(t,patient)||!sv_nominal(t,agent)||sp_time_span(t,agent)||
+       !sv_passive_agent(s->k,q,t,agent))return;
+    /* Resolve the participle against the explicitly queried lemma,
+     * not a context-free unique-lemma requirement. */
+    LexVerbs verbs={0};LexVerb selected={0};
+    if(!lexical_verbs(s->k,t->w[cop+1].k,&verbs)||
+       !lexical_select(&verbs,LX_PART,q->lemma,&selected)||!selected.known)return;
     ChatBuf b={0};
-    bool ok=sv_words(&b,t,agent)&&sv_text(&b,"did")&&sv_text(&b,lemma)&&sv_words(&b,t,patient);
+    bool ok=sv_words(&b,t,agent)&&sv_text(&b,"did")&&sv_text(&b,selected.lemma)&&sv_words(&b,t,patient);
     sv_project(s,&b,ok);
 }
 /* Only the same grammatical operation and explicit source anchors
