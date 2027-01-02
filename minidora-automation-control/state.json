@@ -11,13 +11,21 @@
   "cycle": {
     "baseline_main": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
     "measurement_run_id": 53236945178,
-    "stage": "measurement_result_ready",
-    "candidate_branch": null,
-    "candidate_sha": null,
+    "stage": "candidate_publish_pending",
+    "candidate_branch": "cbeta-cardinal-ranges-53236945178",
+    "candidate_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
     "candidate_ci_run_ids": [],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "create_candidate_branch",
+      "owner": "slot-30",
+      "token": "slot30-20270102T033006Z-g2",
+      "measurement_run_id": 53236945178,
+      "target_ref": "refs/heads/cbeta-cardinal-ranges-53236945178",
+      "expected_sha": null,
+      "intended_sha": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c"
+    },
     "previous_main_ci_run_ids": [
       53236945163,
       53236945181
@@ -25,11 +33,14 @@
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
-      "multi_if_overall": 28.3825157835347
+      "multi_if_overall": 28.3825157835347,
+      "collie_pass": 2080,
+      "collie_total": 2080,
+      "collie_percent": 100
     }
   },
   "last_transition": {
-    "kind": "acquire_and_accept_measurement",
-    "utc": "2027-01-02T03:30:06Z"
+    "kind": "record_candidate_publish_intent",
+    "utc": "2027-01-02T03:36:56Z"
   }
 }
