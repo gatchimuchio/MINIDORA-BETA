@@ -118,6 +118,7 @@ static size_t coord_observe(const UETokens*t,UEFrame*out,size_t cap){
  bool complete=joints>=2&&coord_chain(t,0,frames,0,cap,&budget,&n,false);
  if(!complete&&commas&&budget)complete=coord_chain(t,0,frames,0,cap,&budget,&n,true);
  if(!complete)return 0;
+ for(size_t j=0;j<n;j++)frames[j].complete_chain=true;
  memcpy(out,frames,n*sizeof *out);return n;
 }
 size_t ue_observe(const UETokens*t,UEFrame*out,size_t cap){if(t->bad||t->quotation||t->question||t->n<2||!cap)return 0;size_t n=0;UESpan all={0,t->n};

@@ -18,7 +18,7 @@ typedef enum {UE_UNKNOWN,UE_BASE,UE_THIRD,UE_PRETERITE,UE_PARTICIPLE,UE_PROGRESS
 enum {UE_MOVE=1u,UE_TRANSFER=2u,UE_ABSTRACT=4u,UE_SPEECH=8u,UE_STATIVE=16u,UE_CREATION=32u,UE_RECEPTION=64u,UE_INTRANS=128u,UE_DATIVE=256u,UE_MATERIAL=512u};
 typedef struct {const char *key;unsigned traits;const char *base;const char *forms;const char *nominal;const char *agent;} UELex;
 typedef struct {const UELex *lex;UEForm form;size_t end,particle;} UEVerb;
-typedef struct {const UELex *lex;UESpan slot[UE_ROLES],action,proof,subject_alias;size_t particle;UETense tense;bool negative,passive,progress,perfect,limited,hypothetical;} UEFrame;
+typedef struct {const UELex *lex;UESpan slot[UE_ROLES],action,proof,subject_alias;size_t particle;UETense tense;bool negative,passive,progress,perfect,limited,hypothetical,complete_chain;} UEFrame;
 typedef struct {UEFrame f;int ask;bool polar,open,requires_person,count,fragment,spatial;int typed_role;const char *qualifier;UESpan type;} UEQuery;
 extern const UELex ue_lexicon[];
 extern const size_t ue_lexicon_count;
@@ -61,4 +61,6 @@ size_t ue_observe(const UETokens *t, UEFrame *out,size_t cap);
 bool ue_query(const UETokens *t,UEQuery *q);
 bool ue_project(const UETokens *src,const UEFrame *f,const UETokens *ask,const UEQuery *q,char **answer);
 bool reading_u_event_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
+/* 完全な連言節または型付き正準個数の射影を独立観測する。 */
+bool reading_u_event_complete_status(const Knowledge*,const char*,const ReadIndex*,const char*,Evidence*,bool*,bool*,bool*);
 #endif

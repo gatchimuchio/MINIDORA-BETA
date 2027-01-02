@@ -148,3 +148,7 @@ Strict line-layout candidate search now intersects whole-output Unicode characte
 ## 2027-01-02 — measurement-gated candidate repair and numeric/coordination expansion
 
 正規測定 run 53193514487 (main 7b731cec6df71a477f400f3165503cef79ad57f8) の採点確定を確認後、先行未合格候補 4695eb6d6196fe526f8aae3c4ef5b13cf8433e30 の独立CI失敗を修正する。明示主体の誤生成を防ぎ、共有主体の有限節と明示主体を分離する。分離動詞探索を節の範囲へ閉じ、連言を含む列のコンマ境界、基数詞の a hundred / thousand / million / billion、厳密な三桁区切り整数、対象格との束縛を追加。独立変形・反例と通常入口を拡張する。参照は Cambridge English Grammar Today の [Number](https://dictionary.cambridge.org/grammar/british-grammar/number) と [Punctuation](https://dictionary.cambridge.org/grammar/british-grammar/commas)。固定ベンチの設問・回答・評価器を使用・変更しない。判断コア・凍結系統を保持。候補CIの合格前はmainへ反映しない。新規測定の起動条件はmainへの反映後。処理状態: 検証候補（同一測定に対する新規候補の重複作成禁止）。
+
+## 2027-01-02 — continuation of measurement-gated candidate (run 53193514487)
+
+対タスク最終実行は終了、main 7b731cec6df71a477f400f3165503cef79ad57f8、同一測定の未合格候補 3c0e4130a930a9f0a87bf7abc8c99f4ed29a1654 を確認。CI 53213703436 では独立事象射影1103/1103に対し通常入口178/182。部分語の旧経路が正準個数と完全節列の射影に先行する経路を是正する。完全節列の由来を保持し、型付き個数の正準値と原文根拠を同じHDS採否へ提出する。別の事象観測を除外せず競合を停止。旧経路と通常入口の両方に接続する。独立合成例6件を追加し既存不適合試験は維持。参考: [Cambridge Number](https://dictionary.cambridge.org/grammar/british-grammar/number), [Coordinations](https://doi.org/10.1017/9781009085748)。固定評価・判断コア・凍結系統は変更しない。候補の継続施工であり、main反映と次回正規測定は全CI合格まで禁止。状態: 候補修正・CI未確定。

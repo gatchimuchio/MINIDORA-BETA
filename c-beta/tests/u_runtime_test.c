@@ -189,7 +189,14 @@ static const Case cases[]={
  {"Nora inspected a valve, repaired a clock, and wrote a report.","What did Nora write?","a report",true},
  {"Nora inspected a valve and Mira repaired a clock and wrote a report.","Who wrote a report?","Mira",true},
  {"Mira purchased a hundred red notebooks.","How many red notebooks did Mira buy?","100",true},
- {"Mira purchased 1,234 red notebooks.","How many red notebooks did Mira buy?","1234",true}
+ {"Mira purchased 1,234 red notebooks.","How many red notebooks did Mira buy?","1234",true},
+ /* 異なる主体・語彙・数量の合成例。評価データは使用しない。 */
+ {"Lina bought three hundred and forty two pencils.","How many pencils did Lina buy?","342",false},
+ {"Nora purchased a thousand blue notebooks.","How many blue notebooks did Nora buy?","1000",false},
+ {"Lina bought 12,345 pencils.","How many pencils did Lina buy?","12345",false},
+ {"Nora inspected a valve and repaired a clock and wrote a report.","What did Nora repair?","a clock",false},
+ {"Lina inspected the valve and repaired the clock and closed the door.","What did Lina close?","the door",false},
+ {"Nora purchased a hundred blue notebooks. Nora purchased two hundred blue notebooks.","How many blue notebooks did Nora buy?",NULL,false}
 
 };
 int main(int argc,char **argv){

@@ -1796,7 +1796,7 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         }
     }
     Evidence shared={0};bool shared_polar=false,shared_conflict=false;bool ja_rebind=false;
-    bool ok=true;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
+    bool ok=true,complete_event_projection=false;char *resolved_q=reading_resolve_question(&c->knowledge,index,q);ReadResult rd={0};
     ok=ok&&resolved_q;if(ok)q=resolved_q;
     Evidence *e=ok?coordinate(&w,"提示資料","質問への回答"):NULL;ok=ok&&e;
     /* Explicit source region is part of the requested coordinate, not
@@ -1910,6 +1910,17 @@ static bool scoped_read_answer(MdChat *c,const char *input,const char *question,
         if(ok&&(recognized||conflict)){
             typed_read=e->n>0;unbound_projection=true;rd.conflict=conflict;
             rd.blocked=!e->n;ja_rebind=e->n==1;q=question;goto reading_adopt;
+        }
+    }
+    /* 完全節列と型付き正準個数は独立の意味操作。旧経路の部分語では
+       当該操作を代替できない。全候補を既存HDSへ渡し、競合は停止する。 */
+    if(ok&&en&&!index->hard_limited&&!legacy_rejected){
+        bool recognized=false,conflict=false;
+        ok=reading_u_event_complete_status(&c->knowledge,doc->text,index,question,e,&polar,&recognized,&conflict);
+        if(ok&&(recognized||conflict)){
+            if(conflict||e->n!=1||!hm_source_valid(doc->text,e->e[0].document))evidence_free(e);
+            typed_read=e->n>0;unbound_projection=true;rd.blocked=!e->n;
+            rd.conflict=conflict;ja_rebind=e->n==1;q=question;complete_event_projection=true;goto reading_adopt;
         }
     }
     /* Common observation and role operation precede the compatibility
@@ -2346,7 +2357,7 @@ reading_decide:
 reading_adopt:
     /* Correct a proved reference placeholder or a non-composed quantity
        independently, without assigning a new decision authority. */
-    if(ok&&en&&e->n==1&&!polar&&!rd.conflict&&!shared_conflict&&!rd.blocked&&!identity_stop&&
+    if(ok&&en&&e->n==1&&!polar&&!rd.conflict&&!shared_conflict&&!rd.blocked&&!identity_stop&&!complete_event_projection&&
        !reading_next_discourse_scope(question)){
         Evidence corrected={0};
         ok=reading_growth_correction(&c->knowledge,doc->text,index,question,e->e[0].value,&corrected);
@@ -2480,6 +2491,13 @@ static bool reading_turn(MdChat *c,const char *input,MdChatReply *reply,bool *ha
             const char*v=p?(chat_equal(candidate.e[0].value,"一致")?tr(chat_is_english(question),"はい","Yes"):tr(chat_is_english(question),"いいえ","No")):candidate.e[0].value;
             if(!chat_equal(v,legacy_reply.text))use_legacy=false;
         }
+        evidence_free(&candidate);
+    }
+    /* 完全な原文射影と旧応答の表面が異なるときだけ、通常採否へ戻す。 */
+    if(ok&&use_legacy&&!index->hard_limited){
+        Evidence candidate={0};bool p=false,recognized=false,conflict=false;
+        ok=reading_u_event_complete_status(&c->knowledge,doc->text,index,question,&candidate,&p,&recognized,&conflict);
+        if(conflict||(recognized&&(candidate.n!=1||!hm_source_valid(doc->text,candidate.e[0].document)||strcmp(candidate.e[0].value,legacy_reply.text))))use_legacy=false;
         evidence_free(&candidate);
     }
     bool ja_legacy_conflict=false;
