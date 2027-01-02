@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "repository": "gatchimuchio/MINIDORA-BETA",
+  "scope": "c-beta",
+  "generation": 0,
+  "lease": {
+    "owner": null,
+    "token": null,
+    "expires_at_utc": null
+  },
+  "cycle": {
+    "baseline_main": "7b731cec6df71a477f400f3165503cef79ad57f8",
+    "measurement_run_id": 53193514487,
+    "stage": "candidate_ci_passed",
+    "candidate_branch": "cbeta-event-chain-count-20270102-0514",
+    "candidate_sha": "5bc6a681b6bdba165d500397fd4d6dc77d269250",
+    "candidate_ci_run_ids": [
+      53227998976,
+      53227999021
+    ],
+    "promoted_main": null,
+    "next_measurement_run_id": null,
+    "pending_action": null
+  },
+  "last_transition": {
+    "kind": "initialize",
+    "utc": "2027-01-02T02:36:01.979Z"
+  }
+}
