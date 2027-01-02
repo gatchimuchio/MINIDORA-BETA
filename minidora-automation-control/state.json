@@ -3,19 +3,17 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 16,
-  "lease": {
-    "owner": "00",
-    "generation": 16,
-    "token": "00-20270102T1100Z-ci-record-g16",
-    "expires_at": "2027-01-02T11:20:07Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "4427684d0331e717704882a0b78b360794576146",
     "measurement_run_id": 53285063016,
     "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-output-grammar-53285063016",
     "candidate_sha": "57df81e7f0b66f5ff11697cd5dce6a281603ad2d",
-    "candidate_ci_run_ids": [],
+    "candidate_ci_run_ids": [
+      53288742144,
+      53288742146
+    ],
     "promoted_main": null,
     "next_measurement_run_id": null,
     "pending_action": null,
@@ -37,7 +35,10 @@
       "deletions": 1,
       "synthetic_cases": 103
     },
-    "candidate_ci_run_ids": [],
+    "candidate_ci_run_ids": [
+      53288742144,
+      53288742146
+    ],
     "previous": {
       "kind": "output_grammar_candidate_prepared",
       "utc": "2027-01-02T11:00:07Z",
@@ -97,6 +98,7 @@
           }
         }
       }
-    }
+    },
+    "candidate_ci_status": "in_progress"
   }
 }
