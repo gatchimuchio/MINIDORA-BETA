@@ -17,7 +17,14 @@
     "candidate_ci_run_ids": [],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "candidate_branch_create",
+      "target_ref": "cbeta-assertion-coordinates-53260555456",
+      "expected_head": null,
+      "planned_sha": "507221d1fd3e755357841ccd87d0f11a52a32662",
+      "baseline_main": "22ce051f3a001c0fa355e094099486b2561901f1",
+      "measurement_run_id": 53260555456
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -28,7 +35,7 @@
     }
   },
   "last_transition": {
-    "kind": "measurement_completed_lease_acquired",
-    "utc": "2027-01-02T07:01:00Z"
+    "kind": "candidate_create_intent",
+    "utc": "2027-01-02T07:10:43.856Z"
   }
 }
