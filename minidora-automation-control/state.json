@@ -2,11 +2,11 @@
   "schema_version": 1,
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
-  "generation": 4,
+  "generation": 5,
   "lease": {
-    "owner": null,
-    "token": null,
-    "expires_at_utc": null
+    "owner": "30",
+    "token": "30-2027-01-02T05:32:03.916Z-g5",
+    "expires_at_utc": "2027-01-02T05:52:03.916Z"
   },
   "cycle": {
     "baseline_main": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
@@ -31,7 +31,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_published_ci_started_release",
-    "utc": "2027-01-02T05:08:55.900Z"
+    "kind": "acquire_candidate_ci_repair",
+    "utc": "2027-01-02T05:32:03.916Z"
   }
 }
