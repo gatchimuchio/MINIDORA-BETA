@@ -127,7 +127,24 @@ static void composed_contract_cases(const Knowledge *k){
   }
  }
 }
+static void cardinal_generation(void){
+ static const struct{UgLocale l;const char*s;size_t n;const char*tail;} cases[]={
+ {UG_EN,"forty-two items",42," items"},{UG_EN,"one hundred and twenty-eight items",128," items"},
+ {UG_FR,"quatre-vingt-onze titres",91," titres"},{UG_ES,"veintidós títulos",22," títulos"},
+ {UG_PT,"trinta e duas perguntas",32," perguntas"},{UG_IT,"ventotto titoli",28," titoli"},
+ {UG_RU,"сорок два пункта",42," пункта"},{UG_HI,"बयालीस प्रश्न",42," प्रश्न"},
+ {UG_ZH,"四十二个标题",42,"个标题"},{UG_JA,"四十二個",42,"個"},
+ {UG_JA,"百二十八個",128,"個"},{UG_HI,"१२८ प्रश्न",128," प्रश्न"}
+ };
+ for(size_t i=0;i<sizeof cases/sizeof *cases;i++){
+  size_t n=0,k=0;check(ug_parse_count(cases[i].s,cases[i].l,&n,&k)&&n==cases[i].n&&!strcmp(cases[i].s+k,cases[i].tail),"shared cardinal generation coordinate");
+ }
+ size_t n=777,k=888;
+ check(!ug_parse_count("one hundred and twenty-nine items",UG_EN,&n,&k)&&n==777&&k==888,"generator bound after whole cardinal");
+ check(!ug_parse_count("一百二十九個",UG_JA,&n,&k)&&n==777&&k==888,"generator CJK bound");
+}
 int main(int argc,char **argv){
+ cardinal_generation();
  (void)argv;Knowledge k={0};assert(kb_open(&k,"data/knowledge.tsv","data/vocabulary.tsv",NULL));
  composed_contract_cases(&k);
  for(size_t i=0;i<sizeof transforms/sizeof *transforms;i++)check(direct(&k,transforms[i].cmd,NULL,true,true,transforms[i].expected,NULL),"transform");

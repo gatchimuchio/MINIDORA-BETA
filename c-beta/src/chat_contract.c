@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_internal.h"
 #include "chat_ja_instruction.h"
+#include "chat_cardinal.h"
 static bool at(const char *s,const char *q){while(*q){if(!*s||tolower((unsigned char)*s++)!=tolower((unsigned char)*q++))return false;}return true;}
 static const char *find(const char *s,const char *q){for(;*s;s++)if(at(s,q))return s;return NULL;}
 static bool end(const char *s,const char *q){size_t a=strlen(s),b=strlen(q);return a>=b&&at(s+a-b,q);}
@@ -133,12 +134,9 @@ static bool range_add(OutContract *c,int unit,size_t lo,size_t hi){
     c->contradictory|=r->min>r->max;c->handled=true;return true;
 }
 static bool quantity(const char **s,size_t *v){
-    if(isdigit((unsigned char)**s)){
-        size_t n=0;while(isdigit((unsigned char)**s)){unsigned z=(unsigned)(*(*s)++-'0');if(n>100000)return false;n=n*10+z;}*v=n;return n<=100000;
-    }
-    static const char *const num[]={"zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"};
-    for(size_t i=0;i<sizeof(num)/sizeof(*num);i++)if(at(*s,num[i])&&!isalnum((unsigned char)(*s)[strlen(num[i])])){*s+=strlen(num[i]);*v=i;return true;}
-    return false;
+    size_t used=0,value=0;
+    if(!md_cardinal_prefix(*s,MD_CARD_EN,100000u,&value,&used))return false;
+    *s+=used;*v=value;return true;
 }
 static const char *strip_lead(const char *s){
     const char *const leads[]={"your response must contain ","your response should contain ","your answer must contain ","the response must contain ","the response should contain ","the answer should contain ","your response must be ","your response should be ","the response must be ","the response should be ","your answer should be ","your answer must be ","please ", "respond in ","answer in ","answer with ","respond with ","write in ","write ","use ","contain ","include ","consist of ","have ","be ","keep it to ","make it ","in "};
@@ -718,21 +716,28 @@ static const LocaleCountGrammar locale_counts[]={
      {"वाक्य","अनुच्छेद|पैराग्राफ","शब्द","अक्षर","बुलेट पॉइंट|बुलेट बिंदु","पंक्तियाँ|पंक्तियां|पंक्ति","क्रमांकित बिंदु","वर्ण","खंड|भाग","शीर्षक"}," होने चाहिए| हों| होना चाहिए| लिखें| लिखिए| शामिल करें| होने चाहिये| होने जरूरी हैं| होनी चाहिए| होनी चाहिये"}
 };
 static bool locale_quantity(const char **s,size_t *n,size_t locale){
+    static const MdCardLocale map[]={MD_CARD_FR,MD_CARD_ES,MD_CARD_IT,MD_CARD_PT,MD_CARD_RU,MD_CARD_ZH,MD_CARD_HI};
+    if(locale>=sizeof map/sizeof *map)return false;
     if(quantity(s,n))return true;
-    static const char *const numbers[][11]={
-        {"zéro","un|une","deux","trois","quatre","cinq","six","sept","huit","neuf","dix"},
-        {"cero","un|una|uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez"},
-        {"zero","un|uno|una","due","tre","quattro","cinque","sei","sette","otto","nove","dieci"},
-        {"zero","um|uma","dois|duas","três","quatro","cinco","seis","sete","oito","nove","dez"},
-        {"ноль|нуля","один|одна|одно|одного|одной","два|две|двух","три|трёх|трех","четыре|четырёх|четырех","пять|пяти","шесть|шести","семь|семи","восемь|восьми","девять|девяти","десять|десяти"},
-        {"零","一","二|两|兩","三","四","五","六","七","八","九","十"},
-        {"शून्य","एक","दो","तीन","चार","पाँच|पांच","छह","सात","आठ","नौ","दस"}
-    };
-    for(size_t i=0;i<11;i++){
-        const char*q=locale_take(*s,numbers[locale][i]);
-        if(q&&((locale==5)||*q==' '||*q=='\t')){*s=q;*n=i;return true;}
-    }
-    return false;
+    size_t used=0,value=0;
+    if(!md_cardinal_prefix(*s,map[locale],100000u,&value,&used))return false;
+    *s+=used;*n=value;return true;
+}
+/* Explicit closed intervals: require both endpoints and the locale's
+ * conjunction, preserving reversed intervals as contradictory rather
+ * than silently reordering them. */
+static bool locale_interval(const char **cursor,size_t locale,OutRange *out){
+    static const char *const heads[]={"entre ","entre ","tra |fra ","entre ","между ","介于|介於|在","", "between "};
+    static const char *const joins[]={"et ","y ","e ","e ","и ","和|与|與|到|至","", "and "};
+    if(locale>=sizeof heads/sizeof *heads||locale==6)return false;
+    const char *p=locale_take(*cursor,heads[locale]);
+    if(!p)return false;
+    p=locale_space(p);size_t lo=0,hi=0;
+    if(!(locale==7?quantity(&p,&lo):locale_quantity(&p,&lo,locale)))return false;
+    p=locale_space(p);const char *q=locale_take(p,joins[locale]);if(!q)return false;
+    p=locale_space(q);
+    if(!(locale==7?quantity(&p,&hi):locale_quantity(&p,&hi,locale)))return false;
+    *cursor=locale_space(p);*out=(OutRange){lo,hi,true};return true;
 }
 static bool locale_output_count(OutContract*c,const char*s){
     static const int units[]={OUT_SENTENCES,OUT_PARAGRAPHS,OUT_WORDS,OUT_CHARACTERS,OUT_BULLETS,OUT_LINES,OUT_NUMBERED,OUT_LETTERS};
@@ -751,11 +756,15 @@ static bool locale_output_count(OutContract*c,const char*s){
         int mode=0;
         const char*ops[]={g->exact,g->min,g->max,g->less,g->more};
         for(int m=0;m<5;m++){q=locale_take(p,ops[m]);if(q){mode=m;p=locale_space(q);break;}}
-        size_t n=0;if(!locale_quantity(&p,&n,l))continue;p=locale_space(p);
+        size_t n=0;OutRange interval={0};
+        if(mode==0&&locale_interval(&p,l,&interval)){}
+        else if(!locale_quantity(&p,&n,l))continue;
+        p=locale_space(p);
         for(size_t u=0;u<sizeof units/sizeof *units;u++){
             q=locale_take(p,g->units[u]);if(!q)continue;
             if(*q){const char*tail=locale_take(q,g->tails);if(!tail||*tail)continue;}
-            size_t lo=n,hi=n;if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=n?0:1;hi=n?n-1:0;}else if(mode==4){lo=n+1;hi=SIZE_MAX;}
+            size_t lo=n,hi=n;if(interval.active){lo=interval.min;hi=interval.max;}
+            else if(mode==1)hi=SIZE_MAX;else if(mode==2)lo=0;else if(mode==3){lo=n?0:1;hi=n?n-1:0;}else if(mode==4){lo=n+1;hi=SIZE_MAX;}
             if(units[u]==OUT_BULLETS&&lo)c->bullets=true;
             if(units[u]==OUT_NUMBERED&&lo)c->numbered=true;
             return range_add(c,units[u],lo,hi);
@@ -1334,6 +1343,7 @@ static const char *broad_body(const char*s,size_t l,bool*owned,bool*negative){
 static bool broad_range(const char**cursor,size_t l,OutRange*out){
     static const char*const enops[]={"exactly|precisely","at least|no less than|a minimum of","at most|no more than|a maximum of","less than|fewer than","more than"};
     const char*s=broad_space(*cursor);int mode=0;
+    if(locale_interval(&s,l,out)){*cursor=s;return true;}
     for(int m=0;m<5;m++){const LocaleCountGrammar*g=l==7?NULL:locale_counts+l;
         const char*op=l==7?enops[m]:m==0?g->exact:m==1?g->min:m==2?g->max:m==3?g->less:g->more;
         const char*q=locale_take(s,op);if(!q)q=broad_take(s,op,l);if(q){mode=m;s=broad_space(q);break;}}

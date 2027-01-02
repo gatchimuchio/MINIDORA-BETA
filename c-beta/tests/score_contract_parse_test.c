@@ -3,6 +3,7 @@
  * raw literal retention, and the prior-response ownership boundary.
  * No official evaluation prompts or expected answers are fixtures. */
 #include "../src/chat_internal.h"
+#include "../src/chat_cardinal.h"
 
 static unsigned passed,failed;
 static void report(bool ok,const char *q){
@@ -117,7 +118,86 @@ static void ownership(void){
     ok=prior(q,&delta)&&contract_update(&c,&delta)&&range_is(&c,OUT_PARAGRAPHS,4,4)&&has_rule(&c,OM_WORD,0,"Cedar",2,2);
     report(ok,q);contract_free(&delta);contract_free(&c);
 }
+/* Independent arithmetic, language equivalence, ownership and bound tests. */
+static void cardinal_grammar(void){
+    static const struct{MdCardLocale l;const char*s;size_t value;const char*tail;} examples[]={
+        {MD_CARD_EN,"forty-two words",42," words"},
+        {MD_CARD_EN,"ninety nine items",99," items"},
+        {MD_CARD_EN,"two hundred and seven words",207," words"},
+        {MD_CARD_EN,"one thousand five hundred words",1500," words"},
+        {MD_CARD_EN,"a thousand and eight words",1008," words"},
+        {MD_CARD_EN,"twenty and six",20," and six"},
+        {MD_CARD_EN,"100000 words",100000," words"},
+        {MD_CARD_FR,"soixante et onze mots",71," mots"},
+        {MD_CARD_FR,"quatre-vingt-dix-neuf mots",99," mots"},
+        {MD_CARD_FR,"quarante et une phrases",41," phrases"},
+        {MD_CARD_ES,"veintidós palabras",22," palabras"},
+        {MD_CARD_ES,"treinta y una líneas",31," líneas"},
+        {MD_CARD_ES,"noventa y nueve palabras",99," palabras"},
+        {MD_CARD_PT,"trinta e duas palavras",32," palavras"},
+        {MD_CARD_PT,"oitenta e três linhas",83," linhas"},
+        {MD_CARD_IT,"ventotto parole",28," parole"},
+        {MD_CARD_IT,"quarantatré parole",43," parole"},
+        {MD_CARD_RU,"сорок два слова",42," слова"},
+        {MD_CARD_RU,"девяносто девять слов",99," слов"},
+        {MD_CARD_HI,"बयालीस शब्द",42," शब्द"},
+        {MD_CARD_HI,"निन्यानवे शब्द",99," शब्द"},
+        {MD_CARD_HI,"४२ शब्द",42," शब्द"},
+        {MD_CARD_JA,"四十二語",42,"語"},
+        {MD_CARD_JA,"千二百三語",1203,"語"},
+        {MD_CARD_JA,"一万二千字",12000,"字"},
+        {MD_CARD_ZH,"四十二个词",42,"个词"},
+        {MD_CARD_ZH,"一百零五个词",105,"个词"},
+        {MD_CARD_ZH,"一千二百三十四个词",1234,"个词"},
+        {MD_CARD_ZH,"一万零三字",10003,"字"},
+        {MD_CARD_JA,"４２語",42,"語"},
+        {MD_CARD_EN,"one hundred and five hundred",105," hundred"}
+    };
+    for(size_t i=0;i<sizeof examples/sizeof *examples;i++){
+        size_t n=999999,k=0;
+        bool ok=md_cardinal_prefix(examples[i].s,examples[i].l,100000,&n,&k);
+        report(ok&&n==examples[i].value&&!strcmp(examples[i].s+k,examples[i].tail),examples[i].s);
+    }
+    static const struct{MdCardLocale l;const char*s;size_t limit;} rejected[]={
+        {MD_CARD_EN,"twentyish words",1000},{MD_CARD_EN,"twenty-first",1000},
+        {MD_CARD_EN,"one hundred words",99},{MD_CARD_EN,"100001 words",100000},
+        {MD_CARD_EN,"999999999999999999999999999999999 words",100000},
+        {MD_CARD_FR,"quaranteième",1000},{MD_CARD_ES,"veintidósimo",1000},
+        {MD_CARD_HI,"१२९ शब्द",128},{MD_CARD_JA,"九十十語",1000},
+        {MD_CARD_ZH,"一百二个词",1000},{MD_CARD_ZH,"一千零零三字",10000},
+        {MD_CARD_ZH,"一百千字",1000},{MD_CARD_JA,"二三語",1000}
+    };
+    for(size_t i=0;i<sizeof rejected/sizeof *rejected;i++){
+        size_t n=777,k=888;
+        report(!md_cardinal_prefix(rejected[i].s,rejected[i].l,rejected[i].limit,&n,&k)&&n==777&&k==888,rejected[i].s);
+    }
+    static const char*const en_tens[]={"twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"};
+    static const char*const en_units[]={"one","two","three","four","five","six","seven","eight","nine"};
+    for(size_t t=0;t<8;t++)for(size_t u=0;u<9;u++)for(size_t h=0;h<2;h++){
+        char q[128];snprintf(q,sizeof q,"%s%s%s words",en_tens[t],h?"-":" ",en_units[u]);
+        size_t n=0,k=0;report(md_cardinal_prefix(q,MD_CARD_EN,100000,&n,&k)&&n==(t+2)*10+u+1&&!strcmp(q+k," words"),q);
+    }
+    static const struct{const char*q;int unit;size_t lo,hi;} contracts[]={
+        {"Your response must contain exactly forty-two words.",OUT_WORDS,42,42},
+        {"Your response must contain at least two hundred words.",OUT_WORDS,200,SIZE_MAX},
+        {"Your response must contain between twenty-one and thirty-two words.",OUT_WORDS,21,32},
+        {"Votre réponse doit contenir exactement quarante-deux mots.",OUT_WORDS,42,42},
+        {"Votre réponse doit contenir entre vingt et trente mots.",OUT_WORDS,20,30},
+        {"Tu respuesta debe contener exactamente veintidós palabras.",OUT_WORDS,22,22},
+        {"Tu respuesta debe contener entre veinte y treinta palabras.",OUT_WORDS,20,30},
+        {"La tua risposta deve contenere esattamente ventotto parole.",OUT_WORDS,28,28},
+        {"A sua resposta deve conter exatamente trinta e duas palavras.",OUT_WORDS,32,32},
+        {"Ваш ответ должен содержать ровно сорок два слова.",OUT_WORDS,42,42},
+        {"你的回答必须包含恰好四十二个词。",OUT_WORDS,42,42},
+        {"Your response must contain exactly ４２ words.",OUT_WORDS,42,42}
+    };
+    for(size_t i=0;i<sizeof contracts/sizeof *contracts;i++){
+        OutContract c={0};bool ok=prior(contracts[i].q,&c)&&range_is(&c,contracts[i].unit,contracts[i].lo,contracts[i].hi);
+        report(ok,contracts[i].q);contract_free(&c);
+    }
+}
 int main(void){
+    cardinal_grammar();
     lexical_lists();structure();boundaries();ownership();
     printf("score_contract_parse_test: %u passed, %u failed\n",passed,failed);
     return failed?1:0;
