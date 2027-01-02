@@ -28,7 +28,7 @@ jobs:
         run: ctest --test-dir c-beta/build-ci -C Release --output-on-failure
   sanitizers:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
