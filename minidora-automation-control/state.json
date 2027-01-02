@@ -4,29 +4,23 @@
   "scope": "c-beta",
   "generation": 6,
   "lease": {
-    "owner": "00",
-    "token": "00-2027-01-02T06:00:06Z-g6",
-    "expires_at_utc": "2027-01-02T06:20:06Z"
+    "owner": null,
+    "token": null,
+    "expires_at_utc": null
   },
   "cycle": {
     "baseline_main": "0d28fd2a8c3d513aa1d4805898b97ca9d95e460c",
     "measurement_run_id": 53245448279,
     "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-source-views-53245448279",
-    "candidate_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
+    "candidate_sha": "22ce051f3a001c0fa355e094099486b2561901f1",
     "candidate_ci_run_ids": [
-      53257663437
+      53257769442,
+      53257769410
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "candidate_ci_full_reverification_push",
-      "target_branch": "cbeta-source-views-53245448279",
-      "expected_sha": "fd4382f6819494fb0973b2cb226309c32b8ddfcd",
-      "planned_sha": "22ce051f3a001c0fa355e094099486b2561901f1",
-      "measurement_run_id": 53245448279,
-      "reason": "both dedicated workflows must run on identical candidate SHA; document timeout recovery within c-beta"
-    },
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -37,7 +31,7 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_ci_full_reverification_intent",
-    "utc": "2027-01-02T06:04:03.797Z"
+    "kind": "candidate_ci_timeout_repair_published_release",
+    "utc": "2027-01-02T06:04:32.399Z"
   }
 }
