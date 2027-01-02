@@ -3,32 +3,20 @@
   "repository": "gatchimuchio/MINIDORA-BETA",
   "scope": "c-beta",
   "generation": 13,
-  "lease": {
-    "owner": "00/2027-01-02T10:00:05Z",
-    "token": "cbeta-00-g13-20270102T100005Z",
-    "generation": 13,
-    "expires_at": "2027-01-02T10:20:05Z"
-  },
+  "lease": null,
   "cycle": {
     "baseline_main": "7104408e87e011915be45e151319fe22346fc245",
     "measurement_run_id": 53275647579,
     "stage": "candidate_ci_running",
     "candidate_branch": "cbeta-clausegraph-53275647579",
-    "candidate_sha": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+    "candidate_sha": "4427684d0331e717704882a0b78b360794576146",
     "candidate_ci_run_ids": [
-      53280151334,
-      53280151234
+      53282067693,
+      53282067680
     ],
     "promoted_main": null,
     "next_measurement_run_id": null,
-    "pending_action": {
-      "kind": "candidate_repair_ff",
-      "ref": "cbeta-clausegraph-53275647579",
-      "expected_head": "16817afbe861327595d7420c3d65f7ca75bfc60e",
-      "planned_sha": "4427684d0331e717704882a0b78b360794576146",
-      "measurement_run_id": 53275647579,
-      "token": "cbeta-00-g13-20270102T100005Z"
-    },
+    "pending_action": null,
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -39,7 +27,25 @@
     }
   },
   "last_transition": {
-    "kind": "candidate_repair_intent",
-    "utc": "2027-01-02T10:00:05Z"
+    "kind": "clausegraph_repair_published_ci_confirmed_lease_released",
+    "utc": "2027-01-02T10:00:05Z",
+    "previous_candidate": "16817afbe861327595d7420c3d65f7ca75bfc60e",
+    "previous_ci": {
+      "passed": 2,
+      "failed": 4
+    },
+    "repair": {
+      "changed_files": 3,
+      "additions": 21,
+      "deletions": 2,
+      "synthetic_cases": 6
+    },
+    "implementation": {
+      "changed_files": 6,
+      "additions": 524,
+      "deletions": 2,
+      "synthetic_provider_cases": 158,
+      "ordinary_entry_cases": 9
+    }
   }
 }
