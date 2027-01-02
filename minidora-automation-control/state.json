@@ -20,7 +20,15 @@
     ],
     "promoted_main": "507221d1fd3e755357841ccd87d0f11a52a32662",
     "next_measurement_run_id": 53266578194,
-    "pending_action": null,
+    "pending_action": {
+      "kind": "recover_oracle_timeout_candidate_ff",
+      "target_ref": "cbeta-assertion-coordinates-53260555456",
+      "expected_head": "507221d1fd3e755357841ccd87d0f11a52a32662",
+      "planned_sha": "7104408e87e011915be45e151319fe22346fc245",
+      "measurement_run_id": 53266578194,
+      "failed_job_id": 164957319289,
+      "reason": "35-minute job limit exceeded during fixed baseline comparison; timeout-only recovery, product and oracle unchanged"
+    },
     "scores": {
       "coqa_em": 7.346862081924089,
       "coqa_f1": 10.288958083041836,
@@ -31,7 +39,7 @@
     }
   },
   "last_transition": {
-    "kind": "acquire_lease_for_cancelled_oracle_timeout_recovery",
+    "kind": "record_timeout_recovery_candidate_intent",
     "utc": "2027-01-02T08:30:10Z"
   }
 }
