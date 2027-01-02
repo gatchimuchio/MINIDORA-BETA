@@ -196,7 +196,72 @@ static void cardinal_grammar(void){
         report(ok,contracts[i].q);contract_free(&c);
     }
 }
+/* 量化・単位・所有者を直積で検証し、個別設問を使わない。 */
+static void output_grammar(void){
+    static const struct {const char *name;int unit;} units[]={
+        {"words",OUT_WORDS},{"sentences",OUT_SENTENCES},{"paragraphs",OUT_PARAGRAPHS},
+        {"lines",OUT_LINES},{"characters",OUT_CHARACTERS},{"letters",OUT_LETTERS},
+        {"digits",OUT_DIGITS},{"bullet points",OUT_BULLETS},{"numbered list entries",OUT_NUMBERED},
+        {"placeholders",OUT_PLACEHOLDERS},{"highlighted sections",OUT_HIGHLIGHTS}
+    };
+    static const struct {const char *range;size_t lo,hi;} ranges[]={
+        {"precisely 7",7,7},{"a minimum of 7",7,SIZE_MAX},{"a maximum of 7",0,7},
+        {"not fewer than 7",7,SIZE_MAX},{"not more than 7",0,7},
+        {"strictly less than 7",0,6},{"strictly more than 7",8,SIZE_MAX},{"between 3 and 7",3,7}
+    };
+    for(size_t i=0;i<sizeof units/sizeof *units;i++)for(size_t j=0;j<sizeof ranges/sizeof *ranges;j++){
+        char q[256];OutContract c={0};
+        snprintf(q,sizeof q,"The number of %s in your reply must be %s.",units[i].name,ranges[j].range);
+        bool ok=contract_controls(q,&c)&&!c.unparsed_constraint&&range_is(&c,units[i].unit,ranges[j].lo,ranges[j].hi);
+        report(ok,q);contract_free(&c);
+    }
+    static const struct {const char *q;int unit;size_t lo,hi;} limits[]={
+        {"Cap the number of words in your reply at 12.",OUT_WORDS,0,12},
+        {"Set the number of paragraphs in your reply to 4.",OUT_PARAGRAPHS,4,4},
+        {"Restrict your reply to 8 sentences.",OUT_SENTENCES,0,8},
+        {"Your reply is required to contain a total of precisely 8 words.",OUT_WORDS,8,8},
+        {"Your reply must be capped at 16 characters.",OUT_CHARACTERS,0,16}
+    };
+    for(size_t i=0;i<sizeof limits/sizeof *limits;i++){
+        OutContract c={0};bool ok=contract_controls(limits[i].q,&c)&&!c.unparsed_constraint&&range_is(&c,limits[i].unit,limits[i].lo,limits[i].hi);
+        report(ok,limits[i].q);contract_free(&c);
+    }
+    static const struct {const char*q;OutScope scope;const char *word;size_t lo,hi;} lexical[]={
+        {"The word \"Aurora\" must occur twice in your reply.",OS_ALL,"Aurora",2,2},
+        {"The word \"Cedar\" in each paragraph must appear exactly 3 times.",OS_PARAGRAPH,"Cedar",3,3},
+        {"The word \"Fern\" must occur at least 2 times in every sentence.",OS_SENTENCE,"Fern",2,SIZE_MAX},
+        {"The word \"Birch\" in your reply must not occur in your reply.",OS_ALL,"Birch",0,0}
+    };
+    for(size_t i=0;i<sizeof lexical/sizeof *lexical;i++){
+        OutContract c={0};bool ok=contract_controls(lexical[i].q,&c)&&!c.unparsed_constraint;
+        bool found=false;
+        for(size_t k=0;k<c.rule_count;k++){
+            OutRule *v=&c.rules[k];
+            if(v->scope==lexical[i].scope&&v->measure==OM_WORD&&v->literal&&!strcmp(v->literal,lexical[i].word)&&v->range.min==lexical[i].lo&&v->range.max==lexical[i].hi)found=true;
+        }
+        report(ok&&found,lexical[i].q);contract_free(&c);
+    }
+    const char *q="The number of words in each paragraph must be precisely 5.";
+    OutContract c={0};bool ok=contract_controls(q,&c)&&!c.unparsed_constraint;
+    bool found=false;
+    for(size_t k=0;k<c.rule_count;k++){
+        OutRule *v=&c.rules[k];if(v->scope==OS_PARAGRAPH&&v->measure==OM_UNIT&&v->unit==OUT_WORDS&&v->range.min==5&&v->range.max==5)found=true;
+    }
+    report(ok&&found,q);contract_free(&c);
+    static const char *const no[]={
+        "The number of birds in the forest must be precisely 7.",
+        "The number of words in a book must be precisely 7.",
+        "The word Cedar must appear twice in the novel.",
+        "Explain why the number of words in your reply must be precisely 7.",
+        "The number of words in your reply must be precisely 7 if it rains."
+    };
+    for(size_t i=0;i<sizeof no/sizeof *no;i++){
+        OutContract x={0};bool pass=contract_controls(no[i],&x)&&x.unparsed_constraint;
+        report(pass,no[i]);contract_free(&x);
+    }
+}
 int main(void){
+    output_grammar();
     cardinal_grammar();
     lexical_lists();structure();boundaries();ownership();
     printf("score_contract_parse_test: %u passed, %u failed\n",passed,failed);

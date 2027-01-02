@@ -1810,6 +1810,7 @@ static const char *assurance_body(const char*s){
     }
     return s;
 }
+#include "chat_output_grammar_private.h"
 static bool parse_clause(OutContract *c,const char *raw){
     char *s=chat_trim(raw);if(!s)return false;
     size_t rawlen=strlen(s);
@@ -1851,7 +1852,7 @@ static bool parse_clause(OutContract *c,const char *raw){
     else if(parse_lexical(c,lex,OS_ALL)||(predicate!=lex&&parse_lexical(c,predicate,OS_ALL))){}
     else if(at(a,"冒頭を"))ok=literal(c,&c->prefix,a+strlen("冒頭を"))||ja_instruction_clause(a,c);
     else if(at(a,"末尾を"))ok=literal(c,&c->suffix,a+strlen("末尾を"))||ja_instruction_clause(a,c);
-    else ok=ja_instruction_clause(a,c);
+    else ok=ja_instruction_clause(a,c)||og_parse(c,a);
     free(s);return ok;
 }
 /* Merge only fully recognized constraint clauses. Quoted literals are
@@ -2017,6 +2018,7 @@ static bool previous_contract_impl(const char *input,OutContract *c,bool envelop
     contract_free(&localized);
     bool eligible=additive||assurance_body(a)!=a;
     for(size_t i=0;i<sizeof(standalone)/sizeof(*standalone);i++)if(at(a,standalone[i]))eligible=true;
+    if(!eligible){OutContract trial={0};char *raw=chat_trim(a);if(raw){clean(raw);eligible=og_parse(&trial,raw);free(raw);}contract_free(&trial);}
     if(eligible){
         OutContract tmp={0};if(clauses(&tmp,a,0)){tmp.english=c->english;tmp.owner=1;tmp.additive=additive;tmp.deictic=true;tmp.status_owner=!at(a,"it must ")&&!at(a,"it should ");*c=tmp;return true;}contract_free(&tmp);
     }
